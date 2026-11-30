@@ -118,6 +118,8 @@ through `typescript/package.json`'s `exports`. The library imports nothing from 
   caches (2) warmed, restart BOTH agents (the API applies pending migrations at boot), and WAIT
   for `/health` to answer 200 from the NEW process (`make launchd-api-restart`, which is
   `tools/use-backend.mjs restart`) — exiting non-zero, and saying where to look, when it does not.
+  A deploy that succeeds ends with `next: make deploy-check SINCE="…"`, the time read before (1)
+  (#493); a failed one prints no such line.
   A failure in (1)–(3) leaves HEAD and `frontend/dist` exactly as they were; it used to `git pull`
   first, and on 2026-11-12 a failure after the pull left the new dashboard in front of the old API.
   `tools/deploy.test.mjs` runs the real recipe against a fixture repository to hold that.
