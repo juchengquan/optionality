@@ -1179,8 +1179,9 @@ procedure is the skills'.
   (`node backend/tools/backup/backup.ts <live db> <scratch copy>`, never `cp`; the one exception to
   reading the live database only through `sqlite3 -readonly`) in BOTH backends, and compare every
   row before and after.
-- **Deploy:** from `~/_repository/optionality`, `make deploy`; then `make deploy-check
-  SINCE="<when the deploy began>"` (`tools/deploy-check.mjs`, #488), read-only, one PASS or FAIL
+- **Deploy:** from `~/_repository/optionality`, `make deploy`; then the command its last line
+  prints on success, `next: make deploy-check SINCE="<when the deploy began>"` with that time filled
+  in (#493; a failed deploy prints none) — `tools/deploy-check.mjs`, #488 — read-only, one PASS or FAIL
   line per check, non-zero when any fails, and show what it printed. It checks, and these are no
   longer done by hand:
   - `/health`: db, provider, last sweep ok, and `golden_cases` equal to `typescript/src/golden.ts`;
