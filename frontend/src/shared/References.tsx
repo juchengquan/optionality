@@ -123,7 +123,9 @@ export function References({
           <FieldDescription>
             Only some vendors say how fresh a figure is. <strong>ibkr</strong> reports which data
             tier served it, and <strong>yahoo</strong> reports how many minutes late it is — so
-            the strip can mark those. <strong>moomoo</strong> reports nothing of the kind, so a
+            the strip can mark those. Where an <strong>ibkr</strong> index sends only its last
+            close, as it does overnight, the service shows that close and marks it last known
+            itself. <strong>moomoo</strong> reports nothing of the kind, so a
             moomoo figure carries no freshness mark, and the absence of one there means "it never
             said" rather than "it is live".
           </FieldDescription>

@@ -35,6 +35,7 @@ client read, which is why `ib_async` could not decode it.
 | `unknown-contract` | recorded 2026-11-09 | the control, then a strike it does not list: 200 |
 | `not-subscribed` | recorded 2026-11-10 | the control, then INDU as a stream: resolved, then refused with 354 |
 | `index-in-the-session` | recorded 2026-11-10 | the control, then SPX and VIX as streams: every figure in one burst, then SPX's updates; and both as snapshots, which carry only empty prices |
+| `index-overnight-close-only` | constructed | SPX as a stream outside the regular session: the grade, the parameters and the previous close, then nothing (observed 2026-11-30, #492) |
 | `link-down` | constructed | farm-broken notices against -1, then silence (observed 2026-11-08) |
 | `link-down-between-asks` | constructed | normal-with-greeks' answer, then on a second ask its market data is silent, behind a cached contract id (observed 2026-11-08) |
 | `unentitled-account` | constructed | a normal session, then silence (observed 2026-11-08) |

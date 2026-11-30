@@ -30,7 +30,8 @@ class ReferenceReading(BaseModel):
     model_config = ConfigDict(frozen=True)
     #: the figure, rounded, or None where neither field arrived
     figure: float | None
-    #: "mid_price" | "last_price", or None when there is no figure
+    #: "mid_price" | "last_price", "prev_close_price" where a close stands (#492), or None when there is
+    #: no figure
     field: str | None
     #: the move against the previous close, as a FRACTION of it, or None. Scale-free by
     #: construction — both sides come from the same field — and left unrounded, where the figure is
@@ -62,15 +63,27 @@ def _price(value: object) -> float | None:
     return float(value)
 
 
-def reference_figure(quote: Quote | None) -> ReferenceReading:
-    """One Reference's reading, or nothing at all."""
+#: the field a close that stands is read from, and what `field` then says (#492)
+CLOSE_FIELD = "prev_close_price"
+
+
+def reference_figure(quote: Quote | None, close_stands: bool = False) -> ReferenceReading:
+    """One Reference's reading, or nothing at all.
+
+    `close_stands`: whether the previous close stands as the figure where neither a mid nor a last came
+    (#492). IB Gateway's index stream outside the regular session sends its close and nothing else —
+    measured for SPX on 2026-11-30 — so without it the index is a dash every night while Yahoo's row
+    beside it shows that same close. Its `field` says it is the close and its `change` is None: a close
+    measured against itself is no move. A price that came always wins. The caller says when, because
+    which vendor sends a close alone is not a fact a quote carries.
+    """
     if not quote:
         return NOTHING
+    previous = _price(quote.get(CLOSE_FIELD))
     for field in FIELDS:
         raw = _price(quote.get(field))
         if raw is None:
             continue
-        previous = _price(quote.get("prev_close_price"))
         return ReferenceReading(
             figure=round4(raw),
             field=field,
@@ -78,4 +91,6 @@ def reference_figure(quote: Quote | None) -> ReferenceReading:
             # change measured from the last trade would be a pair of numbers that cannot both be true
             change=None if previous is None else (raw - previous) / previous,
         )
+    if close_stands and previous is not None:
+        return ReferenceReading(figure=round4(previous), field=CLOSE_FIELD, change=None)
     return NOTHING

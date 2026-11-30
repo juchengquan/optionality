@@ -276,6 +276,62 @@ describe("a Reference the Provider will not price", () => {
   });
 });
 
+/** IB Gateway's SPX stream outside the regular session sends its previous close and nothing else
+ *  (#492's probe, 2026-11-30; `index-overnight-close-only` is that answer's shape). The close stands
+ *  as the figure, said as the close and as last known — the service's statement, since IB's grade
+ *  says LIVE — with no move. Only for an IB Gateway INDEX, the owner's decision: an option and the
+ *  other vendors keep their dash. The close here is invented. */
+describe("an IB Gateway index that sent only its close (#492)", () => {
+  const closeOnly = { code: "SPX", delayed: false, last_known: false, prev_close_price: 7412.63 };
+
+  it("reads the close as the last known figure, with no move and no error", async () => {
+    const h = harness();
+    add(h.db, { code: "SPX", label: null, source: "ibkr" });
+    const { fetch } = pricing({ SPX: closeOnly });
+    const [row] = await referenceReadings(h.db, { ibkr: fetch });
+    expect(row).toMatchObject({
+      figure: 7412.63, field: "prev_close_price", change: null, error: null,
+      delayed: false, last_known: true,
+    });
+    h.close();
+  });
+
+  it("reads a last price that came as now, never the close", async () => {
+    const h = harness();
+    add(h.db, { code: "SPX", label: null, source: "ibkr" });
+    const { fetch } = pricing({ SPX: { ...closeOnly, last_price: 7420.5 } });
+    const [row] = await referenceReadings(h.db, { ibkr: fetch });
+    expect(row).toMatchObject({ figure: 7420.5, field: "last_price", last_known: false, error: null });
+    expect(row!.change).toBeCloseTo((7420.5 - 7412.63) / 7412.63, 12);
+    h.close();
+  });
+
+  it("keeps the dash for an IB Gateway option that sent only its close", async () => {
+    const h = harness();
+    const code = "US.SPXW261218C8100000";
+    add(h.db, { code, label: null, source: "ibkr" });
+    const { fetch } = pricing({ [code]: { ...closeOnly, code, prev_close_price: 3.65 } });
+    const [row] = await referenceReadings(h.db, { ibkr: fetch });
+    expect(row).toMatchObject({ figure: null, field: null, last_known: false });
+    expect(row!.error).toMatch(/no price/);
+    h.close();
+  });
+
+  it("keeps the dash for another vendor's quote that carries only a close", async () => {
+    const h = harness();
+    add(h.db, { code: "^GSPC", label: null, source: "yahoo" });
+    add(h.db, { id: "r2".padEnd(32, "0"), code: "US.SPY", label: null, source: "moomoo" });
+    const yahoo = pricing({ "^GSPC": { code: "^GSPC", prev_close_price: 7412.63, last_known: true } });
+    const moomoo = pricing({ "US.SPY": { code: "US.SPY", prev_close_price: 741.26 } });
+    const rows = await referenceReadings(h.db, { yahoo: yahoo.fetch, moomoo: moomoo.fetch });
+    for (const row of rows) {
+      expect(row).toMatchObject({ figure: null, field: null });
+      expect(row.error).toMatch(/no price/);
+    }
+    h.close();
+  });
+});
+
 describe("a fetch that THREW", () => {
   /** The failure this exists for: moomoo refuses a US stock index as a CLASS, naming no culprit,
    *  so the containment loop in `opend/client.ts` re-throws — and a Reference in the sweep's

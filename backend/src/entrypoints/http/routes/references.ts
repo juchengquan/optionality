@@ -46,7 +46,9 @@ const ReadingOut = ReferenceOut.omit({ created_at: true }).extend({
   name: z.string().nullable(),
   figure: z.number().nullable(),
   /** "mid_price" or "last_price": which number this is, so it can be checked against a broker
-   *  screen. The mid leads because a last trade can be a session old (domain/reference.ts). */
+   *  screen. The mid leads because a last trade can be a session old (domain/reference.ts).
+   *  "prev_close_price" where an IB Gateway index sent only its close, which then stands as the
+   *  last known figure with no move (#492). */
   field: z.string().nullable(),
   /** the day's move as a FRACTION of the previous close */
   change: z.number().nullable(),

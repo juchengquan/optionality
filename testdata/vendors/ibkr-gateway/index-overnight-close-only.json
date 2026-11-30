@@ -1,0 +1,61 @@
+{
+  "conversation": "index-overnight-close-only",
+  "summary": "SPX the index, asked as a STREAM outside the regular session: the grade (LIVE), the request's parameters, and its previous close, then nothing. No last price, no book, no high, low or open.",
+  "provenance": {
+    "kind": "constructed",
+    "observed": "2026-11-30, a weekday's overnight session in New York: one read-only SPX index stream on a client id that is not the service's, asked as IbkrClient asks it and listened to for 20 seconds (#492's probe report). The gateway sent the grade 1 (LIVE, though DELAYED_FROZEN was asked), the parameters message, one close tick (9) about 0.66 s after the request, and nothing else for the 20 seconds.",
+    "why": "The repository is public, and the probe's frames are not committed. This file has the SHAPE the probe saw and none of its values.",
+    "built": "index-in-the-session (recorded 2026-11-10): its session start and its SPX index lookup exactly as recorded, trading hours included, and a stream answered with the three messages the probe saw, in its order: the grade (58), the parameters (81) as the recorded stream's, and the close (tick 9) at an INVENTED price, 7412.63. The greeting's date and time are invented, a weekday's night in New York. The tick-string message (46, tick 45) the recorded stream sent first is left out because the probe saw none. The cancel is answered with nothing, as a running stream's is. atMs: the lookup's as recorded; the stream's 660 ms as the probe measured it."
+  },
+  "ask": ["SPX"],
+  "handshake": {
+    "greeting": ["157", "20261201 18:40:00 SGT"],
+    "onStartApi": [
+      ["15", "1", "DU0000000"],
+      ["9", "1", "1"],
+      ["4", "2", "-1", "2104", "Market data farm connection is OK:hfarm"],
+      ["4", "2", "-1", "2107", "HMDS data farm connection is inactive but should be available upon demand.apachmds"],
+      ["4", "2", "-1", "2158", "Sec-def data farm connection is OK:secdefhk"]
+    ]
+  },
+  "exchanges": [
+    {
+      "request": "reqContractDetails",
+      "contract": {
+        "symbol": "SPX",
+        "secType": "IND",
+        "lastTradeDateOrContractMonth": "",
+        "strike": "0.0",
+        "right": "",
+        "exchange": "CBOE",
+        "tradingClass": ""
+      },
+      "sent": ["9", "8", "$reqId", "0", "SPX", "IND", "", "0.0", "", "", "CBOE", "", "USD", "", "", "0", "", ""],
+      "replies": [
+        ["10", "8", "$reqId", "SPX", "IND", "", "0", "", "CBOE", "USD", "SPX", "", "", "416904", "0.01", "1", "", "ACTIVETIM,AD,ADJUST,ALERT,ALLOC,BASKET,BENCHPX,COND,CONDORDER,DAY,DEACT,DEACTDIS,DEACTEOD,GAT,GTC,GTD,GTT,HID,LMT,NONALGO,OCA,SCALE,SCALERST,WHATIF", "CBOE", "1", "0", "S&P 500 Stock Index", "", "", "Indices", "Broad Range Equity Index", "*", "US/Central", "20261110:0830-20261110:1500;20261111:0830-20261111:1500;20261112:0830-20261112:1500;20261113:0830-20261113:1500", "20261110:0830-20261110:1500;20261111:0830-20261111:1500;20261112:0830-20261112:1500;20261113:0830-20261113:1500", "", "", "0", "2147483647", "", "", "25", "", ""],
+        ["52", "1", "$reqId"]
+      ],
+      "atMs": [46, 46]
+    },
+    {
+      "request": "reqMktData",
+      "contract": {
+        "symbol": "SPX",
+        "secType": "IND",
+        "lastTradeDateOrContractMonth": "",
+        "strike": "0.0",
+        "right": "",
+        "exchange": "CBOE",
+        "tradingClass": ""
+      },
+      "sent": ["1", "11", "$reqId", "0", "SPX", "IND", "", "0.0", "", "", "CBOE", "", "USD", "", "", "0", "", "0", "0", ""],
+      "replies": [
+        ["58", "1", "$reqId", "1"],
+        ["81", "$reqId", "0.01", "", "0"],
+        ["1", "6", "$reqId", "9", "7412.63", "0", "0"]
+      ],
+      "atMs": [660, 660, 660],
+      "onCancel": []
+    }
+  ]
+}

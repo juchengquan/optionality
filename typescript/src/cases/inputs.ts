@@ -764,7 +764,8 @@ export const INPUTS: Record<string, CaseInput[]> = {
     { fn: "referenceFigure", name: "a figure that is not a number", args: [{ mid_price: "758.73" }] },
     { fn: "referenceFigure", name: "an infinite figure", args: [{ mid_price: Infinity }] },
     { fn: "referenceFigure", name: "a negative figure is not a price", args: [{ mid_price: -1, last_price: 2 }] },
-    { fn: "referenceFigure", name: "float noise never reaches the page", args: [{ mid_price: 20.15 }] },
+    // noise round4 removes, so a figure left unrounded fails the case rather than passing it by luck
+    { fn: "referenceFigure", name: "float noise never reaches the page", args: [{ mid_price: 20.15 + 1e-12 }] },
     { fn: "referenceFigure", name: "the change is a fraction of the close",
       args: [{ mid_price: 758.73, prev_close_price: 755.72 }] },
     { fn: "referenceFigure", name: "a day down", args: [{ mid_price: 750, prev_close_price: 755.72 }] },
@@ -779,6 +780,21 @@ export const INPUTS: Record<string, CaseInput[]> = {
     // is not a price. A change computed from it reads -100% beside a figure that moved a point.
     { fn: "referenceFigure", name: "a present-but-zero mid is ignored on both sides at once",
       args: [{ mid_price: 0, last_price: 750, prev_close_price: 755.72 }] },
+    // --- a close that stands where no price came (#492): IB Gateway's SPX stream outside the
+    // regular session sends its previous close and nothing else (measured 2026-11-30). The close
+    // here is invented, as `index-overnight-close-only`'s is.
+    { fn: "referenceFigure", name: "an index's close stands where no price came, with no move",
+      args: [{ code: "SPX", delayed: false, last_known: false, prev_close_price: 7412.63 }, true] },
+    { fn: "referenceFigure", name: "a close alone is no figure where it is not asked to stand",
+      args: [{ code: "SPX", delayed: false, last_known: false, prev_close_price: 7412.63 }, false] },
+    { fn: "referenceFigure", name: "a last price wins over a close that would stand",
+      args: [{ code: "SPX", last_price: 7420.5, prev_close_price: 7412.63 }, true] },
+    { fn: "referenceFigure", name: "a zero close does not stand", args: [{ prev_close_price: 0 }, true] },
+    { fn: "referenceFigure", name: "a close that is not a number does not stand",
+      args: [{ prev_close_price: "7412.63" }, true] },
+    { fn: "referenceFigure", name: "a close that stands is rounded",
+      args: [{ prev_close_price: 20.15 + 1e-12 }, true] },
+    { fn: "referenceFigure", name: "no quote at all is nothing, close or no close", args: [null, true] },
   ],
   position: [
     { fn: "scopedLegs", name: "the calls of a condor", args: [condor, "calls"] },

@@ -272,6 +272,59 @@ class TestAReferenceTheProviderWillNotPrice:
         assert "no price" in (rows[0].error or "")
 
 
+#: IB Gateway's SPX stream outside the regular session: its previous close and nothing else (#492's probe,
+#: 2026-11-30; `index-overnight-close-only` is that answer's shape). The close is invented.
+CLOSE_ONLY = {"code": "SPX", "delayed": False, "last_known": False, "prev_close_price": 7412.63}
+
+
+class TestAnIbGatewayIndexThatSentOnlyItsClose:
+    """The close stands as the figure, said as the close and as last known — the service's statement,
+    since IB's grade says LIVE — with no move. Only for an IB Gateway INDEX, the owner's decision: an
+    option and the other vendors keep their dash."""
+
+    async def test_reads_the_close_as_the_last_known_figure_with_no_move_and_no_error(self, db):
+        add(db, code="SPX", label=None, source="ibkr")
+        (row,) = await reference_readings(db, {"ibkr": pricing({"SPX": CLOSE_ONLY}).fetch})
+        assert fields(row, "figure", "field", "change", "error", "delayed", "last_known") == {
+            "figure": 7412.63,
+            "field": "prev_close_price",
+            "change": None,
+            "error": None,
+            "delayed": False,
+            "last_known": True,
+        }
+
+    async def test_reads_a_last_price_that_came_as_now_never_the_close(self, db):
+        add(db, code="SPX", label=None, source="ibkr")
+        p = pricing({"SPX": {**CLOSE_ONLY, "last_price": 7420.5}})
+        (row,) = await reference_readings(db, {"ibkr": p.fetch})
+        assert fields(row, "figure", "field", "last_known", "error") == {
+            "figure": 7420.5,
+            "field": "last_price",
+            "last_known": False,
+            "error": None,
+        }
+        assert row.change == pytest.approx((7420.5 - 7412.63) / 7412.63, abs=1e-12)
+
+    async def test_keeps_the_dash_for_an_ib_gateway_option_that_sent_only_its_close(self, db):
+        code = "US.SPXW261218C8100000"
+        add(db, code=code, label=None, source="ibkr")
+        p = pricing({code: {**CLOSE_ONLY, "code": code, "prev_close_price": 3.65}})
+        (row,) = await reference_readings(db, {"ibkr": p.fetch})
+        assert fields(row, "figure", "field", "last_known") == {"figure": None, "field": None, "last_known": False}
+        assert "no price" in (row.error or "")
+
+    async def test_keeps_the_dash_for_another_vendor_s_quote_that_carries_only_a_close(self, db):
+        add(db, code="^GSPC", label=None, source="yahoo")
+        add(db, id="r2".ljust(32, "0"), code="US.SPY", label=None, source="moomoo")
+        yahoo = pricing({"^GSPC": {"code": "^GSPC", "prev_close_price": 7412.63, "last_known": True}})
+        moomoo = pricing({"US.SPY": {"code": "US.SPY", "prev_close_price": 741.26}})
+        rows = await reference_readings(db, {"yahoo": yahoo.fetch, "moomoo": moomoo.fetch})
+        for row in rows:
+            assert fields(row, "figure", "field") == {"figure": None, "field": None}
+            assert "no price" in (row.error or "")
+
+
 def refusing(bad: str, records: dict[str, dict[str, Any]]) -> tuple[QuoteFetcher, list[list[str]]]:
     """The failure this exists for: moomoo refuses a US stock index as a CLASS, naming no culprit, so
     the containment loop in `opend/client.ts` re-throws — and a Reference in the sweep's batch would
