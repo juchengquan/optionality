@@ -13,7 +13,7 @@
  *  printed "both services restarted" without asking either one.
  */
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -31,10 +31,21 @@ if [ "$FAIL_AT" = "$1" ]; then echo "stub: $1 failed" >&2; exit 1; fi
 if [ "$HANG_AT" = "$1" ]; then touch "$DEPLOY_LOG.hung"; sleep 30; fi
 `;
 
+/** `date`, logged and then run: which call the recipe makes, and when, among its steps. */
+const DATE = `#!/bin/sh
+echo "date $*" >> "$DEPLOY_LOG"
+exec /bin/date "$@"
+`;
+
 /** A node script standing in for one of the recipe's own, at the same path. */
 const nodeStep = (name) => `import { appendFileSync } from "node:fs";
 appendFileSync(process.env.DEPLOY_LOG, \`${name} \${process.cwd()}\\n\`);
 if (process.env.FAIL_AT === "${name}") { console.error("stub: ${name} failed"); process.exit(1); }
+`;
+
+/** The backup, which also leaves the file it was asked for, so its stamp can be read. */
+const backupStep = `${nodeStep("backup")}import { writeFileSync } from "node:fs";
+writeFileSync(process.argv[3], "");
 `;
 
 const API = `import http.server, sys
@@ -102,7 +113,7 @@ function populate(repo, bundle, makefile = readFileSync(join(ROOT, "Makefile"), 
     copyFileSync(join(ROOT, f), join(repo, f));
   }
   write(join(repo, "tools/check-workspace-links.mjs"), nodeStep("links"));
-  write(join(repo, "backend/tools/backup/backup.ts"), nodeStep("backup"));
+  write(join(repo, "backend/tools/backup/backup.ts"), backupStep);
   write(join(repo, "backend/tools/backup/prune-deploy.ts"), nodeStep("prune"));
   write(join(repo, "frontend/dist/index.html"), bundle);
   write(join(repo, ".gitignore"), "/data/\n");
@@ -115,6 +126,7 @@ beforeEach(async () => {
   log = join(dir, "deploy.log");
   write(join(stubs, "step"), STEP, 0o755);
   write(join(stubs, "launchctl"), LAUNCHCTL, 0o755);
+  write(join(stubs, "date"), DATE, 0o755);
   write(join(dir, "api.py"), API);
 
   origin = join(dir, "origin.git");
@@ -195,9 +207,13 @@ function makeEnv(failAt = "", extra = {}) {
   };
 }
 
-const steps = () => (existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : []);
+/** Every line the stubs logged, `date` calls included; `steps()` is the same without them. */
+const logged = () => (existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : []);
+const steps = () => logged().filter((s) => !s.startsWith("date "));
 const bundle = () => readFileSync(join(live, "frontend/dist/index.html"), "utf8");
 const worktrees = () => git(live, "worktree", "list").split("\n").length;
+const NEXT = /^next: make deploy-check SINCE="(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})"$/;
+const nextLines = (all) => all.split("\n").filter((l) => l.startsWith("next:"));
 
 describe.skipIf(!darwin)("make deploy", () => {
   beforeEach(() => mkdirSync(join(dir, "tmp"), { recursive: true }));
@@ -227,6 +243,38 @@ describe.skipIf(!darwin)("make deploy", () => {
     expect(worktrees()).toBe(1);
   });
 
+  it("ends by printing the deploy-check command, with the time it began, no later than its backup", () => {
+    landB();
+    const r = make("deploy");
+    expect(r.status, r.all).toBe(0);
+    const last = r.all.trimEnd().split("\n").at(-1);
+    const m = NEXT.exec(last);
+    expect(m, r.all).not.toBeNull();
+    expect(nextLines(r.all)).toEqual([last]);
+    const since = `${m[1]}${m[2]}${m[3]}-${m[4]}${m[5]}${m[6]}`;
+    const stamps = readdirSync(join(live, "data")).map((n) => /^optionality-ts\.db\.bak-(\d{8}-\d{6})$/.exec(n)?.[1]).filter(Boolean);
+    expect(stamps).toHaveLength(1);
+    expect(since <= stamps[0], `${since} is later than the backup's ${stamps[0]}`).toBe(true);
+  });
+
+  it("reads its SINCE before anything else runs: before the fetched commit's checks and the backup", () => {
+    // the stubs run within one second, so comparing stamps cannot tell a time read before the
+    // backup from one read after it; deploy-check's "strictly later" can, live. The order is held.
+    landB();
+    const r = make("deploy");
+    expect(r.status, r.all).toBe(0);
+    const order = logged().map((s) =>
+      s === "date +%Y-%m-%d %H:%M:%S" ? "since" : s.startsWith("date ") ? s : s.split(" ")[0] + (s.includes(live) ? "@live" : ""));
+    expect(order.filter((s) => s === "since"), order.join("\n")).toHaveLength(1);
+    const at = (name) => order.indexOf(name);
+    expect(at("js"), order.join("\n")).toBeGreaterThan(-1);            // the checks, elsewhere
+    expect(at("date +%Y%m%d-%H%M%S"), order.join("\n")).toBeGreaterThan(-1); // the backup's stamp
+    expect(at("since")).toBe(0);
+    expect(at("since")).toBeLessThan(at("js"));
+    expect(at("since")).toBeLessThan(at("date +%Y%m%d-%H%M%S"));
+    expect(at("since")).toBeLessThan(at("backup@live"));
+  });
+
   for (const step of ["js", "links", "uv", "backup"]) {
     it(`leaves HEAD and frontend/dist as they were when ${step} fails`, () => {
       const a = git(live, "rev-parse", "HEAD");
@@ -237,6 +285,7 @@ describe.skipIf(!darwin)("make deploy", () => {
       expect(bundle()).toBe("bundle A");
       expect(steps().some((s) => s.startsWith("launchctl"))).toBe(false);
       expect(r.all).toMatch(/nothing here changed/);
+      expect(nextLines(r.all)).toEqual([]);
       expect(worktrees()).toBe(1);
     });
   }
@@ -248,6 +297,7 @@ describe.skipIf(!darwin)("make deploy", () => {
     const r = make("deploy");
     expect(r.status, r.all).not.toBe(0);
     expect(r.all).toMatch(/refusing|cannot back it/);
+    expect(nextLines(r.all)).toEqual([]);
     expect(git(live, "rev-parse", "HEAD")).toBe(a);
     expect(bundle()).toBe("bundle A");
     expect(steps().some((s) => s.startsWith("backup") || s.startsWith("launchctl"))).toBe(false);
@@ -294,6 +344,7 @@ describe.skipIf(!darwin)("make deploy", () => {
     const r = make("deploy");
     expect(r.status, r.all).not.toBe(0);
     expect(r.all).toMatch(/not a fast-forward/);
+    expect(nextLines(r.all)).toEqual([]);
     expect(git(live, "rev-parse", "HEAD")).toBe(head);
     expect(steps()).toEqual([]);
   });
@@ -305,6 +356,7 @@ describe.skipIf(!darwin)("make deploy", () => {
     expect(r.all).toMatch(/no 200 from .*\/health/);
     expect(r.all).toMatch(/optionality-api\.log/);
     expect(r.all).not.toMatch(/both services restarted/);
+    expect(nextLines(r.all)).toEqual([]);
   });
 
   it("does not take the old process's 200 for the new one's", () => {
@@ -312,6 +364,7 @@ describe.skipIf(!darwin)("make deploy", () => {
     const r = make("deploy", { failAt: "kickstart-noop" });
     expect(r.status, r.all).not.toBe(0);
     expect(r.all).toMatch(/anything but the process it replaced/);
+    expect(nextLines(r.all)).toEqual([]);
   });
 });
 

@@ -118,6 +118,8 @@ through `typescript/package.json`'s `exports`. The library imports nothing from 
   caches (2) warmed, restart BOTH agents (the API applies pending migrations at boot), and WAIT
   for `/health` to answer 200 from the NEW process (`make launchd-api-restart`, which is
   `tools/use-backend.mjs restart`) — exiting non-zero, and saying where to look, when it does not.
+  A deploy that succeeds ends with `next: make deploy-check SINCE="…"`, the time read before (1)
+  (#493); a failed one prints no such line.
   A failure in (1)–(3) leaves HEAD and `frontend/dist` exactly as they were; it used to `git pull`
   first, and on 2026-11-12 a failure after the pull left the new dashboard in front of the old API.
   `tools/deploy.test.mjs` runs the real recipe against a fixture repository to hold that.
@@ -1179,8 +1181,9 @@ procedure is the skills'.
   (`node backend/tools/backup/backup.ts <live db> <scratch copy>`, never `cp`; the one exception to
   reading the live database only through `sqlite3 -readonly`) in BOTH backends, and compare every
   row before and after.
-- **Deploy:** from `~/_repository/optionality`, `make deploy`; then `make deploy-check
-  SINCE="<when the deploy began>"` (`tools/deploy-check.mjs`, #488), read-only, one PASS or FAIL
+- **Deploy:** from `~/_repository/optionality`, `make deploy`; then the command its last line
+  prints on success, `next: make deploy-check SINCE="<when the deploy began>"` with that time filled
+  in (#493; a failed deploy prints none) — `tools/deploy-check.mjs`, #488 — read-only, one PASS or FAIL
   line per check, non-zero when any fails, and show what it printed. It checks, and these are no
   longer done by hand:
   - `/health`: db, provider, last sweep ok, and `golden_cases` equal to `typescript/src/golden.ts`;

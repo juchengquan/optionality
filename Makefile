@@ -252,6 +252,10 @@ resolve-ui:
 # A failure in 1–3 leaves HEAD and frontend/dist exactly as they were. tools/deploy.test.mjs runs
 # this recipe against a fixture repository to hold that.
 #
+# Its last line, and only on success, is the command to run next: `make deploy-check` with SINCE set
+# to the local time read before step 1 (#493), so the backup and the restart both fall after it.
+# Only printed: deploy-check stays a step of its own (#488). Any failure prints no such line.
+#
 # The tree move and the rest are TWO make invocations on purpose. make reads this file once, before
 # the first line runs, so a single recipe that moves the tree goes on to run the recipe it read
 # BEFORE the move: the deploy that lands a change to these steps would run the old ones. #412 was
@@ -264,6 +268,7 @@ resolve-ui:
 # schema/migrations/ at boot and fails fatally if one does not (ADR 0011).
 deploy:
 	@set -e; \
+	since=$$(date '+%Y-%m-%d %H:%M:%S'); \
 	git fetch --quiet; \
 	from=$$(git rev-parse HEAD); to=$$(git rev-parse '@{u}'); \
 	unchanged="nothing here changed: HEAD is still $$(git rev-parse --short $$from), and so is the dashboard"; \
@@ -286,7 +291,8 @@ deploy:
 	if ! $(MAKE) --no-print-directory deploy-after-pull DEPLOY_BACKED_UP=1; then \
 		echo "make deploy: the tree is at $$(git rev-parse --short $$to) and the dashboard serves its bundle, but the"; \
 		echo "  API is not confirmed on it (above). Fix what it says and run 'make deploy' again."; exit 1; \
-	fi
+	fi; \
+	echo "next: make deploy-check SINCE=\"$$since\""
 
 # What a commit must pass before the live tree moves to it, run in the tree it is to check: the
 # installs, the workspace links and the Python guard. `make deploy` runs the FETCHED commit's copy in
