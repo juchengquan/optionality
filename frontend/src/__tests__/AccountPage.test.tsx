@@ -9,6 +9,13 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Page, pageAt } from "../Page";
+// Each page's code, loaded with this file rather than inside a test (#496). `Page` still asks for it
+// by `import()` and draws nothing until it arrives (#483), but here it is already in the module
+// cache, so a test's wait is for the page to DRAW. Left to the first test that drew each page, its
+// waits also paid the first import of the page's whole module tree — 1.1–1.7 s with a second suite
+// running beside this one, against findBy's 1000 ms — and the phone cases, which run first, failed.
+import "../account/Account";
+import "../Next";
 import { readAccountRefresh } from "../shared/prefs";
 import {
   ACCOUNT, EMPTY, NO_RATE, NOT_LIVE, ODD_OPTIONS, PAPER, REFUSALS, serveAccount, TWO_CURRENCIES, type AccountService,
