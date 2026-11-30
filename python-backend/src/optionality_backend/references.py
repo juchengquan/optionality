@@ -46,9 +46,9 @@ import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
+from optionality.contract import parse_spx_code
 from optionality.js import js_string, math_round
 from optionality.quote import Quote
-from optionality.contract import parse_spx_code
 from optionality.reference import CLOSE_FIELD, reference_figure
 
 from .db.queries import list_references
