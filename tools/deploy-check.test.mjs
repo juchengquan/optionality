@@ -225,17 +225,20 @@ describe("with no Chromium to launch", () => {
   it("fails the browser check saying how to install it, and installs nothing", async () => {
     const empty = mkdtempSync(join(tmpdir(), "deploy-check-nobrowser-"));
     const closed = String(await freePort());
+    let shots;
     try {
       // this checkout's own data/, so the header shows a data directory inside the repository by
       // its relative name; nothing here is the live tree's
       const r = await cli({ PLAYWRIGHT_BROWSERS_PATH: empty, HOST: `http://127.0.0.1:${closed}`, API_PORT: closed, DATA_DIR: join(ROOT, "data") });
+      shots = r.shots;
       expect(r.lines[0]).toMatch(/, backups in data$/);
       expect(r.out).not.toContain(homedir());
       expect(r.verdicts.find((v) => v.name === "browser")?.seen, r.out).toMatch(/^Playwright's Chromium would not launch; run `make playwright-chromium`/);
       expect(r.code).toBe(1);
       expect(readdirSync(empty)).toEqual([]);
-      if (r.shots?.startsWith(tmpdir())) rmSync(r.shots, { recursive: true, force: true });
     } finally {
+      // in the finally, so a failed assertion leaves no screenshot directory behind either
+      if (shots?.startsWith(tmpdir())) rmSync(shots, { recursive: true, force: true });
       rmSync(empty, { recursive: true, force: true });
     }
   });
