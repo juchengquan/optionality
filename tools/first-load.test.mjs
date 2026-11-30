@@ -9,17 +9,10 @@
  *  that page touched: its own chunk and the entry, never the libraries or the other page — a name
  *  that moves is a file every phone downloads again after the deploy.
  *
- *  Caddy runs on ports of its own, never the live UI's 31416: the Caddyfile is copied with its
- *  listener moved, and a second site in front of it strips `/opt` and proxies, as `tailscale serve
- *  --set-path /opt` does in front of the live one. In front and not inside: stripped inside, the
- *  Caddyfile's own `header /assets/*` saw `/opt/assets/...`, so every asset went out `no-store` and
- *  a measured second visit downloaded everything again. Its config and data directories are the
- *  test's own, so nothing it writes lands beside the live Caddy's. */
-import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { request } from "node:http";
+ *  Caddy runs on ports of its own, never the live UI's 31416, behind a front site that strips
+ *  `/opt` as `tailscale serve` does: `testing/dashboard.mjs`, which says how and why. */
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -28,74 +21,23 @@ import { gunzipSync, zstdDecompressSync } from "node:zlib";
 import { chromium, devices } from "playwright";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { DIST, ROOT, get, serveDashboard } from "./testing/dashboard.mjs";
+
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
-const ROOT = new URL("..", import.meta.url).pathname.replace(/\/$/, "");
 /** Vite as the FRONTEND resolves it: the build tested is the frontend's, and only
  *  `frontend/package.json` declares vite — so it is found from there, not from wherever this file's
  *  own lookup happens to climb to. */
 const { build } = await import(pathToFileURL(createRequire(join(ROOT, "frontend/package.json")).resolve("vite")).href);
-const DIST = join(ROOT, "frontend/dist");
-const LIVE_LISTENER = ":31416 {";
-const CADDY = process.env.CADDY_BIN || spawnSync("sh", ["-c", "command -v caddy"], { encoding: "utf8" }).stdout.trim();
 
-function freePort() {
-  return new Promise((resolve) => {
-    const s = createServer().listen(0, "127.0.0.1", () => {
-      const { port } = s.address();
-      s.close(() => resolve(port));
-    });
-  });
-}
-
-/** One GET, offering `encoding` (none at all when null): the status, the encoding answered, the body. */
-function get(port, path, encoding) {
-  return new Promise((resolve, reject) => {
-    const headers = encoding === null ? {} : { "Accept-Encoding": encoding };
-    request({ host: "127.0.0.1", port, path, headers }, (res) => {
-      const parts = [];
-      res.on("data", (b) => parts.push(b));
-      res.on("end", () => resolve({
-        status: res.statusCode, encoding: res.headers["content-encoding"] ?? null,
-        cache: res.headers["cache-control"] ?? null, body: Buffer.concat(parts),
-      }));
-    }).on("error", reject).end();
-  });
-}
-
-let dir, caddy, port, log = "";
+let served, port;
 
 beforeAll(async () => {
-  if (!CADDY) throw new Error("caddy not found — brew install caddy (the dashboard's server, ADR 0006)");
-  const config = readFileSync(join(ROOT, "deploy/Caddyfile"), "utf8");
-  // the listener moved, or this would be a second Caddy on the live UI's port
-  if (config.split(LIVE_LISTENER).length !== 2) throw new Error(`deploy/Caddyfile has no single "${LIVE_LISTENER}" to move`);
-  port = await freePort();
-  const inner = await freePort();
-  dir = mkdtempSync(join(tmpdir(), "first-load-"));
-  const front = `:${port} {\n\tbind 127.0.0.1\n\turi strip_prefix /opt\n\treverse_proxy 127.0.0.1:${inner}\n}\n`;
-  writeFileSync(join(dir, "Caddyfile"), `${config.replace(LIVE_LISTENER, `:${inner} {`)}\n${front}`);
-  caddy = spawn(CADDY, ["run", "--config", join(dir, "Caddyfile"), "--adapter", "caddyfile"], {
-    env: { ...process.env, OPTIONALITY_UI_ROOT: DIST, XDG_CONFIG_HOME: dir, XDG_DATA_HOME: dir },
-    stdio: ["ignore", "ignore", "pipe"],
-  });
-  caddy.stderr.on("data", (b) => { log += b; });
-  // a CADDY_BIN naming nothing runnable: said at once, rather than as an unhandled ENOENT and then
-  // five seconds of waiting for a server that never started
-  let failed = null;
-  caddy.on("error", (e) => { failed = e; });
-  for (let i = 0; i < 100; i++) {
-    if (failed) throw new Error(`caddy could not be started from ${CADDY}: ${failed.message}`);
-    try { if ((await get(port, "/opt/", null)).status === 200) return; } catch { /* not yet */ }
-    await new Promise((r) => setTimeout(r, 50));
-  }
-  throw new Error(`caddy did not answer on ${port}:\n${log}`);
+  served = await serveDashboard();
+  ({ port } = served);
 });
 
-afterAll(() => {
-  if (caddy?.exitCode === null) caddy.kill("SIGKILL");
-  if (dir) rmSync(dir, { recursive: true, force: true });
-});
+afterAll(() => { served?.stop(); });
 
 const assets = () => readdirSync(join(DIST, "assets"));
 const named = (prefix) => assets().filter((f) => f.startsWith(`${prefix}-`) && f.endsWith(".js"));
