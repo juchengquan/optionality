@@ -150,6 +150,10 @@ interface Timed { source: string; codes: number; ms: number; outcome: string }
  *  line together says which of them the answer waited on. Written for every answer, not only the
  *  slow ones, because a slow call is only readable against the ordinary ones; and to stdout,
  *  because it is information rather than a warning. */
+/** Each run of line breaks in a vendor's words as one space, so the answer stays ONE line and a
+ *  `grep references:` finds all of it. The log's alone: the strip keeps the words as they came. */
+const oneLine = (words: string) => words.replace(/[\r\n]+/g, " ");
+
 function timingLine(timed: Timed[]): string {
   return "references: " + timed.map(({ source, codes, ms, outcome }) =>
     `${source} ${codes} ${codes === 1 ? "code" : "codes"} ${ms} ms ${outcome}`).join(" · ");
@@ -197,7 +201,7 @@ export async function referenceReadings(
     const got = await fetchAll(codes, fetch, source);
     Object.assign(quotes, got.quotes);
     Object.assign(faults, got.faults);
-    return took(got.refused === null ? "ok" : `failed: ${got.refused}`);
+    return took(got.refused === null ? "ok" : `failed: ${oneLine(got.refused)}`);
   }));
   console.info(timingLine(timed));
   return rows.map((row) => {

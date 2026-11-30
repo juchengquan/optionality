@@ -40,6 +40,7 @@ dashboard that cannot fail, because the page it decorates must still draw.
 
 import asyncio
 import logging
+import re
 import sqlite3
 import time
 from collections.abc import Callable, Mapping
@@ -194,6 +195,15 @@ class _Timed:
     outcome: str
 
 
+_LINE_BREAKS = re.compile(r"[\r\n]+")
+
+
+def _one_line(words: str) -> str:
+    """Each run of line breaks in a vendor's words as one space, so the answer stays ONE line and a
+    `grep references:` finds all of it. The log's alone: the strip keeps the words as they came."""
+    return _LINE_BREAKS.sub(" ", words)
+
+
 def _timing_line(timed: list[_Timed]) -> str:
     """ONE line for the whole answer, not one per source: the sources are asked at once, so only the line
     together says which of them the answer waited on. Written for every answer, not only the slow ones,
@@ -250,7 +260,7 @@ async def reference_readings(
         got = await _fetch_all(codes, fetch, source)
         quotes.update(got.quotes)
         faults.update(got.faults)
-        return took("ok" if got.refused is None else f"failed: {got.refused}")
+        return took("ok" if got.refused is None else f"failed: {_one_line(got.refused)}")
 
     # in the order the rows name the sources, which is the dict's: gather keeps it
     timed = await asyncio.gather(*(one(source, codes) for source, codes in by_source.items()))
