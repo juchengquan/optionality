@@ -1193,7 +1193,12 @@ procedure is the skills'.
 
   By hand still, for a migration: `pragma table_info` of what changed, every row survived, and
   `pragma integrity_check`. A separate target, never a step of `make deploy`: a failed check after
-  the tree has moved is not a failed deploy, and what to do about it is the owner's call.
+  the tree has moved is not a failed deploy, and what to do about it is the owner's call. A live
+  run does to the service what a person opening the two pages does: each account-page run holds
+  the IB account watch while it reads (released 90 s after the last read), and each book run polls
+  `/quotes` against the moomoo budget the sweep shares. It installs nothing (no Chromium is a FAIL
+  saying to run `make playwright-chromium`), and prints neither the tailnet's name nor the home
+  directory. `HOST`, `API_PORT` and `DATA_DIR` are read only from make's command line.
 
   A change to live data is the owner's call each time: the named backup is
   `data/optionality-ts.db.bak-pre-<what>-<stamp>`, kept for good.
