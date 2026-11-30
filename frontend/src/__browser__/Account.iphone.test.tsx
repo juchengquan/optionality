@@ -57,11 +57,12 @@ describe("the account page on an iPhone", () => {
     }
   });
 
-  it("gives the way back, the refresh and the cadence each a 44pt target, the cadence 16px text", async () => {
+  it("gives the way back, the eye, the refresh and the cadence each a 44pt target, the cadence 16px text", async () => {
     await showAccount(STATES.loaded);
     const head = document.querySelector<HTMLElement>(".nx-head")!;
     const controls = [
       within(head).getByRole("link", { name: "back to the book" }),
+      within(head).getByRole("button", { name: "hide the money" }),
       within(head).getByRole("button", { name: "refresh now" }),
       screen.getByLabelText("refresh every"),
     ];

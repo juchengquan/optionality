@@ -352,7 +352,7 @@ describe.each(arrangements)("on the %s, reading the account and nothing else", (
     for (const b of page().querySelectorAll<HTMLButtonElement>("button[aria-expanded]")) fireEvent.click(b);
     // the eye, both ways: a cookie, never a request
     fireEvent.click(screen.getByRole("button", { name: "hide the money" }));
-    fireEvent.click(screen.getByRole("button", { name: "show the money" }));
+    fireEvent.click(screen.getByRole("button", { name: "hide the money" }));
     await drain();
     expect(svc.requests.every((r) => r === "GET /account")).toBe(true);
     const controls = [...page().querySelectorAll("button, input, select, textarea, form")];
@@ -595,16 +595,18 @@ describe.each(arrangements)("on the %s, the account drawn", (arrangement) => {
     const top = screen.getByRole("region", { name: "totals" });
     const net = () => within(top).getByText("net liquidation").nextElementSibling?.textContent;
     expect(net()).toBe("$250,000");
-    const hide = screen.getByRole("button", { name: "hide the money" });
-    expect(hide.getAttribute("aria-pressed")).toBe("false");
-    fireEvent.click(hide);
+    // a toggle: one name, its state in aria-pressed (pressed is hidden)
+    const eye = screen.getByRole("button", { name: "hide the money" });
+    expect(eye.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(eye);
     expect(net()).toBe("$•••");
     expect(text()).not.toMatch(/\$\d|\d,\d{3}/);
     // the book's own cookie, so the book hides its money too
     expect(document.cookie).toMatch(/(^|; )ui_privacy=on(;|$)/);
-    const show = screen.getByRole("button", { name: "show the money" });
-    expect(show.getAttribute("aria-pressed")).toBe("true");
-    fireEvent.click(show);
+    expect(screen.getByRole("button", { name: "hide the money" })).toBe(eye);
+    expect(eye.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(eye);
+    expect(eye.getAttribute("aria-pressed")).toBe("false");
     expect(net()).toBe("$250,000");
     expect(document.cookie).toMatch(/(^|; )ui_privacy=off(;|$)/);
   });
@@ -612,7 +614,7 @@ describe.each(arrangements)("on the %s, the account drawn", (arrangement) => {
   it("starts with its eye button pressed when the book's privacy setting is on", async () => {
     document.cookie = "ui_privacy=on;path=/";
     await open(arrangement, TWO_CURRENCIES);
-    expect(screen.getByRole("button", { name: "show the money" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "hide the money" }).getAttribute("aria-pressed")).toBe("true");
   });
 
   it("puts a PAPER account banner above the figures", async () => {

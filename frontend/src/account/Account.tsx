@@ -67,8 +67,9 @@ export function Account({ base }: { base: string }) {
         </a>
         <h1>Account</h1>
         <span className="nx-spacer" />
-        <Button variant="ghost" size="sm" aria-label={privacy ? "show the money" : "hide the money"}
-                aria-pressed={privacy} onClick={() => hideMoney(!privacy)}>
+        {/* a toggle: one name, its state in aria-pressed (pressed is hidden), as every toggle here */}
+        <Button variant="ghost" size="sm" aria-label="hide the money" aria-pressed={privacy}
+                onClick={() => hideMoney(!privacy)}>
           {privacy ? <EyeOff /> : <Eye />}
         </Button>
         <Button variant="ghost" size="sm" aria-label="refresh now" disabled={read.refreshing}
