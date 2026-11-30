@@ -594,7 +594,8 @@ through `typescript/package.json`'s `exports`. The library imports nothing from 
   2026-11-25), and the rest — each a table on the desk and a card
   on the phone, every figure shown in its own currency with its code beside it where that is not
   the base, each stock and option with its daily P&L (a combined row's its legs' summed, none where
-  one is missing; none in a folded heading). The book's privacy setting (`ui_privacy`) hides its money and counts as the book's. A
+  one is missing; none in a folded heading). The book's privacy setting (`ui_privacy`) hides its money and counts as the book's, and the eye
+  in the page's header switches that same cookie, so the book follows it. A
   first read that fails says the service's words and no figure; a refresh that fails after a good
   read keeps that read's figures, dimmed, under the error and "as of" its time. On the phone the
   BOOK's header drops its title "optionality" (kept for a screen reader) so its six controls fit

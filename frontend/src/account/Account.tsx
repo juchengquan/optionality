@@ -4,9 +4,10 @@
  *
  *  One arrangement or the other as the book chooses (`arrangement.ts`): a table per kind on the
  *  desk, a card per holding on the phone. Nothing on it writes anything: the cadence is a cookie,
- *  and the refresh button reads. The book's privacy setting applies here too. */
+ *  and the refresh button reads. The book's privacy setting applies here too, and the eye in the
+ *  header switches it — the same cookie, so the book follows. */
 import { useEffect, useState } from "react";
-import { ArrowLeft, RefreshCw } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, RefreshCw } from "lucide-react";
 
 import "../next.css";
 import "./account.css";
@@ -18,7 +19,7 @@ import { ErrorWords } from "../shared/ErrorWords";
 import { fetchedWords } from "../shared/format";
 import {
   ACCOUNT_REFRESHES, readAccountRefresh, readArrangement, readPrivacy, readUp, writeAccountRefresh,
-  type AccountRefresh,
+  writePrivacy, type AccountRefresh,
 } from "../shared/prefs";
 import { AccountView } from "./AccountView";
 import { useAccount } from "./useAccount";
@@ -31,8 +32,9 @@ const CADENCE_WORDS: Record<(typeof ACCOUNT_REFRESHES)[number], string> = {
 export function Account({ base }: { base: string }) {
   const [refresh, setRefresh] = useState<AccountRefresh>(readAccountRefresh);
   const [up] = useState(readUp);
-  // the book's setting, set in its Settings: the account's money hidden as the book's is
-  const [privacy] = useState(readPrivacy);
+  // the book's setting, set in its Settings or by the eye here: the account's money hidden as the
+  // book's is
+  const [privacy, setPrivacy] = useState(readPrivacy);
   const [choice] = useState(readArrangement);
   const width = useViewportWidth();
   const arrangement = arrangementFor(width, choice);
@@ -51,6 +53,11 @@ export function Account({ base }: { base: string }) {
     setRefresh(chosen);
   };
 
+  const hideMoney = (on: boolean) => {
+    writePrivacy(on);
+    setPrivacy(on);
+  };
+
   return (
     <div className="nx nx-acct" data-arrangement={arrangement} data-up={up}>
       <header className="nx-head">
@@ -60,6 +67,11 @@ export function Account({ base }: { base: string }) {
         </a>
         <h1>Account</h1>
         <span className="nx-spacer" />
+        {/* a toggle: one name, its state in aria-pressed (pressed is hidden), as every toggle here */}
+        <Button variant="ghost" size="sm" aria-label="hide the money" aria-pressed={privacy}
+                onClick={() => hideMoney(!privacy)}>
+          {privacy ? <EyeOff /> : <Eye />}
+        </Button>
         <Button variant="ghost" size="sm" aria-label="refresh now" disabled={read.refreshing}
                 onClick={() => void read.refreshNow()}>
           <RefreshCw className={read.refreshing ? "animate-spin" : undefined} />

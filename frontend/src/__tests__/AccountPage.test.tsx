@@ -344,18 +344,21 @@ describe.each(arrangements.flatMap((arrangement) => CADENCES.map((c) => ({ arran
 });
 
 describe.each(arrangements)("on the %s, reading the account and nothing else", (arrangement) => {
-  it("writes nothing: no request but the read, and no control but the cadence, the refresh and the folds", async () => {
+  it("writes nothing: no request but the read, and no control but the cadence, the refresh, the eye and the folds", async () => {
     const svc = await open(arrangement);
     fireEvent.click(refreshButton());
     await until(() => expect(svc.reads()).toBe(2));
     // every fold and every combined row pressed, and still only the read
     for (const b of page().querySelectorAll<HTMLButtonElement>("button[aria-expanded]")) fireEvent.click(b);
+    // the eye, both ways: a cookie, never a request
+    fireEvent.click(screen.getByRole("button", { name: "hide the money" }));
+    fireEvent.click(screen.getByRole("button", { name: "hide the money" }));
     await drain();
     expect(svc.requests.every((r) => r === "GET /account")).toBe(true);
     const controls = [...page().querySelectorAll("button, input, select, textarea, form")];
     const named = controls.filter((el) => !el.hasAttribute("aria-expanded"))
       .map((el) => el.getAttribute("aria-label") ?? el.id ?? el.tagName);
-    expect(named).toEqual(["refresh now", "nx-acct-refresh"]);
+    expect(named).toEqual(["hide the money", "refresh now", "nx-acct-refresh"]);
     // the rest fold or open what is drawn: three sections, two underlyings and one combined row
     const folds = controls.filter((el) => el.hasAttribute("aria-expanded"));
     expect(folds.every((el) => el.tagName === "BUTTON" && el.getAttribute("type") === "button")).toBe(true);
@@ -585,6 +588,33 @@ describe.each(arrangements)("on the %s, the account drawn", (arrangement) => {
     expect(short.querySelector('[data-fig="daily"]')?.textContent).toBe("$•••");
     // no amount anywhere on the page
     expect(text()).not.toMatch(/\$\d|\d,\d{3}/);
+  });
+
+  it("hides and shows the money from its own eye button, as the book's privacy setting", async () => {
+    await open(arrangement, TWO_CURRENCIES);
+    const top = screen.getByRole("region", { name: "totals" });
+    const net = () => within(top).getByText("net liquidation").nextElementSibling?.textContent;
+    expect(net()).toBe("$250,000");
+    // a toggle: one name, its state in aria-pressed (pressed is hidden)
+    const eye = screen.getByRole("button", { name: "hide the money" });
+    expect(eye.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(eye);
+    expect(net()).toBe("$•••");
+    expect(text()).not.toMatch(/\$\d|\d,\d{3}/);
+    // the book's own cookie, so the book hides its money too
+    expect(document.cookie).toMatch(/(^|; )ui_privacy=on(;|$)/);
+    expect(screen.getByRole("button", { name: "hide the money" })).toBe(eye);
+    expect(eye.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(eye);
+    expect(eye.getAttribute("aria-pressed")).toBe("false");
+    expect(net()).toBe("$250,000");
+    expect(document.cookie).toMatch(/(^|; )ui_privacy=off(;|$)/);
+  });
+
+  it("starts with its eye button pressed when the book's privacy setting is on", async () => {
+    document.cookie = "ui_privacy=on;path=/";
+    await open(arrangement, TWO_CURRENCIES);
+    expect(screen.getByRole("button", { name: "hide the money" }).getAttribute("aria-pressed")).toBe("true");
   });
 
   it("puts a PAPER account banner above the figures", async () => {
