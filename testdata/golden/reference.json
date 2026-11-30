@@ -140,7 +140,7 @@
       "name": "float noise never reaches the page",
       "args": [
         {
-          "mid_price": 20.15
+          "mid_price": 20.150000000000997
         }
       ],
       "expect": {
@@ -327,7 +327,7 @@
       "name": "a close that stands is rounded",
       "args": [
         {
-          "prev_close_price": 20.15
+          "prev_close_price": 20.150000000000997
         },
         true
       ],

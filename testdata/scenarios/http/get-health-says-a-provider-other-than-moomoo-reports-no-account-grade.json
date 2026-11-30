@@ -52,7 +52,7 @@
             "reason": "this Provider reports no account grade"
           }
         },
-        "golden_cases": "445ea4b2a18f",
+        "golden_cases": "711911d562c8",
         "monitor": {
           "last_sweep_at": null,
           "last_sweep_ok": true,

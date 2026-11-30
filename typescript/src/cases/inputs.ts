@@ -764,7 +764,8 @@ export const INPUTS: Record<string, CaseInput[]> = {
     { fn: "referenceFigure", name: "a figure that is not a number", args: [{ mid_price: "758.73" }] },
     { fn: "referenceFigure", name: "an infinite figure", args: [{ mid_price: Infinity }] },
     { fn: "referenceFigure", name: "a negative figure is not a price", args: [{ mid_price: -1, last_price: 2 }] },
-    { fn: "referenceFigure", name: "float noise never reaches the page", args: [{ mid_price: 20.15 }] },
+    // noise round4 removes, so a figure left unrounded fails the case rather than passing it by luck
+    { fn: "referenceFigure", name: "float noise never reaches the page", args: [{ mid_price: 20.15 + 1e-12 }] },
     { fn: "referenceFigure", name: "the change is a fraction of the close",
       args: [{ mid_price: 758.73, prev_close_price: 755.72 }] },
     { fn: "referenceFigure", name: "a day down", args: [{ mid_price: 750, prev_close_price: 755.72 }] },
@@ -791,7 +792,8 @@ export const INPUTS: Record<string, CaseInput[]> = {
     { fn: "referenceFigure", name: "a zero close does not stand", args: [{ prev_close_price: 0 }, true] },
     { fn: "referenceFigure", name: "a close that is not a number does not stand",
       args: [{ prev_close_price: "7412.63" }, true] },
-    { fn: "referenceFigure", name: "a close that stands is rounded", args: [{ prev_close_price: 20.15 }, true] },
+    { fn: "referenceFigure", name: "a close that stands is rounded",
+      args: [{ prev_close_price: 20.15 + 1e-12 }, true] },
     { fn: "referenceFigure", name: "no quote at all is nothing, close or no close", args: [null, true] },
   ],
   position: [

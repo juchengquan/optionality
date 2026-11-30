@@ -29,7 +29,9 @@ export function referenceTitle(reference: Reference): string {
   return `${name} (${[reference.source, ...said].join(", ")})`;
 }
 
-/** What the vendor said about how fresh the figure is — nothing where it said nothing.
+/** What the vendor said about how fresh the figure is — nothing where it said nothing. One
+ *  exception is the service's own word: where an IB Gateway index sent only its close, the service
+ *  lets the close stand and calls it `last_known` itself, since IB's grade says live (#492).
  *
  *  Two independent facts rather than one scale (ADR 0019): `delayed` is about the subscription and
  *  will not change during the day; `last_known` is about right now. Either can be true without the
