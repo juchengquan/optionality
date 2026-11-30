@@ -63,6 +63,9 @@ interface Fetched {
    *  to three different places: a code the Provider does not know is a typo, a refusal is the
    *  Provider's own sentence, and a silent omission is neither. */
   faults: Record<string, string>;
+  /** The words the whole batch was refused with, or null where it answered — what the log says,
+   *  whatever the retries one code at a time then came back with. */
+  refused: string | null;
 }
 
 /** A vendor's own claim about freshness, or null where it made none. Null and false are
@@ -98,6 +101,9 @@ export type Sources = Readonly<Record<string, QuoteFetcher>>;
 export const noClient = (source: string) => `no ${source} client in this build`;
 const NO_PRICE = "the quote carries no price";
 
+/** What a call threw, in its own words. */
+const words = (err: unknown) => err instanceof Error ? err.message : String(err);
+
 /** One bounded batch, and on a THROW one call per Reference.
  *
  *  Bounded by the number of References, which is the whole reason the retry lives here rather than
@@ -116,10 +122,12 @@ async function fetchAll(codes: string[], fetch: QuoteFetcher, source: string): P
     // the vendor that was asked, which is what the strip shows beside the dash
     for (const code of unknown) faults[code] = unknownCode(source);
   };
+  let refused: string | null = null;
   try {
     const batch = await fetch(codes);
     take(batch.records, batch.unknown);
-  } catch {
+  } catch (err) {
+    refused = words(err);
     for (const code of codes) {
       try {
         const one = await fetch([code]);
@@ -128,20 +136,34 @@ async function fetchAll(codes: string[], fetch: QuoteFetcher, source: string): P
         // the Provider's own sentence, because it is what distinguishes a gateway that could not be
         // reached from one that answered and declined the security — the same distinction ADR 0018
         // corrected in `verifyContracts`
-        faults[code] = err instanceof Error ? err.message : String(err);
+        faults[code] = words(err);
       }
     }
   }
-  return { quotes, faults };
+  return { quotes, faults, refused };
 }
 
-/** Every Reference with its live figure, in the order they were added.
+/** How long one source took and what it came to, for the log line (#489). */
+interface Timed { source: string; codes: number; ms: number; outcome: string }
+
+/** ONE line for the whole answer, not one per source: the sources are asked at once, so only the
+ *  line together says which of them the answer waited on. Written for every answer, not only the
+ *  slow ones, because a slow call is only readable against the ordinary ones; and to stdout,
+ *  because it is information rather than a warning. */
+function timingLine(timed: Timed[]): string {
+  return "references: " + timed.map(({ source, codes, ms, outcome }) =>
+    `${source} ${codes} ${codes === 1 ? "code" : "codes"} ${ms} ms ${outcome}`).join(" · ");
+}
+
+/** Every Reference with its live figure, in the order they were added, and one line in the log
+ *  saying how long each source took (#489).
  *
  *  Takes the port rather than `Deps` so that it can be exercised without an app, as
- *  `watchlistQuotes` is.
+ *  `watchlistQuotes` is. `clock` is milliseconds on a monotonic clock, replaceable by a test: the
+ *  service's `deps.now` is a wall clock, and a wall clock stepped mid-call would time it wrong.
  */
 export async function referenceReadings(
-  db: DatabaseSync, sources: Sources,
+  db: DatabaseSync, sources: Sources, clock: () => number = () => performance.now(),
 ): Promise<ReferenceEntry[]> {
   const rows = listReferences(db);
   // no call at all for an empty list: the dashboard polls this every 15 seconds per open tab, and
@@ -160,18 +182,24 @@ export async function referenceReadings(
 
   const quotes: Record<string, Quote> = {};
   const faults: Record<string, string> = {};
-  await Promise.all([...bySource].map(async ([source, codes]) => {
+  // in the order the rows name the sources, which is the Map's: Promise.all keeps it
+  const timed = await Promise.all([...bySource].map(async ([source, codes]): Promise<Timed> => {
+    const start = clock();
+    const took = (outcome: string) =>
+      ({ source, codes: codes.length, ms: Math.round(clock() - start), outcome });
     const fetch = sources[source];
     if (!fetch) {
       // containment between sources: a vendor with no client takes its own rows down and nobody
       // else's. The same argument that gave References a call of their own, one level up.
       for (const code of codes) faults[code] = noClient(source);
-      return;
+      return took("no client");
     }
     const got = await fetchAll(codes, fetch, source);
     Object.assign(quotes, got.quotes);
     Object.assign(faults, got.faults);
+    return took(got.refused === null ? "ok" : `failed: ${got.refused}`);
   }));
+  console.info(timingLine(timed));
   return rows.map((row) => {
     const quote = quotes[row.code] ?? null;
     const reading = referenceFigure(quote);

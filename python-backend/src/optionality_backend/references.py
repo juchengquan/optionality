@@ -29,21 +29,30 @@ dashboard that cannot fail, because the page it decorates must still draw.
 - A vendor's freshness claim is a boolean only if it is `bool`, and a minute count a number only if it is
   not one: `typeof x === "boolean"` refuses 1, and `typeof x === "number"` refuses `true`, where Python's
   `isinstance(True, int)` takes it.
+- The clock that times each source (#489) is a keyword-only `clock=`, milliseconds on
+  `time.monotonic`, where the TypeScript's is a third parameter defaulting to `performance.now()`; a
+  whole millisecond is `optionality.js.math_round`, `Math.round`, which rounds a half up where Python's
+  `round` rounds it to even.
 - A record is keyed by `str(record.get("code"))`, `String(record.code)`, as `optionality.quote`'s
   `display_records` keys one; and "a quote arrived" is `is not None`, because a JavaScript object is
   truthy however empty it is.
 """
 
 import asyncio
+import logging
 import sqlite3
-from collections.abc import Mapping
+import time
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
+from optionality.js import js_string, math_round
 from optionality.quote import Quote
 from optionality.reference import reference_figure
 
 from .db.queries import list_references
 from .ports import QuoteFetcher
+
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -88,6 +97,9 @@ class _Fetched:
     #: three different places: a code the Provider does not know is a typo, a refusal is the Provider's
     #: own sentence, and a silent omission is neither.
     faults: dict[str, str]
+    #: The words the whole batch was refused with, or None where it answered — what the log says,
+    #: whatever the retries one code at a time then came back with.
+    refused: str | None = None
 
 
 def _flag(quote: Quote | None, key: str) -> bool | None:
@@ -158,7 +170,8 @@ async def _fetch_all(codes: list[str], fetch: QuoteFetcher, source: str) -> _Fet
     try:
         batch = await fetch(codes)
         take(batch.records, batch.unknown)
-    except Exception:  # noqa: BLE001 — the TypeScript's bare `catch`: whatever refused the batch, ask one by one
+    except Exception as refused:  # noqa: BLE001 — the TypeScript's `catch`: whatever refused the batch, ask one by one
+        got.refused = str(refused)
         for code in codes:
             try:
                 one = await fetch([code])
@@ -171,11 +184,39 @@ async def _fetch_all(codes: list[str], fetch: QuoteFetcher, source: str) -> _Fet
     return got
 
 
-async def reference_readings(db: sqlite3.Connection, sources: Sources) -> list[ReferenceEntry]:
-    """Every Reference with its live figure, in the order they were added.
+@dataclass(frozen=True)
+class _Timed:
+    """How long one source took and what it came to, for the log line (#489)."""
+
+    source: str
+    codes: int
+    ms: float
+    outcome: str
+
+
+def _timing_line(timed: list[_Timed]) -> str:
+    """ONE line for the whole answer, not one per source: the sources are asked at once, so only the line
+    together says which of them the answer waited on. Written for every answer, not only the slow ones,
+    because a slow call is only readable against the ordinary ones; and to stdout, because it is
+    information rather than a warning."""
+    return "references: " + " · ".join(
+        f"{t.source} {t.codes} {'code' if t.codes == 1 else 'codes'} {js_string(t.ms)} ms {t.outcome}" for t in timed
+    )
+
+
+def _monotonic_ms() -> float:
+    return time.monotonic() * 1000
+
+
+async def reference_readings(
+    db: sqlite3.Connection, sources: Sources, *, clock: Callable[[], float] = _monotonic_ms
+) -> list[ReferenceEntry]:
+    """Every Reference with its live figure, in the order they were added, and one line in the log saying
+    how long each source took (#489).
 
     Takes the port rather than `Deps` so that it can be exercised without an app, as `watchlist_quotes`
-    is.
+    is. `clock` is milliseconds on a monotonic clock, replaceable by a test: the service's `deps.now` is a
+    wall clock, and a wall clock stepped mid-call would time it wrong.
     """
     rows = list_references(db)
     # no call at all for an empty list: the dashboard polls this every 15 seconds per open tab, and a
@@ -193,19 +234,27 @@ async def reference_readings(db: sqlite3.Connection, sources: Sources) -> list[R
     quotes: dict[str, Quote] = {}
     faults: dict[str, str] = {}
 
-    async def one(source: str, codes: list[str]) -> None:
+    async def one(source: str, codes: list[str]) -> _Timed:
+        start = clock()
+
+        def took(outcome: str) -> _Timed:
+            return _Timed(source, len(codes), math_round(clock() - start), outcome)
+
         fetch = sources.get(source)
         if fetch is None:
             # containment between sources: a vendor with no client takes its own rows down and nobody
             # else's. The same argument that gave References a call of their own, one level up.
             for code in codes:
                 faults[code] = no_client(source)
-            return
+            return took("no client")
         got = await _fetch_all(codes, fetch, source)
         quotes.update(got.quotes)
         faults.update(got.faults)
+        return took("ok" if got.refused is None else f"failed: {got.refused}")
 
-    await asyncio.gather(*(one(source, codes) for source, codes in by_source.items()))
+    # in the order the rows name the sources, which is the dict's: gather keeps it
+    timed = await asyncio.gather(*(one(source, codes) for source, codes in by_source.items()))
+    log.info(_timing_line(list(timed)))
 
     out = []
     for row in rows:

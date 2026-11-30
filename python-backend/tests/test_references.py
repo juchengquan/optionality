@@ -12,6 +12,7 @@ What only the Python can get wrong is at the end.
 """
 
 import asyncio
+import logging
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -317,6 +318,75 @@ class TestAFetchThatThrew:
         p = pricing({})
         await reference_readings(db, {"moomoo": p.fetch})
         assert p.calls == [["US.NOPE"]]
+
+
+class TestTheLogSaysHowLongEachSourceTook:
+    """#489. One line per answer rather than one per source: the sources are asked at once, so only the
+    line together says which of them the answer waited on.
+
+    The TypeScript moves its clock between gates the test opens, and waits a timer's turn for a settled
+    source to have been timed; here the fakes move it themselves, in an order the loop cannot change: the
+    failing source's retry wakes the slow one, and nothing is awaited between that retry raising and the
+    failing source reading the clock."""
+
+    @staticmethod
+    def said(caplog: pytest.LogCaptureFixture) -> list[str]:
+        return [r.getMessage() for r in caplog.records if r.getMessage().startswith("references:")]
+
+    async def test_writes_each_source_s_codes_time_and_outcome_in_the_order_the_rows_name_them(
+        self, db, caplog: pytest.LogCaptureFixture
+    ):
+        add(db, id="r1".ljust(32, "0"), code="SPX", source="ibkr", created_at="2026-11-08 00:00:01.000000")
+        add(db, id="r2".ljust(32, "0"), code="^VIX", source="yahoo", created_at="2026-11-08 00:00:02.000000")
+        t = 1000.0
+        retried = asyncio.Event()
+        asked: list[list[str]] = []
+
+        async def ibkr(codes: list[str]) -> Batch:
+            nonlocal t
+            await retried.wait()
+            t = 1512.6
+            return Batch(records=[{"code": "SPX", "last_price": 7376.86}], unknown=[])
+
+        # the batch and its one retry both refuse, as a vendor that is down does
+        async def yahoo(codes: list[str]) -> Batch:
+            nonlocal t
+            asked.append(list(codes))
+            t = 1230.4
+            if len(asked) == 2:
+                retried.set()
+            raise RuntimeError("Too Many Requests")
+
+        with caplog.at_level(logging.INFO, logger="optionality_backend.references"):
+            await reference_readings(db, {"ibkr": ibkr, "yahoo": yahoo}, clock=lambda: t)
+        # whole milliseconds, from each source's start to its end, the retry included
+        assert self.said(caplog) == [
+            "references: ibkr 1 code 513 ms ok · yahoo 1 code 230 ms failed: Too Many Requests"
+        ]
+        assert [r.levelno for r in caplog.records] == [logging.INFO]
+
+    async def test_counts_codes_in_the_plural_and_says_which_source_this_build_cannot_reach(
+        self, db, caplog: pytest.LogCaptureFixture
+    ):
+        add(db, id="r1".ljust(32, "0"), code="US.SPY", source="moomoo", created_at="2026-11-08 00:00:01.000000")
+        add(db, id="r2".ljust(32, "0"), code="SPX", source="ibkr", created_at="2026-11-08 00:00:02.000000")
+        add(db, id="r3".ljust(32, "0"), code="US.QQQ", source="moomoo", created_at="2026-11-08 00:00:03.000000")
+        with caplog.at_level(logging.INFO, logger="optionality_backend.references"):
+            await reference_readings(db, {"moomoo": pricing({"US.SPY": SPY, "US.QQQ": QQQ}).fetch}, clock=lambda: 0)
+        assert self.said(caplog) == ["references: moomoo 2 codes 0 ms ok · ibkr 1 code 0 ms no client"]
+
+    async def test_calls_a_batch_that_answered_with_unknown_codes_ok_an_unknown_code_is_an_answer(
+        self, db, caplog: pytest.LogCaptureFixture
+    ):
+        add(db, code="US.NOPE", label=None)
+        with caplog.at_level(logging.INFO, logger="optionality_backend.references"):
+            await reference_readings(db, {"moomoo": pricing({}).fetch}, clock=lambda: 0)
+        assert self.said(caplog) == ["references: moomoo 1 code 0 ms ok"]
+
+    async def test_logs_nothing_when_there_are_no_references(self, db, caplog: pytest.LogCaptureFixture):
+        with caplog.at_level(logging.INFO, logger="optionality_backend.references"):
+            await reference_readings(db, {"moomoo": pricing({}).fetch}, clock=lambda: 0)
+        assert caplog.records == []
 
 
 class TestWhatOnlyThePythonCanGetWrong:

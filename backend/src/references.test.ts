@@ -5,7 +5,7 @@
  *  a Reference never shares the `/quotes` batch, and a Reference that cannot be priced costs the
  *  others nothing.
  */
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { DatabaseSync } from "node:sqlite";
 
@@ -330,6 +330,77 @@ describe("a fetch that THREW", () => {
     const { fetch, calls } = pricing({});
     await referenceReadings(h.db, { moomoo: fetch });
     expect(calls).toEqual([["US.NOPE"]]);
+    h.close();
+  });
+});
+
+describe("the log says how long each source took (#489)", () => {
+  // one line per answer rather than one per source: the sources are asked at once, so only the
+  // line together says which of them the answer waited on
+  const said = () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    return () => info.mock.calls.map((call) => call.join(" ")).filter((l) => l.startsWith("references:"));
+  };
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  /** A gate a fetch waits at until the test opens it, so the clock can be moved in between. */
+  const held = () => {
+    let open!: () => void;
+    const gate = new Promise<void>((resolve) => { open = resolve; });
+    return { gate, open: () => open() };
+  };
+  /** Every microtask and the timers' turn after them: a settled fetch has been timed by then. */
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  it("writes each source's codes, time and outcome, in the order the rows name them", async () => {
+    const h = harness();
+    add(h.db, { id: "r1".padEnd(32, "0"), code: "SPX", source: "ibkr", created_at: "2026-11-08 00:00:01.000000" });
+    add(h.db, { id: "r2".padEnd(32, "0"), code: "^VIX", source: "yahoo", created_at: "2026-11-08 00:00:02.000000" });
+    const lines = said();
+    let t = 1000;
+    const ibkrGate = held(), yahooGate = held();
+    const ibkr: QuoteFetcher = async () => {
+      await ibkrGate.gate;
+      return { records: [{ code: "SPX", last_price: 7376.86 }], unknown: [] };
+    };
+    // the batch and its one retry both refuse, as a vendor that is down does
+    const yahoo: QuoteFetcher = async () => { await yahooGate.gate; throw new Error("Too Many Requests"); };
+
+    const answer = referenceReadings(h.db, { ibkr, yahoo }, () => t);
+    t = 1230.4; yahooGate.open(); await settle();
+    t = 1512.6; ibkrGate.open();
+    await answer;
+
+    // whole milliseconds, from each source's start to its end, the retry included
+    expect(lines()).toEqual(["references: ibkr 1 code 513 ms ok · yahoo 1 code 230 ms failed: Too Many Requests"]);
+    h.close();
+  });
+
+  it("counts codes in the plural and says which source this build cannot reach", async () => {
+    const h = harness();
+    add(h.db, { id: "r1".padEnd(32, "0"), code: "US.SPY", source: "moomoo", created_at: "2026-11-08 00:00:01.000000" });
+    add(h.db, { id: "r2".padEnd(32, "0"), code: "SPX", source: "ibkr", created_at: "2026-11-08 00:00:02.000000" });
+    add(h.db, { id: "r3".padEnd(32, "0"), code: "US.QQQ", source: "moomoo", created_at: "2026-11-08 00:00:03.000000" });
+    const lines = said();
+    await referenceReadings(h.db, { moomoo: pricing({ "US.SPY": SPY, "US.QQQ": QQQ }).fetch }, () => 0);
+    expect(lines()).toEqual(["references: moomoo 2 codes 0 ms ok · ibkr 1 code 0 ms no client"]);
+    h.close();
+  });
+
+  it("calls a batch that answered with unknown codes ok: an unknown code is an answer", async () => {
+    const h = harness();
+    add(h.db, { code: "US.NOPE", label: null });
+    const lines = said();
+    await referenceReadings(h.db, { moomoo: pricing({}).fetch }, () => 0);
+    expect(lines()).toEqual(["references: moomoo 1 code 0 ms ok"]);
+    h.close();
+  });
+
+  it("logs nothing when there are no References", async () => {
+    const h = harness();
+    const lines = said();
+    await referenceReadings(h.db, { moomoo: pricing({}).fetch }, () => 0);
+    expect(lines()).toEqual([]);
     h.close();
   });
 });
