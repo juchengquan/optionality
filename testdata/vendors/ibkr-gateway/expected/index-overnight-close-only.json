@@ -1,0 +1,25 @@
+{
+  "conversation": "index-overnight-close-only",
+  "provenance": "constructed",
+  "client": "typescript/src/vendors/ibkr/client.ts",
+  "config": {
+    "clientId": 31419,
+    "connectTimeoutMs": 1000,
+    "requestTimeoutMs": 1000,
+    "quietMs": 250
+  },
+  "ask": [
+    "SPX"
+  ],
+  "expect": {
+    "records": [
+      {
+        "code": "SPX",
+        "delayed": false,
+        "last_known": false,
+        "prev_close_price": 7412.63
+      }
+    ],
+    "unknown": []
+  }
+}

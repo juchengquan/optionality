@@ -1,0 +1,126 @@
+{
+  "name": "GET /references reads an IB Gateway index's close as its last known figure where no price came",
+  "world": {
+    "clock": "2026-11-10T10:40:00.000Z",
+    "settings": {
+      "API_TOKEN": "tok",
+      "DISPLAY_TZ": "Asia/Singapore",
+      "MONITOR_INTERVAL_SECONDS": "15",
+      "TELEGRAM_BOT_TOKEN": "t",
+      "TELEGRAM_CHAT_ID": "42"
+    },
+    "provider": {
+      "name": "moomoo",
+      "reachable": true,
+      "quote_grade": {
+        "us_option": null,
+        "realtime": null,
+        "read_at": null,
+        "failure": null
+      },
+      "down": null,
+      "rejects": {},
+      "unknown": [],
+      "quotes": {}
+    },
+    "sources": {
+      "ibkr": {
+        "down": null,
+        "rejects": {},
+        "unknown": [],
+        "quotes": {
+          "SPX": {
+            "delayed": false,
+            "last_known": false,
+            "prev_close_price": 7412.63
+          },
+          "US.SPXW261218C8100000": {
+            "delayed": false,
+            "last_known": false,
+            "prev_close_price": 3.65
+          }
+        }
+      }
+    },
+    "telegram": "up",
+    "sweeps": [],
+    "tables": {
+      "positions": [],
+      "monitors": [],
+      "monitor_positions": [],
+      "position_samples": [],
+      "watch_samples": [],
+      "reference_securities": [
+        {
+          "id": "ref-1",
+          "code": "SPX",
+          "label": "SPX",
+          "source": "ibkr",
+          "created_at": "2026-11-02 14:30:00.000000"
+        },
+        {
+          "id": "ref-2",
+          "code": "US.SPXW261218C8100000",
+          "label": null,
+          "source": "ibkr",
+          "created_at": "2026-11-02 14:31:00.000000"
+        }
+      ],
+      "sweep_interval": []
+    }
+  },
+  "request": {
+    "method": "GET",
+    "path": "/references",
+    "headers": {
+      "Authorization": "Bearer tok"
+    },
+    "body": null
+  },
+  "expect": {
+    "response": {
+      "status": 200,
+      "body": [
+        {
+          "id": "ref-1",
+          "code": "SPX",
+          "label": "SPX",
+          "source": "ibkr",
+          "name": null,
+          "figure": 7412.63,
+          "field": "prev_close_price",
+          "change": null,
+          "error": null,
+          "delayed": false,
+          "last_known": true,
+          "delayed_by_minutes": null,
+          "fetched_at": "2026-11-10 18:40:00+08:00"
+        },
+        {
+          "id": "ref-2",
+          "code": "US.SPXW261218C8100000",
+          "label": null,
+          "source": "ibkr",
+          "name": null,
+          "figure": null,
+          "field": null,
+          "change": null,
+          "error": "the quote carries no price",
+          "delayed": false,
+          "last_known": false,
+          "delayed_by_minutes": null,
+          "fetched_at": "2026-11-10 18:40:00+08:00"
+        }
+      ]
+    },
+    "rows": {},
+    "calls": {
+      "ibkr": [
+        [
+          "SPX",
+          "US.SPXW261218C8100000"
+        ]
+      ]
+    }
+  }
+}

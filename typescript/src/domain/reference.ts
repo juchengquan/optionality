@@ -29,7 +29,8 @@ import { round4, type Quote } from "./quote.ts";
 export interface ReferenceReading {
   /** the figure, rounded, or null where neither field arrived */
   figure: number | null;
-  /** "mid_price" | "last_price", or null when there is no figure */
+  /** "mid_price" | "last_price", "prev_close_price" where a close stands (#492), or null when
+   *  there is no figure */
   field: string | null;
   /** the move against the previous close, as a FRACTION of it, or null.
    *
@@ -59,13 +60,24 @@ function price(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
 }
 
-/** One Reference's reading, or nothing at all. */
-export function referenceFigure(quote: Quote | null): ReferenceReading {
+/** The field a close that stands is read from, and what `field` then says (#492). */
+export const CLOSE_FIELD = "prev_close_price";
+
+/** One Reference's reading, or nothing at all.
+ *
+ *  @param closeStands whether the previous close stands as the figure where neither a mid nor a
+ *  last came (#492). IB Gateway's index stream outside the regular session sends its close and
+ *  nothing else — measured for SPX on 2026-11-30 — so without it the index is a dash every night
+ *  while Yahoo's row beside it shows that same close. Its `field` says it is the close and its
+ *  `change` is null: a close measured against itself is no move. A price that came always wins.
+ *  The caller says when, because which vendor sends a close alone is not a fact a quote carries.
+ */
+export function referenceFigure(quote: Quote | null, closeStands = false): ReferenceReading {
   if (!quote) return NOTHING;
+  const previous = price(quote[CLOSE_FIELD]);
   for (const field of FIELDS) {
     const raw = price(quote[field]);
     if (raw === null) continue;
-    const previous = price(quote.prev_close_price);
     return {
       figure: round4(raw),
       field,
@@ -73,6 +85,9 @@ export function referenceFigure(quote: Quote | null): ReferenceReading {
       // measured from the last trade would be a pair of numbers that cannot both be true
       change: previous === null ? null : (raw - previous) / previous,
     };
+  }
+  if (closeStands && previous !== null) {
+    return { figure: round4(previous), field: CLOSE_FIELD, change: null };
   }
   return NOTHING;
 }

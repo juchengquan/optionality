@@ -1,6 +1,8 @@
 {
   "module": "reference",
-  "constants": {},
+  "constants": {
+    "CLOSE_FIELD": "prev_close_price"
+  },
   "cases": [
     {
       "fn": "referenceFigure",
@@ -235,6 +237,117 @@
         "figure": 750,
         "field": "last_price",
         "change": -0.007568940877573741
+      }
+    },
+    {
+      "fn": "referenceFigure",
+      "name": "an index's close stands where no price came, with no move",
+      "args": [
+        {
+          "code": "SPX",
+          "delayed": false,
+          "last_known": false,
+          "prev_close_price": 7412.63
+        },
+        true
+      ],
+      "expect": {
+        "figure": 7412.63,
+        "field": "prev_close_price",
+        "change": null
+      }
+    },
+    {
+      "fn": "referenceFigure",
+      "name": "a close alone is no figure where it is not asked to stand",
+      "args": [
+        {
+          "code": "SPX",
+          "delayed": false,
+          "last_known": false,
+          "prev_close_price": 7412.63
+        },
+        false
+      ],
+      "expect": {
+        "figure": null,
+        "field": null,
+        "change": null
+      }
+    },
+    {
+      "fn": "referenceFigure",
+      "name": "a last price wins over a close that would stand",
+      "args": [
+        {
+          "code": "SPX",
+          "last_price": 7420.5,
+          "prev_close_price": 7412.63
+        },
+        true
+      ],
+      "expect": {
+        "figure": 7420.5,
+        "field": "last_price",
+        "change": 0.0010617014473944997
+      }
+    },
+    {
+      "fn": "referenceFigure",
+      "name": "a zero close does not stand",
+      "args": [
+        {
+          "prev_close_price": 0
+        },
+        true
+      ],
+      "expect": {
+        "figure": null,
+        "field": null,
+        "change": null
+      }
+    },
+    {
+      "fn": "referenceFigure",
+      "name": "a close that is not a number does not stand",
+      "args": [
+        {
+          "prev_close_price": "7412.63"
+        },
+        true
+      ],
+      "expect": {
+        "figure": null,
+        "field": null,
+        "change": null
+      }
+    },
+    {
+      "fn": "referenceFigure",
+      "name": "a close that stands is rounded",
+      "args": [
+        {
+          "prev_close_price": 20.15
+        },
+        true
+      ],
+      "expect": {
+        "figure": 20.15,
+        "field": "prev_close_price",
+        "change": null
+      }
+    },
+    {
+      "fn": "referenceFigure",
+      "name": "no quote at all is nothing, close or no close",
+      "args": [
+        null,
+        true
+      ],
+      "expect": {
+        "figure": null,
+        "field": null,
+        "change": null
       }
     }
   ]

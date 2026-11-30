@@ -111,3 +111,37 @@ describe("the change against the previous close", () => {
     expect(r.change).toBe((750 - 755.72) / 755.72);
   });
 });
+
+/** IB Gateway's SPX stream outside the regular session sends its previous close and nothing else
+ *  (#492's probe, 2026-11-30), so the index read as a dash every night. Asked to, the close stands
+ *  as the figure: said as the close it is, with no move, because a close against itself is none. */
+describe("a close that stands where no price came (#492)", () => {
+  const overnight = { code: "SPX", delayed: false, last_known: false, prev_close_price: 7412.63 };
+
+  it("is the figure, from the close, with no move", () => {
+    expect(referenceFigure(overnight, true))
+      .toEqual({ figure: 7412.63, field: "prev_close_price", change: null });
+  });
+
+  it("stands only where asked: a close alone is no figure otherwise", () => {
+    expect(referenceFigure(overnight)).toEqual({ figure: null, field: null, change: null });
+  });
+
+  it("never replaces a price that came", () => {
+    // a last price always wins, and a mid wins over it as it always has
+    expect(referenceFigure({ ...overnight, last_price: 7420.5 }, true).field).toBe("last_price");
+    expect(referenceFigure({ ...overnight, mid_price: 7421, last_price: 7420.5 }, true).field)
+      .toBe("mid_price");
+  });
+
+  it("is not a figure where the close is not a price either", () => {
+    for (const close of [0, -1, "7412.63", Infinity, undefined]) {
+      expect(referenceFigure({ ...overnight, prev_close_price: close }, true))
+        .toEqual({ figure: null, field: null, change: null });
+    }
+  });
+
+  it("is rounded as every figure is", () => {
+    expect(referenceFigure({ prev_close_price: 20.15 + 1e-12 }, true).figure).toBe(20.15);
+  });
+});

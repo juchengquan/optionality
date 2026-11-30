@@ -21,7 +21,8 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import { listReferences } from "./db/queries/index.ts";
-import { referenceFigure } from "optionality/domain/reference";
+import { parseSpxCode } from "optionality/domain/contract";
+import { CLOSE_FIELD, referenceFigure } from "optionality/domain/reference";
 import type { Quote } from "optionality/domain/quote";
 import type { QuoteFetcher } from "optionality/quotes";
 
@@ -37,7 +38,8 @@ export interface ReferenceEntry {
   /** the Security's own name, as the Provider gives it; null where no quote arrived */
   name: string | null;
   figure: number | null;
-  /** which field the figure came from, so the page can say which number it is showing */
+  /** which field the figure came from, so the page can say which number it is showing —
+   *  `prev_close_price` where an IB Gateway index's close stands (#492) */
   field: string | null;
   change: number | null;
   /** why there is no figure, or null. A dash on the page and nothing more: never a notice, never
@@ -48,7 +50,7 @@ export interface ReferenceEntry {
    *  would read as "it told us this is live" (ADR 0019). */
   delayed: boolean | null;
   /** Whether the vendor is serving the most recent value it holds rather than an updating one.
-   *  Null for the same reason. */
+   *  Null for the same reason. True, by the service's own word, where a close stands (#492). */
   last_known: boolean | null;
   /** How late, in minutes, where the vendor STATES it. Yahoo reports `exchangeDataDelayedBy`;
    *  IBKR reports a tier and no duration, so the strip says "15m late" for one and "delayed" for
@@ -100,6 +102,17 @@ export type Sources = Readonly<Record<string, QuoteFetcher>>;
  *  creation with the same sentence, and two copies of one wording drift. */
 export const noClient = (source: string) => `no ${source} client in this build`;
 const NO_PRICE = "the quote carries no price";
+
+/** Whether a Reference's previous close stands as its figure where no price came (#492): an IB
+ *  Gateway INDEX, whose stream outside the regular session sends its close and nothing else —
+ *  measured for SPX on 2026-11-30, at IB's LIVE grade. Asked by the row rather than the quote,
+ *  because which vendor sends a close alone is not a fact a quote carries, and an index because
+ *  that is what was measured and decided: an option, or another vendor's quote, keeps its dash.
+ *  The code is an index exactly where it is no option code, which is how the client itself tells
+ *  the two apart (`ibkr/contract.ts`). */
+function closeStands(row: { source: string; code: string }): boolean {
+  return row.source === "ibkr" && parseSpxCode(row.code) === null;
+}
 
 /** What a call threw, in its own words. */
 const words = (err: unknown) => err instanceof Error ? err.message : String(err);
@@ -206,7 +219,7 @@ export async function referenceReadings(
   console.info(timingLine(timed));
   return rows.map((row) => {
     const quote = quotes[row.code] ?? null;
-    const reading = referenceFigure(quote);
+    const reading = referenceFigure(quote, closeStands(row));
     const fault = faults[row.code] ?? (quote ? null : noQuote(row.source));
     return {
       id: row.id,
@@ -218,7 +231,9 @@ export async function referenceReadings(
       // read off the quote rather than decided here: the vendor says which tier it served, and a
       // configured guess would be a label saying what was hoped for (ADR 0019)
       delayed: flag(quote, "delayed"),
-      last_known: flag(quote, "last_known"),
+      // a close that stands is the last known figure by the SERVICE's word: IB grades the request
+      // LIVE, and its stream has simply sent nothing since the close (#492)
+      last_known: reading.field === CLOSE_FIELD ? true : flag(quote, "last_known"),
       delayed_by_minutes: typeof quote?.delayed_by_minutes === "number"
         ? quote.delayed_by_minutes : null,
       // a quote that arrived with no price is its own answer, and a different one from no quote:

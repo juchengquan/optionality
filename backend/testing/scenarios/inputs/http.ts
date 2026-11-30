@@ -2565,6 +2565,35 @@ export const HTTP: readonly HttpInput[] = [
     request: request("GET", "/references"),
   },
   {
+    // IB Gateway's SPX stream outside the regular session sends its previous close and nothing else
+    // (#492, measured 2026-11-30): the close stands, said as the close and as last known by the
+    // service's word, with no move. An IB Gateway option that sent only its close keeps its dash.
+    // The figures are invented; the clock is a weekday's night in New York, though the rule holds at
+    // any hour.
+    name: "GET /references reads an IB Gateway index's close as its last known figure where no price came",
+    world: world({
+      clock: "2026-11-10T10:40:00.000Z",
+      tables: {
+        reference_securities: [
+          reference({ id: "ref-1", code: "SPX", label: "SPX", source: "ibkr" }),
+          reference({
+            id: "ref-2", code: buildSpxCode(EXPIRY, "CALL", 8100), source: "ibkr",
+            created_at: "2026-11-02 14:31:00.000000",
+          }),
+        ],
+      },
+      sources: {
+        ibkr: {
+          quotes: {
+            SPX: { delayed: false, last_known: false, prev_close_price: 7412.63 },
+            [buildSpxCode(EXPIRY, "CALL", 8100)]: { delayed: false, last_known: false, prev_close_price: 3.65 },
+          },
+        },
+      },
+    }),
+    request: request("GET", "/references"),
+  },
+  {
     // moomoo refuses a whole batch over one code it will not price: the rest still read
     name: "GET /references retries one code at a time when a source refuses the batch",
     world: world({

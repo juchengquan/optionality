@@ -7,7 +7,7 @@ import { setDisplayZone } from "../shared/times";
 import { Still } from "../snapshot/Still";
 import type { Reference } from "../shared/api";
 import { ReferenceStrip } from "../shared/ReferenceStrip";
-import { referenceTitle } from "../shared/readings";
+import { referenceTitle, referenceWords } from "../shared/readings";
 
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
@@ -177,6 +177,16 @@ describe("outside the session, every reading says when it was read", () => {
       "SPX (moomoo) 7587.30+0.40%read at 21:04 SGT",
       "VIX (yahoo) 16.82read at 21:04 SGT",
     ]);
+  });
+
+  it("draws an IB Gateway index's close as last known, with no move and no \"last\" (#492)", () => {
+    // overnight IB sends SPX's previous close and nothing else, and the service lets it stand: the
+    // row reads as Yahoo's last known one does, never a bare dash. The figure is invented.
+    const close = spx({ code: "SPX", source: "ibkr", figure: 7412.63, field: "prev_close_price",
+      change: null, delayed: false, last_known: true });
+    render(<ReferenceStrip references={[close]} timeOf={timeOf} />);
+    expect(readings()).toEqual(["SPX (ibkr, last known) 7412.63read at 21:04 SGT"]);
+    expect(referenceWords(close, "21:04 SGT")).toBe("SPX (ibkr, last known) 7412.63 read at 21:04 SGT");
   });
 
   it("says a dash was TRIED at that time: its source was asked and gave nothing (#371's review)", () => {

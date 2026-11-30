@@ -26,6 +26,12 @@ reads a single account, read-only, and that record says how far.
 updates and its P&L subscribed and kept — where this record's "every call for market data is a single
 bounded one" otherwise stands. Its "no order message" stands too.
 
+**Amended 2026-11-30 (#492, the owner's decision)** for an IB Gateway INDEX alone: where its answer
+carries a previous close and no price — what IB sends for SPX outside the regular session, at grade 1
+— the close stands as the figure, `field` `prev_close_price`, `change` null, and `last_known` true by
+the SERVICE's word rather than the vendor's (point 7 below otherwise stands: IB's grade says live). A
+price that arrives always wins; an option and the other vendors keep their dash.
+
 ## Context
 
 ADR 0018 chose `SPY ×10` because the index could not be had. That premise was true of moomoo and

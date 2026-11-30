@@ -69,6 +69,8 @@ class ReadingOut(BaseModel):
     figure: float | None
     #: "mid_price" or "last_price": which number this is, so it can be checked against a broker screen.
     #: The mid leads because a last trade can be a session old (`optionality.reference`).
+    #: "prev_close_price" where an IB Gateway index sent only its close, which then stands as the last
+    #: known figure with no move (#492).
     field: str | None
     #: the day's move as a FRACTION of the previous close
     change: float | None

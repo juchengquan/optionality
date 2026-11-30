@@ -48,7 +48,8 @@ from dataclasses import dataclass
 
 from optionality.js import js_string, math_round
 from optionality.quote import Quote
-from optionality.reference import reference_figure
+from optionality.contract import parse_spx_code
+from optionality.reference import CLOSE_FIELD, reference_figure
 
 from .db.queries import list_references
 from .ports import QuoteFetcher
@@ -70,7 +71,8 @@ class ReferenceEntry:
     #: the Security's own name, as the Provider gives it; None where no quote arrived
     name: str | None
     figure: float | None
-    #: which field the figure came from, so the page can say which number it is showing
+    #: which field the figure came from, so the page can say which number it is showing —
+    #: `prev_close_price` where an IB Gateway index's close stands (#492)
     field: str | None
     change: float | None
     #: why there is no figure, or None. A dash on the page and nothing more: never a notice, never a
@@ -81,7 +83,7 @@ class ReferenceEntry:
     #: "it told us this is live" (ADR 0019).
     delayed: bool | None
     #: Whether the vendor is serving the most recent value it holds rather than an updating one. None for
-    #: the same reason.
+    #: the same reason. True, by the service's own word, where a close stands (#492).
     last_known: bool | None
     #: How late, in minutes, where the vendor STATES it. Yahoo reports `exchangeDataDelayedBy`; IBKR
     #: reports a tier and no duration, so the strip says "15m late" for one and "delayed" for the other —
@@ -146,6 +148,16 @@ def no_client(source: str) -> str:
 
 
 _NO_PRICE = "the quote carries no price"
+
+
+def _close_stands(source: str, code: str) -> bool:
+    """Whether a Reference's previous close stands as its figure where no price came (#492): an IB
+    Gateway INDEX, whose stream outside the regular session sends its close and nothing else — measured
+    for SPX on 2026-11-30, at IB's LIVE grade. Asked by the row rather than the quote, because which
+    vendor sends a close alone is not a fact a quote carries, and an index because that is what was
+    measured and decided: an option, or another vendor's quote, keeps its dash. The code is an index
+    exactly where it is no option code, which is how the client itself tells the two apart."""
+    return source == "ibkr" and parse_spx_code(code) is None
 
 
 async def _fetch_all(codes: list[str], fetch: QuoteFetcher, source: str) -> _Fetched:
@@ -269,7 +281,7 @@ async def reference_readings(
     out = []
     for row in rows:
         quote = quotes.get(row["code"])
-        reading = reference_figure(quote)
+        reading = reference_figure(quote, _close_stands(row["source"], row["code"]))
         fault = faults.get(row["code"], None if quote is not None else _no_quote(row["source"]))
         name = None if quote is None else quote.get("name")
         out.append(
@@ -285,7 +297,9 @@ async def reference_readings(
                 # read off the quote rather than decided here: the vendor says which tier it served, and
                 # a configured guess would be a label saying what was hoped for (ADR 0019)
                 delayed=_flag(quote, "delayed"),
-                last_known=_flag(quote, "last_known"),
+                # a close that stands is the last known figure by the SERVICE's word: IB grades the
+                # request LIVE, and its stream has simply sent nothing since the close (#492)
+                last_known=True if reading.field == CLOSE_FIELD else _flag(quote, "last_known"),
                 delayed_by_minutes=_minutes(quote),
                 # a quote that arrived with no price is its own answer, and a different one from no
                 # quote: 0/0 is an empty book, which is the Security not being quoted yet rather than
