@@ -86,13 +86,13 @@ describe("the header, with no switch", () => {
       const [title, spacer, ...buttons] = kids;
       const box = (el: Element) => el.getBoundingClientRect();
       expect(kids.map((k) => k.tagName.toLowerCase() + (k.className.includes("nx-spacer") ? ".spacer" : "")))
-        .toEqual(["h1", "span.spacer", "button", "button", "button", "button", "a", "button", "button"]);
+        .toEqual(["h1", "span.spacer", "button", "button", "button", "button", "button", "a", "button", "button"]);
       expect(buttons.map((b) => b.getAttribute("aria-label")!.replace(/ \(.*\)$/, "")))
-        .toEqual(["save as image", "copy as text", "refresh now", "find and act", "account", "add", "settings"]);
+        .toEqual(["save as image", "copy as text", "hide the money", "refresh now", "find and act", "account", "add", "settings"]);
       // drawn as its neighbours are: the same height, centred on their row
-      const link = buttons[4]!;
-      expect(box(link).height).toBeCloseTo(box(buttons[3]!).height, 0);
-      expect(box(link).top).toBeCloseTo(box(buttons[3]!).top, 0);
+      const link = buttons[5]!;
+      expect(box(link).height).toBeCloseTo(box(buttons[4]!).height, 0);
+      expect(box(link).top).toBeCloseTo(box(buttons[4]!).top, 0);
       expect(within(head).queryByRole("group")).toBeNull();
       expect(head.textContent).not.toMatch(/live|review|by the clock|your choice/i);
       const gap = parseFloat(getComputedStyle(head).columnGap);
