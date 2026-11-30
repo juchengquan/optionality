@@ -5,7 +5,7 @@
  *  a Reference never shares the `/quotes` batch, and a Reference that cannot be priced costs the
  *  others nothing.
  */
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { DatabaseSync } from "node:sqlite";
 
@@ -330,6 +330,137 @@ describe("a fetch that THREW", () => {
     const { fetch, calls } = pricing({});
     await referenceReadings(h.db, { moomoo: fetch });
     expect(calls).toEqual([["US.NOPE"]]);
+    h.close();
+  });
+});
+
+describe("the log says how long each source took (#489)", () => {
+  // one line per answer rather than one per source: the sources are asked at once, so only the
+  // line together says which of them the answer waited on
+  const said = () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    return () => info.mock.calls.map((call) => call.join(" ")).filter((l) => l.startsWith("references:"));
+  };
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  /** A gate a fetch waits at until the test opens it, so the clock can be moved in between. */
+  const held = () => {
+    let open!: () => void;
+    const gate = new Promise<void>((resolve) => { open = resolve; });
+    return { gate, open: () => open() };
+  };
+  /** Every microtask and the timers' turn after them: a settled fetch has been timed by then. */
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  it("writes each source's codes, time and outcome, in the order the rows name them", async () => {
+    const h = harness();
+    add(h.db, { id: "r1".padEnd(32, "0"), code: "SPX", source: "ibkr", created_at: "2026-11-08 00:00:01.000000" });
+    add(h.db, { id: "r2".padEnd(32, "0"), code: "^VIX", source: "yahoo", created_at: "2026-11-08 00:00:02.000000" });
+    const lines = said();
+    let t = 1000;
+    const ibkrGate = held(), yahooGate = held();
+    const ibkr: QuoteFetcher = async () => {
+      await ibkrGate.gate;
+      return { records: [{ code: "SPX", last_price: 7376.86 }], unknown: [] };
+    };
+    // the batch and its one retry both refuse, as a vendor that is down does, and the retry takes
+    // its own time: the batch refuses at 1230.4, the retry at 1241.2
+    let asked = 0;
+    const yahoo: QuoteFetcher = async () => {
+      await yahooGate.gate;
+      if (++asked === 2) t = 1241.2;
+      throw new Error("Too Many Requests");
+    };
+
+    const answer = referenceReadings(h.db, { ibkr, yahoo }, () => t);
+    t = 1230.4; yahooGate.open(); await settle();
+    t = 1512.6; ibkrGate.open();
+    await answer;
+
+    // whole milliseconds, from each source's start to its end, the retry included
+    expect(lines()).toEqual(["references: ibkr 1 code 513 ms ok · yahoo 1 code 241 ms failed: Too Many Requests"]);
+    h.close();
+  });
+
+  /** A batch refused in these words, then each code asked alone: those in `records` priced and the
+   *  rest refused, every call moving the clock to the next of `ends`. */
+  const refusedThenRetried = (words: string, records: Record<string, object>, ends: number[]) => {
+    let t = 0;
+    const fetch: QuoteFetcher = (codes) => {
+      t = ends.shift()!;
+      if (codes.length > 1 || !(codes[0]! in records)) return Promise.reject(new Error(words));
+      return Promise.resolve({ records: [records[codes[0]!]!], unknown: [] } as QuoteBatch);
+    };
+    return { fetch, clock: () => t };
+  };
+  const twoCodes = (db: DatabaseSync) => {
+    add(db, { id: "r1".padEnd(32, "0"), code: "US.SPY", created_at: "2026-11-08 00:00:01.000000" });
+    add(db, { id: "r2".padEnd(32, "0"), code: "US.QQQ", label: null, created_at: "2026-11-08 00:00:02.000000" });
+  };
+
+  it("says a refused batch failed, in its words, though the retries priced some codes", async () => {
+    // the owner's decision of 2026-11-30 (#489, "keep it as built"): the line is about the CALL,
+    // and the time runs to the end of the retries, which is what the answer waited on. A half is
+    // rounded up, as Math.round rounds it.
+    const h = harness();
+    twoCodes(h.db);
+    const lines = said();
+    const { fetch, clock } = refusedThenRetried("snapshot API failed", { "US.SPY": SPY }, [2, 7, 12.5]);
+    const rows = await referenceReadings(h.db, { moomoo: fetch }, clock);
+    expect(rows.map((r) => r.figure)).toEqual([758.73, null]);
+    expect(lines()).toEqual(["references: moomoo 2 codes 13 ms failed: snapshot API failed"]);
+    h.close();
+  });
+
+  it("says a refused batch failed though the retries priced every code", async () => {
+    const h = harness();
+    twoCodes(h.db);
+    const lines = said();
+    const { fetch, clock } = refusedThenRetried("timed out", { "US.SPY": SPY, "US.QQQ": QQQ }, [1, 2, 2.5]);
+    const rows = await referenceReadings(h.db, { moomoo: fetch }, clock);
+    expect(rows.map((r) => r.figure)).toEqual([758.73, 598.5]);
+    expect(lines()).toEqual(["references: moomoo 2 codes 3 ms failed: timed out"]);
+    h.close();
+  });
+
+  it("keeps the line one line when the words have line breaks in them", async () => {
+    // each run of \r and \n is one space: a second line would escape a grep for "references:"
+    const h = harness();
+    add(h.db, { code: "SPX", source: "ibkr" });
+    const lines = said();
+    const ibkr: QuoteFetcher = () => Promise.reject(new Error("connect failed\r\nretry later\n\n(code 502)"));
+    const rows = await referenceReadings(h.db, { ibkr }, () => 0);
+    expect(lines()).toEqual(["references: ibkr 1 code 0 ms failed: connect failed retry later (code 502)"]);
+    // the log's alone: the strip keeps the vendor's own words as they came
+    expect(rows[0]!.error).toBe("connect failed\r\nretry later\n\n(code 502)");
+    h.close();
+  });
+
+  it("counts codes in the plural and says which source this build cannot reach", async () => {
+    const h = harness();
+    add(h.db, { id: "r1".padEnd(32, "0"), code: "US.SPY", source: "moomoo", created_at: "2026-11-08 00:00:01.000000" });
+    add(h.db, { id: "r2".padEnd(32, "0"), code: "SPX", source: "ibkr", created_at: "2026-11-08 00:00:02.000000" });
+    add(h.db, { id: "r3".padEnd(32, "0"), code: "US.QQQ", source: "moomoo", created_at: "2026-11-08 00:00:03.000000" });
+    const lines = said();
+    await referenceReadings(h.db, { moomoo: pricing({ "US.SPY": SPY, "US.QQQ": QQQ }).fetch }, () => 0);
+    expect(lines()).toEqual(["references: moomoo 2 codes 0 ms ok · ibkr 1 code 0 ms no client"]);
+    h.close();
+  });
+
+  it("calls a batch that answered with unknown codes ok: an unknown code is an answer", async () => {
+    const h = harness();
+    add(h.db, { code: "US.NOPE", label: null });
+    const lines = said();
+    await referenceReadings(h.db, { moomoo: pricing({}).fetch }, () => 0);
+    expect(lines()).toEqual(["references: moomoo 1 code 0 ms ok"]);
+    h.close();
+  });
+
+  it("logs nothing when there are no References", async () => {
+    const h = harness();
+    const lines = said();
+    await referenceReadings(h.db, { moomoo: pricing({}).fetch }, () => 0);
+    expect(lines()).toEqual([]);
     h.close();
   });
 });

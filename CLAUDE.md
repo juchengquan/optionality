@@ -496,7 +496,10 @@ through `typescript/package.json`'s `exports`. The library imports nothing from 
   `atInterval`, the counted knobs at it; paired with `routes/settings.ts`, `PATCH /settings`; ADR 0025),
   `references.ts` (the Reference path: one bounded
   call of its own, and the only degrade in the service that retries one code at a time — bounded by
-  the number of References, which the sweep could not afford; ADR 0018), and `create-spread.ts`
+  the number of References, which the sweep could not afford; ADR 0018. Every answer writes ONE
+  line to stdout, each source in the rows' order with its codes, whole milliseconds and outcome —
+  `references: ibkr 1 code 512 ms ok · yahoo 1 code 230 ms failed: <words>`, or `no client` — so a
+  slow strip is a `grep`; the Python's at INFO, word for word, #489), and `create-spread.ts`
   behind `POST /spreads` (#293): spreads on one expiry, each held or watched, with the Monitors
   they start with, ALL OR NOTHING — every refusal decided before ONE probe of every leg, then one
   transaction; `create-monitor.ts`'s order, and its refusals' words where the two overlap. A held

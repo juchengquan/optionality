@@ -12,6 +12,8 @@ What only the Python can get wrong is at the end.
 """
 
 import asyncio
+import logging
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -317,6 +319,137 @@ class TestAFetchThatThrew:
         p = pricing({})
         await reference_readings(db, {"moomoo": p.fetch})
         assert p.calls == [["US.NOPE"]]
+
+
+class TestTheLogSaysHowLongEachSourceTook:
+    """#489. One line per answer rather than one per source: the sources are asked at once, so only the
+    line together says which of them the answer waited on.
+
+    The TypeScript moves its clock between gates the test opens, and waits a timer's turn for a settled
+    source to have been timed; here the fakes move it themselves, in an order the loop cannot change: the
+    failing source's retry wakes the slow one, and nothing is awaited between that retry raising and the
+    failing source reading the clock."""
+
+    @staticmethod
+    def said(caplog: pytest.LogCaptureFixture) -> list[str]:
+        return [r.getMessage() for r in caplog.records if r.getMessage().startswith("references:")]
+
+    async def test_writes_each_source_s_codes_time_and_outcome_in_the_order_the_rows_name_them(
+        self, db, caplog: pytest.LogCaptureFixture
+    ):
+        add(db, id="r1".ljust(32, "0"), code="SPX", source="ibkr", created_at="2026-11-08 00:00:01.000000")
+        add(db, id="r2".ljust(32, "0"), code="^VIX", source="yahoo", created_at="2026-11-08 00:00:02.000000")
+        t = 1000.0
+        retried = asyncio.Event()
+        asked: list[list[str]] = []
+
+        async def ibkr(codes: list[str]) -> Batch:
+            nonlocal t
+            await retried.wait()
+            t = 1512.6
+            return Batch(records=[{"code": "SPX", "last_price": 7376.86}], unknown=[])
+
+        # the batch and its one retry both refuse, as a vendor that is down does, and the retry takes its
+        # own time: the batch refuses at 1230.4, the retry at 1241.2
+        async def yahoo(codes: list[str]) -> Batch:
+            nonlocal t
+            asked.append(list(codes))
+            t = 1230.4
+            if len(asked) == 2:
+                t = 1241.2
+                retried.set()
+            raise RuntimeError("Too Many Requests")
+
+        with caplog.at_level(logging.INFO, logger="optionality_backend.references"):
+            await reference_readings(db, {"ibkr": ibkr, "yahoo": yahoo}, clock=lambda: t)
+        # whole milliseconds, from each source's start to its end, the retry included
+        assert self.said(caplog) == [
+            "references: ibkr 1 code 513 ms ok · yahoo 1 code 241 ms failed: Too Many Requests"
+        ]
+        assert [r.levelno for r in caplog.records] == [logging.INFO]
+
+    @staticmethod
+    def refused_then_retried(
+        words: str, records: dict[str, dict[str, Any]], ends: list[float]
+    ) -> tuple[QuoteFetcher, Callable[[], float]]:
+        """A batch refused in these words, then each code asked alone: those in `records` priced and the
+        rest refused, every call moving the clock to the next of `ends`."""
+        t = 0.0
+
+        async def fetch(codes: list[str]) -> Batch:
+            nonlocal t
+            t = ends.pop(0)
+            if len(codes) > 1 or codes[0] not in records:
+                raise RuntimeError(words)
+            return Batch(records=[records[codes[0]]], unknown=[])
+
+        return fetch, lambda: t
+
+    @staticmethod
+    def two_codes(db) -> None:
+        add(db, id="r1".ljust(32, "0"), code="US.SPY", created_at="2026-11-08 00:00:01.000000")
+        add(db, id="r2".ljust(32, "0"), code="US.QQQ", label=None, created_at="2026-11-08 00:00:02.000000")
+
+    async def test_says_a_refused_batch_failed_in_its_words_though_the_retries_priced_some_codes(
+        self, db, caplog: pytest.LogCaptureFixture
+    ):
+        # the owner's decision of 2026-11-30 (#489, "keep it as built"): the line is about the CALL, and
+        # the time runs to the end of the retries, which is what the answer waited on. A half is rounded
+        # up, as Math.round rounds it — Python's round would say 12.
+        self.two_codes(db)
+        fetch, clock = self.refused_then_retried("snapshot API failed", {"US.SPY": SPY}, [2, 7, 12.5])
+        with caplog.at_level(logging.INFO, logger="optionality_backend.references"):
+            rows = await reference_readings(db, {"moomoo": fetch}, clock=clock)
+        assert [r.figure for r in rows] == [758.73, None]
+        assert self.said(caplog) == ["references: moomoo 2 codes 13 ms failed: snapshot API failed"]
+
+    async def test_says_a_refused_batch_failed_though_the_retries_priced_every_code(
+        self, db, caplog: pytest.LogCaptureFixture
+    ):
+        self.two_codes(db)
+        fetch, clock = self.refused_then_retried("timed out", {"US.SPY": SPY, "US.QQQ": QQQ}, [1, 2, 2.5])
+        with caplog.at_level(logging.INFO, logger="optionality_backend.references"):
+            rows = await reference_readings(db, {"moomoo": fetch}, clock=clock)
+        assert [r.figure for r in rows] == [758.73, 598.5]
+        assert self.said(caplog) == ["references: moomoo 2 codes 3 ms failed: timed out"]
+
+    async def test_keeps_the_line_one_line_when_the_words_have_line_breaks_in_them(
+        self, db, caplog: pytest.LogCaptureFixture
+    ):
+        # each run of \r and \n is one space: a second line would escape a grep for "references:"
+        add(db, code="SPX", source="ibkr")
+
+        async def ibkr(codes: list[str]) -> Batch:
+            raise RuntimeError("connect failed\r\nretry later\n\n(code 502)")
+
+        with caplog.at_level(logging.INFO, logger="optionality_backend.references"):
+            rows = await reference_readings(db, {"ibkr": ibkr}, clock=lambda: 0)
+        assert self.said(caplog) == ["references: ibkr 1 code 0 ms failed: connect failed retry later (code 502)"]
+        # the log's alone: the strip keeps the vendor's own words as they came
+        assert rows[0].error == "connect failed\r\nretry later\n\n(code 502)"
+
+    async def test_counts_codes_in_the_plural_and_says_which_source_this_build_cannot_reach(
+        self, db, caplog: pytest.LogCaptureFixture
+    ):
+        add(db, id="r1".ljust(32, "0"), code="US.SPY", source="moomoo", created_at="2026-11-08 00:00:01.000000")
+        add(db, id="r2".ljust(32, "0"), code="SPX", source="ibkr", created_at="2026-11-08 00:00:02.000000")
+        add(db, id="r3".ljust(32, "0"), code="US.QQQ", source="moomoo", created_at="2026-11-08 00:00:03.000000")
+        with caplog.at_level(logging.INFO, logger="optionality_backend.references"):
+            await reference_readings(db, {"moomoo": pricing({"US.SPY": SPY, "US.QQQ": QQQ}).fetch}, clock=lambda: 0)
+        assert self.said(caplog) == ["references: moomoo 2 codes 0 ms ok · ibkr 1 code 0 ms no client"]
+
+    async def test_calls_a_batch_that_answered_with_unknown_codes_ok_an_unknown_code_is_an_answer(
+        self, db, caplog: pytest.LogCaptureFixture
+    ):
+        add(db, code="US.NOPE", label=None)
+        with caplog.at_level(logging.INFO, logger="optionality_backend.references"):
+            await reference_readings(db, {"moomoo": pricing({}).fetch}, clock=lambda: 0)
+        assert self.said(caplog) == ["references: moomoo 1 code 0 ms ok"]
+
+    async def test_logs_nothing_when_there_are_no_references(self, db, caplog: pytest.LogCaptureFixture):
+        with caplog.at_level(logging.INFO, logger="optionality_backend.references"):
+            await reference_readings(db, {"moomoo": pricing({}).fetch}, clock=lambda: 0)
+        assert caplog.records == []
 
 
 class TestWhatOnlyThePythonCanGetWrong:
