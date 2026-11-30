@@ -55,6 +55,12 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); window.fetch = inner; });
 
+/** Each case below draws the whole book — the desk's and the phone's opening every inspector or
+ *  sheet in it as well: about 2 s with a second suite running beside this one, and past vitest's
+ *  default 5 s under a heavier load, where all three timed out together (#496). Sized for what they
+ *  do, as the whole-page walks are (`NumberFormatPage.test.tsx`), and on these tests alone. */
+const DRAWS_THE_BOOK = 60_000;
+
 /** Turns the event loop until the payoff and the history have answered and drawn. */
 const settle = () => act(async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 5)); });
 
@@ -83,7 +89,7 @@ describe("no figure signed with a hyphen-minus (the owner, 2026-11-16)", () => {
     // worth nothing unless the payoffs, and outside the session the histories, were drawn and read
     expect(charts).toBeGreaterThan(session ? 3 : 6);
     expect(said).toEqual([]);
-  });
+  }, DRAWS_THE_BOOK);
 
   it.each([true, false])("on the phone: the cards and every sheet, in session %s", async (session) => {
     render(<div className="nx"><PhoneBook {...props({ session })} /></div>);
@@ -99,7 +105,7 @@ describe("no figure signed with a hyphen-minus (the owner, 2026-11-16)", () => {
     }
     expect(opens.length).toBeGreaterThan(5);
     expect(said).toEqual([]);
-  });
+  }, DRAWS_THE_BOOK);
 
   // NOT Copy as text: it writes a figure's minus as the hyphen on purpose, so a spreadsheet reads
   // the cell as a number (the owner, 2026-11-16; MARKDOWN_FIGURE_MINUS and NextPlainView's test)
@@ -109,5 +115,5 @@ describe("no figure signed with a hyphen-minus (the owner, 2026-11-16)", () => {
     const text = document.querySelector(".nx-still")!.textContent!;
     expect(text).toMatch(/\u2212/);
     expect(hyphenSigns(text)).toEqual([]);
-  });
+  }, DRAWS_THE_BOOK);
 });
