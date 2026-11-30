@@ -146,14 +146,14 @@ async function fetchAll(codes: string[], fetch: QuoteFetcher, source: string): P
 /** How long one source took and what it came to, for the log line (#489). */
 interface Timed { source: string; codes: number; ms: number; outcome: string }
 
-/** ONE line for the whole answer, not one per source: the sources are asked at once, so only the
- *  line together says which of them the answer waited on. Written for every answer, not only the
- *  slow ones, because a slow call is only readable against the ordinary ones; and to stdout,
- *  because it is information rather than a warning. */
 /** Each run of line breaks in a vendor's words as one space, so the answer stays ONE line and a
  *  `grep references:` finds all of it. The log's alone: the strip keeps the words as they came. */
 const oneLine = (words: string) => words.replace(/[\r\n]+/g, " ");
 
+/** ONE line for the whole answer, not one per source: the sources are asked at once, so only the
+ *  line together says which of them the answer waited on. Written for every answer, not only the
+ *  slow ones, because a slow call is only readable against the ordinary ones; and to stdout,
+ *  because it is information rather than a warning. */
 function timingLine(timed: Timed[]): string {
   return "references: " + timed.map(({ source, codes, ms, outcome }) =>
     `${source} ${codes} ${codes === 1 ? "code" : "codes"} ${ms} ms ${outcome}`).join(" · ");
