@@ -24,16 +24,23 @@
  *  6. A full-page screenshot of each, in a new temporary directory outside the repository, whose
  *     path is printed last.
  *
- *  The tailnet's name is read at run time from `tailscale status --json` and never printed, since a
- *  report of this run may be pasted where the public repository is read. `HOST` (a name, or an
+ *  What a live run does to the service is what a person opening the two pages does, and no more:
+ *  each account-page run holds the IB account watch while it reads (released 90 s after the last
+ *  read, ADR 0031), and each book run polls `/quotes` against the moomoo budget the sweep shares.
+ *  It writes nothing, and never installs anything: no Chromium is a FAIL saying to run
+ *  `make playwright-chromium`.
+ *
+ *  The tailnet's name is read at run time from `tailscale status --json` and never printed, nor is
+ *  the home directory (written `~`), since a report of this run may be pasted where the public
+ *  repository is read. `HOST` (a name, or an
  *  origin such as `http://127.0.0.1:8080`), `API_PORT` and `DATA_DIR` point it elsewhere: its test
  *  points all three at a local fixture. */
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import http from "node:http";
 import https from "node:https";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { homedir, tmpdir } from "node:os";
+import { join, relative } from "node:path";
 import { gunzipSync, zstdDecompressSync } from "node:zlib";
 
 import { chromium, devices } from "playwright";
@@ -111,19 +118,33 @@ function local(d) {
 
 // --- the checks ---------------------------------------------------------------------------------------
 
-/** The checks' tally, and the one line each prints — with the dashboard's host written `<host>`
- *  wherever what was seen names it (a refused connection, a page that did not load), so no line
- *  prints the tailnet's name. */
-export function reporter(say, host = null) {
-  const tally = { checks: 0, failed: 0 };
+/** `text` as it may be printed: the dashboard's host written `<host>` and the home directory `~`,
+ *  wherever either appears — a refused connection, a page that did not load, a path, a browser that
+ *  would not launch — so no line names the tailnet or the machine's user. A run's output is pasted
+ *  into pull requests and deploy reports, and the repository is public. */
+export function scrubber(host = null, home = homedir()) {
+  return (text) => {
+    let out = String(text);
+    if (host) out = out.replaceAll(host, "<host>");
+    if (home && home !== "/") out = out.replaceAll(home, "~");
+    return out;
+  };
+}
+
+/** The checks' tally, by verdict, and the one line each prints, scrubbed. */
+export function reporter(say, scrub = scrubber()) {
+  const tally = { PASS: 0, FAIL: 0, INFO: 0 };
   const report = (verdict, name, seen) => {
-    tally.checks++;
-    if (verdict === "FAIL") tally.failed++;
-    say(`${verdict}  ${name}: ${host ? String(seen).replaceAll(host, "<host>") : seen}`);
+    tally[verdict]++;
+    say(scrub(`${verdict}  ${name}: ${seen}`));
   };
   report.pass = (ok, name, seen) => report(ok ? "PASS" : "FAIL", name, seen);
   return { report, tally };
 }
+
+/** The last line but one: how many checks said what. */
+export const summary = (tally) =>
+  `${tally.PASS + tally.FAIL + tally.INFO} checks: ${tally.PASS} PASS, ${tally.FAIL} FAIL, ${tally.INFO} INFO`;
 
 const golden = () => /GOLDEN_CASES = "([0-9a-f]+)"/.exec(readFileSync(join(ROOT, "typescript/src/golden.ts"), "utf8"))?.[1] ?? null;
 
@@ -159,11 +180,11 @@ function checkApiStart(report, apiPort, since) {
   report(verdict, "api start", `pid ${pid} on port ${apiPort} started ${local(started)}, ${words}`);
 }
 
-function checkBackup(report, dataDir, since) {
+function checkBackup(report, dataDir, shown, since) {
   let names;
-  try { names = readdirSync(dataDir); } catch (err) { return report("FAIL", "deploy backup", `cannot read ${dataDir}: ${err.message}`); }
+  try { names = readdirSync(dataDir); } catch (err) { return report("FAIL", "deploy backup", `cannot read ${shown}: ${err.code ?? err.message}`); }
   const name = newestBackup(names);
-  if (name === null) return report("FAIL", "deploy backup", `no optionality-ts.db.bak-<stamp> in ${dataDir}`);
+  if (name === null) return report("FAIL", "deploy backup", `no optionality-ts.db.bak-<stamp> in ${shown}`);
   const taken = backupTime(name);
   const { verdict, words } = judgeSince(taken, since);
   report(verdict, "deploy backup", `${name}, taken ${local(taken)}, ${words}`);
@@ -309,7 +330,14 @@ async function browse(report, browser, origin, page, size, shots) {
 }
 
 async function checkBrowser(report, origin, shots) {
-  const browser = await chromium.launch();
+  let browser;
+  try {
+    browser = await chromium.launch();
+  } catch (err) {
+    // never installed here: `make deploy-check` does not install it, since that runs `bun install`
+    // in the live tree, which only `make deploy` may touch
+    return report("FAIL", "browser", `Playwright's Chromium would not launch; run \`make playwright-chromium\` and check again (${err.message.split("\n")[0]})`);
+  }
   try {
     for (const [page, size] of RUNS) await browse(report, browser, origin, page, size, shots);
   } finally {
@@ -330,11 +358,13 @@ export async function deployCheck(env = process.env, say = console.log) {
   const apiPort = Number(env.API_PORT || PORT);
   const dataDir = env.DATA_DIR || join(ROOT, "data");
   const origin = originFrom(env);
-  say(`checking the dashboard at ${env.HOST ? "HOST" : "the tailnet's name (tailscale status)"}${BASE}, the API on port ${apiPort}, backups in ${dataDir}`);
-  const { report, tally } = reporter(say, new URL(origin).hostname);
+  const scrub = scrubber(new URL(origin).hostname);
+  const shown = relative(ROOT, dataDir).startsWith("..") ? dataDir : relative(ROOT, dataDir) || ".";
+  say(scrub(`checking the dashboard at ${env.HOST ? "HOST" : "the tailnet's name (tailscale status)"}${BASE}, the API on port ${apiPort}, backups in ${shown}`));
+  const { report, tally } = reporter(say, scrub);
   await checkHealth(report, apiPort);
   checkApiStart(report, apiPort, since);
-  checkBackup(report, dataDir, since);
+  checkBackup(report, dataDir, shown, since);
   await checkHeaders(report, origin);
   const shots = mkdtempSync(join(tmpdir(), "deploy-check-"));
   try {
@@ -342,14 +372,14 @@ export async function deployCheck(env = process.env, say = console.log) {
   } catch (err) {
     report("FAIL", "browser", err.message.split("\n")[0]);
   }
-  say(tally.failed === 0 ? `all ${tally.checks} checks passed` : `${tally.failed} of ${tally.checks} checks FAILED`);
-  say(`screenshots: ${shots}`);
-  return tally.failed;
+  say(summary(tally));
+  say(scrub(`screenshots: ${shots}`));
+  return tally.FAIL;
 }
 
 if (process.argv[1] && import.meta.url === `file://${process.argv[1]}`) {
   deployCheck().then(
     (failed) => { process.exitCode = failed === 0 ? 0 : 1; },
-    (err) => { console.error(`deploy-check: ${err.message}`); process.exitCode = 2; },
+    (err) => { console.error(scrubber()(`deploy-check: ${err.message}`)); process.exitCode = 2; },
   );
 }

@@ -326,11 +326,15 @@ deploy-backup:
 # live tree; SINCE="2026-11-30 10:00:00" judges the start time and the backup against the deploy.
 # Never part of `deploy`: by then the tree has moved, and a failed screenshot check must not look
 # like a failed deploy. Never part of `check` either: it reads the live service. Its test,
-# tools/deploy-check.test.mjs, runs it against a local fixture. HOST (another dashboard, for a test)
-# is passed only from make's command line: a HOST some shell exports would otherwise replace the
-# tailnet's name in silence.
-deploy-check: playwright-chromium
-	HOST="$(if $(filter command line,$(origin HOST)),$(HOST))" SINCE="$(SINCE)" node tools/deploy-check.mjs
+# tools/deploy-check.test.mjs, runs it against a local fixture.
+# NOT `playwright-chromium` as a prerequisite: that runs `bun install`, and in the live tree only
+# `make deploy` may; with no Chromium the browser check fails saying to run it.
+# HOST, API_PORT and DATA_DIR (another dashboard, API and backups, for a test) are passed only from
+# make's command line: one some shell exports would otherwise replace the live one's in silence.
+from_command_line = $(if $(filter command line,$(origin $(1))),$($(1)))
+deploy-check:
+	HOST="$(call from_command_line,HOST)" API_PORT="$(call from_command_line,API_PORT)" \
+		DATA_DIR="$(call from_command_line,DATA_DIR)" SINCE="$(SINCE)" node tools/deploy-check.mjs
 
 # Switch the live service between the two backends (ADR 0021, Decision 3): ONE agent label, so
 # exactly one is ever loaded. Checked first — the guard and a rendering that lints — so a refused

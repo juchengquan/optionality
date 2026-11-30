@@ -6,18 +6,19 @@
  *  `API_PORT` and `DATA_DIR` pointing at the fixture, so it never reads the tailnet's name, never
  *  asks the live API and never reads the live tree's backups.
  *
- *  Six runs: the fixture as it is, where every check passes, and five fixtures each broken in one
+ *  Seven runs: the fixture as it is, where every check passes, and six fixtures each broken in one
  *  way, where exactly the check that guards it fails and the tool exits non-zero. Run three at a
  *  time, since each opens Chromium for five pages and waits six seconds on each account page. */
 import { spawn } from "node:child_process";
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { backupTime, hostOf, judgeSince, newestBackup, parseLstart, parseSince, reporter } from "./deploy-check.mjs";
+import { backupTime, hostOf, judgeSince, newestBackup, parseLstart, parseSince, reporter, scrubber, summary } from "./deploy-check.mjs";
+import { freePort } from "./testing/dashboard.mjs";
 import { DIST, ROOT, serveDashboard } from "./testing/dashboard.mjs";
 
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 300_000 });
@@ -81,28 +82,31 @@ async function run({ health = (h) => h, html = "", front = "" } = {}) {
   writeFileSync(join(data, "optionality-ts.db.bak-pre-thing-99991231-000000"), "");
   writeFileSync(join(data, "optionality-ts.db"), "");
   try {
-    const child = spawn(process.execPath, [join(ROOT, "tools/deploy-check.mjs")], {
-      env: {
-        ...process.env, HOST: `http://127.0.0.1:${served.port}`, API_PORT: String(api.port), DATA_DIR: data,
-        SINCE: "2000-01-01 00:00:00",
-      },
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    let out = "";
-    child.stdout.on("data", (b) => { out += b; });
-    child.stderr.on("data", (b) => { out += b; });
-    const code = await new Promise((resolve) => child.on("close", resolve));
-    const lines = out.trim().split("\n");
-    const verdicts = lines.map((l) => /^(PASS|FAIL|INFO)  (.+?): (.*)$/.exec(l)).filter(Boolean)
-      .map(([, verdict, name, seen]) => ({ verdict, name, seen }));
-    const shots = /^screenshots: (.+)$/.exec(lines.at(-1))?.[1] ?? null;
-    return { out, code, verdicts, shots, backup, methods: api.methods };
+    const env = { HOST: `http://127.0.0.1:${served.port}`, API_PORT: String(api.port), DATA_DIR: data, SINCE: "2000-01-01 00:00:00" };
+    return { ...(await cli(env)), backup, methods: api.methods };
   } finally {
     served.stop();
     await api.close();
     rmSync(data, { recursive: true, force: true });
     if (copy) rmSync(copy, { recursive: true, force: true });
   }
+}
+
+/** `node tools/deploy-check.mjs` with `env` added: what it printed, its exit status, its verdicts,
+ *  and its screenshots' directory (printed with the home directory as `~`). */
+async function cli(env) {
+  const child = spawn(process.execPath, [join(ROOT, "tools/deploy-check.mjs")], {
+    env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "pipe"],
+  });
+  let out = "";
+  child.stdout.on("data", (b) => { out += b; });
+  child.stderr.on("data", (b) => { out += b; });
+  const code = await new Promise((resolve) => child.on("close", resolve));
+  const lines = out.trim().split("\n");
+  const verdicts = lines.map((l) => /^(PASS|FAIL|INFO)  (.+?): (.*)$/.exec(l)).filter(Boolean)
+    .map(([, verdict, name, seen]) => ({ verdict, name, seen }));
+  const shots = /^screenshots: (.+)$/.exec(lines.at(-1))?.[1]?.replace(/^~(?=\/)/, homedir()) ?? null;
+  return { out, code, verdicts, shots, lines };
 }
 
 const FIXTURES = {
@@ -114,6 +118,11 @@ const FIXTURES = {
   },
   "a page that logs a console error": { html: "<script>console.error(\"planted by the test\")</script>" },
   "a page wider than its viewport": { html: "<style>body::after { content: \"\"; display: block; width: 3000px; height: 1px; }</style>" },
+  // what the tool must never let through: a write, and a beacon, which a page sends on its own
+  "a page that sends a non-GET": {
+    html: "<script>fetch(\"/opt/api/monitors\", { method: \"POST\", body: \"{}\" }).catch(() => {});"
+      + " navigator.sendBeacon(\"/opt/api/positions\", \"{}\");</script>",
+  },
 };
 
 const results = {};
@@ -180,7 +189,15 @@ describe("the passing fixture", () => {
     ]);
   });
 
-  it("sends nothing but GETs to the API", () => {
+  it("ends by counting each verdict apart", () => {
+    expect(results.passing.lines.at(-2)).toBe("50 checks: 50 PASS, 0 FAIL, 0 INFO");
+  });
+
+  it("prints the home directory nowhere", () => {
+    for (const [name, r] of Object.entries(results)) expect(r.out, name).not.toContain(homedir());
+  });
+
+  it("sends nothing but GETs to the API, a page that sends a non-GET included", () => {
     for (const [name, r] of Object.entries(results)) expect(new Set(r.methods), name).toEqual(new Set(["GET"]));
   });
 });
@@ -192,6 +209,8 @@ describe("each fixture broken one way fails its check, and the tool exits non-ze
     "an asset served without immutable": ["assets immutable"],
     "a page that logs a console error": RUNS.map((r) => `${r} · console errors`),
     "a page wider than its viewport": RUNS.map((r) => `${r} · overflow`),
+    // the aborted write is logged by the page as a failed load: a console error, never a failed request
+    "a page that sends a non-GET": RUNS.flatMap((r) => [`${r} · console errors`, `${r} · non-GET aborted`]),
   };
   for (const [name, checks] of Object.entries(cases)) {
     it(name, () => {
@@ -202,22 +221,47 @@ describe("each fixture broken one way fails its check, and the tool exits non-ze
   }
 });
 
+describe("with no Chromium to launch", () => {
+  it("fails the browser check saying how to install it, and installs nothing", async () => {
+    const empty = mkdtempSync(join(tmpdir(), "deploy-check-nobrowser-"));
+    const closed = String(await freePort());
+    try {
+      // this checkout's own data/, so the header shows a data directory inside the repository by
+      // its relative name; nothing here is the live tree's
+      const r = await cli({ PLAYWRIGHT_BROWSERS_PATH: empty, HOST: `http://127.0.0.1:${closed}`, API_PORT: closed, DATA_DIR: join(ROOT, "data") });
+      expect(r.lines[0]).toMatch(/, backups in data$/);
+      expect(r.out).not.toContain(homedir());
+      expect(r.verdicts.find((v) => v.name === "browser")?.seen, r.out).toMatch(/^Playwright's Chromium would not launch; run `make playwright-chromium`/);
+      expect(r.code).toBe(1);
+      expect(readdirSync(empty)).toEqual([]);
+      if (r.shots?.startsWith(tmpdir())) rmSync(r.shots, { recursive: true, force: true });
+    } finally {
+      rmSync(empty, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("the judgments, without a fixture", () => {
   it("reads the tailnet's name from `tailscale status --json`, without the trailing dot", () => {
     expect(hostOf({ Self: { DNSName: "box.example-tailnet.ts.net." } })).toBe("box.example-tailnet.ts.net");
     expect(() => hostOf({ Self: {} })).toThrow(/DNSName/);
   });
 
-  it("never prints the dashboard's host, whatever an error says, and counts what failed", () => {
+  it("never prints the dashboard's host or the home directory, whatever an error says, and counts each verdict", () => {
     const lines = [];
-    const { report, tally } = reporter((l) => lines.push(l), "box.example-tailnet.ts.net");
+    const { report, tally } = reporter((l) => lines.push(l), scrubber("box.example-tailnet.ts.net", "/Users/someone"));
     report("FAIL", "book @ desk 1440 · failed requests", "page.goto: net::ERR_FAILED at https://box.example-tailnet.ts.net/opt/");
+    report("FAIL", "browser", "Executable doesn't exist at /Users/someone/Library/Caches/ms-playwright/chromium");
     report.pass(true, "assets zstd", "9 of 9");
+    report("INFO", "api start", "not judged");
     expect(lines).toEqual([
       "FAIL  book @ desk 1440 · failed requests: page.goto: net::ERR_FAILED at https://<host>/opt/",
+      "FAIL  browser: Executable doesn't exist at ~/Library/Caches/ms-playwright/chromium",
       "PASS  assets zstd: 9 of 9",
+      "INFO  api start: not judged",
     ]);
-    expect(tally).toEqual({ checks: 2, failed: 1 });
+    expect(tally).toEqual({ PASS: 1, FAIL: 2, INFO: 1 });
+    expect(summary(tally)).toBe("4 checks: 1 PASS, 2 FAIL, 1 INFO");
   });
 
   it("reads SINCE as the machine's local time, and refuses what is not one", () => {
