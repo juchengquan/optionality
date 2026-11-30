@@ -1176,17 +1176,24 @@ procedure is the skills'.
   (`node backend/tools/backup/backup.ts <live db> <scratch copy>`, never `cp`; the one exception to
   reading the live database only through `sqlite3 -readonly`) in BOTH backends, and compare every
   row before and after.
-- **Deploy:** from `~/_repository/optionality`, `make deploy`; then show:
+- **Deploy:** from `~/_repository/optionality`, `make deploy`; then `make deploy-check
+  SINCE="<when the deploy began>"` (`tools/deploy-check.mjs`, #488), read-only, one PASS or FAIL
+  line per check, non-zero when any fails, and show what it printed. It checks, and these are no
+  longer done by hand:
   - `/health`: db, provider, last sweep ok, and `golden_cases` equal to `typescript/src/golden.ts`;
-  - the API's start time (`ps -o lstart= -p $(lsof -tiTCP:31415 -sTCP:LISTEN)`) later than the
-    deploy, and a fresh `data/optionality-ts.db.bak-<stamp>`;
-  - for a migration: `pragma table_info` of what changed, every row survived, and
-    `pragma integrity_check`;
-  - the bundle on the real tailnet URL and its cache headers (`no-store` on the page, `immutable`
-    on assets);
-  - the page itself, read-only (Playwright, every non-GET request aborted), at desk width and on
-    the iPhone 13 profile: console errors, failed requests, horizontal overflow, and the
-    screenshots read.
+  - the API's start time (the process listening on 31415) later than `SINCE`, and the newest
+    `data/optionality-ts.db.bak-<stamp>` (without `SINCE` both are printed, not judged);
+  - on the real tailnet URL (its name read from `tailscale status --json`, never printed): `no-store`
+    on both pages, `immutable` on every asset they name, zstd and gzip each when asked for;
+  - both pages in Chromium, every non-GET request aborted, at desk 1440 and on the iPhone 13
+    profile (the account page at desk 900 too): console errors, failed requests, API answers
+    outside 2xx, horizontal overflow, each page none of the other's code, and the account page's
+    sections in order, its live line and its 1 s reads; full-page screenshots in a temporary
+    directory it prints last — read them.
+
+  By hand still, for a migration: `pragma table_info` of what changed, every row survived, and
+  `pragma integrity_check`. A separate target, never a step of `make deploy`: a failed check after
+  the tree has moved is not a failed deploy, and what to do about it is the owner's call.
 
   A change to live data is the owner's call each time: the named backup is
   `data/optionality-ts.db.bak-pre-<what>-<stamp>`, kept for good.
