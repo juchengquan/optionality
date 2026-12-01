@@ -1027,6 +1027,30 @@ describe("the book", () => {
     await waitFor(() => expect(document.querySelector('[data-ref="p1"]')).toBeTruthy());
     expect(document.querySelector('[data-ref="p1"] [data-money]')!.textContent).toBe("+$180");
   });
+
+  it("hides and shows the money from the desk header's eye, the setting Settings shows", async () => {
+    document.cookie = "ui_arrangement=desk;path=/";
+    at(SESSION);
+    await open();
+    await waitFor(() => expect(document.querySelector('[data-ref="p1"]')).toBeTruthy());
+    const money = () => document.querySelector('[data-ref="p1"] [data-money]')!.textContent;
+    expect(money()).toBe("+$180");
+    // a toggle: one name, its state in aria-pressed (pressed is hidden), as the account page's
+    const eye = within(document.querySelector<HTMLElement>(".nx-head")!).getByRole("button", { name: "hide the money" });
+    expect(eye.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(eye);
+    expect(eye.getAttribute("aria-pressed")).toBe("true");
+    for (const m of document.querySelectorAll("[data-money]")) expect(m.textContent).not.toMatch(/\d/);
+    expect(document.cookie).toMatch(/(^|; )ui_privacy=on(;|$)/);
+    // the one setting: Settings says it, and turning it back there unpresses the eye
+    fireEvent.click(screen.getByRole("button", { name: "settings" }));
+    const select = screen.getByLabelText<HTMLSelectElement>("money");
+    expect(select.value).toBe("hidden");
+    fireEvent.change(select, { target: { value: "shown" } });
+    expect(eye.getAttribute("aria-pressed")).toBe("false");
+    expect(money()).toBe("+$180");
+    expect(document.cookie).toMatch(/(^|; )ui_privacy=off(;|$)/);
+  });
 });
 
 describe("a banner leads to its row", () => {

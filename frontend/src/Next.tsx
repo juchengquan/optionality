@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { ClipboardCopy, ImageDown, Landmark, Plus, RefreshCw, Search, Settings2 } from "lucide-react";
+import { ClipboardCopy, Eye, EyeOff, ImageDown, Landmark, Plus, RefreshCw, Search, Settings2 } from "lucide-react";
 
 import "./next.css";
 import {
@@ -413,6 +413,15 @@ export function Next({ base = import.meta.env.BASE_URL }: {
         <Button variant="ghost" size="sm" aria-label="copy as text" onClick={copyText}>
           <ClipboardCopy />
         </Button>
+        {/* the privacy setting at one press, on the desk only: the phone's header is full at 320px,
+            so there it stays in Settings. A toggle as the account page's is: one name, its state in
+            aria-pressed (pressed is hidden), the same cookie Settings writes */}
+        {phone ? null : (
+          <Button variant="ghost" size="sm" aria-label="hide the money" aria-pressed={privacy}
+                  onClick={() => { setPrivacy(!privacy); writePrivacy(!privacy); }}>
+            {privacy ? <EyeOff /> : <Eye />}
+          </Button>
+        )}
         <Button variant="ghost" size="sm" aria-label="refresh now" disabled={book.refreshing}
                 onClick={() => void book.refreshNow()}>
           <RefreshCw className={book.refreshing ? "animate-spin" : undefined} />
