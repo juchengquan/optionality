@@ -57,11 +57,22 @@ import { copyView } from "./snapshot/copyText";
 import { plainError, rawError } from "./shared/errors";
 import { ErrorWords } from "./shared/ErrorWords";
 
-/** Where the phone's header takes the eye beside its six controls, each a 44pt target: 375px, the
- *  narrowest common phone width it fits at — an iPhone mini or SE and up (an iPhone 13 is 390). It
- *  fits from about 368, and no phone sits between. Measured, not reckoned:
- *  `__browser__/NextLayout.iphone.test.tsx` draws the header at 390, 375, 374 and 320. */
+/** Where the phone's header takes the eye beside its six controls, each a 44pt target: at the
+ *  reader's usual text, 375px — the narrowest common phone width it fits at, an iPhone mini or SE
+ *  and up (an iPhone 13 is 390; it fits from about 368, and no phone sits between). Larger text
+ *  widens the buttons, whose padding and gaps are in rem over a 44px floor, so the room asked for
+ *  is also `PHONE_EYE_FROM_REM` of the reader's text: measured in Chromium, seven need 368px at
+ *  16px text, 372 at 18, 381 at 20 and 448 at 24, and 19.5rem leaves room at each. Measured, not
+ *  reckoned: `__browser__/NextLayout.iphone.test.tsx` draws the header at 390, 375, 374 and 320,
+ *  and at 390 and 440 with larger text. */
 const PHONE_EYE_FROM = 375;
+const PHONE_EYE_FROM_REM = 19.5;
+
+/** The phone's width asked for the eye, at the reader's text size now. */
+function eyeFitsPhone(width: number): boolean {
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  return width >= Math.max(PHONE_EYE_FROM, PHONE_EYE_FROM_REM * rem);
+}
 
 /** The dashboard, at `/opt` (ADR 0023): built at `/opt/next` beside the page before it from #287,
  *  and the only page since the swap (#301).
@@ -420,10 +431,10 @@ export function Next({ base = import.meta.env.BASE_URL }: {
           <ClipboardCopy />
         </Button>
         {/* the privacy setting at one press: on the desk, and on a phone with room for a seventh
-            control (PHONE_EYE_FROM); below it six already fill 320px, so the setting stays in
+            control (`eyeFitsPhone`); without it — six already fill 320px — the setting stays in
             Settings. A toggle as the account page's is: one name, its state in aria-pressed (pressed
             is hidden), the same cookie Settings writes */}
-        {phone && width < PHONE_EYE_FROM ? null : (
+        {phone && !eyeFitsPhone(width) ? null : (
           <Button variant="ghost" size="sm" aria-label="hide the money" aria-pressed={privacy}
                   onClick={() => { setPrivacy(!privacy); writePrivacy(!privacy); }}>
             {privacy ? <EyeOff /> : <Eye />}
