@@ -95,9 +95,9 @@ describe("under the iPhone profile", () => {
   });
 });
 
-/** The phone's header (#374; #410): its buttons — the picture, the text, the refresh, since #471 the
- *  account page's link, drawn as a button, and since #410 Add and Settings, which were tabs of a bar
- *  along the bottom — one row, inside the gutter, held at the top of the screen while the page
+/** The phone's header (#374; #410): its buttons — the picture, the text, from 375px the eye (#500),
+ *  the refresh, since #471 the account page's link, drawn as a button, and since #410 Add and
+ *  Settings, which were tabs of a bar along the bottom — one row, inside the gutter, held at the top of the screen while the page
  *  scrolls. Since #471 the title "optionality" is dropped on the phone (the owner, 2026-11-23): it
  *  was cut to "optio…" at 390px and to nothing at 320px once the sixth control came. It stays for a
  *  screen reader, drawn nowhere. It never had the desk's switch; this holds it as it is. */

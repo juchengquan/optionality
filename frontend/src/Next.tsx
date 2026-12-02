@@ -57,6 +57,12 @@ import { copyView } from "./snapshot/copyText";
 import { plainError, rawError } from "./shared/errors";
 import { ErrorWords } from "./shared/ErrorWords";
 
+/** Where the phone's header takes the eye beside its six controls, each a 44pt target: 375px, the
+ *  narrowest common phone width it fits at — an iPhone mini or SE and up (an iPhone 13 is 390). It
+ *  fits from about 368, and no phone sits between. Measured, not reckoned:
+ *  `__browser__/NextLayout.iphone.test.tsx` draws the header at 390, 375, 374 and 320. */
+const PHONE_EYE_FROM = 375;
+
 /** The dashboard, at `/opt` (ADR 0023): built at `/opt/next` beside the page before it from #287,
  *  and the only page since the swap (#301).
  *
@@ -72,11 +78,6 @@ import { ErrorWords } from "./shared/ErrorWords";
  *  holding's history starts open (outside it), in the inspector and the phone's sheet; and the
  *  saved picture's header. `session` is computed here, once, and handed to everything that asks.
  */
-/** The narrowest phone whose header holds the eye beside its six controls, each a 44pt target:
- *  375px, an iPhone mini or SE and up (an iPhone 13 is 390). Measured, not reckoned:
- *  `__browser__/NextLayout.iphone.test.tsx` draws the header at 374, 375, 390 and 320. */
-const PHONE_EYE_FROM = 375;
-
 export function Next({ base = import.meta.env.BASE_URL }: {
   /** the bundle's base, which the header's link to the account page is under (#471) */
   base?: string;
