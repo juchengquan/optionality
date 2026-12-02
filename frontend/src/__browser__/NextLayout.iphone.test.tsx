@@ -98,9 +98,10 @@ describe("under the iPhone profile", () => {
 /** The phone's header (#374; #410): its buttons — the picture, the text, where it fits the eye
  *  (#500), the refresh, since #471 the account page's link, drawn as a button, and since #410 Add
  *  and Settings, which were tabs of a bar along the bottom — one row, inside the gutter, held at the
- *  top of the screen while the page scrolls. Since #471 the title "optionality" is dropped on the phone (the owner, 2026-11-23): it
- *  was cut to "optio…" at 390px and to nothing at 320px once the sixth control came. It stays for a
- *  screen reader, drawn nowhere. It never had the desk's switch; this holds it as it is. */
+ *  top of the screen while the page scrolls. Since #471 the title "optionality" is dropped on the
+ *  phone (the owner, 2026-11-23): it was cut to "optio…" at 390px and to nothing at 320px once the
+ *  sixth control came. It stays for a screen reader, drawn nowhere. It never had the desk's switch;
+ *  this holds it as it is. */
 describe("the header", () => {
   afterEach(async () => { await page.viewport(390, 664); });
 
@@ -153,7 +154,9 @@ describe("the header", () => {
   // larger text widens the buttons (their padding and gaps are in rem, their 44px a floor), so the
   // eye's room is measured at the reader's text size too: seven fit at 390px with 20px text, not
   // with 24px — where the header keeps its six, as before the eye
-  for (const [root, width, eye] of [[20, 390, true], [24, 390, false], [24, 440, false]] as const) {
+  // 385 at 20px text: just under the room asked (19.5rem = 390), where a looser factor would show
+  // the eye with its last button in the gutter
+  for (const [root, width, eye] of [[20, 390, true], [20, 385, false], [24, 390, false], [24, 440, false]] as const) {
     it(`${eye ? "takes" : "leaves out"} the eye at ${width}px when the reader's text is ${root}px, one row and nothing past the screen`, async () => {
       document.documentElement.style.fontSize = `${root}px`;
       try {
@@ -166,6 +169,8 @@ describe("the header", () => {
         const box = (el: Element) => el.getBoundingClientRect();
         expect(new Set(buttons.map((k) => Math.round(box(k).top + box(k).height / 2))).size, "not one row").toBe(1);
         expect(head.scrollWidth).toBeLessThanOrEqual(head.clientWidth);
+        // inside the 16px gutter, which a row pushed into the header's padding does not scroll past
+        expect(box(buttons.at(-1)!).right).toBeLessThanOrEqual(width - 16 + 0.5);
         expect(overflowsSideways()).toBe(false);
       } finally {
         document.documentElement.style.fontSize = "";
