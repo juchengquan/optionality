@@ -197,7 +197,8 @@ html[data-nx-arrangement="desk"] { scroll-padding-top: calc(var(--nx-head-h, 0px
   padding-left: max(var(--nx-gutter), env(safe-area-inset-left));
   padding-right: max(var(--nx-gutter), env(safe-area-inset-right));
 }
-/* the book's header on the phone is its six 44pt buttons on one row, at 390px and at 320px: the
+/* the book's header on the phone is its 44pt buttons on one row — six at 320px, seven with the eye
+   where they fit (from 375px at the usual text, wider with larger text: `eyeFitsPhone` in Next.tsx): the
    title is dropped (the owner, 2026-11-23, #471) rather than cut to "optio…" — kept for a screen
    reader, drawn nowhere and taking no room in the row. The account page's header (`.nx-acct`) keeps
    its title, which its three controls leave room for */

@@ -95,17 +95,21 @@ describe("under the iPhone profile", () => {
   });
 });
 
-/** The phone's header (#374; #410): its buttons — the picture, the text, the refresh, since #471 the
- *  account page's link, drawn as a button, and since #410 Add and Settings, which were tabs of a bar
- *  along the bottom — one row, inside the gutter, held at the top of the screen while the page
- *  scrolls. Since #471 the title "optionality" is dropped on the phone (the owner, 2026-11-23): it
- *  was cut to "optio…" at 390px and to nothing at 320px once the sixth control came. It stays for a
- *  screen reader, drawn nowhere. It never had the desk's switch; this holds it as it is. */
+/** The phone's header (#374; #410): its buttons — the picture, the text, where it fits the eye
+ *  (#500), the refresh, since #471 the account page's link, drawn as a button, and since #410 Add
+ *  and Settings, which were tabs of a bar along the bottom — one row, inside the gutter, held at the
+ *  top of the screen while the page scrolls. Since #471 the title "optionality" is dropped on the
+ *  phone (the owner, 2026-11-23): it was cut to "optio…" at 390px and to nothing at 320px once the
+ *  sixth control came. It stays for a screen reader, drawn nowhere. It never had the desk's switch;
+ *  this holds it as it is. */
 describe("the header", () => {
   afterEach(async () => { await page.viewport(390, 664); });
 
-  for (const width of [390, 320]) for (const outside of [false, true]) {
-    it(`is six controls on one row at ${width}px, nothing cut and nothing past the screen, ${outside ? "outside the session" : "in session"}`, async () => {
+  // the eye (privacy at one press) only where a seventh control fits: from 375px, an iPhone mini or
+  // SE and up; below, six controls already fill 320px and the setting stays in Settings
+  for (const width of [390, 375, 374, 320]) for (const outside of [false, true]) {
+    const eye = width >= 375;
+    it(`is ${eye ? "seven controls, the eye among them," : "six controls, no eye,"} on one row at ${width}px, nothing cut and nothing past the screen, ${outside ? "outside the session" : "in session"}`, async () => {
       if (outside) vi.setSystemTime(new Date("2026-11-15T17:00:00Z")); // Sunday 12:00 ET
       await page.viewport(width, 664);
       await show();
@@ -120,12 +124,13 @@ describe("the header", () => {
       expect(box(title!).width * box(title!).height).toBeLessThanOrEqual(1);
       expect(getComputedStyle(title!).position).toBe("absolute");
       expect(spacer!.classList.contains("nx-spacer")).toBe(true);
-      expect(buttons.map((b) => b.getAttribute("aria-label")))
-        .toEqual(["save as image", "copy as text", "refresh now", "account", "add", "settings"]);
+      expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual(eye
+        ? ["save as image", "copy as text", "hide the money", "refresh now", "account", "add", "settings"]
+        : ["save as image", "copy as text", "refresh now", "account", "add", "settings"]);
       // the link drawn as the buttons are: no taller, so the header keeps its height
-      const link = buttons[3]!;
+      const link = buttons[eye ? 4 : 3]!;
       expect(link.tagName).toBe("A");
-      expect(box(link).height).toBeCloseTo(box(buttons[2]!).height, 0);
+      expect(box(link).height).toBeCloseTo(box(buttons[eye ? 3 : 2]!).height, 0);
       expect(within(head).queryByRole("group")).toBeNull();
       expect(head.textContent).not.toMatch(/live|review|by the clock|your choice/i);
       expect(new Set(buttons.map((k) => Math.round(box(k).top + box(k).height / 2))).size, "not one row").toBe(1);
@@ -143,6 +148,33 @@ describe("the header", () => {
       }
       expect(overflowsSideways()).toBe(false);
       expect(head.scrollWidth).toBeLessThanOrEqual(head.clientWidth);
+    });
+  }
+
+  // larger text widens the buttons (their padding and gaps are in rem, their 44px a floor), so the
+  // eye's room is measured at the reader's text size too: seven fit at 390px with 20px text, not
+  // with 24px — where the header keeps its six, as before the eye
+  // 385 at 20px text: just under the room asked (19.5rem = 390), where a looser factor would show
+  // the eye with its last button in the gutter
+  for (const [root, width, eye] of [[20, 390, true], [20, 385, false], [24, 390, false], [24, 440, false]] as const) {
+    it(`${eye ? "takes" : "leaves out"} the eye at ${width}px when the reader's text is ${root}px, one row and nothing past the screen`, async () => {
+      document.documentElement.style.fontSize = `${root}px`;
+      try {
+        await page.viewport(width, 664);
+        await show();
+        const head = document.querySelector<HTMLElement>(".nx-head")!;
+        const buttons = ([...head.children] as HTMLElement[]).slice(2);
+        expect(buttons.some((b) => b.getAttribute("aria-label") === "hide the money")).toBe(eye);
+        expect(buttons).toHaveLength(eye ? 7 : 6);
+        const box = (el: Element) => el.getBoundingClientRect();
+        expect(new Set(buttons.map((k) => Math.round(box(k).top + box(k).height / 2))).size, "not one row").toBe(1);
+        expect(head.scrollWidth).toBeLessThanOrEqual(head.clientWidth);
+        // inside the 16px gutter, which a row pushed into the header's padding does not scroll past
+        expect(box(buttons.at(-1)!).right).toBeLessThanOrEqual(width - 16 + 0.5);
+        expect(overflowsSideways()).toBe(false);
+      } finally {
+        document.documentElement.style.fontSize = "";
+      }
     });
   }
 

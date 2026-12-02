@@ -595,8 +595,11 @@ through `typescript/package.json`'s `exports`. The library imports nothing from 
   on the phone, every figure shown in its own currency with its code beside it where that is not
   the base, each stock and option with its daily P&L (a combined row's its legs' summed, none where
   one is missing; none in a folded heading). The book's privacy setting (`ui_privacy`) hides its money and counts as the book's, and the eye
-  in the page's header switches that same cookie, so the book follows it. The book's DESK header has
-  the same eye; its phone's keeps the setting in Settings only, its header being full at 320px. A
+  in the page's header switches that same cookie, so the book follows it. The book's header has
+  the same eye on the desk and on a phone with room for it — 375px at the usual text (an iPhone 13
+  is 390), and 19.5rem of the reader's text when that is wider, since larger text widens the
+  buttons (`eyeFitsPhone`); without room its six controls already fill 320px, and the setting is in
+  Settings only. A
   first read that fails says the service's words and no figure; a refresh that fails after a good
   read keeps that read's figures, dimmed, under the error and "as of" its time. On the phone the
   BOOK's header drops its title "optionality" (kept for a screen reader) so its six controls fit
