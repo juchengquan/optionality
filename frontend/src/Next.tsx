@@ -72,6 +72,11 @@ import { ErrorWords } from "./shared/ErrorWords";
  *  holding's history starts open (outside it), in the inspector and the phone's sheet; and the
  *  saved picture's header. `session` is computed here, once, and handed to everything that asks.
  */
+/** The narrowest phone whose header holds the eye beside its six controls, each a 44pt target:
+ *  375px, an iPhone mini or SE and up (an iPhone 13 is 390). Measured, not reckoned:
+ *  `__browser__/NextLayout.iphone.test.tsx` draws the header at 374, 375, 390 and 320. */
+const PHONE_EYE_FROM = 375;
+
 export function Next({ base = import.meta.env.BASE_URL }: {
   /** the bundle's base, which the header's link to the account page is under (#471) */
   base?: string;
@@ -413,10 +418,11 @@ export function Next({ base = import.meta.env.BASE_URL }: {
         <Button variant="ghost" size="sm" aria-label="copy as text" onClick={copyText}>
           <ClipboardCopy />
         </Button>
-        {/* the privacy setting at one press, on the desk only: the phone's header is full at 320px,
-            so there it stays in Settings. A toggle as the account page's is: one name, its state in
-            aria-pressed (pressed is hidden), the same cookie Settings writes */}
-        {phone ? null : (
+        {/* the privacy setting at one press: on the desk, and on a phone with room for a seventh
+            control (PHONE_EYE_FROM); below it six already fill 320px, so the setting stays in
+            Settings. A toggle as the account page's is: one name, its state in aria-pressed (pressed
+            is hidden), the same cookie Settings writes */}
+        {phone && width < PHONE_EYE_FROM ? null : (
           <Button variant="ghost" size="sm" aria-label="hide the money" aria-pressed={privacy}
                   onClick={() => { setPrivacy(!privacy); writePrivacy(!privacy); }}>
             {privacy ? <EyeOff /> : <Eye />}

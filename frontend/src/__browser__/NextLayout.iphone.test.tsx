@@ -104,8 +104,11 @@ describe("under the iPhone profile", () => {
 describe("the header", () => {
   afterEach(async () => { await page.viewport(390, 664); });
 
-  for (const width of [390, 320]) for (const outside of [false, true]) {
-    it(`is six controls on one row at ${width}px, nothing cut and nothing past the screen, ${outside ? "outside the session" : "in session"}`, async () => {
+  // the eye (privacy at one press) only where a seventh control fits: from 375px, an iPhone mini or
+  // SE and up; below, six controls already fill 320px and the setting stays in Settings
+  for (const width of [390, 375, 374, 320]) for (const outside of [false, true]) {
+    const eye = width >= 375;
+    it(`is ${eye ? "seven controls, the eye among them," : "six controls, no eye,"} on one row at ${width}px, nothing cut and nothing past the screen, ${outside ? "outside the session" : "in session"}`, async () => {
       if (outside) vi.setSystemTime(new Date("2026-11-15T17:00:00Z")); // Sunday 12:00 ET
       await page.viewport(width, 664);
       await show();
@@ -120,12 +123,13 @@ describe("the header", () => {
       expect(box(title!).width * box(title!).height).toBeLessThanOrEqual(1);
       expect(getComputedStyle(title!).position).toBe("absolute");
       expect(spacer!.classList.contains("nx-spacer")).toBe(true);
-      expect(buttons.map((b) => b.getAttribute("aria-label")))
-        .toEqual(["save as image", "copy as text", "refresh now", "account", "add", "settings"]);
+      expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual(eye
+        ? ["save as image", "copy as text", "hide the money", "refresh now", "account", "add", "settings"]
+        : ["save as image", "copy as text", "refresh now", "account", "add", "settings"]);
       // the link drawn as the buttons are: no taller, so the header keeps its height
-      const link = buttons[3]!;
+      const link = buttons[eye ? 4 : 3]!;
       expect(link.tagName).toBe("A");
-      expect(box(link).height).toBeCloseTo(box(buttons[2]!).height, 0);
+      expect(box(link).height).toBeCloseTo(box(buttons[eye ? 3 : 2]!).height, 0);
       expect(within(head).queryByRole("group")).toBeNull();
       expect(head.textContent).not.toMatch(/live|review|by the clock|your choice/i);
       expect(new Set(buttons.map((k) => Math.round(box(k).top + box(k).height / 2))).size, "not one row").toBe(1);
