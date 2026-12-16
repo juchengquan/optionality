@@ -16,7 +16,6 @@ afterEach(cleanup);
 const ADDED = {
   positions: [{ id: "p1", name: "a" }, { id: "p2", name: "b" }],
   monitors: ["m1", "m2", "m3", "m4"].map((id) => ({ id, code: id, field: "mid_price" })),
-  replaced: [],
 };
 
 /** What it took, as the audit counted it: every press of a button, every field typed into. */

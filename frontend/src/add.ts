@@ -163,8 +163,9 @@ interface WatchedCombo {
 
 /** "Record as held" from a watched spread (#408): the add form as "I hold it", with that spread's
  *  expiry, its legs — each sign a side, each quantity kept — and its name, which is the watch rule's
- *  CODE: the held spread's value rule is made under it, so the route replaces the watch rule
- *  (#322, #336). Opened is today's New York trading day; the owner types the Entry and the count,
+ *  CODE: the held spread's value rule is made under it, BESIDE the watch rule, which the route keeps
+ *  as a watch rule — or attaches, where the stop typed is it exactly (#501). Opened is today's New
+ *  York trading day; the owner types the Entry and the count,
  *  and the rules are a holding's defaults — a credit's stop at 2× the Entry and its short legs'
  *  |Δ| ≥ 0.30, a debit's value rule on at ≤ with no figure (`fromWatch`). */
 export function heldFromWatch(w: WatchedCombo, today: string): AddDraft {
@@ -224,16 +225,15 @@ export function flipSide(d: AddDraft, key: string, index: number): AddDraft {
  *  `20261218_+C7300_-2C7350_+C7400` for a call butterfly. One contract is named as it always was
  *  but for the date, `20261218_P7150`, its side being the holding's; and a two-leg spread of one
  *  each in #293's shape, `20261218_P7150_P7100` — type and strike in the order typed, no sign — so
- *  a watch rule saved under its derived name is replaced when the spread is held. A rule saved under
+ *  a watch rule saved under its derived name is the one a held spread finds there (#501). A rule saved under
  *  the OLD date (`1218_P7150_P7100`) no longer matches; the live book held none when the date
  *  changed (checked 2026-11-17: its three combos all carry names the owner typed). The old format never carries a
  *  sign and the new one carries one on every leg, so the two cannot collide.
  *
  *  UNIQUE per structure, whatever order its legs were typed in (#351). The name is the value rule's
- *  CODE, and a held spread replaces a watch rule of its code (#322), carrying that rule's bell over
- *  (#336): two structures sharing a name — the compact `1218_C7300-7400` this was, which dropped a
- *  butterfly's middle strike and every side — let saving one take over the other's rule and its
- *  alarm. Uniqueness beats shortness: six legs with quantities run to some 50 characters, and the
+ *  CODE, and a combo name means one structure (#501): the service refuses a name already used by a
+ *  combo of other legs — the compact `1218_C7300-7400` this was, which dropped a butterfly's middle
+ *  strike and every side, would have been refused for the second structure it named. Uniqueness beats shortness: six legs with quantities run to some 50 characters, and the
  *  bot's tables shorten a name they cannot fit (`fitCell`) rather than this shortening it here.
  *  Strikes and quantities are written as the numbers they parse to, so "07150" is 7150. */
 export function derivedName(
@@ -251,7 +251,7 @@ export function derivedName(
   };
   // a two-leg spread of one each is named EXACTLY as #293 named it — each leg's type and strike as
   // typed, in the order typed — so a watch rule saved under that name since is still the one a held
-  // spread replaces (#322). It carries no sign, and every name below carries one per leg, so the
+  // spread finds there (#322, #501). It carries no sign, and every name below carries one per leg, so the
   // two formats can never name one rule twice
   if (legs.length === 2 && legs.every((l) => qty(l) === "")) {
     return [day, ...legs.map((l) => `${l.option_type[0]}${l.strike.trim()}`)].join("_");
@@ -509,6 +509,33 @@ export function contractCode(expiry: string, type: OptionType, strike: number): 
   return `US.SPXW${expiry.slice(2, 4)}${expiry.slice(5, 7)}${expiry.slice(8, 10)}${type[0]}${Math.trunc(strike)}000`;
 }
 
+/** A rule as the service tells two apart (#501): what `uq_monitor_rule` compares. Only an exact copy
+ *  clashes; anything else on a (code, field) is a rule beside it. */
+export interface RuleKey {
+  code: string;
+  field: string;
+  direction: string;
+  compare: string;
+  threshold: number;
+}
+
+/** A planned rule, whole where the form can say all of it, or only its (code, field) while a figure
+ *  is not yet typed. */
+export type PlannedRule = RuleKey | { code: string; field: string };
+
+/** The rules each spread of a draft will make, as `POST /spreads` makes them: read from the body the
+ *  save would send, so the two cannot differ, and only their (code, field) while it cannot be sent. */
+function plannedRules(d: AddDraft): PlannedRule[][] {
+  const sent = spreadsBody(d);
+  if (!("body" in sent)) return d.spreads.map((s) => planned(d, s));
+  return sent.body.spreads.map((sp) => sp.monitors.map((m) => ({
+    code: m.option_type !== undefined && m.strike !== undefined
+      ? contractCode(sent.body.strike_date, m.option_type, m.strike) : sp.name,
+    field: m.field ?? (m.option_type !== undefined ? "option_delta" : "mid_price"),
+    direction: m.direction ?? "above", compare: m.compare ?? "abs", threshold: m.threshold,
+  })));
+}
+
 /** The (code, field) of each Monitor a spread will make, as `POST /spreads` keys them. */
 function planned(d: AddDraft, s: SpreadDraft): { code: string; field: string }[] {
   const legs = legsOf(s);
@@ -523,29 +550,54 @@ function planned(d: AddDraft, s: SpreadDraft): { code: string; field: string }[]
   return out;
 }
 
-/** A rule in words, the way the form names one it will replace: its name, then the rule as every
+/** A rule in words, the way the form names one already there: its name, then the rule as every
  *  sentence words it (`needs.ts`'s `storedRuleWords`, one vocabulary since #404). */
 export function ruleWords(m: Monitor): string {
   const rule = storedRuleWords(m.field, Boolean(m.legs), m.compare, m.direction, m.threshold);
   return m.legs ? `${m.code} ${rule}` : `${m.strike} ${m.option_type.toLowerCase()} ${rule}`;
 }
 
-/** Per spread, the WATCH rules saving it will replace (owner's decision on #322): a Monitor already
- *  on a (code, field) a HELD spread makes, owned by no holding, is deleted and the holding's own made
- *  in its place. One another holding owns is refused instead, and a watched spread, or a default
- *  switched off, replaces nothing. Read from the `/monitors` the page already has. */
-export function replaces(d: AddDraft, monitors: Monitor[]): string[][] {
-  return replacedRules(d, monitors).map((rs) => rs.map(ruleWords));
+/** What a HELD save does to the WATCH rules already on what it makes (#501, ADR 0032): it deletes
+ *  none. One set exactly as a rule the holding makes is `attached` — linked to the new holding as it
+ *  is, its bell kept, and no copy made; every other on a (code, field) it makes is `kept` beside the
+ *  holding's own, a watch rule still, unadopted and surviving the close. */
+export interface Beside {
+  kept: Monitor[];
+  attached: Monitor[];
 }
 
-/** `replaces`, as the rules themselves. */
-function replacedRules(d: AddDraft, monitors: Monitor[]): Monitor[][] {
-  return d.spreads.map((s) => (d.held ? replacedBy(planned(d, s), monitors) : []));
+/** `Beside`, for these planned rules against the `/monitors` the page has. A rule only partly
+ *  planned (a figure not typed) attaches nothing, since what it copies cannot be said yet. */
+export function besideOf(rules: readonly PlannedRule[], monitors: readonly Monitor[]): Beside {
+  const watch = monitors.filter((m) => m.positions.length === 0);
+  const on = (r: PlannedRule, m: Monitor) => r.code === m.code && r.field === m.field;
+  const exact = (r: PlannedRule, m: Monitor) => "threshold" in r && on(r, m)
+    && r.direction === m.direction && r.compare === m.compare && r.threshold === m.threshold;
+  // in the order the rules are planned — the value's first, as the form draws them
+  const attached = [...new Set(rules.flatMap((r) => watch.filter((m) => exact(r, m))))];
+  const kept = [...new Set(rules.flatMap((r) => watch.filter((m) => on(r, m) && !attached.includes(m))))];
+  return { kept, attached };
 }
 
-/** The watch rules on these (code, field)s that `POST /spreads` deletes and makes again (#322). */
-export const replacedBy = (keys: { code: string; field: string }[], monitors: Monitor[]): Monitor[] =>
-  keys.flatMap(({ code, field }) => monitors.filter((m) => m.code === code && m.field === field && m.positions.length === 0));
+/** Per spread, `besideOf` for a HELD draft; nothing for a watched one, which links nothing it finds. */
+function besideRules(d: AddDraft, monitors: Monitor[]): Beside[] {
+  const rules = plannedRules(d);
+  return d.spreads.map((_, i) => (d.held ? besideOf(rules[i] ?? [], monitors) : { kept: [], attached: [] }));
+}
+
+/** An attached rule in words: "… is already set: attached to this holding", and "and switched back
+ *  on" where it was muted by hand — the service switches such a rule on with the holding, and leaves
+ *  one IT switched off as it is (#501, the owner's decision). */
+export function attachedWords(m: Monitor): string {
+  const on = !m.enabled && m.disabled_reason === "manual" ? " and switched back on" : "";
+  return `${ruleWords(m)} is already set: attached to this holding${on}`;
+}
+
+/** Per spread, the watch rules a held save keeps beside the holding's own (`ruleWords`) and the ones it
+ *  attaches (`attachedWords`), in words. Read from the `/monitors` the page already has. */
+export function keeps(d: AddDraft, monitors: Monitor[]): { kept: string[]; attached: string[] }[] {
+  return besideRules(d, monitors).map((b) => ({ kept: b.kept.map(ruleWords), attached: b.attached.map(attachedWords) }));
+}
 
 /** A holding as the take-over reads one: its expiry and its legs, each with its quantity. */
 export interface HeldLegs {
@@ -562,13 +614,14 @@ export interface HeldLegs {
  *  Δ — by `positionsHolding` against every OPEN holding, the new ones included: a rule naming a
  *  contract two holdings hold is linked to nothing (a roll day); otherwise to every holding holding
  *  one of its contracts, as covering the whole (`all`) where what they hold is exactly what it
- *  watches, each leg as many times as its quantity, and as one leg of it (`leg`) otherwise. The rules
- *  it REPLACES are deleted first and are not among them. Held to the backend by the door scenarios
- *  (`NextAddModel.test.ts`). A rule taken over is kept as it is: its threshold, its direction and
- *  its bell. */
+ *  watches, each leg as many times as its quantity, and as one leg of it (`leg`) otherwise. A rule
+ *  BESIDE a holding's own is not among them (#501): one on a (code, field) the save makes a rule on
+ *  (`planned`, kept or attached by the save itself), or that a rule linked to an open holding already
+ *  watches. Held to the backend by the door scenarios (`NextAddModel.test.ts`). A rule taken over is
+ *  kept as it is: its threshold, its direction and its bell. */
 export function takesOver(
   expiry: string, news: (readonly { option_type: string; strike: number; qty?: number }[] | null)[],
-  replaced: Monitor[], monitors: Monitor[], holdings: HeldLegs[] | null,
+  planned: readonly { code: string; field: string }[], monitors: Monitor[], holdings: HeldLegs[] | null,
 ): { monitor: Monitor; scope: "all" | "leg" }[][] | null {
   if (holdings === null) return null;
   const NEW = (i: number) => `\u0000new${i}`;
@@ -582,10 +635,12 @@ export function takesOver(
   for (const h of all) {
     for (const l of h.legs) owners.set(codeOf(h.strike_date, l), [...(owners.get(codeOf(h.strike_date, l)) ?? []), h.id]);
   }
-  const gone = new Set(replaced.map((m) => m.id));
+  const beside = new Set([
+    ...planned, ...monitors.filter((m) => m.positions.length > 0),
+  ].map((r) => `${r.code}\u0000${r.field}`));
   const out: { monitor: Monitor; scope: "all" | "leg" }[][] = news.map(() => []);
   for (const m of monitors) {
-    if (m.positions.length > 0 || gone.has(m.id)) continue;
+    if (m.positions.length > 0 || beside.has(`${m.code}\u0000${m.field}`)) continue;
     // `monitorContracts`: a combo's legs, each as many times as its quantity, or its one contract
     const contracts = m.legs && m.legs.length > 0
       ? m.legs.flatMap((l) => Array<string>(l.qty ?? 1).fill(codeOf(m.strike_date, l))) : [m.code];
@@ -610,7 +665,7 @@ export function takesOver(
 export function takenOver(d: AddDraft, monitors: Monitor[], holdings: HeldLegs[] | null): Monitor[][] | null {
   if (!d.held) return d.spreads.map(() => []);
   const news = d.spreads.map((s) => (d.expiry.length < 10 ? null : legsOf(s)));
-  const out = takesOver(d.expiry, news, replacedRules(d, monitors).flat(), monitors, holdings);
+  const out = takesOver(d.expiry, news, plannedRules(d).flat(), monitors, holdings);
   return out === null ? null : out.map((rs) => rs.map((r) => r.monitor));
 }
 

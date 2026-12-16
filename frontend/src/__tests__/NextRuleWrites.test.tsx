@@ -327,7 +327,7 @@ describe("through the page, against a service that writes", () => {
   const value = (root: HTMLElement, label: string) => (within(root).getByLabelText(label) as HTMLInputElement).value;
   const addSheet = () => screen.findByRole("dialog", { name: "Add a spread or contract" });
 
-  it("records a watched spread from the phone's sheet: the add form over it, prefilled, its watch rules replaced", async () => {
+  it("records a watched spread from the phone's sheet: the add form over it, prefilled, its watch rules kept beside (#501)", async () => {
     NOW();
     const writes = serveRuleEdits();
     render(<Next />);
@@ -345,8 +345,8 @@ describe("through the page, against a service that writes", () => {
     expect(within(form).getByRole("button", { name: "spread 1, leg 1 side: short — flip" })).toBeTruthy();
     expect(within(form).getByRole("button", { name: "spread 1, leg 2 side: long — flip" })).toBeTruthy();
     expect([value(form, "spread 1, leg 1 quantity"), value(form, "spread 1, leg 2 quantity")]).toEqual(["1", "1"]);
-    // the watch rules it will replace, named before the save
-    expect(within(form).getByText("Replaces the watch rules: 1218_P7150 |value| ≥ 6.00, 7150 put |Δ| ≥ 0.20")).toBeTruthy();
+    // the watch rules it keeps beside its own, named before the save
+    expect(within(form).getByText("Kept beside this holding's rules: 1218_P7150 |value| ≥ 6.00, 7150 put |Δ| ≥ 0.20 — still watch rules.")).toBeTruthy();
     fireEvent.change(within(form).getByLabelText("spread 1 entry"), { target: { value: "2.40" } });
     fireEvent.change(within(form).getByLabelText("spread 1 contracts"), { target: { value: "3" } });
     fireEvent.click(within(form).getByRole("button", { name: "Record holding + 2 rules" }));
@@ -360,12 +360,15 @@ describe("through the page, against a service that writes", () => {
         monitors: [{ threshold: -4.8, direction: "below", compare: "signed" }, { option_type: "PUT", strike: 7150, threshold: 0.3 }],
       }],
     });
-    expect(await screen.findByText("added 1 holding and 2 rules, replacing 2 watch rules")).toBeTruthy();
-    // both sheets gone — the watch rule the detail showed is gone with it — and the holding in the book
+    expect(await screen.findByText(
+      "added 1 holding and 2 rules; kept beside it: 1218_P7150 |value| ≥ 6.00, 7150 put |Δ| ≥ 0.20 — still watch rules")).toBeTruthy();
+    // the add form gone, the holding in the book — and the watch rule's detail still open beneath it,
+    // the rule being kept (#501), but no longer offering itself as one to record: its contracts are held
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add a spread or contract" })).toBeNull());
-    await waitFor(() => expect(detail.isConnected).toBe(false));
+    expect(detail.isConnected).toBe(true);
+    await waitFor(() => expect(screen.queryByRole("button", { name: /record 1218_P7150 value as held/ })).toBeNull());
+    fireEvent.keyDown(detail, { key: "Escape" });
     await screen.findByRole("button", { name: "details of 1218_P7150 held" });
-    expect(screen.queryByRole("button", { name: /record 1218_P7150 value as held/ })).toBeNull();
   });
 
   it("closes only the add form on Back or Cancel, the detail it was opened from still there", async () => {
@@ -404,7 +407,9 @@ describe("through the page, against a service that writes", () => {
     expect(within(form).getByRole("button", { name: "CALL" }).getAttribute("aria-pressed")).toBe("true");
     expect(within(within(form).getByRole("group", { name: "side" })).getByRole("button", { name: "short" })
       .getAttribute("aria-pressed")).toBe("true");
-    expect(within(form).getByText("Replaces the watch rules: 8000 call |Δ| ≥ 0.10")).toBeTruthy();
+    // the rule carried over is the watch rule exactly: attached, not copied (#501)
+    expect(within(form).getByText(
+      "Also links to this holding: 8000 call |Δ| ≥ 0.10 is already set: attached to this holding.")).toBeTruthy();
     fireEvent.change(within(form).getByLabelText("entry"), { target: { value: "0.8" } });
     fireEvent.click(within(form).getByRole("button", { name: "Record holding + 1 rule" }));
     await waitFor(() => expect(writes.map((w) => w.what)).toEqual(["POST /spreads"]));
@@ -416,7 +421,7 @@ describe("through the page, against a service that writes", () => {
         monitors: [{ option_type: "CALL", strike: 8000, field: "option_delta", threshold: 0.1, direction: "above", compare: "abs" }],
       }],
     });
-    expect(await screen.findByText("added 1 holding and 1 rule, replacing 1 watch rule")).toBeTruthy();
+    expect(await screen.findByText("added 1 holding; also linked to it: 8000 call |Δ| ≥ 0.10")).toBeTruthy();
     await screen.findByRole("button", { name: "details of 20261231_C8000 held" });
   });
 
@@ -451,7 +456,7 @@ describe("through the page, against a service that writes", () => {
         monitors: [{ threshold: -1, direction: "below", compare: "signed" }, { option_type: "CALL", strike: 7750, threshold: 0.3 }],
       }],
     });
-    expect(await screen.findByText("added 1 holding and 2 rules, replacing 1 watch rule")).toBeTruthy();
+    expect(await screen.findByText(/^added 1 holding and 2 rules; kept beside it: 1231_\+C7700_-2C7750 \|value\| ≥ /)).toBeTruthy();
   });
 
   it("starts a watched debit's stop on at ≤ and empty, and says so in words before sending anything (owner, #408)", async () => {
@@ -471,7 +476,7 @@ describe("through the page, against a service that writes", () => {
     expect(within(within(form).getByRole("group", { name: "spread 1 value direction" })).getByRole("button", { name: "≤ at or below" })
       .getAttribute("aria-pressed")).toBe("true");
     expect(value(form, "spread 1 value threshold")).toBe("");
-    expect(within(form).getByText(/^Replaces the watch rules: 1218_P7150 \|value\| ≥ 6\.00/)).toBeTruthy();
+    expect(within(form).getByText(/^Kept beside this holding's rules: 1218_P7150 \|value\| ≥ 6\.00/)).toBeTruthy();
     fireEvent.click(within(form).getByRole("button", { name: /^Record holding/ }));
     expect(within(form).getByRole("alert").textContent).toBe("spread 1: type the value its rule watches for");
     expect(writes).toEqual([]);
@@ -487,14 +492,14 @@ describe("through the page, against a service that writes", () => {
     fireEvent.click((await screen.findAllByRole("button", { name: "details of 1218_P7150" }))[0]!);
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "record 1218_P7150 value as held" }));
     const form = within(await addSheet()).getByRole("form", { name: "add a spread" });
-    expect(within(form).getByText("Replaces the watch rules: 1218_P7150 |value| ≥ 6.00, 7150 put |Δ| ≥ 0.20")).toBeTruthy();
+    expect(within(form).getByText("Kept beside this holding's rules: 1218_P7150 |value| ≥ 6.00, 7150 put |Δ| ≥ 0.20 — still watch rules.")).toBeTruthy();
     expect(within(form).getByText(
       "Also links to this holding: 1218_P7150 |Θ| ≥ 0.50 — kept as they are; edit or delete them after.")).toBeTruthy();
     fireEvent.change(within(form).getByLabelText("spread 1 entry"), { target: { value: "2.40" } });
     fireEvent.click(within(form).getByRole("button", { name: "Record holding + 2 rules" }));
     await waitFor(() => expect(writes.map((w) => w.what)).toEqual(["POST /spreads"]));
-    expect(await screen.findByText(
-      "added 1 holding and 2 rules, replacing 2 watch rules; also linked to it: 1218_P7150 |Θ| ≥ 0.50")).toBeTruthy();
+    expect(await screen.findByText("added 1 holding and 2 rules; kept beside it: 1218_P7150 |value| ≥ 6.00, "
+      + "7150 put |Δ| ≥ 0.20 — still watch rules; also linked to it: 1218_P7150 |Θ| ≥ 0.50")).toBeTruthy();
   });
 
   it("names a watched spread holding the contract as taken over by a held contract, and reads it back", async () => {
@@ -504,11 +509,12 @@ describe("through the page, against a service that writes", () => {
     fireEvent.click(await screen.findByRole("button", { name: "details of 20261231 C8000" }));
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "record 20261231 C8000 Δ as held" }));
     const form = within(await addSheet()).getByRole("form", { name: "add one contract" });
-    expect(within(form).getByText(/^Also links to this holding: cs \|value\| ≥ /)).toBeTruthy();
+    // the contract's own watch rule, as carried, is attached; the spread holding it taken over (#501)
+    expect(within(form).getByText(
+      /^Also links to this holding: 8000 call \|Δ\| ≥ 0\.10 is already set: attached to this holding; cs \|value\| ≥ /)).toBeTruthy();
     fireEvent.change(within(form).getByLabelText("entry"), { target: { value: "0.8" } });
     fireEvent.click(within(form).getByRole("button", { name: "Record holding + 1 rule" }));
-    expect(await screen.findByText(/^added 1 holding and 1 rule, replacing 1 watch rule; also linked to it: cs \|value\| ≥ /))
-      .toBeTruthy();
+    expect(await screen.findByText(/^added 1 holding; also linked to it: .*cs \|value\| ≥ /)).toBeTruthy();
   });
 
   it("opens a watched spread from its row's own legs where /monitors has not been read", async () => {
@@ -547,11 +553,11 @@ describe("through the page, against a service that writes", () => {
     const form = within(await addSheet()).getByRole("form", { name: "add a spread" });
     expect(within(form).getByRole("status", { name: "spread 1's name" }).textContent).toBe(
       "A holding named 1218_P7150 is already on record, closed ones included, so saving under this name is refused. "
-      + "Rename it in the name box: the watch rule 1218_P7150 is then kept, linked to the new holding, rather than replaced.");
+      + "Rename it in the name box: the watch rule 1218_P7150 is then kept, linked to the new holding.");
     fireEvent.change(within(form).getByLabelText("spread 1 name"), { target: { value: "dec-put" } });
     expect(within(form).queryByRole("status", { name: "spread 1's name" })).toBeNull();
-    // renamed, the value rule is no longer replaced: it is taken over, as it is
-    expect(within(form).getByText("Replaces the watch rules: 7150 put |Δ| ≥ 0.20")).toBeTruthy();
+    // renamed, the value rule is on nothing the save makes: it is taken over, as it is
+    expect(within(form).getByText("Kept beside this holding's rules: 7150 put |Δ| ≥ 0.20 — still watch rules.")).toBeTruthy();
     expect(within(form).getByText(
       "Also links to this holding: 1218_P7150 |value| ≥ 6.00 — kept as they are; edit or delete them after.")).toBeTruthy();
   });

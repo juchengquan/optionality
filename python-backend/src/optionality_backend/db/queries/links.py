@@ -52,8 +52,9 @@ def positions_for_monitors(db: sqlite3.Connection, monitor_ids: list[str]) -> di
 
 
 def monitors_watching(db: sqlite3.Connection, position_id: str) -> list[MonitorRow]:
-    """The rules that watch one holding — every Monitor linked to it, in the watchlist's own order of
-    code then field, so whatever reports them reads them as the page lists them."""
+    """The rules that watch one holding — every Monitor linked to it, by code then field, so whatever
+    reports them reads them as the page lists them, and the oldest first where it has two on one field
+    (#501): that one is its own."""
     return cast(
         list[MonitorRow],
         rows(
@@ -61,10 +62,25 @@ def monitors_watching(db: sqlite3.Connection, position_id: str) -> list[MonitorR
             """select m.* from monitor_positions mp
                join monitors m on m.id = mp.monitor_id
                where mp.position_id = ?
-               order by m.code, m.field""",
+               order by m.code, m.field, m.created_at, m.id""",
             position_id,
         ),
     )
+
+
+def held_rule_fields(db: sqlite3.Connection) -> set[tuple[str, str]]:
+    """Each (code, field) a rule linked to an OPEN holding watches. A rule linked to no holding on one of
+    these sits BESIDE a holding's own (#501): a watch rule kept when what it watched was recorded as
+    held, which adoption leaves a watch rule. Derived each time, from the links, so once that holding
+    closes — its rules unlinked — the watch rule is adoptable again."""
+    found = rows(
+        db,
+        """select distinct m.code as code, m.field as field from monitors m
+     join monitor_positions mp on mp.monitor_id = m.id
+     join positions p on p.id = mp.position_id
+     where p.closed_on is null""",
+    )
+    return {(r["code"], r["field"]) for r in found}
 
 
 def positions_for_monitor(db: sqlite3.Connection, monitor_id: str) -> list[PositionRow]:

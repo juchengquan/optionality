@@ -131,6 +131,16 @@ describe("a holding's own rule", () => {
     expect(ownRule(book[2]!.held[0]![0]!.holding, book[2]!.held[0]![0]!.rules)?.id).toBe("r-ic");
   });
 
+  it("is the oldest of two that rank alike — a stop and a second rule on its value beside it (#501)", () => {
+    const { book } = placeBook(QUOTES, HOLDINGS, MONITORS);
+    const calls = book[1]!.held[0]![0]!;
+    const own = calls.rules.find((r) => r.id === "r-calls")!;
+    // the service lists the oldest first, so the second is the one after it, whatever its threshold
+    const second = { ...own, id: "r-calls-2", threshold: own.threshold + 1 };
+    expect(ownRule(calls.holding, [own, second])?.id).toBe("r-calls");
+    expect(ownRule(calls.holding, [second, own])?.id).toBe("r-calls-2");
+  });
+
   it("is none for a holding with no rule linked to it alone over all of it", () => {
     const { book } = placeBook(QUOTES, HOLDINGS, MONITORS);
     const puts = book[1]!.held[0]![1]!;

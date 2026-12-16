@@ -26,6 +26,13 @@ CALLS = [
     {"side": "short", "option_type": "CALL", "strike": 7700},
     {"side": "long", "option_type": "CALL", "strike": 7750},
 ]
+#: the call spread as its value rule stores its legs, minus for short (ADR 0013)
+CALL_LEGS = json.dumps(
+    [
+        {"sign": -1 if leg["side"] == "short" else 1, "option_type": leg["option_type"], "strike": leg["strike"]}
+        for leg in CALLS
+    ]
+)
 
 #: six legs on one expiry: the most one spread may have (#334)
 SIX = [
@@ -270,7 +277,7 @@ class TestAddingSpreadsWithTheirMonitors:
                         "held": False,
                         "monitors": [
                             {"option_type": "PUT", "strike": 7150, "threshold": 0.2},
-                            {"option_type": "PUT", "strike": 7150, "threshold": 0.3},
+                            {"option_type": "PUT", "strike": 7150, "threshold": 0.2},
                         ],
                     }
                 ],
@@ -279,6 +286,20 @@ class TestAddingSpreadsWithTheirMonitors:
         assert rule.status_code == 422
         assert rule.json()["detail"] == f"the monitor for ({code('PUT', 7150)}, option_delta) is given twice"
         nothing_written(h)
+
+    async def test_makes_two_rules_on_one_field_that_differ_an_entry_signal_and_a_stop(self, start):
+        h = start()
+        monitors = [
+            {"threshold": 1.8},
+            {"threshold": -3.81, "direction": "below", "compare": "signed"},
+            {"option_type": "PUT", "strike": 7150, "threshold": 0.2},
+            {"option_type": "PUT", "strike": 7150, "threshold": 0.3},
+        ]
+        resp = await post(
+            h, {"strike_date": EXPIRY, "spreads": [{"name": "x", "legs": PUTS, "held": False, "monitors": monitors}]}
+        )
+        assert resp.status_code == 201
+        assert count(h, "monitors") == 4
 
     async def test_refuses_a_name_already_held_and_a_monitor_already_there_without_asking(self, start):
         asked, fetch = counting()
@@ -302,15 +323,50 @@ class TestAddingSpreadsWithTheirMonitors:
                         "name": "other",
                         "legs": PUTS,
                         "held": False,
-                        "monitors": [{"option_type": "PUT", "strike": 7150, "threshold": 0.2}],
+                        "monitors": [{"option_type": "PUT", "strike": 7150, "threshold": 0.3}],
                     }
                 ],
             },
         )
+        # an exact copy of a holding's rule, which only another threshold would make apart (#501)
         assert watched.status_code == 409
-        assert watched.json()["detail"] == f"monitor for ({code('PUT', 7150)}, option_delta) already exists"
+        assert watched.json()["detail"] == (
+            f"holding 'p' already has the rule |Δ| ≥ 0.30 on ({code('PUT', 7150)}, option_delta): "
+            "give this one a different threshold"
+        )
+        # ...and of a watch rule, on legs nothing holds
+        w = {
+            "strike_date": EXPIRY,
+            "spreads": [{"name": "w", "legs": SIX[4:], "held": False, "monitors": [{"threshold": 1.1}]}],
+        }
+        assert (await post(h, w)).status_code == 201
+        asked.clear()
+        again = await post(h, w)
+        assert again.status_code == 409
+        assert again.json()["detail"] == "monitor for (w, mid_price) already exists: |value| ≥ 1.10"
         assert asked == []
-        assert [count(h, "positions"), count(h, "monitors")] == [2, 4]
+        assert [count(h, "positions"), count(h, "monitors")] == [2, 5]
+
+    async def test_refuses_a_combo_name_already_meaning_other_legs_the_same_legs_a_second_rule(self, start):
+        asked, fetch = counting()
+        h = start(fetch_quotes=fetch)
+
+        def watched(legs, threshold):
+            return {
+                "strike_date": EXPIRY,
+                "spreads": [{"name": "w", "legs": legs, "held": False, "monitors": [{"threshold": threshold}]}],
+            }
+
+        assert (await post(h, watched(PUTS, 1.1))).status_code == 201
+        asked.clear()
+        other = await post(h, watched(CALLS, 2))
+        assert other.status_code == 409
+        assert other.json()["detail"] == "'w' already names a combo with other legs"
+        # a quantity is part of the structure
+        assert (await post(h, watched([PUTS[0], {**PUTS[1], "qty": 2}], 2))).status_code == 409
+        assert asked == []
+        # the legs typed in another order are the same spread
+        assert (await post(h, watched([PUTS[1], PUTS[0]], 2))).status_code == 201
 
     async def test_adopts_a_rule_already_watching_what_the_new_holding_holds(self, start):
         h = start()
@@ -421,15 +477,66 @@ class TestAllOfItOrNoneOfItWhenTheWriteItselfFails:
         holder["h"] = h = start(
             fetch_quotes=self.racing(
                 holder,
+                # an exact copy of the call spread's value rule, the one clash the database refuses (#501)
                 f"""insert into monitors (id, code, strike_date, option_type, strike, field, threshold, direction,
-                compare, enabled, triggered, created_at) values ('race', 'c', '{EXPIRY}', 'CMB', 0, 'mid_price', 9,
-                'above', 'abs', 1, 0, '2026-10-02 00:00:00.000000')""",
+                compare, legs, enabled, triggered, created_at) values ('race', 'c', '{EXPIRY}', 'CMB', 0, 'mid_price',
+                2.5, 'above', 'abs', '{CALL_LEGS}', 1, 0, '2026-10-02 00:00:00.000000')""",
             )
         )
         resp = await post(h, condor())
         assert resp.status_code == 409
-        assert resp.json()["detail"] == "monitor for (c, mid_price) already exists"
+        assert resp.json()["detail"] == "monitor for (c, mid_price) already exists: |value| ≥ 2.50"
         assert [count(h, "positions"), count(h, "monitors"), count(h, "monitor_positions")] == [0, 1, 0]
+
+    async def test_never_links_one_watch_rule_to_two_holdings_when_another_save_attaches_it_first(self, start):
+        # the watch rule is the held spread's value rule exactly; between the checks and the write a
+        # second save records holding 'other' and attaches the same rule to it (#501)
+        holder = {}
+
+        async def fetch(codes):
+            holder["h"].db.execute(
+                f"""insert into positions (id, name, strike_date, contracts, legs, created_at)
+                values ('race', 'other', '{EXPIRY}', 1, '[]', '2026-10-02 00:00:00.000000')"""
+            )
+            holder["h"].db.execute("insert into monitor_positions (monitor_id, position_id) values ('w', 'race')")
+            return Batch(records=[{"code": c} for c in codes], unknown=[])
+
+        holder["h"] = h = start(fetch_quotes=fetch)
+        put_legs = json.dumps(
+            [
+                {
+                    "sign": -1 if leg["side"] == "short" else 1,
+                    "option_type": leg["option_type"],
+                    "strike": leg["strike"],
+                }
+                for leg in PUTS
+            ]
+        )
+        h.db.execute(
+            f"""insert into monitors (id, code, strike_date, option_type, strike, field, threshold, direction,
+            compare, legs, enabled, triggered, created_at) values ('w', 'p', '{EXPIRY}', 'CMB', 0, 'mid_price', 3,
+            'above', 'abs', '{put_legs}', 1, 0, '2026-10-01 00:00:00.000000')"""
+        )
+        spread = {**held_spread("p", PUTS, 1.5, {"option_type": "PUT", "strike": 7150}), "monitors": [{"threshold": 3}]}
+        resp = await post(h, {"strike_date": EXPIRY, "spreads": [spread]})
+        assert resp.status_code == 409
+        assert resp.json()["detail"] == (
+            "holding 'other' already has the rule |value| ≥ 3.00 on (p, mid_price): give this one a different threshold"
+        )
+        assert [count(h, "positions"), count(h, "monitors"), count(h, "monitor_positions")] == [1, 1, 1]
+
+    async def test_gives_two_identical_saves_landing_together_one_set_of_rules_and_a_409(self, start):
+        h = start()
+        both = await asyncio.gather(post(h, condor()), post(h, condor()))
+        assert sorted(r.status_code for r in both) == [201, 409]
+        assert [count(h, "positions"), count(h, "monitors"), count(h, "monitor_positions")] == [2, 4, 4]
+        watched = {
+            "strike_date": EXPIRY,
+            "spreads": [{"name": "w", "legs": SIX[4:], "held": False, "monitors": [{"threshold": 1}]}],
+        }
+        twice = await asyncio.gather(post(h, watched), post(h, watched))
+        assert sorted(r.status_code for r in twice) == [201, 409]
+        assert count(h, "monitors") == 5
 
     async def test_leaves_nothing_behind_when_a_holdings_name_is_taken_after_the_checks(self, start):
         holder = {}
@@ -645,55 +752,98 @@ class TestAQuantityPerLeg:
         assert (await post(h, {"strike_date": EXPIRY, "spreads": many})).status_code == 201
 
 
-class TestAHeldSpreadReplacingTheWatchRulesItClashesWith:
+class TestAHeldSpreadBesideTheRulesAlreadyThereDeletesNothing:
+    """#501: a held save's rules are made beside what is there, an exact watch rule attached."""
+
+    RUNG = (1, "2026-11-09 15:00:00.000000", -0.21)
+
     @staticmethod
-    async def watch(h, monitors):
-        return created(
-            await post(
-                h,
-                {
-                    "strike_date": EXPIRY,
-                    "spreads": [{"name": "p", "legs": PUTS, "held": False, "monitors": monitors}],
-                },
-            )
+    async def watch(h, monitors, name="p"):
+        spread = {"name": name, "legs": PUTS, "held": False, "monitors": monitors}
+        return created(await post(h, {"strike_date": EXPIRY, "spreads": [spread]}))
+
+    @staticmethod
+    def rule(h, id_):
+        return tuple(
+            h.db.execute(
+                "select threshold, enabled, disabled_reason, triggered, last_alarm_at, last_value from monitors where id = ?",
+                (id_,),
+            ).fetchone()
         )
 
     @staticmethod
-    def ids(h):
-        return [r[0] for r in h.db.execute("select id from monitors order by id")]
+    def ring(h, id_):
+        """As the sweep leaves a rule that has rung."""
+        h.db.execute(
+            "update monitors set triggered = 1, last_alarm_at = '2026-11-09 15:00:00.000000', last_value = -0.21 "
+            "where id = ?",
+            (id_,),
+        )
 
-    async def test_deletes_the_clashing_watch_rules_and_makes_the_holdings_in_their_place(self, start):
+    @staticmethod
+    async def hold(h, name="p", monitors=None):
+        spread = held_spread(name, PUTS, 1.5, {"option_type": "PUT", "strike": 7150})
+        if monitors is not None:
+            spread = {**spread, "monitors": monitors}
+        return await post(h, {"strike_date": EXPIRY, "spreads": [spread]})
+
+    async def test_keeps_the_watch_rules_unlinked_and_ringing_beside_the_holdings_own(self, start):
         h = start()
         watched = await self.watch(h, [{"threshold": 1.8}, {"option_type": "PUT", "strike": 7150, "threshold": 0.15}])
-        added = created(
-            await post(
-                h,
-                {
-                    "strike_date": EXPIRY,
-                    "spreads": [held_spread("p", PUTS, 1.5, {"option_type": "PUT", "strike": 7150})],
-                },
-            )
-        )
-        assert added["replaced"] == watched["monitors"]
-        now = self.ids(h)
-        assert len(now) == 2
-        assert not {m["id"] for m in watched["monitors"]} & set(now)
+        for m in watched["monitors"]:
+            self.ring(h, m["id"])
+        added = created(await self.hold(h))
+        assert "replaced" not in added
+        assert count(h, "monitors") == 4
+        for m in watched["monitors"]:
+            assert links_of(h, m["id"]) == [[], None]
+            assert self.rule(h, m["id"])[1:] == (1, None, *self.RUNG)
         id_ = added["positions"][0]["id"]
         assert [links_of(h, m["id"]) for m in added["monitors"]] == [[[id_], "all"], [[id_], "leg"]]
-        assert h.db.execute("select threshold from monitors where code = 'p'").fetchone()[0] == 3
+        # each new rule starts with its own bell: nothing is carried over (#336 retired)
+        for m in added["monitors"]:
+            assert self.rule(h, m["id"])[3:5] == (0, None)
 
-    async def test_leaves_a_watch_rule_alone_when_its_default_was_switched_off(self, start):
+    async def test_attaches_a_watch_rule_set_exactly_as_the_holdings_its_bell_kept_and_makes_no_second(self, start):
+        h = start()
+        # the holding's value rule is at twice its Entry, 3.00, above and abs: the watch rule exactly
+        watched = await self.watch(h, [{"threshold": 3}, {"option_type": "PUT", "strike": 7150, "threshold": 0.15}])
+        same, other = (m["id"] for m in watched["monitors"])
+        self.ring(h, same)
+        added = created(await self.hold(h))
+        id_ = added["positions"][0]["id"]
+        assert [(m["code"], m["field"]) for m in added["monitors"]] == [(code("PUT", 7150), "option_delta")]
+        assert count(h, "monitors") == 3
+        assert links_of(h, same) == [[id_], "all"]
+        assert self.rule(h, same) == (3, 1, None, *self.RUNG)
+        # the delta watch rule differs from the holding's 0.30, so it stays beside it
+        assert links_of(h, other) == [[], None]
+
+    async def test_switches_an_attached_rule_on_where_muted_by_hand_and_leaves_one_the_service_switched_off(
+        self, start
+    ):
+        h = start()
+        watched = await self.watch(h, [{"threshold": 3}, {"option_type": "PUT", "strike": 7150, "threshold": 0.3}])
+        value, delta = (m["id"] for m in watched["monitors"])
+        h.db.execute("update monitors set enabled = 0, disabled_reason = 'manual' where id = ?", (value,))
+        h.db.execute("update monitors set enabled = 0, disabled_reason = 'no-figure' where id = ?", (delta,))
+        added = created(await self.hold(h))
+        id_ = added["positions"][0]["id"]
+        assert added["monitors"] == []
+        assert links_of(h, value)[0] == [id_]
+        assert links_of(h, delta)[0] == [id_]
+        assert self.rule(h, value)[1:3] == (1, None)
+        assert self.rule(h, delta)[1:3] == (0, "no-figure")
+
+    async def test_adopts_a_watch_rule_on_a_field_the_holding_makes_no_rule_on_as_before(self, start):
         h = start()
         watched = await self.watch(h, [{"threshold": 1.8}, {"option_type": "PUT", "strike": 7150, "threshold": 0.15}])
-        spread = {**held_spread("p", PUTS, 1.5, {"option_type": "PUT", "strike": 7150}), "monitors": [{"threshold": 3}]}
-        added = created(await post(h, {"strike_date": EXPIRY, "spreads": [spread]}))
-        assert added["replaced"] == [watched["monitors"][0]]
-        kept = watched["monitors"][1]["id"]
-        assert kept in self.ids(h)
-        assert h.db.execute("select threshold from monitors where id = ?", (kept,)).fetchone()[0] == 0.15
-        assert links_of(h, kept) == [[added["positions"][0]["id"]], "leg"]
+        added = created(await self.hold(h, monitors=[{"threshold": 3}]))
+        value, delta = (m["id"] for m in watched["monitors"])
+        assert links_of(h, value) == [[], None]
+        assert links_of(h, delta) == [[added["positions"][0]["id"]], "leg"]
 
-    async def test_refuses_writing_nothing_a_clash_with_a_rule_another_holding_owns(self, start):
+    async def test_adds_its_own_beside_another_holdings_rule_and_refuses_an_exact_copy_of_it(self, start):
         h = start()
         await holding(h, "first", PUTS)
         owned = created(
@@ -703,75 +853,51 @@ class TestAHeldSpreadReplacingTheWatchRulesItClashesWith:
             )
         )
         assert len(links_of(h, owned["id"])[0]) == 1
-        resp = await post(
-            h,
-            {
-                "strike_date": EXPIRY,
-                "spreads": [held_spread("second", PUTS, 1.5, {"option_type": "PUT", "strike": 7150})],
-            },
+        copy_ = await self.hold(h, "second", monitors=[{"option_type": "PUT", "strike": 7150, "threshold": 0.2}])
+        assert copy_.status_code == 409
+        assert copy_.json()["detail"] == (
+            f"holding 'first' already has the rule |Δ| ≥ 0.20 on ({code('PUT', 7150)}, option_delta): "
+            "give this one a different threshold"
         )
-        assert resp.status_code == 409
         assert [count(h, "positions"), count(h, "monitors")] == [1, 1]
+        beside = created(await self.hold(h, "second"))
+        assert [count(h, "positions"), count(h, "monitors")] == [2, 3]
+        assert len(links_of(h, owned["id"])[0]) == 1
+        assert links_of(h, beside["monitors"][1]["id"]) == [[beside["positions"][0]["id"]], "leg"]
 
-    async def ringing(self, h, enabled=True, **over):
-        """A watch rule on the 7150 put's delta, ringing since an alarm was sent, as the sweep left it."""
-        watched = await self.watch(h, [{"option_type": "PUT", "strike": 7150, "threshold": 0.15, **over}])
-        id_ = watched["monitors"][0]["id"]
-        h.db.execute(
-            "update monitors set triggered = 1, last_alarm_at = '2026-11-09 15:00:00.000000', last_value = -0.21, "
-            "enabled = ? where id = ?",
-            (1 if enabled else 0, id_),
-        )
-        h.db.commit()
-        return id_
-
-    @staticmethod
-    def state(h):
-        return h.db.execute(
-            "select triggered, last_alarm_at, last_value from monitors where code = ? and field = 'option_delta'",
-            (code("PUT", 7150),),
-        ).fetchone()
-
-    @staticmethod
-    async def hold_put(h, **rule):
-        spread = {
-            "name": "p7150", "legs": [PUTS[0]], "held": True, "entry": 2,
-            "monitors": [{"option_type": "PUT", "strike": 7150, **rule}],
-        }  # fmt: skip
-        return created(await post(h, {"strike_date": EXPIRY, "spreads": [spread]}))
-
-    async def test_carries_a_ringing_rules_alarm_over_to_the_holdings_rule_watching_it_the_same_way(self, start):
-        # the threshold may move, as a PATCH moving it alone keeps the state (#292): no second "crossed" (#336)
+    async def test_leaves_a_kept_watch_rule_unadopted_while_the_holding_is_open_and_adoptable_once_closed(self, start):
         h = start()
-        await self.ringing(h)
-        added = await self.hold_put(h, field="option_delta", threshold=0.25)
-        assert len(added["replaced"]) == 1
-        assert tuple(self.state(h)) == (1, "2026-11-09 15:00:00.000000", -0.21)
+        watched = await self.watch(h, [{"option_type": "PUT", "strike": 7150, "threshold": 0.15}])
+        kept = watched["monitors"][0]["id"]
+        added = created(await self.hold(h))
+        # a later POST /positions adopts, and passes this one by: it sits beside the holding's own
+        await holding(h, "calls", CALLS)
+        assert links_of(h, kept) == [[], None]
+        # closed, the holding's rules are unlinked and switched off; the watch rule is still a watch rule
+        closed = await h.call(f"/positions/{added['positions'][0]['id']}/close", **json_body({"exit": -0.5}))
+        assert closed.status_code == 200
+        assert links_of(h, kept) == [[], None]
+        assert self.rule(h, kept)[1:3] == (1, None)
+        for m in added["monitors"]:
+            assert self.rule(h, m["id"])[1:3] == (0, "holding-closed")
+        # ...and adoptable like any other
+        again = await holding(h, "again", PUTS)
+        assert links_of(h, kept) == [[again["id"]], "leg"]
 
-    async def test_starts_the_alarm_afresh_where_the_holdings_rule_watches_another_way(self, start):
-        h = start()
-        await self.ringing(h)
-        await self.hold_put(h, field="option_delta", threshold=0.25, direction="below")
-        assert tuple(self.state(h)) == (0, None, None)
-
-    async def test_starts_the_alarm_afresh_where_the_watch_rule_was_switched_off(self, start):
-        h = start()
-        await self.ringing(h, enabled=False)
-        await self.hold_put(h, field="option_delta", threshold=0.15)
-        assert tuple(self.state(h)) == (0, None, None)
-
-    async def test_never_deletes_for_a_spread_that_is_only_watched(self, start):
+    async def test_adds_a_watched_spreads_rule_beside_a_watch_rule_and_refuses_an_exact_copy_of_one(self, start):
         h = start()
         await self.watch(h, [{"threshold": 1.8}])
-        resp = await post(
+        copy_ = await post(
             h,
             {
                 "strike_date": EXPIRY,
-                "spreads": [{"name": "p", "legs": PUTS, "held": False, "monitors": [{"threshold": 2}]}],
+                "spreads": [{"name": "p", "legs": PUTS, "held": False, "monitors": [{"threshold": 1.8}]}],
             },
         )
-        assert resp.status_code == 409
-        assert count(h, "monitors") == 1
+        assert copy_.status_code == 409
+        assert copy_.json()["detail"] == "monitor for (p, mid_price) already exists: |value| ≥ 1.80"
+        await self.watch(h, [{"threshold": 2}])
+        assert count(h, "monitors") == 2
 
 
 class TestGetSpreadsQuote:

@@ -52,7 +52,13 @@ describe("the round trip", () => {
     expect(data.field).toBe("option_delta");
     expect(data.enabled).toBe(true);
 
-    expect((await post(single())).status).toBe(409); // duplicate (code, field)
+    // an exact copy is refused, naming the rule (#501); a second rule on the field is not
+    const copy = await post(single());
+    expect(copy.status).toBe(409);
+    expect((await body(copy)).detail).toBe(`monitor for (${data.code}, option_delta) already exists: |Δ| ≥ 0.60`);
+    const second = await post(single({ threshold: 0.3 }));
+    expect(second.status).toBe(201);
+    await h.call(`/monitors/${(await body(second)).id}`, { method: "DELETE" });
 
     const listed = await body(await h.call("/monitors"));
     expect(listed).toHaveLength(1);
@@ -218,7 +224,20 @@ describe("combos", () => {
     expect(data.option_type).toBe("CMB");
     expect(data.legs).toHaveLength(2);
 
-    expect((await post(combo())).status).toBe(409); // duplicate name
+    expect((await post(combo())).status).toBe(409); // an exact copy
+  });
+
+  it("means one structure by a name: other legs are refused, the same legs make a second rule (#501)", async () => {
+    h = harness();
+    await post(combo());
+    const other = await post(combo({ legs: [{ sign: 1, option_type: "PUT", strike: 6000 }, { sign: -1, option_type: "PUT", strike: 6050 }] }));
+    expect(other.status).toBe(409);
+    expect((await body(other)).detail).toBe("'sep-condor' already names a combo with other legs");
+    // another expiry is another structure too
+    expect((await post(combo({ strike_date: daysAhead(45) }))).status).toBe(409);
+    const stop = await post(combo({ threshold: 4, direction: "above" }));
+    expect(stop.status).toBe(201);
+    expect(await body(await h.call("/monitors"))).toHaveLength(2);
   });
 
   it("refuses a leg's quantity in words, rather than dropping it and watching a 1×1 (#351)", async () => {
@@ -329,11 +348,23 @@ describe("renaming", () => {
     expect((await body(resp)).detail).toMatch(/only combo monitors can be renamed/);
   });
 
-  it("refuses a name another monitor already uses", async () => {
+  it("refuses a name a combo of other legs uses, and an exact copy; renames this rule alone (#501)", async () => {
     h = harness();
     const a = await body(await post(combo()));
     const b = await body(await post(combo({ name: "other" })));
-    expect((await patch(b.id, { name: a.code })).status).toBe(409);
+    const legs = [{ sign: 1, option_type: "PUT", strike: 6000 }, { sign: -1, option_type: "PUT", strike: 6050 }];
+    const c = await body(await post(combo({ name: "puts", legs })));
+    const taken = await patch(c.id, { name: a.code });
+    expect(taken.status).toBe(409);
+    expect((await body(taken)).detail).toBe("'sep-condor' already names a combo with other legs");
+    const copy = await patch(b.id, { name: a.code });
+    expect(copy.status).toBe(409);
+    expect((await body(copy)).detail).toBe("monitor for (sep-condor, mid_price) already exists: |value| ≤ 10.00");
+    // the same legs at another threshold: a second rule on one spread, and only this one moves
+    const moved = await patch(b.id, { name: a.code, threshold: 12 });
+    expect(moved.status).toBe(200);
+    const listed = await body(await h.call("/monitors"));
+    expect(listed.map((m: { code: string }) => m.code).sort()).toEqual(["puts", "sep-condor", "sep-condor"]);
   });
 });
 
@@ -424,11 +455,17 @@ describe("patching", () => {
     expect((await body(await patch(id, { enabled: false }))).triggered).toBe(true);
   });
 
-  it("refuses a field that would collide with another monitor on the same contract", async () => {
+  it("moves a rule onto a field another rule watches, refusing only an exact copy (#501)", async () => {
     h = harness();
-    await post(single());
+    const first = await body(await post(single()));
     const other = await body(await post(single({ field: "mid_price", threshold: 30 })));
-    expect((await patch(other.id, { field: "option_delta" })).status).toBe(409);
+    expect((await patch(other.id, { field: "option_delta" })).status).toBe(200);
+    const copy = await patch(other.id, { threshold: 0.6 });
+    expect(copy.status).toBe(409);
+    expect((await body(copy)).detail).toBe(`monitor for (${first.code}, option_delta) already exists: |Δ| ≥ 0.60`);
+    // ...a copy by its direction or compare as much as by its threshold
+    await patch(other.id, { threshold: 0.6, direction: "below" });
+    expect((await patch(first.id, { direction: "below" })).status).toBe(409);
   });
 
   it("records that a monitor was disabled by hand, and clears that on re-enable", async () => {
@@ -441,6 +478,17 @@ describe("patching", () => {
 });
 
 describe("the ordering", () => {
+  it("lists the oldest first among several rules on one contract, whatever their ids (#501)", async () => {
+    h = harness();
+    const ids: string[] = [];
+    for (const threshold of [0.6, 0.3, 0.45]) ids.push((await body(await post(single({ threshold })))).id);
+    // made a second apart, the last first: the order is theirs, not the ids'
+    const at = ["2026-10-02 10:00:02.000000", "2026-10-02 10:00:01.000000", "2026-10-02 10:00:00.000000"];
+    ids.forEach((id, i) => h.db.prepare("update monitors set created_at = ? where id = ?").run(at[i]!, id));
+    const listed = await body(await h.call("/monitors"));
+    expect(listed.map((m: { id: string }) => m.id)).toEqual([...ids].reverse());
+  });
+
   it("groups by expiry, combos first, then calls before puts", async () => {
     h = harness();
     const near = future();

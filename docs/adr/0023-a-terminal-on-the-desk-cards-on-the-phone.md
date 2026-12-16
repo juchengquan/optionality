@@ -22,7 +22,7 @@ holding's burndown carries the days it was watched (last section). **Amended 202
 form's rules, and the Monitor editor's, choose their direction with a ≥ / ≤ pair, and a held debit
 spread's value rule starts at ≤ (last section). **Amended 2026-11-15 (#408):** the add form keeps
 what is typed between Watch and Hold, says on each choice what it does, and "Record as held" opens it
-prefilled from a watch rule, replacing #336's "I hold this" (last section). **Amended 2026-11-15
+prefilled from a watch rule, replacing #336's "I hold this" (last section). **Superseded in part by ADR 0032 (#501, 2026-12-16):** a held save deletes no watch rule and carries no bell over — "Replaces the watch rules: …" and #336's carried alarm, below, are gone; the form says what it keeps beside the holding's own and what it attaches. **Amended 2026-11-15
 (#410):** one refresh button, the header's; the header is held at the top of the screen on both
 arrangements, and on the phone carries Add and Settings, whose tab bar is retired; on the phone
 Settings is a bottom sheet over the book like Add's (last section). **Amended 2026-11-16: one

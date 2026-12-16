@@ -10,11 +10,17 @@ before the one step that leaves the machine:
    spread that would record nothing, a watched spread carrying a holding's figures, a rule on a leg the
    spread does not have, a threshold the rule refuses, a combo field that does not add up, a name or a
    rule given twice;
-2. the database: a holding of that name, a Monitor on that (code, field) already there;
+2. the database: a holding of that name, a combo name already meaning other legs, an exact copy of a
+   rule already there — or, for a HELD spread, an exact copy of a WATCH rule, which it attaches rather
+   than copies (#501);
 3. ONE probe of every leg of every spread, deduplicated — strict as POST /positions and POST /monitors
    are, so one Contract the Provider refuses refuses the whole request;
 4. one transaction: the holdings, then the Monitors, each linked to what holds its Contracts, then any
    older rule the new holdings now cover is adopted, as POST /positions does.
+
+It deletes nothing (#501, ADR 0032, retiring #322's replacement): a held spread's rules are made BESIDE
+any rule already on what it watches, a watch rule staying a watch rule, unadopted, and surviving the
+holding's close.
 
 It never trades. The only call that leaves the machine is the bounded market-data probe the two older
 routes already make (CLAUDE.md's invariants).
@@ -43,10 +49,9 @@ from optionality.position import positions_holding
 
 from .db.open import atomic
 from .db.queries import (
-    clear_monitor_links,
-    delete_monitor_row,
-    find_monitor_by_code_field,
+    RuleKey,
     find_position_by_name,
+    find_same_rule,
     insert_monitor,
     insert_position,
     link_monitor_to_positions,
@@ -57,7 +62,15 @@ from .db.rows import MonitorRow, PositionRow
 from .db.time import to_sql_datetime
 from .db.values import new_id, to_sqlite_json
 from .hydrate import to_position
-from .monitors import adopt_orphan_monitors, edited_monitor, link_to_positions
+from .monitors import (
+    adopt_orphan_monitors,
+    edited_monitor,
+    link_to_positions,
+    name_taken_words,
+    other_structure_named,
+    row_short,
+    same_rule_words,
+)
 from .ports import QuoteFetcher, verify_contracts
 from .schemas.monitor import (
     DEFAULT_COMBO_FIELD,
@@ -88,12 +101,12 @@ class SpreadFault:
 
 @dataclass
 class Added:
-    """What was added, by id: the page reads the book again rather than trusting an echo of it. And the
-    watch rules a held spread replaced, which the form names before the save and after it."""
+    """What was added, by id: the page reads the book again rather than trusting an echo of it. A watch
+    rule a held spread attached rather than copied (#501) was not added, and is read back from
+    `/monitors`, linked to the holding."""
 
     positions: list[dict[str, str]] = field(default_factory=list)
     monitors: list[dict[str, str]] = field(default_factory=list)
-    replaced: list[dict[str, str]] = field(default_factory=list)
 
 
 def is_spread_fault(result: Added | SpreadFault) -> TypeGuard[SpreadFault]:
@@ -198,30 +211,47 @@ def _plan(strike_date: str, spread: SpreadIn, m: SpreadMonitorIn, index: int) ->
     )
 
 
-def _in_the_way(
-    db: sqlite3.Connection, spreads: list[SpreadIn], planned: list[list[_Planned]], replacing: bool
-) -> list[MonitorRow] | SpreadFault:
-    """Step 2, the database: the first clash it finds, or the watch rules a HELD spread replaces.
+#: Where each attached rule goes: (the spread's index, the planned rule's index) to the WATCH rule
+#: already set exactly so, which the held spread's holding takes as it is (#501).
+type _Attaching = dict[tuple[int, int], MonitorRow]
 
-    A planned Monitor whose (code, field) is already taken is a 409 — unless the spread is held and the
-    rule in the way is linked to no holding: a WATCH rule on the candidate the owner has now sold, which
-    the holding's own rule replaces (owner's decision, #322). One another holding owns is still a 409,
-    and a watched spread never replaces anything. `replacing=False` asks for the 409 alone, which is how
-    a clash the write itself ran into is answered."""
+
+def _in_the_way(
+    db: sqlite3.Connection, spreads: list[SpreadIn], planned: list[list[_Planned]], attaching: bool
+) -> _Attaching | SpreadFault:
+    """Step 2, the database: the first clash it finds, or the WATCH rules a held spread attaches.
+
+    Only an exact copy clashes (#501): a planned rule with the same code, field, direction, compare and
+    threshold as one already there. Anything else is made beside what is there, a watch rule's or another
+    holding's alike. The exact copy is a 409 — unless the spread is held and the rule is linked to no
+    open holding: a WATCH rule already set on what the owner has now sold, which is linked to the new
+    holding as it is, its bell kept, rather than made twice. One another open holding owns is refused,
+    asking for another threshold: a rule is never linked to two holdings that way. And a combo name means
+    one structure: a spread named as a combo of other legs is refused. `attaching=False` asks for the 409
+    alone, which is how a clash the write itself ran into is answered."""
     for spread in spreads:
         if spread.held and find_position_by_name(db, spread.name) is not None:
             return _refuse(f"position '{spread.name}' already exists", 409)
-    replaced: list[MonitorRow] = []
-    for spread, mine in zip(spreads, planned, strict=True):
-        for p in mine:
-            there = find_monitor_by_code_field(db, p.code, p.field)
+    attached: _Attaching = {}
+    for i, (spread, mine) in enumerate(zip(spreads, planned, strict=True)):
+        for j, p in enumerate(mine):
+            legs = p.columns.get("legs")
+            if legs and other_structure_named(db, p.code, p.columns["strike_date"], legs) is not None:
+                return _refuse(name_taken_words(p.code), 409)
+            there = find_same_rule(db, cast(RuleKey, p.columns))
             if there is None:
                 continue
-            watching = all(h["closed_on"] is not None for h in positions_for_monitor(db, there["id"]))
-            if not (replacing and spread.held and watching):
-                return _refuse(f"monitor for ({p.code}, {p.field}) already exists", 409)
-            replaced.append(there)
-    return replaced
+            owner = next((h for h in positions_for_monitor(db, there["id"]) if h["closed_on"] is None), None)
+            if owner is not None:
+                return _refuse(
+                    f"holding '{owner['name']}' already has the rule {row_short(there)} on ({p.code}, {p.field}): "
+                    "give this one a different threshold",
+                    409,
+                )
+            if not (attaching and spread.held):
+                return _refuse(same_rule_words(there), 409)
+            attached[(i, j)] = there
+    return attached
 
 
 def twice_over_words(label: str, legs: Iterable[tuple[str, str, float]]) -> str | None:
@@ -248,6 +278,13 @@ def twice_over_words(label: str, legs: Iterable[tuple[str, str, float]]) -> str 
 def _twice_over(spread: SpreadIn) -> SpreadFault | None:
     words = twice_over_words(f"'{spread.name}'", ((leg.side, leg.option_type, leg.strike) for leg in spread.legs))
     return None if words is None else _refuse(words)
+
+
+class _AttachRaced(Exception):
+    """A watch rule the checks chose to attach was attached to another open holding before the write: a
+    second save landing between this one's checks and its transaction. Raised inside the transaction so
+    it rolls back and is answered as the checks would answer it, never linking one rule to two holdings
+    (#501)."""
 
 
 def _is_unique_clash(err: BaseException) -> bool:
@@ -284,16 +321,19 @@ async def create_spreads(deps: SpreadDeps, given: SpreadsIn) -> Added | SpreadFa
             p = _plan(date, spread, m, i)
             if isinstance(p, SpreadFault):
                 return p
-            if (p.code, p.field) in watched:
+            # an exact copy only: two rules on one field, an entry signal and a stop, are two rules (#501)
+            c = p.columns
+            key = (p.code, p.field, c["direction"], c["compare"], c["threshold"])
+            if key in watched:
                 return _refuse(f"the monitor for ({p.code}, {p.field}) is given twice")
-            watched.add((p.code, p.field))
+            watched.add(key)
             mine.append(p)
         planned.append(mine)
 
     # 2. the database
-    replacing = _in_the_way(db, given.spreads, planned, True)
-    if isinstance(replacing, SpreadFault):
-        return replacing
+    attaching = _in_the_way(db, given.spreads, planned, True)
+    if isinstance(attaching, SpreadFault):
+        return attaching
 
     # 3. one probe, last: the one step that leaves the machine
     codes = sorted(
@@ -307,12 +347,12 @@ async def create_spreads(deps: SpreadDeps, given: SpreadsIn) -> Added | SpreadFa
     make_id = deps.new_id or new_id
     created_at = to_sql_datetime(deps.now())
     try:
-        return await atomic(db, lambda: _write(db, given, planned, replacing, make_id, created_at))
-    except sqlite3.IntegrityError as err:
+        return await atomic(db, lambda: _write(db, given, planned, attaching, make_id, created_at))
+    except (sqlite3.IntegrityError, _AttachRaced) as err:
         # Something got in after the checks — a second save of the same spread, landing between this
         # one's checks and its transaction. The transaction is rolled back, and the clash is answered as
         # the checks would have answered it, rather than as a 500.
-        if not _is_unique_clash(err):
+        if isinstance(err, sqlite3.IntegrityError) and not _is_unique_clash(err):
             raise
         clash = _in_the_way(db, given.spreads, planned, False)
         if isinstance(clash, SpreadFault):
@@ -320,46 +360,18 @@ async def create_spreads(deps: SpreadDeps, given: SpreadsIn) -> Added | SpreadFa
         raise
 
 
-def _carried_alarm(was: MonitorRow | None, now: MonitorRow) -> dict[str, Any]:
-    """What a watch rule's alarm leaves the holding's rule that replaces it (#336): its state — the bell,
-    when it last sent, the figure it last read — where the new rule watches the same figure the same way,
-    as a PATCH moving the threshold alone keeps it (#292); nothing where it watches another way or the
-    watch rule was off, as such a PATCH would forget it. One rule, `edited_monitor`'s, so the two doors
-    cannot disagree. Remade fresh, a ringing rule would send "crossed" again next sweep."""
-    if was is None:
-        return {}
-    edited = edited_monitor(
-        was,
-        {
-            "field": now["field"],
-            "direction": now["direction"],
-            "compare": now["compare"],
-            "threshold": now["threshold"],
-            "enabled": now["enabled"],
-        },
-    )
-    if "triggered" in edited:
-        return {}
-    return {"triggered": was["triggered"], "last_alarm_at": was["last_alarm_at"], "last_value": was["last_value"]}
-
-
 def _write(
     db: sqlite3.Connection,
     given: SpreadsIn,
     planned: list[list[_Planned]],
-    replacing: list[MonitorRow],
+    attaching: _Attaching,
     make_id: Callable[[], str],
     created_at: str,
 ) -> Added:
     date = given.strike_date
-    added = Added(replaced=[{"id": m["id"], "code": m["code"], "field": m["field"]} for m in replacing])
-    # the watch rules a held spread replaces go first, so their (code, field) is free: a deletion the owner
-    # asked for by saving, not one the service decided on (CLAUDE.md's retention invariant)
-    for m in replacing:
-        clear_monitor_links(db, m["id"])
-        delete_monitor_row(db, m["id"])
+    added = Added()
     links: list[tuple[str, list[str], PositionRow | None]] = []
-    for spread, mine in zip(given.spreads, planned, strict=True):
+    for i, (spread, mine) in enumerate(zip(given.spreads, planned, strict=True)):
         holding: PositionRow | None = None
         if spread.held:
             holding = {
@@ -384,7 +396,21 @@ def _write(
             }
             insert_position(db, holding)
             added.positions.append({"id": holding["id"], "name": holding["name"]})
-        for p in mine:
+        for j, p in enumerate(mine):
+            # a watch rule already set exactly so is the holding's as it is, its bell kept (#501)
+            there = attaching.get((i, j))
+            if there is not None:
+                if any(h["closed_on"] is None for h in positions_for_monitor(db, there["id"])):
+                    raise _AttachRaced(f"monitor {there['id']} was attached to another holding after the checks")
+                # muted by hand, it is switched back on with the holding it now watches for; switched off by
+                # the service — quarantine, expiry, a holding's close — it stays off (#501, the owner's
+                # decision). Switched on as a PATCH switches one on (`edited_monitor`, #292)
+                if there["enabled"] == 0 and there["disabled_reason"] == "manual":
+                    update_monitor_fields(
+                        db, there["id"], edited_monitor(there, {"enabled": 1, "disabled_reason": None})
+                    )
+                links.append((there["id"], p.contracts, holding))
+                continue
             monitor = cast(
                 MonitorRow,
                 {
@@ -409,8 +435,6 @@ def _write(
                     **p.columns,
                 },
             )
-            was = next((m for m in replacing if m["code"] == p.code and m["field"] == p.field), None)
-            monitor.update(cast(Any, _carried_alarm(was, monitor)))
             insert_monitor(db, monitor)
             added.monitors.append({"id": monitor["id"], "code": p.code, "field": p.field})
             links.append((monitor["id"], p.contracts, holding))
@@ -428,6 +452,7 @@ def _write(
         else:
             # a watched spread's rule is linked as POST /monitors links one: to whatever holds its contracts
             link_to_positions(db, monitor_id, contracts)
-    # and a rule set before these holdings were recorded is adopted by them, as POST /positions does
+    # and a rule set before these holdings were recorded is adopted by them, as POST /positions does —
+    # all but a watch rule beside one of their own (#501), which stays a watch rule
     adopt_orphan_monitors(db)
     return added

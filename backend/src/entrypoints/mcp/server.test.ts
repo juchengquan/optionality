@@ -518,8 +518,9 @@ describe("the history tools take a name as well as an id", () => {
     for (const given of ["20261218 P7100", "US.SPXW261218P7100000"]) {
       expect(await call("monitor_history", { id: given })).toEqual({
         isError: true,
+        // made at the harness's one instant, so in the order of their ids (#501)
         text: [`"${given}" names 2 rules; call again with one of their ids:`,
-          `${ids.putDelta} — |Δ| ≥ 0.15`, `${ids.putPrice} — |value| ≥ 9.50`].join("\n"),
+          ...[`${ids.putDelta} — |Δ| ≥ 0.15`, `${ids.putPrice} — |value| ≥ 9.50`].sort()].join("\n"),
       });
     }
   });

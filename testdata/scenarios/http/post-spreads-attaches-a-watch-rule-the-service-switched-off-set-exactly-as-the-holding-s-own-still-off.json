@@ -1,5 +1,5 @@
 {
-  "name": "POST /spreads carries a ringing watch rule's alarm over to the holding's rule watching it the same way",
+  "name": "POST /spreads attaches a watch rule the service switched off set exactly as the holding's own, still off",
   "world": {
     "clock": "2026-11-09T15:00:00.000Z",
     "settings": {
@@ -89,17 +89,17 @@
           "option_type": "PUT",
           "strike": 6400,
           "field": "option_delta",
-          "threshold": 0.15,
+          "threshold": 0.3,
           "direction": "above",
           "compare": "abs",
           "legs": null,
           "scope": null,
-          "enabled": 1,
-          "disabled_reason": null,
-          "triggered": 1,
-          "last_value": -0.21,
+          "enabled": 0,
+          "disabled_reason": "no-figure",
+          "triggered": 0,
+          "last_value": null,
           "last_checked_at": null,
-          "last_alarm_at": "2026-11-09 14:45:00.000000",
+          "last_alarm_at": null,
           "created_at": "2026-11-02 14:30:00.000000"
         }
       ],
@@ -156,20 +156,7 @@
             "name": "1218_P6400"
           }
         ],
-        "monitors": [
-          {
-            "id": "00000000000000000000000000000002",
-            "code": "US.SPXW261218P6400000",
-            "field": "option_delta"
-          }
-        ],
-        "replaced": [
-          {
-            "id": "mon-watch-delta",
-            "code": "US.SPXW261218P6400000",
-            "field": "option_delta"
-          }
-        ]
+        "monitors": []
       }
     },
     "rows": {
@@ -199,38 +186,24 @@
         ]
       },
       "monitors": {
-        "added": [
+        "changed": [
           {
-            "id": "00000000000000000000000000000002",
-            "code": "US.SPXW261218P6400000",
-            "strike_date": "2026-12-18",
-            "option_type": "PUT",
-            "strike": 6400,
-            "field": "option_delta",
-            "threshold": 0.3,
-            "direction": "above",
-            "compare": "abs",
-            "legs": null,
-            "scope": "all",
-            "enabled": 1,
-            "disabled_reason": null,
-            "triggered": 1,
-            "last_value": -0.21,
-            "last_checked_at": null,
-            "last_alarm_at": "2026-11-09 14:45:00.000000",
-            "created_at": "2026-11-09 15:00:00.000000"
-          }
-        ],
-        "removed": [
-          {
-            "id": "mon-watch-delta"
+            "key": {
+              "id": "mon-watch-delta"
+            },
+            "from": {
+              "scope": null
+            },
+            "to": {
+              "scope": "all"
+            }
           }
         ]
       },
       "monitor_positions": {
         "added": [
           {
-            "monitor_id": "00000000000000000000000000000002",
+            "monitor_id": "mon-watch-delta",
             "position_id": "00000000000000000000000000000001"
           }
         ]

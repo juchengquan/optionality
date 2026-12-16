@@ -18,16 +18,16 @@
  */
 export { databaseResponds } from "./sql.ts";
 export {
-  clearScopeOfOrphans, deleteMonitorRow, enabledMonitors, findComboByName, findMonitor,
-  findMonitorByCodeField, findMonitorsByIdentifier, insertMonitor, listMonitors, orphanMonitors,
-  setMonitorScope, updateMonitorFields,
+  clearScopeOfOrphans, combosNamed, deleteMonitorRow, enabledMonitors, findMonitor,
+  findMonitorsByIdentifier, findSameRule, insertMonitor, listMonitors, orphanMonitors,
+  type RuleKey, setMonitorScope, updateMonitorFields,
 } from "./monitors.ts";
 export {
   deletePositionRow, findPosition, findPositionByName, insertPosition, listPositions,
   openPositions, setPositionEntry, stampManageNotified, updatePositionFields,
 } from "./positions.ts";
 export {
-  clearMonitorLinks, clearPositionLinks, linkMonitorToPositions, monitorsWatching,
+  clearMonitorLinks, clearPositionLinks, heldRuleFields, linkMonitorToPositions, monitorsWatching,
   positionsForMonitor, positionsForMonitors, solelyWatchedPositions,
 } from "./links.ts";
 export {

@@ -16,6 +16,10 @@
  *    is a new rule, unrung, as an edit that changes what a rule watches is (#292, `editedMonitor`).
  *    Its name and its code are KEPT, though a derived name spells the old quantities: the code is
  *    the rule's identity and the holding's name is the trade's, and neither is what was mistyped;
+ *  - every WATCH combo rule under the holding's name (linked to nothing) that valued exactly its old
+ *    structure — the same expiry, signs and quantities — takes the corrected quantities too, unrung,
+ *    so the name keeps meaning one structure (#501, the owner's decision): a watch rule kept beside
+ *    the holding's own when it was recorded would otherwise go on valuing the mistyped one;
  *  - every rule linked to the holding is given the scope its contracts now have against the
  *    holdings it links to (`positionsHolding`, which compares quantities since #358). A rule that
  *    watched other quantities is not re-quantified — it never valued the holding's structure — but
@@ -31,7 +35,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { monitorContracts, monitorLegCodes } from "optionality/domain/monitor";
 import { type Leg, positionLegCodes, positionsHolding } from "optionality/domain/position";
 import {
-  findPosition, monitorsWatching, positionsForMonitor, updateMonitorFields, updatePositionFields,
+  combosNamed, findPosition, monitorsWatching, positionsForMonitor, updateMonitorFields, updatePositionFields,
 } from "./db/queries/index.ts";
 import type { MonitorRow, PositionRow } from "./db/rows.ts";
 import { toSqlDatetime } from "./db/time.ts";
@@ -139,7 +143,39 @@ export function correctQuantities(db: DatabaseSync, row: PositionRow, legs: Leg[
     }
     if (Object.keys(changes).length > 0) updateMonitorFields(db, watcher.id, changes);
   }
+
+  // the watch rules under the holding's name that valued its old structure (#501): a name means one
+  // structure, so they take the corrected quantities as its own value rule did
+  const oldShape = structureOf(row.strike_date, before.legs.map((l) => ({ ...l, sign: l.side === "short" ? -1 : 1 })));
+  for (const watcher of combosNamed(db, row.name)) {
+    if (positionsForMonitor(db, watcher.id).length > 0) continue;
+    let monitor;
+    try {
+      monitor = toMonitor(watcher);
+    } catch {
+      continue;
+    }
+    if (!monitor.legs?.length || structureOf(watcher.strike_date, monitor.legs) !== oldShape) continue;
+    // by contract, as the linked rules take theirs: a quantity corrected to one is stored as none, so
+    // the holding's leg is read through `corrected`, never `?? l.qty`, which kept the old one (#502)
+    const codes = monitorLegCodes(monitor);
+    const followed = monitor.legs.map((l, i) => ({
+      sign: l.sign, option_type: l.option_type, strike: l.strike, ...storedQty(corrected.get(codes[i]!) ?? l.qty),
+    }));
+    const text = toSqliteJson(followed);
+    if (text === watcher.legs) continue;
+    updateMonitorFields(db, watcher.id, { legs: text, triggered: 0, last_alarm_at: null });
+    done.followed.push({ id: watcher.id, code: watcher.code });
+  }
   return done;
+}
+
+/** A structure as text to compare: its expiry, then each leg's type, strike, sign and quantity, in
+ *  any order. */
+function structureOf(
+  strikeDate: string, legs: readonly { option_type: string; strike: number; sign: number; qty?: number }[],
+): string {
+  return [strikeDate, ...legs.map((l) => `${l.option_type} ${l.strike} ${l.sign} ${l.qty ?? 1}`).sort()].join("|");
 }
 
 /** Whether a sample was summed under quantities since corrected: observed before the correction,

@@ -22,9 +22,15 @@ phone, and turning either into these inputs is that door's own business. What is
 values are known.
 
 Faults come back as values rather than exceptions, because the two doors answer differently: a route
-raises an HTTP status, and the bot writes a sentence to a chat. A `Duplicate` carries the code and the
-field instead of a message for the same reason — the two already word it their own way, and this
+raises an HTTP status, and the bot writes a sentence to a chat. A `Duplicate` carries the rule already
+there instead of a message for the same reason — the two already word it their own way, and this
 module has no business choosing between "409" and "Already watching".
+
+A duplicate is an EXACT copy (#501): the same code, field, direction, compare and threshold. A contract
+or a spread may carry several rules on one field — an entry signal and a stop — and only a copy, which
+would send every alarm twice, is refused; the database's `uq_monitor_rule` is the backstop. And a combo
+name means one structure: a new combo under a name already used by a combo of other legs is refused,
+where the same legs under that name are a second rule on it.
 
 **Where the Python differs, and why.** The TypeScript's `CreateFault` is a union of four object types
 told apart by `kind`; here each is a frozen dataclass that carries the same `kind`, so a door can ask
@@ -45,11 +51,11 @@ from optionality.contract import build_spx_code
 from optionality.monitor import combo_field_error, threshold_fault, watch_field_error
 
 from .db.open import atomic
-from .db.queries import find_monitor, find_monitor_by_code_field, insert_monitor
+from .db.queries import RuleKey, find_monitor, find_same_rule, insert_monitor
 from .db.rows import MonitorRow
 from .db.time import to_sql_datetime
 from .db.values import new_id, to_sqlite_bool, to_sqlite_json
-from .monitors import link_to_positions
+from .monitors import link_to_positions, other_structure_named
 from .ports import QuoteFetcher, verify_contracts
 from .schemas.monitor import (
     DEFAULT_COMBO_FIELD,
@@ -138,16 +144,27 @@ class UnknownContract:
 
 @dataclass(frozen=True)
 class Duplicate:
+    """An exact copy of `there`, a rule already on the book (#501)."""
+
     code: str
     field: str
+    there: MonitorRow
     kind: Literal["duplicate"] = dataclasses.field(default="duplicate", init=False)
 
 
-type CreateFault = BadThreshold | BadField | BadComboField | UnknownContract | Duplicate
+@dataclass(frozen=True)
+class NameTaken:
+    """A combo name already used by a combo of other legs (#501)."""
+
+    name: str
+    kind: Literal["name-taken"] = dataclasses.field(default="name-taken", init=False)
+
+
+type CreateFault = BadThreshold | BadField | BadComboField | UnknownContract | Duplicate | NameTaken
 
 
 def is_fault(result: MonitorRow | CreateFault) -> TypeGuard[CreateFault]:
-    return isinstance(result, (BadThreshold, BadField, BadComboField, UnknownContract, Duplicate))
+    return isinstance(result, (BadThreshold, BadField, BadComboField, UnknownContract, Duplicate, NameTaken))
 
 
 def _blank(deps: CreateDeps, **over: object) -> MonitorRow:
@@ -179,9 +196,14 @@ def _blank(deps: CreateDeps, **over: object) -> MonitorRow:
 
 
 async def _finish(
-    deps: CreateDeps, code: str, field_: str, contracts: list[str], row: Callable[[], MonitorRow]
+    deps: CreateDeps,
+    key: RuleKey,
+    combo: tuple[str, str] | None,
+    contracts: list[str],
+    row: Callable[[], MonitorRow],
 ) -> MonitorRow | CreateFault:
-    """The shared tail: refuse a duplicate, prove the contracts exist, then write and link.
+    """The shared tail: refuse a combo name meaning another structure and an exact copy, prove the
+    contracts exist, then write and link. `combo` is a combo's expiry and legs, None for a single.
 
     `contracts` is what the rule WATCHES — the contract itself for a single, the legs for a combo, whose
     own code is a name. The probe sees them deduplicated and sorted because that is a batch; the link
@@ -190,8 +212,11 @@ async def _finish(
     is JavaScript's on it.
     """
     db = deps.db
-    if find_monitor_by_code_field(db, code, field_) is not None:
-        return Duplicate(code=code, field=field_)
+    if combo is not None and other_structure_named(db, key["code"], combo[0], combo[1]) is not None:
+        return NameTaken(name=key["code"])
+    there = find_same_rule(db, key)
+    if there is not None:
+        return Duplicate(code=key["code"], field=key["field"], there=there)
     # last, and only now: this is the one step that leaves the machine
     missing = await verify_contracts(sorted(set(contracts)), deps.fetch_quotes)
     if missing:
@@ -225,11 +250,13 @@ async def create_single_monitor(deps: CreateDeps, given: SingleInput) -> Monitor
 
     code = build_spx_code(given.strike_date, given.option_type, given.strike)
     enabled = _or(given.enabled, DEFAULT_ENABLED)
+    direction = _or(given.direction, DEFAULT_DIRECTION)
+    key = RuleKey(code=code, field=field_, direction=direction, compare=compare, threshold=given.threshold)
 
     return await _finish(
         deps,
-        code,
-        field_,
+        key,
+        None,
         [code],
         lambda: _blank(
             deps,
@@ -239,7 +266,7 @@ async def create_single_monitor(deps: CreateDeps, given: SingleInput) -> Monitor
             strike=given.strike,
             field=field_,
             threshold=given.threshold,
-            direction=_or(given.direction, DEFAULT_DIRECTION),
+            direction=direction,
             compare=compare,
             enabled=to_sqlite_bool(enabled),
             disabled_reason=None if enabled else "manual",
@@ -264,11 +291,14 @@ async def create_combo_monitor(deps: CreateDeps, given: ComboInput) -> MonitorRo
 
     enabled = _or(given.enabled, DEFAULT_ENABLED)
     leg_codes = [build_spx_code(given.strike_date, leg.option_type, leg.strike) for leg in given.legs]
+    direction = _or(given.direction, DEFAULT_DIRECTION)
+    legs = to_sqlite_json([asdict(leg) for leg in given.legs])
+    key = RuleKey(code=given.name, field=field_, direction=direction, compare=compare, threshold=given.threshold)
 
     return await _finish(
         deps,
-        given.name,
-        field_,
+        key,
+        (given.strike_date, legs),
         leg_codes,
         lambda: _blank(
             deps,
@@ -278,9 +308,9 @@ async def create_combo_monitor(deps: CreateDeps, given: ComboInput) -> MonitorRo
             strike=0,
             field=field_,
             threshold=given.threshold,
-            direction=_or(given.direction, DEFAULT_DIRECTION),
+            direction=direction,
             compare=compare,
-            legs=to_sqlite_json([asdict(leg) for leg in given.legs]),
+            legs=legs,
             enabled=to_sqlite_bool(enabled),
             disabled_reason=None if enabled else "manual",
         ),

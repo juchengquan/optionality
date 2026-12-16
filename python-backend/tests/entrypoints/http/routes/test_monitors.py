@@ -60,7 +60,13 @@ class TestTheRoundTrip:
         assert data["field"] == "option_delta"
         assert data["enabled"] is True
 
-        assert (await post(h, single())).status_code == 409  # duplicate (code, field)
+        # an exact copy is refused, naming the rule (#501); a second rule on the field is not
+        copy = await post(h, single())
+        assert copy.status_code == 409
+        assert copy.json()["detail"] == f"monitor for ({data['code']}, option_delta) already exists: |Δ| ≥ 0.60"
+        second = await post(h, single(threshold=0.3))
+        assert second.status_code == 201
+        await h.call(f"/monitors/{second.json()['id']}", method="DELETE")
 
         listed = (await h.call("/monitors")).json()
         assert len(listed) == 1
@@ -208,7 +214,20 @@ class TestCombos:
         assert data["option_type"] == "CMB"
         assert len(data["legs"]) == 2
 
-        assert (await post(h, combo())).status_code == 409  # duplicate name
+        assert (await post(h, combo())).status_code == 409  # an exact copy
+
+    async def test_means_one_structure_by_a_name_other_legs_refused_the_same_legs_a_second_rule(self, start):
+        h = start()
+        await post(h, combo())
+        puts = [{"sign": 1, "option_type": "PUT", "strike": 6000}, {"sign": -1, "option_type": "PUT", "strike": 6050}]
+        other = await post(h, combo(legs=puts))
+        assert other.status_code == 409
+        assert other.json()["detail"] == "'sep-condor' already names a combo with other legs"
+        # another expiry is another structure too
+        assert (await post(h, combo(strike_date=days_ahead(45)))).status_code == 409
+        stop = await post(h, combo(threshold=4, direction="above"))
+        assert stop.status_code == 201
+        assert len((await h.call("/monitors")).json()) == 2
 
     async def test_refuses_a_legs_quantity_in_words_rather_than_dropping_it(self, start):
         h = start()
@@ -320,11 +339,23 @@ class TestRenaming:
         assert resp.status_code == 422
         assert re.search(r"only combo monitors can be renamed", resp.json()["detail"])
 
-    async def test_refuses_a_name_another_monitor_already_uses(self, start):
+    async def test_refuses_a_name_of_other_legs_and_an_exact_copy_and_renames_this_rule_alone(self, start):
         h = start()
         a = (await post(h, combo())).json()
         b = (await post(h, combo(name="other"))).json()
-        assert (await patch(h, b["id"], {"name": a["code"]})).status_code == 409
+        legs = [{"sign": 1, "option_type": "PUT", "strike": 6000}, {"sign": -1, "option_type": "PUT", "strike": 6050}]
+        c = (await post(h, combo(name="puts", legs=legs))).json()
+        taken = await patch(h, c["id"], {"name": a["code"]})
+        assert taken.status_code == 409
+        assert taken.json()["detail"] == "'sep-condor' already names a combo with other legs"
+        copy = await patch(h, b["id"], {"name": a["code"]})
+        assert copy.status_code == 409
+        assert copy.json()["detail"] == "monitor for (sep-condor, mid_price) already exists: |value| ≤ 10.00"
+        # the same legs at another threshold: a second rule on one spread, and only this one moves
+        moved = await patch(h, b["id"], {"name": a["code"], "threshold": 12})
+        assert moved.status_code == 200
+        listed = (await h.call("/monitors")).json()
+        assert sorted(m["code"] for m in listed) == ["puts", "sep-condor", "sep-condor"]
 
 
 class TestPatching:
@@ -412,11 +443,17 @@ class TestPatching:
         h.db.execute("update monitors set triggered = 1 where id = ?", (id_,))
         assert (await patch(h, id_, {"enabled": False})).json()["triggered"] is True
 
-    async def test_refuses_a_field_that_would_collide_with_another_monitor_on_the_same_contract(self, start):
+    async def test_moves_a_rule_onto_a_field_another_rule_watches_refusing_only_an_exact_copy(self, start):
         h = start()
-        await post(h, single())
+        first = (await post(h, single())).json()
         other = (await post(h, single(field="mid_price", threshold=30))).json()
-        assert (await patch(h, other["id"], {"field": "option_delta"})).status_code == 409
+        assert (await patch(h, other["id"], {"field": "option_delta"})).status_code == 200
+        copy = await patch(h, other["id"], {"threshold": 0.6})
+        assert copy.status_code == 409
+        assert copy.json()["detail"] == f"monitor for ({first['code']}, option_delta) already exists: |Δ| ≥ 0.60"
+        # ...a copy by its direction or compare as much as by its threshold
+        await patch(h, other["id"], {"threshold": 0.6, "direction": "below"})
+        assert (await patch(h, first["id"], {"direction": "below"})).status_code == 409
 
     async def test_records_that_a_monitor_was_disabled_by_hand_and_clears_that_on_re_enable(self, start):
         # the sweeper's own quarantine and expiry notices must not be overwritten by a manual toggle
@@ -427,6 +464,16 @@ class TestPatching:
 
 
 class TestTheOrdering:
+    async def test_lists_the_oldest_first_among_several_rules_on_one_contract_whatever_their_ids(self, start):
+        h = start()
+        ids = [(await post(h, single(threshold=t))).json()["id"] for t in (0.6, 0.3, 0.45)]
+        # made a second apart, the last first: the order is theirs, not the ids'
+        at = ["2026-10-02 10:00:02.000000", "2026-10-02 10:00:01.000000", "2026-10-02 10:00:00.000000"]
+        for id_, when in zip(ids, at, strict=True):
+            h.db.execute("update monitors set created_at = ? where id = ?", (when, id_))
+        listed = (await h.call("/monitors")).json()
+        assert [m["id"] for m in listed] == list(reversed(ids))
+
     async def test_groups_by_expiry_combos_first_then_calls_before_puts(self, start):
         h = start()
         near = future()

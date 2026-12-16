@@ -72,7 +72,8 @@ describe("renaming a combo from the inspector", () => {
     await userEvent.click(within(form).getByRole("button", { name: "save" }));
     const alert = await within(form).findByRole("alert");
     expect(writes).toHaveLength(1);
-    expect(alert.textContent).toBe("monitor for (1231_C7600, mid_price) already exists");
+    // a combo name means one structure (#501): the 12-31 call spread's name is another spread's
+    expect(alert.textContent).toBe("'1231_C7600' already names a combo with other legs");
     expect(visible(alert)).toBe(true);
     beside(within(form).getByLabelText("name"), alert);
   });
@@ -117,7 +118,7 @@ describe("splitting a total entry from a holding's inspector", () => {
 });
 
 describe("Record as held from the inspector (#408)", () => {
-  it("opens the add sheet on screen, prefilled as held, the Entry focused; the save replaces the watch rules", async () => {
+  it("opens the add sheet on screen, prefilled as held, the Entry focused; the save keeps the watch rules beside (#501)", async () => {
     const writes = await openDesk();
     const panel = await inspect("1218_P7150");
     const button = within(panel).getByRole("button", { name: "record 1218_P7150 value as held" });
@@ -128,9 +129,9 @@ describe("Record as held from the inspector (#408)", () => {
     const entry = within(form).getByLabelText("spread 1 entry");
     await waitFor(() => expect(document.activeElement).toBe(entry));
     expect(visible(entry)).toBe(true);
-    const replaces = within(form).getByText(/^Replaces the watch rules:/);
-    expect(replaces.textContent).toBe("Replaces the watch rules: 1218_P7150 |value| ≥ 6.00, 7150 put |Δ| ≥ 0.20");
-    expect(visible(replaces)).toBe(true);
+    const kept = within(form).getByText(/^Kept beside this holding's rules:/);
+    expect(kept.textContent).toBe("Kept beside this holding's rules: 1218_P7150 |value| ≥ 6.00, 7150 put |Δ| ≥ 0.20 — still watch rules.");
+    expect(visible(kept)).toBe(true);
     for (const el of add.querySelectorAll<HTMLElement>("input, button")) {
       expect(el.getBoundingClientRect().right, el.outerHTML.slice(0, 80)).toBeLessThanOrEqual(add.getBoundingClientRect().right + 0.5);
     }
@@ -141,7 +142,8 @@ describe("Record as held from the inspector (#408)", () => {
       name: "1218_P7150", held: true, entry: 2.4,
       legs: [{ side: "short", option_type: "PUT", strike: 7150 }, { side: "long", option_type: "PUT", strike: 7100 }],
     });
-    await screen.findByText("added 1 holding and 2 rules, replacing 2 watch rules");
+    await screen.findByText(
+      "added 1 holding and 2 rules; kept beside it: 1218_P7150 |value| ≥ 6.00, 7150 put |Δ| ≥ 0.20 — still watch rules");
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add a spread or contract" })).toBeNull());
   });
 });

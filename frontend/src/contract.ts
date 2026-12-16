@@ -4,9 +4,9 @@
  *  Pure, so what a save posts is decided here and tested here; `AddContract.tsx` only draws it.
  *
  *  - It is saved as a SPREAD OF ONE LEG through `POST /spreads`, with the one Monitor naming that
- *    leg: one request, all of it or none, and the route's linking and replacing are a spread's —
- *    a held contract's rule is linked to ITS holding even where another holding shares the strike,
- *    and a watch rule on the same (contract, field) is replaced rather than refused (#322). The
+ *    leg: one request, all of it or none, and the route's linking is a spread's — a held contract's
+ *    rule is linked to ITS holding even where another holding shares the strike, and a watch rule on
+ *    the same (contract, field) is kept beside it, or attached where it is set exactly so (#501). The
  *    door scenarios hold what the route does with it.
  *  - Watched, the one Monitor. Held, the Monitor typed, or none if the owner says so; no default
  *    rule is added — #293's defaults (2x the Entry, the short leg at 0.30) are a spread's.
@@ -18,8 +18,8 @@
 import { readNumber } from "./shared/numbers";
 import type { DraftPayoff, Monitor } from "./shared/api";
 import {
-  contractCode, derivedName, replacedBy, ruleWords as replacedWords, takesOver, type HeldLegs, type OptionType, type Side,
-  type SpreadsBody,
+  attachedWords, besideOf, contractCode, derivedName, type PlannedRule, ruleWords, takesOver, type HeldLegs, type OptionType,
+  type Side, type SpreadsBody,
 } from "./add";
 
 /** What `POST /monitors` lets one Contract watch, as the old page's form offered it. IV is offered here and
@@ -96,7 +96,7 @@ export function uniqueName(name: string, taken: string[]): string {
 /** "Record as held" from a watched contract (#408, retiring #336's form in the rule's controls): the
  *  one-contract form as "I hold it", with the contract, its derived name — apart from every holding's
  *  on record, `taken` — and the watch rule AS SAVED, its field, direction, compare and threshold, so
- *  the route replaces that rule with the holding's own (#322) and keeps its alarm (#336). Short until
+ *  the route attaches that rule to the holding as it is, its bell kept, rather than copy it (#501). Short until
  *  changed; the owner types Opened (today's New York trading day until changed), the Entry and the
  *  count. Null for a code that names no contract. */
 export function contractFromWatch(
@@ -179,9 +179,10 @@ export function contractBody(d: ContractDraft, today: string): { body: SpreadsBo
 }
 
 /** Where `POST /spreads`'s refusal is said, read from its words — which are the older routes',
- *  word for word (`create-spread.ts`): a threshold's fault beside the threshold, a rule already on
- *  that figure beside what it watches, a holding's name taken beside the name, and anything else —
- *  an unknown contract, a service down — by the button. */
+ *  word for word (`create-spread.ts`): a threshold's fault beside the threshold — and an exact copy
+ *  of another holding's rule, which asks for "a different threshold" (#501) — an exact copy of a
+ *  rule already there beside what it watches, a holding's name taken beside the name, and anything
+ *  else — an unknown contract, a service down — by the button. */
 export function refusalSpot(text: string): ContractSpot {
   if (/threshold/i.test(text)) return "threshold";
   if (/^position '.*' already exists/.test(text)) return "name";
@@ -189,26 +190,34 @@ export function refusalSpot(text: string): ContractSpot {
   return "form";
 }
 
-/** The WATCH rules saving this will replace, in the words the spread form uses: a Monitor already on
- *  the (contract, field) a HELD contract's rule makes, owned by no holding (#322). A watched
- *  contract, or a holding with no rule, replaces nothing. Read from the `/monitors` the page has. */
-export function contractReplaces(d: ContractDraft, monitors: Monitor[]): string[] {
-  return replacedRules(d, monitors).map(replacedWords);
+/** What a HELD contract's save does to the WATCH rules already on its (contract, field) (#501,
+ *  `add.ts`'s `besideOf`): one set exactly as its rule is attached to the holding, every other kept
+ *  beside it, in the words the spread form uses. A watched contract, or a holding with no rule, does
+ *  nothing to them. Read from the `/monitors` the page has. */
+export function contractKeeps(d: ContractDraft, monitors: Monitor[]): { kept: string[]; attached: string[] } {
+  const b = besideOf(plannedRule(d), monitors);
+  return { kept: b.kept.map(ruleWords), attached: b.attached.map(attachedWords) };
 }
 
-function replacedRules(d: ContractDraft, monitors: Monitor[]): Monitor[] {
+/** The rule a held contract makes, whole where its threshold reads, else only its (contract, field). */
+function plannedRule(d: ContractDraft): PlannedRule[] {
   const strike = typed(d.strike);
   if (!d.held || !d.rule || strike === null || strike <= 0 || d.expiry.length < 10) return [];
-  return replacedBy([{ code: contractCode(d.expiry, d.option_type, strike), field: d.field }], monitors);
+  const code = contractCode(d.expiry, d.option_type, strike);
+  const threshold = typed(d.threshold);
+  return [threshold === null || thresholdFault(d.compare, d.threshold)
+    ? { code, field: d.field }
+    : { code, field: d.field, direction: d.direction, compare: d.compare, threshold }];
 }
 
 /** The rules a HELD contract's holding takes over besides its own (#408, `add.ts`'s `takesOver`): a
- *  watched spread holding the contract, another rule on it, all as the service adopts them. Null
- *  where the holdings are not read; none for a watched contract, or before the strike is typed. */
+ *  watched spread holding the contract, another rule on it, all as the service adopts them — never
+ *  one beside its own rule (#501). Null where the holdings are not read; none for a watched contract,
+ *  or before the strike is typed. */
 export function contractTakesOver(d: ContractDraft, monitors: Monitor[], holdings: HeldLegs[] | null): Monitor[] | null {
   const strike = typed(d.strike);
   if (!d.held || strike === null || strike <= 0 || d.expiry.length < 10) return [];
-  const out = takesOver(d.expiry, [[{ option_type: d.option_type, strike }]], replacedRules(d, monitors), monitors, holdings);
+  const out = takesOver(d.expiry, [[{ option_type: d.option_type, strike }]], plannedRule(d), monitors, holdings);
   return out === null ? null : out[0]!.map((r) => r.monitor);
 }
 

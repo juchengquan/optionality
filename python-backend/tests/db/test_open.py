@@ -28,13 +28,15 @@ def db(tmp_path):
     d.close()
 
 
-def monitor(db, id_, code="US.SPXW261016C8050000", field="option_delta"):
+def monitor(
+    db, id_, code="US.SPXW261016C8050000", field="option_delta", threshold=0.5, direction="above", compare="abs"
+):
     db.execute(
         """insert into monitors
            (id, code, strike_date, option_type, strike, field, threshold, direction, compare,
             enabled, triggered, created_at)
-           values (?, ?, '2026-10-16', 'CALL', 8050, ?, 0.5, 'above', 'abs', 1, 0, ?)""",
-        (id_, code, field, NOW),
+           values (?, ?, '2026-10-16', 'CALL', 8050, ?, ?, ?, ?, 1, 0, ?)""",
+        (id_, code, field, threshold, direction, compare, NOW),
     )
 
 
@@ -96,11 +98,16 @@ class TestTheSchema:
         ]
         assert indexes == ["ix_monitors_code", "ix_positions_name"]
 
-    def test_keeps_a_monitor_s_code_and_field_unique_together(self, db):
+    def test_keeps_a_monitor_unique_as_a_whole_rule_never_as_a_code_field_alone(self, db):
         monitor(db, "a" * 32)
         # the same contract watched on a different field is legitimate
         monitor(db, "b" * 32, "US.SPXW261016C8050000", "mid_price")
-        # the same field twice is not
+        # ...and so, since #501, is a second rule on one field that differs in anything it compares
+        code = "US.SPXW261016C8050000"
+        monitor(db, "d" * 32, code, "option_delta", 0.3)
+        monitor(db, "e" * 32, code, "option_delta", 0.5, "below")
+        monitor(db, "f" * 32, code, "option_delta", 0.5, "above", "signed")
+        # an exact copy is not: every alarm would be sent twice
         with pytest.raises(sqlite3.IntegrityError, match="UNIQUE"):
             monitor(db, "c" * 32)
 

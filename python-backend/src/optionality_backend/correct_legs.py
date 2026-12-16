@@ -17,6 +17,10 @@ What follows a correction, in the one transaction the route opens:
   that changes what a rule watches is (#292, `edited_monitor`). Its name and its code are KEPT, though a
   derived name spells the old quantities: the code is the rule's identity and the holding's name is the
   trade's, and neither is what was mistyped;
+- every WATCH combo rule under the holding's name (linked to nothing) that valued exactly its old structure
+  — the same expiry, signs and quantities — takes the corrected quantities too, unrung, so the name keeps
+  meaning one structure (#501, the owner's decision): a watch rule kept beside the holding's own when it
+  was recorded would otherwise go on valuing the mistyped one;
 - every rule linked to the holding is given the scope its contracts now have against the holdings it
   links to (`positions_holding`, which compares quantities since #358). A rule that watched other
   quantities is not re-quantified — it never valued the holding's structure — but may now be all of it,
@@ -41,6 +45,7 @@ from optionality.monitor import monitor_contracts, monitor_leg_codes
 from optionality.position import Leg, position_leg_codes, positions_holding
 
 from .db.queries import (
+    combos_named,
     find_position,
     monitors_watching,
     positions_for_monitor,
@@ -172,7 +177,43 @@ def correct_quantities(db: sqlite3.Connection, row: PositionRow, legs: list[Leg]
             done.rescoped.append({"id": watcher["id"], "code": watcher["code"], "scope": scope})
         if changes:
             update_monitor_fields(db, watcher["id"], changes)
+
+    # the watch rules under the holding's name that valued its old structure (#501): a name means one
+    # structure, so they take the corrected quantities as its own value rule did
+    old_shape = _structure_of(
+        row["strike_date"],
+        [(leg.option_type, leg.strike, -1 if leg.side == "short" else 1, leg.qty) for leg in before.legs],
+    )
+    for watcher in combos_named(db, row["name"]):
+        if positions_for_monitor(db, watcher["id"]):
+            continue
+        try:
+            monitor = to_monitor(watcher)
+        except Exception:  # noqa: BLE001, S112 — the TypeScript's bare `catch`: the sweep's to quarantine
+            continue
+        if not monitor.legs:
+            continue
+        shape = _structure_of(
+            watcher["strike_date"], [(leg.option_type, leg.strike, leg.sign, leg.qty) for leg in monitor.legs]
+        )
+        if shape != old_shape:
+            continue
+        followed = []
+        for leg in monitor.legs:
+            held = next((h for h in after.legs if h.option_type == leg.option_type and h.strike == leg.strike), None)
+            qty = held.qty if held is not None else leg.qty
+            followed.append({"sign": leg.sign, "option_type": leg.option_type, "strike": leg.strike, **stored_qty(qty)})
+        text = to_sqlite_json(followed)
+        if text == watcher["legs"]:
+            continue
+        update_monitor_fields(db, watcher["id"], {"legs": text, "triggered": 0, "last_alarm_at": None})
+        done.followed.append({"id": watcher["id"], "code": watcher["code"]})
     return done
+
+
+def _structure_of(strike_date: str, legs: list[tuple[str, float, float, int | None]]) -> tuple[Any, ...]:
+    """A structure, to compare: its expiry, then each leg's type, strike, sign and quantity, in any order."""
+    return (strike_date, *sorted((t, float(k), float(sign), 1 if q is None else q) for t, k, sign, q in legs))
 
 
 def before_correction(observed_at: str | None, corrected_at: str | None) -> bool:

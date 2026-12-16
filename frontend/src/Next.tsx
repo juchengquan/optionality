@@ -26,7 +26,7 @@ import { AddSpread, type AddInitial } from "./AddSpread";
 import { heldFromWatch } from "./add";
 import { draftKeeper } from "./addKeep";
 import { contractFromWatch } from "./contract";
-import { takenOverBy, type Rule } from "./edit";
+import { keptBesideBy, takenOverBy, type Rule } from "./edit";
 import { ClosedResult } from "./ClosedResult";
 import type { ClosedOutcome, HoldingWrites } from "./HoldingActions";
 import { arrangementFor, useViewportWidth } from "./arrangement";
@@ -193,23 +193,30 @@ export function Next({ base = import.meta.env.BASE_URL }: {
     setAdding(false);
     opener.current = null;
     // what was made, in rows; never a count of contracts, which privacy hides
+    // ...and no "0 rules": a holding whose one rule was already set attached it rather than made one (#501)
     const made = [
       added.positions.length ? `${added.positions.length} holding${added.positions.length === 1 ? "" : "s"}` : null,
-      `${added.monitors.length} rule${added.monitors.length === 1 ? "" : "s"}`,
+      added.monitors.length || !added.positions.length ? `${added.monitors.length} rule${added.monitors.length === 1 ? "" : "s"}` : null,
     ].filter(Boolean).join(" and ");
-    const r = added.replaced.length;
-    const title = `added ${made}${r ? `, replacing ${r} watch rule${r === 1 ? "" : "s"}` : ""}`;
+    const title = `added ${made}`;
     plusButton.current?.focus();
     if (added.positions.length === 0) {
       toast.add({ title, type: "success" });
       void reload();
       return;
     }
-    // what the holdings took over besides, as the service now links it — read back, never the
-    // form's prediction (#408)
+    // the watch rules kept beside the holdings' own (#501), and what the holdings took over besides,
+    // as the service now links it — read back, never the form's prediction (#408)
+    const them = added.positions.length === 1 ? "it" : "them";
     void reload().then(() => fetchMonitors()).then((after) => {
+      const kept = keptBesideBy(added, after);
       const taken = takenOverBy(added, after);
-      toast.add({ title: taken.length ? `${title}; also linked to ${added.positions.length === 1 ? "it" : "them"}: ${taken.join(", ")}` : title, type: "success" });
+      toast.add({
+        title: title
+          + (kept.length ? `; kept beside ${them}: ${kept.join(", ")} — still watch rules` : "")
+          + (taken.length ? `; also linked to ${them}: ${taken.join(", ")}` : ""),
+        type: "success",
+      });
     }, () => toast.add({ title, type: "success" }));
   }, [reload, setAdding]);
   // editing a Monitor in place (#292): each write then the page as the service now tells it, its

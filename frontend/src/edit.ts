@@ -120,18 +120,21 @@ export function patchOf(r: Rule, d: Draft): { body: PatchBody | null } | { error
 }
 
 /** The field a refusal from the service is about, read from its words (`monitors.ts`'s PATCH):
- *  the threshold's two faults, the two refusals of a name, and the two of what the rule watches.
+ *  the threshold's two faults, the refusals of a name, and the two of what the rule watches.
  *  Anything else — a rule gone, a service down — is said by the save button.
  *
- *  A taken name and a taken field are the same sentence, `monitor for (CODE, FIELD) already
- *  exists`. The route checks the name first, against the rule's OWN field, so that sentence about
- *  the name sent and the field as saved is the name's; one naming a new field is the field's. */
+ *  A name is refused when it already means a combo of other legs ("already names a combo", #501).
+ *  An exact copy of another rule is `monitor for (CODE, FIELD) already exists: <rule>`: about the
+ *  name where a name was sent and the sentence names it with the rule's own field; about what the
+ *  rule watches where the field was moved, or nothing says what was sent; and otherwise — the copy
+ *  made by the threshold, the direction or the compare alone — about the threshold, beside its box. */
 export function spotOf(message: string, sent?: PatchBody, r?: Rule): Spot {
-  if (/can be renamed/.test(message)) return "name";
-  if (sent?.name !== undefined && r && message === `monitor for (${sent.name}, ${r.field}) already exists`) {
+  if (/can be renamed|already names a combo/.test(message)) return "name";
+  if (sent?.name !== undefined && r && message.startsWith(`monitor for (${sent.name}, ${r.field}) already exists`)) {
     return "name";
   }
   if (/threshold/i.test(message)) return "threshold";
+  if (/already exists/.test(message) && sent !== undefined && sent.field === undefined) return "threshold";
   if (/cannot watch|already exists/i.test(message)) return "field";
   return "form";
 }
@@ -273,8 +276,9 @@ export function splitCounts(r: Rule, holdings: Holding[] | null, privacy: boolea
 /** Offered on a WATCH rule — on, linked to no holding, and on nothing an open holding holds — of a
  *  spread or of one contract: the owner has now sold or bought what it watched. It opens the add
  *  form as "I hold it", prefilled (`add.ts`'s `heldFromWatch`, `contract.ts`'s `contractFromWatch`),
- *  and saving goes through `POST /spreads`, which replaces the watch rule (#322, #336). It replaces
- *  #336's "I hold this", which recorded a contract inside the rule's controls (owner, 2026-11-15).
+ *  and saving goes through `POST /spreads`, which attaches the watch rule to the holding where the
+ *  form keeps it as saved, and keeps it beside the holding's own otherwise (#501). It replaces #336's
+ *  "I hold this", which recorded a contract inside the rule's controls (owner, 2026-11-15).
  *  A rule read from `/monitors` alone does not say whether anything holds its contracts, so it is
  *  not offered there rather than guessed at. */
 export const recordOffered = (r: Rule) =>
@@ -287,4 +291,13 @@ export function takenOverBy(added: Added, after: Monitor[]): string[] {
   const made = new Set(added.monitors.map((m) => m.id));
   const ids = new Set(added.positions.map((p) => p.id));
   return after.filter((m) => !made.has(m.id) && m.positions.some((p) => ids.has(p.id))).map(monitorWords);
+}
+
+/** The WATCH rules a save's holdings keep beside their own (#501), in words, read from `/monitors`
+ *  AFTER the save: every rule linked to no holding on a (code, field) a rule linked to a holding just
+ *  made watches. */
+export function keptBesideBy(added: Added, after: Monitor[]): string[] {
+  const ids = new Set(added.positions.map((p) => p.id));
+  const theirs = new Set(after.filter((m) => m.positions.some((p) => ids.has(p.id))).map((m) => `${m.code}\u0000${m.field}`));
+  return after.filter((m) => m.positions.length === 0 && theirs.has(`${m.code}\u0000${m.field}`)).map(monitorWords);
 }

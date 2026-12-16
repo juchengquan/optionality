@@ -51,15 +51,30 @@ export function positionsForMonitors(
   return owned;
 }
 
-/** The rules that watch one holding — every Monitor linked to it, in the watchlist's own order
- *  of code then field, so whatever reports them reads them as the page lists them. */
+/** The rules that watch one holding — every Monitor linked to it, by code then field, so whatever
+ *  reports them reads them as the page lists them, and the oldest first where it has two on one
+ *  field (#501): that one is its own. */
 export function monitorsWatching(db: DatabaseSync, positionId: string): MonitorRow[] {
   return db.prepare(
     `select m.* from monitor_positions mp
      join monitors m on m.id = mp.monitor_id
      where mp.position_id = ?
-     order by m.code, m.field`,
+     order by m.code, m.field, m.created_at, m.id`,
   ).all(positionId) as unknown as MonitorRow[];
+}
+
+/** Each (code, field) a rule linked to an OPEN holding watches, as `code NUL field`. A rule linked
+ *  to no holding on one of these sits BESIDE a holding's own (#501): a watch rule kept when what it
+ *  watched was recorded as held, which adoption leaves a watch rule. Derived each time, from the
+ *  links, so once that holding closes — its rules unlinked — the watch rule is adoptable again. */
+export function heldRuleFields(db: DatabaseSync): Set<string> {
+  const found = db.prepare(
+    `select distinct m.code as code, m.field as field from monitors m
+     join monitor_positions mp on mp.monitor_id = m.id
+     join positions p on p.id = mp.position_id
+     where p.closed_on is null`,
+  ).all() as { code: string; field: string }[];
+  return new Set(found.map((r) => `${r.code}\u0000${r.field}`));
 }
 
 export function positionsForMonitor(db: DatabaseSync, monitorId: string): PositionRow[] {

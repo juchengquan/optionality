@@ -81,7 +81,8 @@ class TestTheOrderIsThePoint:
         assert not is_fault(await create_single_monitor(deps, single()))
         assert len(asked) == 1, "creating one must still probe the contract"
         again = await create_single_monitor(deps, single())
-        assert again == Duplicate(code=C8100, field="option_delta")
+        assert isinstance(again, Duplicate)
+        assert (again.code, again.field, again.there["threshold"]) == (C8100, "option_delta", single().threshold)
         assert len(asked) == 1, "the duplicate was sent to the Provider anyway"
 
     async def test_names_a_combo_field_that_does_not_add_up_before_a_threshold_it_refuses(self, deps, asked):

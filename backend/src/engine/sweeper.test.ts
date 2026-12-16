@@ -203,9 +203,9 @@ describe("an edited rule (#292)", () => {
   });
 });
 
-describe("a ringing watch rule recorded as held (#336)", () => {
-  /** The watched call sold: `POST /spreads`, one leg held, carrying the rule — at `rule`'s threshold
-   *  and direction — which replaces the watch rule with the holding's own. */
+describe("a ringing watch rule recorded as held (#501, retiring #336's carried bell)", () => {
+  /** The watched call sold: `POST /spreads`, one leg held, carrying the rule at `rule`'s threshold
+   *  and direction — made beside the watch rule, or, set exactly as it is, attaching it. */
   async function hold(code: string, rule: { threshold: number; direction?: string }) {
     const added = await createSpreads({ db, fetchQuotes: fakeFetcher(quoting("option_delta", { [code]: 0.7 })), now: () => now }, {
       strike_date: future(),
@@ -217,26 +217,27 @@ describe("a ringing watch rule recorded as held (#336)", () => {
     expect(isSpreadFault(added)).toBe(false);
   }
 
-  it("does not say it crossed a second time when the holding's rule watches it the same way", async () => {
+  it("says nothing more where the holding attached the watch rule, set exactly as its own", async () => {
     const code = buildSpxCode(future(), "CALL", 6500);
     monitor({ code });
     await sweeper(quoting("option_delta", { [code]: 0.7 })).sweep();
     expect(sent.filter((t) => t.includes("crossed"))).toHaveLength(1);
-    // the threshold moved with it, still breached: the bell is the same bell
-    await hold(code, { threshold: 0.65 });
+    // the same rule, now the holding's: the same bell
+    await hold(code, { threshold: 0.6 });
     await tick(sweeper(quoting("option_delta", { [code]: 0.7 })));
     expect(sent.filter((t) => t.includes("crossed"))).toHaveLength(1);
   });
 
-  it("tells the owner afresh where the holding's rule watches another way and is breached", async () => {
+  it("keeps the watch rule's bell, and the holding's own rule rings for itself", async () => {
     const code = buildSpxCode(future(), "CALL", 6500);
     monitor({ code });
     await sweeper(quoting("option_delta", { [code]: 0.7 })).sweep();
-    await hold(code, { threshold: 0.8, direction: "below" });
+    await hold(code, { threshold: 0.65 });
     await tick(sweeper(quoting("option_delta", { [code]: 0.7 })));
-    // a new rule, breached from its first sweep: said, as an edit to another direction says it (#292)
-    expect(sent).toHaveLength(2);
-    expect(sent[1]).toContain("fell ≤ 0.8");
+    // the watch rule still rings and says nothing again; the new rule, breached from its first sweep,
+    // says so once, as any rule made breached does
+    expect(sent.filter((t) => t.includes("crossed"))).toHaveLength(2);
+    expect(sent[1]).toContain("0.65");
   });
 });
 

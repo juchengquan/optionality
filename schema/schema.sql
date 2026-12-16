@@ -29,7 +29,9 @@ CREATE TABLE monitors (
 	last_alarm_at DATETIME,
 	created_at DATETIME NOT NULL,
 	PRIMARY KEY (id),
-	CONSTRAINT uq_monitor_code_field UNIQUE (code, field)
+	-- an exact copy of a rule would send every alarm twice; anything else may share a (code, field):
+	-- an entry signal beside a stop, a watch rule beside a holding's own (#501, migration 0017)
+	CONSTRAINT uq_monitor_rule UNIQUE (code, field, direction, compare, threshold)
 );
 CREATE INDEX ix_monitors_code ON monitors (code);
 

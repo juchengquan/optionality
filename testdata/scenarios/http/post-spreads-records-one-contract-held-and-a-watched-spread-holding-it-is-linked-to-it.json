@@ -207,20 +207,7 @@
             "name": "1218_C7300"
           }
         ],
-        "monitors": [
-          {
-            "id": "00000000000000000000000000000002",
-            "code": "US.SPXW261218C7300000",
-            "field": "option_delta"
-          }
-        ],
-        "replaced": [
-          {
-            "id": "mon-c7300",
-            "code": "US.SPXW261218C7300000",
-            "field": "option_delta"
-          }
-        ]
+        "monitors": []
       }
     },
     "rows": {
@@ -250,29 +237,18 @@
         ]
       },
       "monitors": {
-        "added": [
-          {
-            "id": "00000000000000000000000000000002",
-            "code": "US.SPXW261218C7300000",
-            "strike_date": "2026-12-18",
-            "option_type": "CALL",
-            "strike": 7300,
-            "field": "option_delta",
-            "threshold": 0.3,
-            "direction": "above",
-            "compare": "abs",
-            "legs": null,
-            "scope": "all",
-            "enabled": 1,
-            "disabled_reason": null,
-            "triggered": 0,
-            "last_value": null,
-            "last_checked_at": null,
-            "last_alarm_at": null,
-            "created_at": "2026-11-09 15:00:00.000000"
-          }
-        ],
         "changed": [
+          {
+            "key": {
+              "id": "mon-c7300"
+            },
+            "from": {
+              "scope": null
+            },
+            "to": {
+              "scope": "all"
+            }
+          },
           {
             "key": {
               "id": "mon-cs"
@@ -284,17 +260,12 @@
               "scope": "all"
             }
           }
-        ],
-        "removed": [
-          {
-            "id": "mon-c7300"
-          }
         ]
       },
       "monitor_positions": {
         "added": [
           {
-            "monitor_id": "00000000000000000000000000000002",
+            "monitor_id": "mon-c7300",
             "position_id": "00000000000000000000000000000001"
           },
           {

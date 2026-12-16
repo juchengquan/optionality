@@ -2147,6 +2147,66 @@ class TestCorrectingAHeldLegsQuantity:
             {"side": "short", "option_type": "PUT", "strike": 7075},
         ]
 
+    async def test_takes_a_watch_rule_kept_beside_it_under_its_name_with_it_so_the_name_keeps_one_structure(
+        self, start
+    ):
+        # #501: the watch rule on the 1×3, then the 1×3 held beside it, under the same name
+        h = start_with(start)
+        watched = (
+            await h.call(
+                "/spreads",
+                **json_body(
+                    {
+                        "strike_date": EXPIRY,
+                        "spreads": [{"name": "ratio", "legs": TYPED, "held": False, "monitors": [{"threshold": 0.8}]}],
+                    }
+                ),
+            )
+        ).json()
+        kept = watched["monitors"][0]["id"]
+        id_ = await self.held(h)
+        # both ringing: a rule whose legs change is a new rule, unrung
+        self.ringing(h, "ratio")
+        answer = (await patch(h, id_, {"legs": MEANT})).json()
+        legs, triggered, alarm, scope = h.db.execute(
+            "select legs, triggered, last_alarm_at, scope from monitors where id = ?", (kept,)
+        ).fetchone()
+        assert json.loads(legs) == [
+            {"sign": 1, "option_type": "PUT", "strike": 7100},
+            {"sign": -1, "option_type": "PUT", "strike": 7075, "qty": 2},
+        ]
+        assert (triggered, alarm, scope) == (0, None, None)
+        assert kept in [m["id"] for m in answer["followed_monitors"]]
+        assert h.db.execute("select count(*) from monitor_positions where monitor_id = ?", (kept,)).fetchone()[0] == 0
+        # a later combo under the name on the corrected legs is the same structure
+        more = await h.call(
+            "/spreads",
+            **json_body(
+                {
+                    "strike_date": EXPIRY,
+                    "spreads": [{"name": "ratio", "legs": MEANT, "held": False, "monitors": [{"threshold": 3}]}],
+                }
+            ),
+        )
+        assert more.status_code == 201, more.json()
+
+    async def test_leaves_a_watch_rule_under_its_name_that_never_valued_its_old_structure_alone(self, start):
+        h = start_with(start)
+        id_ = await self.held(h)
+        # a row from before a name meant one structure: the 1×1 under the holding's name
+        h.db.execute(
+            """insert into monitors (id, code, strike_date, option_type, strike, field, threshold, direction,
+            compare, legs, enabled, triggered, created_at) values ('w11', 'ratio', ?, 'CMB', 0, 'mid_price', 0.8,
+            'above', 'abs', '[{"sign":1,"option_type":"PUT","strike":7100},{"sign":-1,"option_type":"PUT","strike":7075}]',
+            1, 0, '2026-10-01 00:00:00.000000')""",
+            (EXPIRY,),
+        )
+        await patch(h, id_, {"legs": MEANT})
+        assert json.loads(h.db.execute("select legs from monitors where id = 'w11'").fetchone()[0]) == [
+            {"sign": 1, "option_type": "PUT", "strike": 7100},
+            {"sign": -1, "option_type": "PUT", "strike": 7075},
+        ]
+
     async def test_takes_its_value_rule_with_it_as_a_new_rule_same_name_the_new_quantities_unrung(self, start):
         h = start_with(start)
         id_ = await self.held(h)

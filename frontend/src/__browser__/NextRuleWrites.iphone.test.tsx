@@ -98,7 +98,8 @@ describe("renaming a combo from the sheet", () => {
     await userEvent.fill(within(form).getByLabelText("name"), "1231_C7600");
     await userEvent.click(within(form).getByRole("button", { name: "save" }));
     const alert = await within(form).findByRole("alert");
-    expect(alert.textContent).toBe("monitor for (1231_C7600, mid_price) already exists");
+    // a combo name means one structure (#501): the 12-31 call spread's name is another spread's
+    expect(alert.textContent).toBe("'1231_C7600' already names a combo with other legs");
     expect(visible(alert)).toBe(true);
   });
 });
@@ -162,8 +163,10 @@ describe("Record as held from a watch rule's sheet (#408)", () => {
       await animationsDone();
       const form = within(sheet).getByRole("form", { name: kind });
       expect(within(form).getByRole("button", { name: "I hold it" }).getAttribute("aria-pressed")).toBe("true");
-      const replaces = within(form).getByText(/^Replaces the watch rules:/);
-      expect(visible(replaces)).toBe(true);
+      // what the save does to the watch rule (#501): the spread's kept beside its own, the contract's,
+      // carried as it is, attached
+      const said = within(form).getByText(kind === "add a spread" ? /^Kept beside this holding's rules:/ : /^Also links to this holding:/);
+      expect(visible(said)).toBe(true);
       expect(tooSmall(sheet)).toEqual([]);
       expect(pastTheEdge(sheet)).toEqual([]);
       expect([...form.querySelectorAll("input, select")].filter((el) => parseFloat(getComputedStyle(el).fontSize) < 16))
@@ -173,15 +176,18 @@ describe("Record as held from a watch rule's sheet (#408)", () => {
       await userEvent.fill(entry, "0.8");
       await userEvent.click(within(form).getByRole("button", { name: /^Record holding/ }));
       await waitFor(() => expect(writes.map((w) => w.what)).toEqual(["POST /spreads"]));
-      // both sheets gone, each taking its own entry back off the history, and the holding in the book
+      // the add sheet gone, and the holding in the book; the watch rule's sheet still beneath it, the
+      // rule being kept (#501)
       await waitFor(() => expect(sheet.isConnected).toBe(false));
-      await waitFor(() => expect(detail.isConnected).toBe(false));
-      await waitFor(() => expect(history.state?.panel).toBeFalsy());
-      await screen.findByText(/replacing \d watch rules?$/);
+      // a spread's watch rule is kept, its sheet still open beneath; a contract's, carried as it is, is
+      // attached to the holding and drawn under it, its sheet gone with it
+      if (kind === "add a spread") expect(detail.isConnected).toBe(true);
+      else await waitFor(() => expect(detail.isConnected).toBe(false));
+      await screen.findByText(/^added 1 holding/);
     });
   }
 
-  it("says what it replaces, what it takes over and a name already on record, all inside the screen", async () => {
+  it("says what it keeps, what it takes over and a name already on record, all inside the screen", async () => {
     const THETA = { ...QUOTES.find((q) => q.id === "w-dec18")!, id: "w-theta", field: "option_theta", threshold: 0.5 } as Entry;
     serveRuleEdits({}, [THETA], { names: ["1218_P7150"] });
     render(<Next />);
@@ -194,7 +200,7 @@ describe("Record as held from a watch rule's sheet (#408)", () => {
     await animationsDone();
     const form = within(sheet).getByRole("form", { name: "add a spread" });
     for (const said of [
-      within(form).getByText(/^Replaces the watch rules:/), within(form).getByText(/^Also links to this holding:/),
+      within(form).getByText(/^Kept beside this holding's rules:/), within(form).getByText(/^Also links to this holding:/),
       within(form).getByRole("status", { name: "spread 1's name" }),
     ]) expect(visible(said)).toBe(true);
     expect(tooSmall(sheet)).toEqual([]);

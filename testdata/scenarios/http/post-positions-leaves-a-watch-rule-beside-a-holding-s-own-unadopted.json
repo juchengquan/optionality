@@ -1,5 +1,5 @@
 {
-  "name": "/watch refuses a rule already there without asking the Provider",
+  "name": "POST /positions leaves a watch rule beside a holding's own unadopted",
   "world": {
     "clock": "2026-11-09T15:00:00.000Z",
     "settings": {
@@ -133,10 +133,10 @@
           "scope": "leg",
           "enabled": 1,
           "disabled_reason": null,
-          "triggered": 1,
-          "last_value": 0.312,
-          "last_checked_at": "2026-11-09 14:59:45.000000",
-          "last_alarm_at": "2026-11-09 14:40:00.000000",
+          "triggered": 0,
+          "last_value": null,
+          "last_checked_at": null,
+          "last_alarm_at": null,
           "created_at": "2026-11-02 14:30:00.000000"
         },
         {
@@ -165,8 +165,28 @@
           "enabled": 1,
           "disabled_reason": null,
           "triggered": 0,
-          "last_value": -1,
-          "last_checked_at": "2026-11-09 14:59:45.000000",
+          "last_value": null,
+          "last_checked_at": null,
+          "last_alarm_at": null,
+          "created_at": "2026-11-02 14:30:00.000000"
+        },
+        {
+          "id": "mon-w",
+          "code": "US.SPXW261218C7300000",
+          "strike_date": "2026-12-18",
+          "option_type": "CALL",
+          "strike": 7300,
+          "field": "option_delta",
+          "threshold": 0.15,
+          "direction": "above",
+          "compare": "abs",
+          "legs": null,
+          "scope": null,
+          "enabled": 1,
+          "disabled_reason": null,
+          "triggered": 0,
+          "last_value": null,
+          "last_checked_at": null,
           "last_alarm_at": null,
           "created_at": "2026-11-02 14:30:00.000000"
         }
@@ -187,22 +207,85 @@
       "sweep_interval": []
     }
   },
-  "update": {
-    "update_id": 1,
-    "message": {
-      "chat": {
-        "id": 42
-      },
-      "text": "/watch 2026-12-18 CALL 7300 0.35"
+  "request": {
+    "method": "POST",
+    "path": "/positions",
+    "headers": {
+      "Authorization": "Bearer tok"
+    },
+    "body": {
+      "name": "dec-c7350",
+      "strike_date": "2026-12-18",
+      "entry": 6.4,
+      "strategy": "iron condor",
+      "opened_at": "2026-10-12",
+      "legs": [
+        {
+          "side": "long",
+          "option_type": "CALL",
+          "strike": 7350
+        }
+      ]
     }
   },
   "expect": {
-    "reply": {
-      "chat_id": "42",
-      "text": "Already watching US.SPXW261218C7300000 (option_delta).",
-      "parse_mode": null
+    "response": {
+      "status": 201,
+      "body": {
+        "id": "00000000000000000000000000000001",
+        "name": "dec-c7350",
+        "strategy": "iron condor",
+        "strike_date": "2026-12-18",
+        "contracts": 1,
+        "entry": 6.4,
+        "legs": [
+          {
+            "side": "long",
+            "option_type": "CALL",
+            "strike": 7350
+          }
+        ],
+        "created_at": "2026-11-09 23:00:00+08:00",
+        "opened_at": "2026-10-12",
+        "closed_on": null,
+        "exit": null,
+        "realized_points": null,
+        "unreadable": null
+      }
     },
-    "rows": {},
-    "calls": {}
+    "rows": {
+      "positions": {
+        "added": [
+          {
+            "id": "00000000000000000000000000000001",
+            "name": "dec-c7350",
+            "strategy": "iron condor",
+            "strike_date": "2026-12-18",
+            "contracts": 1,
+            "entry": 6.4,
+            "legs": [
+              {
+                "side": "long",
+                "option_type": "CALL",
+                "strike": 7350
+              }
+            ],
+            "created_at": "2026-11-09 15:00:00.000000",
+            "opened_at": "2026-10-12",
+            "manage_notified_at": null,
+            "closed_on": null,
+            "exit": null,
+            "qty_corrected_at": null
+          }
+        ]
+      }
+    },
+    "calls": {
+      "moomoo": [
+        [
+          "US.SPXW261218C7350000"
+        ]
+      ]
+    }
   }
 }

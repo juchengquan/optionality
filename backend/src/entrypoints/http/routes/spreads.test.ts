@@ -207,7 +207,7 @@ describe("adding spreads with their Monitors", () => {
     expect((await body(twice)).detail).toBe("'x' is named twice");
     const rule = await post({ strike_date: EXPIRY, spreads: [
       { name: "x", legs: PUTS, held: false, monitors: [
-        { option_type: "PUT", strike: 7150, threshold: 0.2 }, { option_type: "PUT", strike: 7150, threshold: 0.3 },
+        { option_type: "PUT", strike: 7150, threshold: 0.2 }, { option_type: "PUT", strike: 7150, threshold: 0.2 },
       ] },
     ] });
     expect(rule.status).toBe(422);
@@ -215,6 +215,18 @@ describe("adding spreads with their Monitors", () => {
       `the monitor for (${buildSpxCode(EXPIRY, "PUT", 7150)}, option_delta) is given twice`,
     );
     nothingWritten();
+  });
+
+  it("makes two rules on one field that differ, an entry signal and a stop (#501)", async () => {
+    start();
+    const resp = await post({ strike_date: EXPIRY, spreads: [
+      { name: "x", legs: PUTS, held: false, monitors: [
+        { threshold: 1.8 }, { threshold: -3.81, direction: "below", compare: "signed" },
+        { option_type: "PUT", strike: 7150, threshold: 0.2 }, { option_type: "PUT", strike: 7150, threshold: 0.3 },
+      ] },
+    ] });
+    expect(resp.status).toBe(201);
+    expect(count("monitors")).toBe(4);
   });
 
   it("refuses a name already held, and a Monitor already there, without asking the Provider", async () => {
@@ -227,15 +239,51 @@ describe("adding spreads with their Monitors", () => {
     expect(held.status).toBe(409);
     expect((await body(held)).detail).toBe("position 'p' already exists");
 
+    // an exact copy of a holding's rule, which only another threshold would make apart (#501)
     const watched = await post({ strike_date: EXPIRY, spreads: [
-      { name: "other", legs: PUTS, held: false, monitors: [{ option_type: "PUT", strike: 7150, threshold: 0.2 }] },
+      { name: "other", legs: PUTS, held: false, monitors: [{ option_type: "PUT", strike: 7150, threshold: 0.3 }] },
     ] });
     expect(watched.status).toBe(409);
     expect((await body(watched)).detail).toBe(
-      `monitor for (${buildSpxCode(EXPIRY, "PUT", 7150)}, option_delta) already exists`,
+      `holding 'p' already has the rule |Δ| ≥ 0.30 on (${buildSpxCode(EXPIRY, "PUT", 7150)}, option_delta): `
+        + "give this one a different threshold",
     );
+    // ...and of a watch rule, on legs nothing holds
+    expect((await post({ strike_date: EXPIRY, spreads: [
+      { name: "w", legs: SIX.slice(4), held: false, monitors: [{ threshold: 1.1 }] },
+    ] })).status).toBe(201);
+    asked.length = 0;
+    const again = await post({ strike_date: EXPIRY, spreads: [
+      { name: "w", legs: SIX.slice(4), held: false, monitors: [{ threshold: 1.1 }] },
+    ] });
+    expect(again.status).toBe(409);
+    expect((await body(again)).detail).toBe("monitor for (w, mid_price) already exists: |value| ≥ 1.10");
     expect(asked).toEqual([]);
-    expect([count("positions"), count("monitors")]).toEqual([2, 4]);
+    expect([count("positions"), count("monitors")]).toEqual([2, 5]);
+  });
+
+  it("refuses a combo name already meaning other legs, the same legs being a second rule on it (#501)", async () => {
+    const { asked, fetch } = counting();
+    start(fetch);
+    expect((await post({ strike_date: EXPIRY, spreads: [
+      { name: "w", legs: PUTS, held: false, monitors: [{ threshold: 1.1 }] },
+    ] })).status).toBe(201);
+    asked.length = 0;
+    const other = await post({ strike_date: EXPIRY, spreads: [
+      { name: "w", legs: CALLS, held: false, monitors: [{ threshold: 2 }] },
+    ] });
+    expect(other.status).toBe(409);
+    expect((await body(other)).detail).toBe("'w' already names a combo with other legs");
+    // a quantity is part of the structure
+    const ratio = await post({ strike_date: EXPIRY, spreads: [
+      { name: "w", legs: [PUTS[0], { ...PUTS[1], qty: 2 }], held: false, monitors: [{ threshold: 2 }] },
+    ] });
+    expect(ratio.status).toBe(409);
+    expect(asked).toEqual([]);
+    // the legs typed in another order are the same spread
+    expect((await post({ strike_date: EXPIRY, spreads: [
+      { name: "w", legs: [PUTS[1], PUTS[0]], held: false, monitors: [{ threshold: 2 }] },
+    ] })).status).toBe(201);
   });
 
   it("adopts a rule that was already watching what the new holding holds", async () => {
@@ -306,13 +354,44 @@ describe("all of it or none of it, when the write itself fails", () => {
   };
 
   it("leaves nothing behind when a Monitor clashes after the holdings were written, and says so as a 409", async () => {
+    // an exact copy of the call spread's value rule, the one clash the database refuses (#501)
     start(racing(`insert into monitors (id, code, strike_date, option_type, strike, field, threshold, direction,
-      compare, enabled, triggered, created_at) values ('race', 'c', '${EXPIRY}', 'CMB', 0, 'mid_price', 9,
-      'above', 'abs', 1, 0, '2026-10-02 00:00:00.000000')`));
+      compare, legs, enabled, triggered, created_at) values ('race', 'c', '${EXPIRY}', 'CMB', 0, 'mid_price', 2.5,
+      'above', 'abs', '${JSON.stringify(CALLS.map((l) => ({ sign: l.side === "short" ? -1 : 1, option_type: l.option_type, strike: l.strike })))}',
+      1, 0, '2026-10-02 00:00:00.000000')`));
     const resp = await post(condor());
     expect(resp.status).toBe(409);
-    expect((await body(resp)).detail).toBe("monitor for (c, mid_price) already exists");
+    expect((await body(resp)).detail).toBe("monitor for (c, mid_price) already exists: |value| ≥ 2.50");
     expect([count("positions"), count("monitors"), count("monitor_positions")]).toEqual([0, 1, 0]);
+  });
+
+  it("never links one watch rule to two holdings when another save attaches it after the checks (#501)", async () => {
+    // the watch rule is the held spread's value rule exactly; between the checks and the write a
+    // second save records holding 'other' and attaches the same rule to it
+    start(racing(`insert into positions (id, name, strike_date, contracts, legs, created_at)
+        values ('race', 'other', '${EXPIRY}', 1, '[]', '2026-10-02 00:00:00.000000');
+      insert into monitor_positions (monitor_id, position_id) values ('w', 'race')`));
+    h.db.prepare(`insert into monitors (id, code, strike_date, option_type, strike, field, threshold, direction,
+      compare, legs, enabled, triggered, created_at) values ('w', 'p', '${EXPIRY}', 'CMB', 0, 'mid_price', 3,
+      'above', 'abs', '${JSON.stringify(PUTS.map((l) => ({ sign: l.side === "short" ? -1 : 1, option_type: l.option_type, strike: l.strike })))}',
+      1, 0, '2026-10-01 00:00:00.000000')`).run();
+    const resp = await post({ strike_date: EXPIRY, spreads: [{ ...heldSpread("p", PUTS, 1.5, { option_type: "PUT", strike: 7150 }), monitors: [{ threshold: 3 }] }] });
+    expect(resp.status).toBe(409);
+    expect((await body(resp)).detail).toBe(
+      "holding 'other' already has the rule |value| ≥ 3.00 on (p, mid_price): give this one a different threshold",
+    );
+    expect([count("positions"), count("monitors"), count("monitor_positions")]).toEqual([1, 1, 1]);
+  });
+
+  it("gives two identical saves landing together one set of rules and a 409, held or watched (#501)", async () => {
+    start();
+    const both = await Promise.all([post(condor()), post(condor())]);
+    expect(both.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect([count("positions"), count("monitors"), count("monitor_positions")]).toEqual([2, 4, 4]);
+    const watched = { strike_date: EXPIRY, spreads: [{ name: "w", legs: SIX.slice(4), held: false, monitors: [{ threshold: 1 }] }] };
+    const twice = await Promise.all([post(watched), post(watched)]);
+    expect(twice.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect(count("monitors")).toBe(5);
   });
 
   it("leaves nothing behind when a holding's name is taken after the checks, and says so as a 409", async () => {
@@ -501,89 +580,121 @@ describe("a quantity per leg (#351)", () => {
   });
 });
 
-describe("a held spread replacing the watch rules it clashes with", () => {
-  const watch = (monitors: unknown[]) => post({ strike_date: EXPIRY, spreads: [{ name: "p", legs: PUTS, held: false, monitors }] }).then(created);
-  const ids = () => (h.db.prepare("select id from monitors order by id").all() as { id: string }[]).map((r) => r.id);
+describe("a held spread beside the rules already there: it deletes nothing (#501)", () => {
+  const watch = (monitors: unknown[], name = "p") =>
+    post({ strike_date: EXPIRY, spreads: [{ name, legs: PUTS, held: false, monitors }] }).then(created);
+  const rule = (id: string) => h.db.prepare(
+    "select threshold, enabled, disabled_reason, triggered, last_alarm_at, last_value from monitors where id = ?",
+  ).get(id);
+  /** As the sweep leaves a rule that has rung. */
+  const ring = (id: string) => h.db.prepare("update monitors set triggered = 1, "
+    + "last_alarm_at = '2026-11-09 15:00:00.000000', last_value = -0.21 where id = ?").run(id);
+  const RUNG = { triggered: 1, last_alarm_at: "2026-11-09 15:00:00.000000", last_value: -0.21 };
+  const P7150 = buildSpxCode(EXPIRY, "PUT", 7150);
 
-  it("deletes the clashing watch rules and makes the holding's in their place, saying which", async () => {
+  it("keeps the watch rules, unlinked and ringing, beside the holding's own", async () => {
     start();
     const watched = await watch([{ threshold: 1.8 }, { option_type: "PUT", strike: 7150, threshold: 0.15 }]);
+    for (const m of watched.monitors) ring(m.id);
     const added = await created(await post({ strike_date: EXPIRY, spreads: [heldSpread("p", PUTS, 1.5, { option_type: "PUT", strike: 7150 })] }));
-    expect(added.replaced).toEqual(watched.monitors);
-    const now = ids();
-    expect(now).toHaveLength(2);
-    for (const old of watched.monitors) expect(now).not.toContain(old.id);
+    expect(added).not.toHaveProperty("replaced");
+    expect(count("monitors")).toBe(4);
+    for (const m of watched.monitors) {
+      expect(linksOf(m.id)).toEqual([[], null]);
+      expect(rule(m.id)).toMatchObject({ enabled: 1, ...RUNG });
+    }
     const id = added.positions[0].id as string;
     expect(added.monitors.map((m: { id: string }) => linksOf(m.id))).toEqual([[[id], "all"], [[id], "leg"]]);
-    expect(h.db.prepare("select threshold from monitors where code = 'p'").get()).toEqual({ threshold: 3 });
+    // each new rule starts with its own bell: nothing is carried over (#336 retired)
+    for (const m of added.monitors) expect(rule(m.id)).toMatchObject({ triggered: 0, last_alarm_at: null });
   });
 
-  it("leaves a watch rule alone when its default was switched off, and the holding adopts it", async () => {
+  it("attaches a watch rule set exactly as the holding's, its bell kept, and makes no second", async () => {
+    start();
+    // the holding's value rule is at twice its Entry, 3.00, above and abs: the watch rule exactly
+    const watched = await watch([{ threshold: 3 }, { option_type: "PUT", strike: 7150, threshold: 0.15 }]);
+    const [same, other] = watched.monitors.map((m: { id: string }) => m.id) as [string, string];
+    ring(same);
+    const added = await created(await post({ strike_date: EXPIRY, spreads: [heldSpread("p", PUTS, 1.5, { option_type: "PUT", strike: 7150 })] }));
+    const id = added.positions[0].id as string;
+    expect(added.monitors.map((m: { code: string; field: string }) => [m.code, m.field])).toEqual([[P7150, "option_delta"]]);
+    expect(count("monitors")).toBe(3);
+    expect(linksOf(same)).toEqual([[id], "all"]);
+    expect(rule(same)).toMatchObject({ threshold: 3, enabled: 1, ...RUNG });
+    // the delta watch rule differs from the holding's 0.30, so it stays beside it
+    expect(linksOf(other)).toEqual([[], null]);
+  });
+
+  it("switches an attached watch rule back on where it was muted by hand, and leaves one the service switched off (#501)", async () => {
+    start();
+    const watched = await watch([{ threshold: 3 }, { option_type: "PUT", strike: 7150, threshold: 0.3 }]);
+    const [value, delta] = watched.monitors.map((m: { id: string }) => m.id) as [string, string];
+    h.db.prepare("update monitors set enabled = 0, disabled_reason = 'manual' where id = ?").run(value);
+    h.db.prepare("update monitors set enabled = 0, disabled_reason = 'no-figure' where id = ?").run(delta);
+    const added = await created(await post({ strike_date: EXPIRY, spreads: [heldSpread("p", PUTS, 1.5, { option_type: "PUT", strike: 7150 })] }));
+    const id = added.positions[0].id as string;
+    expect(added.monitors).toEqual([]);
+    expect(linksOf(value)[0]).toEqual([id]);
+    expect(linksOf(delta)[0]).toEqual([id]);
+    expect(rule(value)).toMatchObject({ enabled: 1, disabled_reason: null });
+    expect(rule(delta)).toMatchObject({ enabled: 0, disabled_reason: "no-figure" });
+  });
+
+  it("adopts a watch rule on a field the holding makes no rule on, as before", async () => {
     start();
     const watched = await watch([{ threshold: 1.8 }, { option_type: "PUT", strike: 7150, threshold: 0.15 }]);
     const added = await created(await post({ strike_date: EXPIRY, spreads: [{ ...heldSpread("p", PUTS, 1.5, { option_type: "PUT", strike: 7150 }), monitors: [{ threshold: 3 }] }] }));
-    expect(added.replaced).toEqual([watched.monitors[0]]);
-    const kept = watched.monitors[1].id as string;
-    expect(ids()).toContain(kept);
-    expect(h.db.prepare("select threshold from monitors where id = ?").get(kept)).toEqual({ threshold: 0.15 });
-    expect(linksOf(kept)).toEqual([[added.positions[0].id], "leg"]);
+    const [value, delta] = watched.monitors.map((m: { id: string }) => m.id) as [string, string];
+    expect(linksOf(value)).toEqual([[], null]);
+    expect(linksOf(delta)).toEqual([[added.positions[0].id], "leg"]);
   });
 
-  it("refuses, writing nothing, a clash with a rule another holding owns", async () => {
+  it("adds its own beside another holding's rule, and refuses an exact copy of it", async () => {
     start();
     await holding("first", PUTS);
     const owned = await created(await h.call("/monitors", json({ strike_date: EXPIRY, option_type: "PUT", strike: 7150, threshold: 0.2 })));
     expect(linksOf(owned.id)[0]).toHaveLength(1);
-    const resp = await post({ strike_date: EXPIRY, spreads: [heldSpread("second", PUTS, 1.5, { option_type: "PUT", strike: 7150 })] });
-    expect(resp.status).toBe(409);
+    const copy = await post({ strike_date: EXPIRY, spreads: [heldSpread("second", PUTS, 1.5, { option_type: "PUT", strike: 7150 })].map((sp) => ({
+      ...sp, monitors: [{ option_type: "PUT", strike: 7150, threshold: 0.2 }],
+    })) });
+    expect(copy.status).toBe(409);
+    expect((await body(copy)).detail).toBe(
+      `holding 'first' already has the rule |Δ| ≥ 0.20 on (${P7150}, option_delta): give this one a different threshold`,
+    );
     expect([count("positions"), count("monitors")]).toEqual([1, 1]);
+    const beside = await created(await post({ strike_date: EXPIRY, spreads: [heldSpread("second", PUTS, 1.5, { option_type: "PUT", strike: 7150 })] }));
+    expect([count("positions"), count("monitors")]).toEqual([2, 3]);
+    expect(linksOf(owned.id)[0]).toHaveLength(1);
+    expect(linksOf(beside.monitors[1].id)).toEqual([[beside.positions[0].id], "leg"]);
   });
 
-  /** A watch rule on the 7150 put's delta, ringing since an alarm was sent, as the sweep left it. */
-  async function ringing(over: { direction?: string; compare?: string; enabled?: boolean } = {}) {
-    const watched = await watch([{ option_type: "PUT", strike: 7150, threshold: 0.15, ...over }]);
-    const id = watched.monitors[0].id as string;
-    h.db.prepare("update monitors set triggered = 1, last_alarm_at = '2026-11-09 15:00:00.000000', last_value = -0.21, "
-      + "enabled = ? where id = ?").run(over.enabled === false ? 0 : 1, id);
-    return id;
-  }
-  const state = (code: string) => h.db.prepare(
-    "select triggered, last_alarm_at, last_value from monitors where code = ? and field = 'option_delta'",
-  ).get(code);
-  const holdPut = (rule: object) => post({ strike_date: EXPIRY, spreads: [{
-    name: "p7150", legs: [PUTS[0]], held: true, entry: 2, monitors: [{ option_type: "PUT", strike: 7150, ...rule }],
-  }] }).then(created);
-  const P7150 = buildSpxCode(EXPIRY, "PUT", 7150);
-
-  it("carries a ringing rule's alarm over to the holding's rule that watches it the same way (#336)", async () => {
-    // the threshold may move, as a PATCH moving it alone keeps the state (#292): no second "crossed"
+  it("leaves a kept watch rule unadopted while the holding is open, and adoptable once it closes", async () => {
     start();
-    await ringing();
-    const added = await holdPut({ field: "option_delta", threshold: 0.25 });
-    expect(added.replaced).toHaveLength(1);
-    expect(state(P7150)).toEqual({ triggered: 1, last_alarm_at: "2026-11-09 15:00:00.000000", last_value: -0.21 });
+    const watched = await watch([{ option_type: "PUT", strike: 7150, threshold: 0.15 }]);
+    const kept = watched.monitors[0].id as string;
+    const added = await created(await post({ strike_date: EXPIRY, spreads: [heldSpread("p", PUTS, 1.5, { option_type: "PUT", strike: 7150 })] }));
+    // a later POST /positions adopts, and passes this one by: it sits beside the holding's own
+    await holding("calls", CALLS);
+    expect(linksOf(kept)).toEqual([[], null]);
+    // closed, the holding's rules are unlinked and switched off; the watch rule is still a watch rule
+    const closed = await h.call(`/positions/${added.positions[0].id}/close`, json({ exit: -0.5 }));
+    expect(closed.status).toBe(200);
+    expect(linksOf(kept)).toEqual([[], null]);
+    expect(rule(kept)).toMatchObject({ enabled: 1, disabled_reason: null });
+    for (const m of added.monitors) expect(rule(m.id)).toMatchObject({ enabled: 0, disabled_reason: "holding-closed" });
+    // ...and adoptable like any other
+    const next = await holding("again", PUTS);
+    expect(linksOf(kept)).toEqual([[next.id], "leg"]);
   });
 
-  it("starts the alarm afresh where the holding's rule watches another way", async () => {
-    start();
-    await ringing();
-    await holdPut({ field: "option_delta", threshold: 0.25, direction: "below" });
-    expect(state(P7150)).toEqual({ triggered: 0, last_alarm_at: null, last_value: null });
-  });
-
-  it("starts the alarm afresh where the watch rule was switched off, as switching it back on would", async () => {
-    start();
-    await ringing({ enabled: false });
-    await holdPut({ field: "option_delta", threshold: 0.15 });
-    expect(state(P7150)).toEqual({ triggered: 0, last_alarm_at: null, last_value: null });
-  });
-
-  it("never deletes for a spread that is only watched", async () => {
+  it("adds a watched spread's rule beside a watch rule, and refuses an exact copy of one", async () => {
     start();
     await watch([{ threshold: 1.8 }]);
-    const resp = await post({ strike_date: EXPIRY, spreads: [{ name: "p", legs: PUTS, held: false, monitors: [{ threshold: 2 }] }] });
-    expect(resp.status).toBe(409);
-    expect(count("monitors")).toBe(1);
+    const copy = await post({ strike_date: EXPIRY, spreads: [{ name: "p", legs: PUTS, held: false, monitors: [{ threshold: 1.8 }] }] });
+    expect(copy.status).toBe(409);
+    expect((await body(copy)).detail).toBe("monitor for (p, mid_price) already exists: |value| ≥ 1.80");
+    await watch([{ threshold: 2 }]);
+    expect(count("monitors")).toBe(2);
   });
 });
 

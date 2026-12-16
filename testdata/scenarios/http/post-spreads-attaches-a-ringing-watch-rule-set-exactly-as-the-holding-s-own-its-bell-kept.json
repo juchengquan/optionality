@@ -1,5 +1,5 @@
 {
-  "name": "POST /spreads refuses a Monitor that is already there, without asking the Provider",
+  "name": "POST /spreads attaches a ringing watch rule set exactly as the holding's own, its bell kept",
   "world": {
     "clock": "2026-11-09T15:00:00.000Z",
     "settings": {
@@ -83,11 +83,11 @@
       "positions": [],
       "monitors": [
         {
-          "id": "mon-1",
-          "code": "US.SPXW261218C7300000",
+          "id": "mon-watch-delta",
+          "code": "US.SPXW261218P6400000",
           "strike_date": "2026-12-18",
-          "option_type": "CALL",
-          "strike": 7300,
+          "option_type": "PUT",
+          "strike": 6400,
           "field": "option_delta",
           "threshold": 0.3,
           "direction": "above",
@@ -96,10 +96,10 @@
           "scope": null,
           "enabled": 1,
           "disabled_reason": null,
-          "triggered": 0,
-          "last_value": null,
+          "triggered": 1,
+          "last_value": -0.21,
           "last_checked_at": null,
-          "last_alarm_at": null,
+          "last_alarm_at": "2026-11-09 14:45:00.000000",
           "created_at": "2026-11-02 14:30:00.000000"
         }
       ],
@@ -120,28 +120,26 @@
       "strike_date": "2026-12-18",
       "spreads": [
         {
-          "name": "dec-calls",
-          "held": false,
+          "name": "1218_P6400",
+          "held": true,
+          "entry": 4.5,
+          "contracts": 1,
+          "opened_at": "2026-11-06",
           "legs": [
             {
               "side": "short",
-              "option_type": "CALL",
-              "strike": 7300
-            },
-            {
-              "side": "long",
-              "option_type": "CALL",
-              "strike": 7350
+              "option_type": "PUT",
+              "strike": 6400
             }
           ],
           "monitors": [
             {
-              "threshold": 2
-            },
-            {
-              "option_type": "CALL",
-              "strike": 7300,
-              "threshold": 0.3
+              "option_type": "PUT",
+              "strike": 6400,
+              "field": "option_delta",
+              "threshold": 0.3,
+              "direction": "above",
+              "compare": "abs"
             }
           ]
         }
@@ -150,12 +148,73 @@
   },
   "expect": {
     "response": {
-      "status": 409,
+      "status": 201,
       "body": {
-        "detail": "monitor for (US.SPXW261218C7300000, option_delta) already exists"
+        "positions": [
+          {
+            "id": "00000000000000000000000000000001",
+            "name": "1218_P6400"
+          }
+        ],
+        "monitors": []
       }
     },
-    "rows": {},
-    "calls": {}
+    "rows": {
+      "positions": {
+        "added": [
+          {
+            "id": "00000000000000000000000000000001",
+            "name": "1218_P6400",
+            "strategy": null,
+            "strike_date": "2026-12-18",
+            "contracts": 1,
+            "entry": 4.5,
+            "legs": [
+              {
+                "side": "short",
+                "option_type": "PUT",
+                "strike": 6400
+              }
+            ],
+            "created_at": "2026-11-09 15:00:00.000000",
+            "opened_at": "2026-11-06",
+            "manage_notified_at": null,
+            "closed_on": null,
+            "exit": null,
+            "qty_corrected_at": null
+          }
+        ]
+      },
+      "monitors": {
+        "changed": [
+          {
+            "key": {
+              "id": "mon-watch-delta"
+            },
+            "from": {
+              "scope": null
+            },
+            "to": {
+              "scope": "all"
+            }
+          }
+        ]
+      },
+      "monitor_positions": {
+        "added": [
+          {
+            "monitor_id": "mon-watch-delta",
+            "position_id": "00000000000000000000000000000001"
+          }
+        ]
+      }
+    },
+    "calls": {
+      "moomoo": [
+        [
+          "US.SPXW261218P6400000"
+        ]
+      ]
+    }
   }
 }

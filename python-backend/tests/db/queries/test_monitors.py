@@ -1,11 +1,11 @@
 """The monitors table's queries: the rules the alarm engine evaluates.
 
 backend/src/db/queries/monitors.ts has no test of its own: its callers' suites rely on it. So this
-holds what they rely on — `entrypoints/http/routes/monitors.test.ts` on the watchlist's order, on a
-duplicate (code, field) being found before the insert and a rename not conflicting with itself, and
+holds what they rely on — `entrypoints/http/routes/monitors.test.ts` on the watchlist's order, on an
+exact copy of a rule being found before the insert and an edit not clashing with itself (#501), and
 on insert, update and delete answering or leaving the rows as stored; `entrypoints/bot/commands`'
 suites on `/quotes` leaving combos out, on `/unwatch` finding a rule by code, short contract or id
-prefix and naming EVERY match, and on `/combo` and `/rename` finding a combo by name; and
+prefix and naming EVERY match, and on `/combo` and `/rename` finding every rule of a combo's name; and
 `routes/positions.test.ts` on the orphans adoption considers and on the scope a deleted holding
 leaves behind.
 """
@@ -16,12 +16,12 @@ from optionality_backend.db.open import create_database
 from optionality_backend.db.queries.links import link_monitor_to_positions
 from optionality_backend.db.queries.monitors import (
     clear_scope_of_orphans,
+    combos_named,
     delete_monitor_row,
     enabled_monitors,
-    find_combo_by_name,
     find_monitor,
-    find_monitor_by_code_field,
     find_monitors_by_identifier,
+    find_same_rule,
     insert_monitor,
     list_monitors,
     orphan_monitors,
@@ -96,6 +96,14 @@ class TestTheWatchlistsOrder:
         insert_monitor(db, rule("e", "US.SPXW261218C8100000", strike=8100))
         assert [m["id"] for m in list_monitors(db)] == ["c", "d", "e", "b", "a"]
 
+    def test_puts_the_oldest_first_among_several_rules_on_one_contract_then_the_lower_id(self, db):
+        # #501: one contract may carry several rules on a field, and the oldest is a holding's own
+        code = "US.SPXW261218C8100000"
+        insert_monitor(db, rule("a", code, created_at="2026-11-08 00:00:02.000000"))
+        insert_monitor(db, rule("b", code, threshold=0.2, created_at="2026-11-08 00:00:01.000000"))
+        insert_monitor(db, rule("c", code, threshold=0.4, created_at="2026-11-08 00:00:01.000000"))
+        assert [m["id"] for m in list_monitors(db)] == ["b", "c", "a"]
+
     def test_lists_only_enabled_rules_for_the_live_quotes_and_combos_only_when_asked(self, db):
         insert_monitor(db, rule("a", "US.SPXW261218C8100000"))
         insert_monitor(db, rule("b", "US.SPXW261218C8200000", strike=8200, enabled=0, disabled_reason="manual"))
@@ -111,19 +119,23 @@ class TestFinding:
         assert find_monitor(db, "a")["code"] == "US.SPXW261218C8100000"
         assert find_monitor(db, "nope") is None
 
-    def test_finds_the_one_rule_on_a_code_and_field_and_lets_an_update_not_conflict_with_itself(self, db):
+    def test_finds_an_exact_copy_of_a_rule_and_lets_an_update_not_clash_with_itself(self, db):
         insert_monitor(db, combo("a", "dec-wing"))
-        assert find_monitor_by_code_field(db, "dec-wing", "mid_price")["id"] == "a"
-        assert find_monitor_by_code_field(db, "dec-wing", "option_delta") is None
-        assert find_monitor_by_code_field(db, "dec-wing", "mid_price", "a") is None, "itself is no conflict"
+        key = {"code": "dec-wing", "field": "mid_price", "direction": "above", "compare": "abs", "threshold": 0.3}
+        assert find_same_rule(db, key)["id"] == "a"
+        # anything that differs is another rule (#501)
+        for over in ({"field": "option_delta"}, {"direction": "below"}, {"compare": "signed"}, {"threshold": 0.4}):
+            assert find_same_rule(db, {**key, **over}) is None, over
+        assert find_same_rule(db, key, "a") is None, "itself is no clash"
         insert_monitor(db, combo("b", "jan-wing"))
-        assert find_monitor_by_code_field(db, "dec-wing", "mid_price", "b")["id"] == "a", "another rule is"
+        assert find_same_rule(db, key, "b")["id"] == "a", "another rule is"
 
-    def test_finds_a_combo_by_name_and_never_a_single_leg_rule_by_its_code(self, db):
-        insert_monitor(db, combo("a", "dec-wing"))
+    def test_finds_every_combo_of_a_name_oldest_first_and_never_a_single_leg_rule_by_its_code(self, db):
+        insert_monitor(db, combo("a", "dec-wing", created_at="2026-11-08 00:00:02.000000"))
+        insert_monitor(db, combo("z", "dec-wing", threshold=4, created_at="2026-11-08 00:00:01.000000"))
         insert_monitor(db, rule("b", "US.SPXW261218C8100000"))
-        assert find_combo_by_name(db, "dec-wing")["id"] == "a"
-        assert find_combo_by_name(db, "US.SPXW261218C8100000") is None
+        assert [m["id"] for m in combos_named(db, "dec-wing")] == ["z", "a"]
+        assert combos_named(db, "US.SPXW261218C8100000") == []
 
 
 class TestFindingWhatTheBotsWordsMean:

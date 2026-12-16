@@ -9,7 +9,7 @@ import { z } from "zod";
 
 import type { Deps } from "../deps.ts";
 import {
-  clearMonitorLinks, deleteMonitorRow, findMonitor, findMonitorByCodeField,
+  clearMonitorLinks, deleteMonitorRow, findMonitor, findSameRule,
   listMonitors, openPositions, positionsForMonitors, updateMonitorFields,
 } from "../../../db/queries/index.ts";
 import { atomic } from "../../../db/open.ts";
@@ -42,7 +42,9 @@ function readMonitor(row: MonitorRow): (Monitor & { id: string }) | { unreadable
   }
 }
 import { httpError, notFound, providerFailed } from "../errors.ts";
-import { applyTotalEntry, editedMonitor, watchlistQuotes } from "../../../monitors.ts";
+import {
+  applyTotalEntry, editedMonitor, nameTakenWords, otherStructureNamed, sameRuleWords, watchlistQuotes,
+} from "../../../monitors.ts";
 import {
   ComboMonitorIn, MonitorCreateIn, MonitorIn, MonitorPatch, TotalEntryIn, isCombo,
   monitorCreateMember, patchThresholdError, thresholdError,
@@ -213,9 +215,8 @@ export function monitorRoutes(deps: Deps) {
        *  is already there — the wording is the API's, as the bot's is the bot's. */
       async function reply(result: MonitorRow | CreateFault) {
         if (!isFault(result)) return create.reply(c, 201, one(result));
-        if (result.kind === "duplicate") {
-          throw httpError(409, `monitor for (${result.code}, ${result.field}) already exists`);
-        }
+        if (result.kind === "duplicate") throw httpError(409, sameRuleWords(result.there));
+        if (result.kind === "name-taken") throw httpError(409, nameTakenWords(result.name));
         throw httpError(422, result.kind === "threshold"
           ? thresholdError(result.compare, result.threshold)!
           : result.message);
@@ -267,8 +268,10 @@ export function monitorRoutes(deps: Deps) {
             "only combo monitors can be renamed; a single-leg code is derived from its contract",
           );
         }
-        if (given.name !== row.code && findMonitorByCodeField(db, given.name, row.field, id)) {
-          throw httpError(409, `monitor for (${given.name}, ${row.field}) already exists`);
+        // a combo name means one structure (#501): this rule alone is renamed, and refused where the
+        // name already means a combo of other legs
+        if (given.name !== row.code && otherStructureNamed(db, given.name, row, [id])) {
+          throw httpError(409, nameTakenWords(given.name));
         }
         changes.code = given.name;
       }
@@ -285,9 +288,11 @@ export function monitorRoutes(deps: Deps) {
       if (unwatchable) throw httpError(422, unwatchable);
       const notAdditive = given.field !== undefined && row.legs !== null ? comboFieldError(field) : null;
       if (notAdditive) throw httpError(422, notAdditive);
-      if (field !== row.field && findMonitorByCodeField(db, changes.code ?? row.code, field, id)) {
-        throw httpError(409, `monitor for (${changes.code ?? row.code}, ${field}) already exists`);
-      }
+      // only an exact copy of another rule is refused (#501): a second rule on one field is not
+      const there = findSameRule(db, {
+        code: changes.code ?? row.code, field, direction: given.direction ?? row.direction, compare, threshold,
+      }, id);
+      if (there) throw httpError(409, sameRuleWords(there));
       if (given.threshold !== undefined) changes.threshold = given.threshold;
       if (given.direction !== undefined) changes.direction = given.direction;
       if (given.field !== undefined) changes.field = given.field;

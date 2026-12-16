@@ -4,13 +4,14 @@
  */
 import type { DatabaseSync } from "node:sqlite";
 
+import { ruleShort } from "optionality/domain/alarm";
 import { positionsHolding } from "optionality/domain/position";
 import { monitorContracts } from "optionality/domain/monitor";
 import { round4 } from "optionality/domain/quote";
 import { atomic } from "./db/open.ts";
 import {
-  enabledMonitors, linkMonitorToPositions, openPositions, orphanMonitors, positionsForMonitor,
-  positionsForMonitors, setMonitorScope, setPositionEntry, solelyWatchedPositions,
+  combosNamed, enabledMonitors, heldRuleFields, linkMonitorToPositions, openPositions, orphanMonitors,
+  positionsForMonitor, positionsForMonitors, setMonitorScope, setPositionEntry, solelyWatchedPositions,
   updateMonitorFields,
 } from "./db/queries/index.ts";
 import { toMonitor, toPosition } from "./hydrate.ts";
@@ -35,6 +36,48 @@ export function editedMonitor(row: MonitorRow, changes: Partial<MonitorRow>): Pa
     .some((k) => changes[k] !== undefined && changes[k] !== row[k]);
   const reenabled = changes.enabled === 1 && row.enabled === 0;
   return differs || reenabled ? { ...changes, triggered: 0, last_alarm_at: null } : changes;
+}
+
+/** A stored rule in its short form (#388): `|Δ| ≥ 0.20`, `close ≥ 3.81`, as every surface says one. */
+export const rowShort = (row: Pick<MonitorRow, "field" | "compare" | "direction" | "threshold" | "legs">) =>
+  ruleShort({
+    field: row.field, combo: row.legs !== null, compare: row.compare, direction: row.direction,
+    threshold: row.threshold,
+  });
+
+/** The refusal of an exact copy of a rule (#501): one already there with the same code, field,
+ *  direction, compare and threshold, which would send every alarm twice. It names the rule, and
+ *  keeps the words the page reads a taken field by ("already exists"). One sentence for every door
+ *  that answers with a status — `POST /monitors`, its PATCH, `POST /spreads` — as before. */
+export const sameRuleWords = (there: Pick<MonitorRow, "code" | "field" | "compare" | "direction" | "threshold" | "legs">) =>
+  `monitor for (${there.code}, ${there.field}) already exists: ${rowShort(there)}`;
+
+/** The refusal of a combo name already meaning another structure (#501). */
+export const nameTakenWords = (name: string) => `'${name}' already names a combo with other legs`;
+
+/** A combo's structure as text to compare: its expiry, then each leg with its sign and quantity,
+ *  in any order. Legs that will not read compare as the text they are. */
+function structureOf(rule: Pick<MonitorRow, "strike_date" | "legs">): string {
+  let legs: string[];
+  try {
+    const parsed = JSON.parse(rule.legs ?? "null") as { sign: number; option_type: string; strike: number; qty?: number }[];
+    legs = parsed.map((l) => `${l.option_type} ${l.strike} ${l.sign} ${l.qty ?? 1}`).sort();
+  } catch {
+    legs = [String(rule.legs)];
+  }
+  return [rule.strike_date, ...legs].join("|");
+}
+
+/** The combo rule already named `name` over ANOTHER structure than `rule`'s, if there is one: a
+ *  combo name means one structure (#501), so two rules of a name are two rules on one spread, and a
+ *  name over different legs would let the book say one spread's figures under the other's name. The
+ *  same legs under the same name are allowed. `except` is the rules being renamed, which are not in
+ *  their own way. */
+export function otherStructureNamed(
+  db: DatabaseSync, name: string, rule: Pick<MonitorRow, "strike_date" | "legs">, except: string[] = [],
+): MonitorRow | undefined {
+  const mine = structureOf(rule);
+  return combosNamed(db, name).find((m) => !except.includes(m.id) && structureOf(m) !== mine);
 }
 
 /** Attach a new Monitor to whatever Position already holds its contracts.
@@ -154,9 +197,16 @@ export function readableOpenPositions(db: DatabaseSync): (Position & { id: strin
  *  a day, a recomputing job would call that contract ambiguous, and a monitor that had worked for
  *  weeks would silently lose its entry and P&L mid-session. What you already have cannot be taken
  *  away by something you subsequently hold.
+ *
+ *  And never a rule BESIDE a holding's own (#501): one linked to no holding, on a (code, field) a
+ *  rule linked to an open holding watches — a watch rule kept when what it watched was recorded as
+ *  held — stays a watch rule. Worked out once, before any is linked, from the links as they stand,
+ *  so two watch rules on one field are adopted together as one would be; and derived each time, so
+ *  once that holding closes and its rules are unlinked the watch rule is adoptable like any other.
  */
 export function adoptOrphanMonitors(db: DatabaseSync): void {
-  const orphans = orphanMonitors(db);
+  const beside = heldRuleFields(db);
+  const orphans = orphanMonitors(db).filter((m) => !beside.has(`${m.code}\u0000${m.field}`));
   if (orphans.length === 0) return;
   // never onto a closed holding: closing one is what ORPHANED the rules it took (ADR 0022), and
   // adopting them straight back would undo the close

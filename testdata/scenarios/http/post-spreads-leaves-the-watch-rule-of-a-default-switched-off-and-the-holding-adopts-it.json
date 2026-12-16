@@ -192,13 +192,6 @@
             "code": "dec-puts",
             "field": "mid_price"
           }
-        ],
-        "replaced": [
-          {
-            "id": "mon-watch-value",
-            "code": "dec-puts",
-            "field": "mid_price"
-          }
         ]
       }
     },
@@ -278,11 +271,6 @@
             "to": {
               "scope": "leg"
             }
-          }
-        ],
-        "removed": [
-          {
-            "id": "mon-watch-value"
           }
         ]
       },

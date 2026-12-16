@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import { SpreadsIn } from "backend/schemas";
 import {
-  CONTRACT_FIELDS, contractBody, contractName, contractNote, contractPreview, contractReplaces,
+  CONTRACT_FIELDS, contractBody, contractName, contractNote, contractKeeps, contractPreview,
   contractSaveWords, newContract, refusalSpot, thresholdFault, type ContractDraft,
 } from "../contract";
 import type { Monitor } from "../shared/api";
@@ -161,7 +161,7 @@ describe("where the route's refusal is said", () => {
   });
 });
 
-describe("the watch rule a held contract replaces", () => {
+describe("the watch rule a held contract keeps beside its own, or attaches (#501)", () => {
   const watching: Monitor = {
     id: "w1", code: "US.SPXW261218P7150000", strike_date: "2026-12-18", option_type: "PUT", strike: 7150,
     field: "option_delta", threshold: 0.15, direction: "above", compare: "abs", legs: null, enabled: true,
@@ -169,15 +169,21 @@ describe("the watch rule a held contract replaces", () => {
     last_checked_at: null, created_at: null,
   };
 
-  it("is named, worded as the spread form words one, when held on the same field", () => {
-    expect(contractReplaces(put({ held: true }), [watching])).toEqual(["7150 put |Δ| ≥ 0.15"]);
+  it("is named as kept, worded as the spread form words one, when held on the same field", () => {
+    expect(contractKeeps(put({ held: true, threshold: "0.2" }), [watching])).toEqual({ kept: ["7150 put |Δ| ≥ 0.15"], attached: [] });
+  });
+
+  it("is named as attached when the rule typed is it exactly", () => {
+    expect(contractKeeps(put({ held: true, threshold: "0.15" }), [watching]))
+      .toEqual({ kept: [], attached: ["7150 put |Δ| ≥ 0.15 is already set: attached to this holding"] });
   });
 
   it("is nothing when watched, on another field, owned by a holding, or with no rule", () => {
-    expect(contractReplaces(put(), [watching])).toEqual([]);
-    expect(contractReplaces(put({ held: true, field: "mid_price" }), [watching])).toEqual([]);
-    expect(contractReplaces(put({ held: true }), [{ ...watching, positions: [{ id: "p", name: "x" }] }])).toEqual([]);
-    expect(contractReplaces(put({ held: true, rule: false }), [watching])).toEqual([]);
+    const none = { kept: [], attached: [] };
+    expect(contractKeeps(put(), [watching])).toEqual(none);
+    expect(contractKeeps(put({ held: true, field: "mid_price" }), [watching])).toEqual(none);
+    expect(contractKeeps(put({ held: true }), [{ ...watching, positions: [{ id: "p", name: "x" }] }])).toEqual(none);
+    expect(contractKeeps(put({ held: true, rule: false }), [watching])).toEqual(none);
   });
 });
 

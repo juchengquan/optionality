@@ -22,12 +22,15 @@ afterEach(() => {
 });
 
 const now = toSqlDatetime(new Date("2026-09-01T15:39:11.940Z"));
-const monitor = (id: string, code = "US.SPXW261016C8050000", field = "option_delta") =>
+const monitor = (
+  id: string, code = "US.SPXW261016C8050000", field = "option_delta", threshold = 0.5, direction = "above",
+  compare = "abs",
+) =>
   db.prepare(`insert into monitors
     (id, code, strike_date, option_type, strike, field, threshold, direction, compare,
      enabled, triggered, created_at)
-    values (?, ?, '2026-10-16', 'CALL', 8050, ?, 0.5, 'above', 'abs', 1, 0, ?)`)
-    .run(id, code, field, now);
+    values (?, ?, '2026-10-16', 'CALL', 8050, ?, ?, ?, ?, 1, 0, ?)`)
+    .run(id, code, field, threshold, direction, compare, now);
 const position = (id: string, name: string) =>
   db.prepare(`insert into positions (id, name, strike_date, contracts, legs, created_at)
     values (?, ?, '2026-10-16', 1, '[]', ?)`).run(id, name, now);
@@ -76,11 +79,16 @@ describe("the schema", () => {
     expect(names).toEqual(["ix_monitors_code", "ix_positions_name"]);
   });
 
-  it("keeps a monitor's code and field unique together", () => {
+  it("keeps a monitor unique as a whole rule, never as a (code, field) alone (#501)", () => {
     monitor("a".repeat(32));
     // the same contract watched on a different field is legitimate
     expect(() => monitor("b".repeat(32), "US.SPXW261016C8050000", "mid_price")).not.toThrow();
-    // the same field twice is not
+    // ...and so, since #501, is a second rule on one field that differs in anything it compares
+    const code = "US.SPXW261016C8050000";
+    expect(() => monitor("d".repeat(32), code, "option_delta", 0.3)).not.toThrow();
+    expect(() => monitor("e".repeat(32), code, "option_delta", 0.5, "below")).not.toThrow();
+    expect(() => monitor("f".repeat(32), code, "option_delta", 0.5, "above", "signed")).not.toThrow();
+    // an exact copy is not: every alarm would be sent twice
     expect(() => monitor("c".repeat(32))).toThrow(/UNIQUE|constraint/i);
   });
 

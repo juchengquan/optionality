@@ -1,5 +1,5 @@
 {
-  "name": "POST /monitors refuses a duplicate without asking the Provider",
+  "name": "PATCH /monitors/{id} refuses a rename onto a name meaning other legs",
   "world": {
     "clock": "2026-11-09T15:00:00.000Z",
     "settings": {
@@ -21,60 +21,7 @@
       "down": null,
       "rejects": {},
       "unknown": [],
-      "quotes": {
-        "US.SPXW261218C7300000": {
-          "name": "SPXW 261218 7300C",
-          "mid_price": 2.75,
-          "bid_price": 2.7,
-          "ask_price": 2.8,
-          "last_price": 2.75,
-          "option_delta": 0.21,
-          "option_gamma": 0.00012,
-          "option_theta": -0.85,
-          "option_vega": 4.25,
-          "option_implied_volatility": 14.5,
-          "option_contract_size": 100
-        },
-        "US.SPXW261218C7350000": {
-          "name": "SPXW 261218 7350C",
-          "mid_price": 1.75,
-          "bid_price": 1.7,
-          "ask_price": 1.8,
-          "last_price": 1.75,
-          "option_delta": 0.15,
-          "option_gamma": 0.00012,
-          "option_theta": -0.85,
-          "option_vega": 4.25,
-          "option_implied_volatility": 14.5,
-          "option_contract_size": 100
-        },
-        "US.SPXW261218P6350000": {
-          "name": "SPXW 261218 6350P",
-          "mid_price": 2.25,
-          "bid_price": 2.2,
-          "ask_price": 2.3,
-          "last_price": 2.25,
-          "option_delta": -0.12,
-          "option_gamma": 0.00012,
-          "option_theta": -0.85,
-          "option_vega": 4.25,
-          "option_implied_volatility": 20,
-          "option_contract_size": 100
-        },
-        "US.SPXW261218P6400000": {
-          "name": "SPXW 261218 6400P",
-          "mid_price": 4.5,
-          "bid_price": 4.45,
-          "ask_price": 4.55,
-          "last_price": 4.5,
-          "option_delta": -0.18,
-          "option_gamma": 0.00012,
-          "option_theta": -0.85,
-          "option_vega": 4.25,
-          "option_implied_volatility": 19.25,
-          "option_contract_size": 100
-        }
-      }
+      "quotes": {}
     },
     "sources": {},
     "telegram": "up",
@@ -169,6 +116,37 @@
           "last_checked_at": null,
           "last_alarm_at": null,
           "created_at": "2026-11-02 14:30:00.000000"
+        },
+        {
+          "id": "mon-3",
+          "code": "dec-wing",
+          "strike_date": "2026-12-18",
+          "option_type": "CMB",
+          "strike": 0,
+          "field": "mid_price",
+          "threshold": 4,
+          "direction": "above",
+          "compare": "abs",
+          "legs": [
+            {
+              "sign": -1,
+              "option_type": "PUT",
+              "strike": 6400
+            },
+            {
+              "sign": 1,
+              "option_type": "PUT",
+              "strike": 6350
+            }
+          ],
+          "scope": null,
+          "enabled": 1,
+          "disabled_reason": null,
+          "triggered": 0,
+          "last_value": null,
+          "last_checked_at": null,
+          "last_alarm_at": null,
+          "created_at": "2026-11-02 14:30:00.000000"
         }
       ],
       "monitor_positions": [
@@ -188,23 +166,20 @@
     }
   },
   "request": {
-    "method": "POST",
-    "path": "/monitors",
+    "method": "PATCH",
+    "path": "/monitors/mon-2",
     "headers": {
       "Authorization": "Bearer tok"
     },
     "body": {
-      "strike_date": "2026-12-18",
-      "option_type": "CALL",
-      "strike": 7300,
-      "threshold": 0.3
+      "name": "dec-wing"
     }
   },
   "expect": {
     "response": {
       "status": 409,
       "body": {
-        "detail": "monitor for (US.SPXW261218C7300000, option_delta) already exists"
+        "detail": "'dec-wing' already names a combo with other legs"
       }
     },
     "rows": {},

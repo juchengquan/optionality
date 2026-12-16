@@ -49,14 +49,14 @@ class _AddedMonitor(BaseModel):
 
 
 class AddedOut(BaseModel):
-    """What was added, by id and name: the page reads the book afresh rather than an echo of it."""
+    """What was added, by id and name: the page reads the book afresh rather than an echo of it. Nothing
+    is deleted (#501): a watch rule already there stays, beside the holding's own, or — set exactly as
+    one the holding makes — is linked to it, and the page reads either back from `/monitors`."""
 
     model_config = _AS_ZOD
 
     positions: list[_AddedPosition]
     monitors: list[_AddedMonitor]
-    #: the watch rules a held spread replaced: deleted, with the holding's own made in their place
-    replaced: list[_AddedMonitor]
 
 
 class _LegQuoteOut(BaseModel):

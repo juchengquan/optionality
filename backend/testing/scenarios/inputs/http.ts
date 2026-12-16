@@ -294,6 +294,13 @@ const WATCHING_PUTS = [
   monitor({ id: "mon-watch-delta", option_type: "PUT", strike: 6400, threshold: 0.15 }),
 ];
 
+/** A rule as the sweep leaves one that has rung: its bell up, its alarm sent, its figure read. */
+const ringing = (row: Record<string, unknown>) =>
+  ({ ...row, triggered: 1, last_alarm_at: "2026-11-09 14:45:00.000000", last_value: -0.21 });
+
+/** The condor's put spread as a combo's legs, minus for short (ADR 0013). */
+const PUT_WING = [{ sign: -1, option_type: "PUT", strike: 6400 }, { sign: 1, option_type: "PUT", strike: 6350 }];
+
 /** One contract held, as the add form's "one contract" sends it (#331): a spread of one leg, and
  *  the one Monitor the owner typed, naming that leg. */
 const ONE_PUT = {
@@ -899,10 +906,31 @@ export const HTTP: readonly HttpInput[] = [
     }),
   },
   {
-    // the database before the Provider: a duplicate costs no bounded call
-    name: "POST /monitors refuses a duplicate without asking the Provider",
+    // the database before the Provider: an exact copy costs no bounded call, and is the one rule
+    // refused on a (code, field) that already has one (#501)
+    name: "POST /monitors refuses an exact copy without asking the Provider",
     world: world({ tables: held, provider: { quotes: BOOK } }),
     request: request("POST", "/monitors", single),
+  },
+  {
+    // a second rule on one contract's field — a stop beside an entry signal — is made (#501)
+    name: "POST /monitors adds a second rule on a field a rule already watches",
+    world: world({ tables: held, provider: { quotes: BOOK } }),
+    request: request("POST", "/monitors", { ...single, threshold: 0.45 }),
+  },
+  {
+    // a combo name means one structure (#501): the same name over other legs is refused
+    name: "POST /monitors refuses a combo name already meaning other legs",
+    world: world({ tables: held, provider: { quotes: BOOK } }),
+    request: request("POST", "/monitors", {
+      ...comboBody, legs: [{ sign: -1, option_type: "PUT", strike: 6400 }, { sign: 1, option_type: "PUT", strike: 6350 }],
+    }),
+  },
+  {
+    // ...and the same legs under it are a second rule on that spread
+    name: "POST /monitors adds a second rule on a combo of the same legs",
+    world: world({ tables: held, provider: { quotes: BOOK } }),
+    request: request("POST", "/monitors", { ...comboBody, threshold: -1.5, direction: "below", compare: "signed" }),
   },
   {
     name: "POST /monitors refuses a contract the Provider does not know",
@@ -1042,11 +1070,35 @@ export const HTTP: readonly HttpInput[] = [
     request: request("PATCH", "/monitors/mon-2", { name: "dec-call-spread" }),
   },
   {
-    name: "PATCH /monitors/{id} refuses a rename onto a name already taken",
+    // a combo name means one structure (#501): `dec-wing` is the put spread's
+    name: "PATCH /monitors/{id} refuses a rename onto a name meaning other legs",
+    world: world({
+      tables: { ...held, monitors: [...held.monitors, combo({ id: "mon-3", code: "dec-wing", legs: PUT_WING })] },
+    }),
+    request: request("PATCH", "/monitors/mon-2", { name: "dec-wing" }),
+  },
+  {
+    // the same legs under the name: this rule alone moves, a second rule on that spread (#501)
+    name: "PATCH /monitors/{id} renames one rule onto a name of the same legs",
+    world: world({
+      tables: { ...held, monitors: [...held.monitors, combo({ id: "mon-3", code: "dec-wing", threshold: 6 })] },
+    }),
+    request: request("PATCH", "/monitors/mon-2", { name: "dec-wing" }),
+  },
+  {
+    // ...unless it would then be an exact copy of a rule there, which would send every alarm twice
+    name: "PATCH /monitors/{id} refuses a rename that makes an exact copy",
     world: world({
       tables: { ...held, monitors: [...held.monitors, combo({ id: "mon-3", code: "dec-wing" })] },
     }),
     request: request("PATCH", "/monitors/mon-2", { name: "dec-wing" }),
+  },
+  {
+    name: "PATCH /monitors/{id} refuses a threshold that makes an exact copy",
+    world: world({
+      tables: { ...held, monitors: [...held.monitors, monitor({ id: "mon-3", threshold: 0.45 })] },
+    }),
+    request: request("PATCH", "/monitors/mon-3", { threshold: 0.3 }),
   },
   {
     name: "PATCH /monitors/{id} refuses to rename a single-leg rule",
@@ -1099,6 +1151,28 @@ export const HTTP: readonly HttpInput[] = [
     name: "GET /positions lists what is held",
     world: world({ tables: held }),
     request: request("GET", "/positions"),
+  },
+  {
+    // a WATCH rule beside a holding's own on one field (#501) is not adopted while that holding is
+    // open: the condor's short call has its delta rule, and the watch rule at 0.15 stays a watch rule
+    name: "POST /positions leaves a watch rule beside a holding's own unadopted",
+    world: world({
+      tables: { ...held, monitors: [...held.monitors, monitor({ id: "mon-w", threshold: 0.15 })] },
+      provider: { quotes: BOOK },
+    }),
+    // the new holding is the long 7350 call alone, so nothing but the skip keeps the 7300 call's
+    // watch rule from the condor, the one holding holding its contract
+    request: request("POST", "/positions", {
+      ...condorBody, name: "dec-c7350", legs: [condorBody.legs[1]],
+    }),
+  },
+  {
+    // closed, the holding's rules are unlinked and off; the watch rule beside them is still on
+    name: "POST /positions/{id}/close leaves a watch rule beside the holding's own on and unlinked",
+    world: world({
+      tables: { ...held, monitors: [...held.monitors, monitor({ id: "mon-w", threshold: 0.15 })] },
+    }),
+    request: request("POST", "/positions/pos-1/close", { exit: 1.25 }),
   },
   {
     // a rule set before the holding was recorded is adopted by it
@@ -2065,6 +2139,63 @@ export const HTTP: readonly HttpInput[] = [
     }),
   },
   {
+    // #501: a watch rule kept beside the holding under its name, on the mistyped 1×3, takes the
+    // corrected quantities with the holding's own value rule, unrung and still a watch rule, so the
+    // name keeps meaning one structure (the owner's decision on #502's review)
+    name: "PATCH /positions/{id} corrects a held 1×3 to a 1×2, and the watch rule kept beside it under its name follows",
+    world: world({
+      tables: {
+        ...typed13,
+        monitors: [...typed13.monitors, combo({
+          id: "mon-watch", code: "dec-ratio", threshold: 0.8, triggered: 1, last_alarm_at: "2026-11-09 14:00:00.000000",
+          legs: [{ sign: 1, option_type: "PUT", strike: 6400 }, { sign: -1, option_type: "PUT", strike: 6350, qty: 3 }],
+        })],
+      },
+    }),
+    request: request("PATCH", "/positions/pos-ratio", {
+      legs: [
+        { side: "short", option_type: "PUT", strike: 6350, qty: 2 }, { side: "long", option_type: "PUT", strike: 6400 },
+      ],
+    }),
+  },
+  {
+    // ...and corrected DOWN to one, which is stored as no quantity: the watch rule kept beside it
+    // under its name takes the 1, never its old 2 (review round 2 of #502)
+    name: "PATCH /positions/{id} corrects a held 2×1 to a 1×1, and the watch rule kept beside it under its name follows to one",
+    world: world({
+      tables: {
+        positions: [position({
+          id: "pos-two", name: "dec-two", entry: 1.5,
+          legs: [{ side: "short", option_type: "PUT", strike: 6400, qty: 2 }, { side: "long", option_type: "PUT", strike: 6350 }],
+        })],
+        monitors: [combo({
+          id: "mon-watch", code: "dec-two", threshold: 0.8,
+          legs: [{ sign: -1, option_type: "PUT", strike: 6400, qty: 2 }, { sign: 1, option_type: "PUT", strike: 6350 }],
+        })],
+      },
+    }),
+    request: request("PATCH", "/positions/pos-two", {
+      legs: [{ side: "short", option_type: "PUT", strike: 6400 }, { side: "long", option_type: "PUT", strike: 6350 }],
+    }),
+  },
+  {
+    // ...after which a combo under the name on the corrected legs is that one structure again
+    name: "POST /spreads watches a corrected holding's structure under its name beside its rules",
+    world: world({
+      tables: {
+        ...ratioHeld,
+        monitors: [...ratioHeld.monitors, combo({
+          id: "mon-watch", code: "dec-ratio", threshold: 0.8,
+          legs: [{ sign: 1, option_type: "PUT", strike: 6400 }, { sign: -1, option_type: "PUT", strike: 6350, qty: 2 }],
+        })],
+      },
+      provider: { quotes: BOOK },
+    }),
+    request: request("POST", "/spreads", {
+      strike_date: EXPIRY, spreads: [{ ...RATIO, held: false, entry: undefined, opened_at: undefined, monitors: [{ threshold: 3 }] }],
+    }),
+  },
+  {
     // a rule that valued other quantities is not re-quantified; it is given the scope it now has
     name: "PATCH /positions/{id} corrects a held 1×2 to a 1×1, and a 1×1 rule on it becomes all of it",
     world: world({
@@ -2255,9 +2386,9 @@ export const HTTP: readonly HttpInput[] = [
     }),
   },
   {
-    // a watched spread replaces nothing: the short call's delta is already watched, so its default
-    // would be a second rule on it, and the whole request is refused
-    name: "POST /spreads refuses a Monitor that is already there, without asking the Provider",
+    // the short call's delta is already watched at 0.30, which the spread's default is word for word:
+    // an exact copy, so the whole request is refused (#501)
+    name: "POST /spreads refuses an exact copy of a rule already there, without asking the Provider",
     world: world({ tables: { monitors: [monitor({ id: "mon-1" })] }, provider: { quotes: BOOK } }),
     request: request("POST", "/spreads", {
       strike_date: EXPIRY,
@@ -2265,15 +2396,37 @@ export const HTTP: readonly HttpInput[] = [
     }),
   },
   {
-    // the candidate the owner watched has been sold: its watch rules, linked to no holding, are
-    // deleted and the holding's own made in their place — a deletion the owner asked for by saving
-    name: "POST /spreads replaces the watch rules a held spread clashes with",
-    world: world({ tables: { monitors: WATCHING_PUTS }, provider: { quotes: BOOK } }),
+    // ...at another threshold, it is a second rule on that field, made beside the first (#501)
+    name: "POST /spreads watches a spread beside a rule already on its contract",
+    world: world({ tables: { monitors: [monitor({ id: "mon-1" })] }, provider: { quotes: BOOK } }),
+    request: request("POST", "/spreads", {
+      strike_date: EXPIRY,
+      spreads: [{
+        name: "dec-calls", held: false, legs: CALL_SPREAD.legs,
+        monitors: [CALL_SPREAD.monitors[0], { ...CALL_SPREAD.monitors[1], threshold: 0.2 }],
+      }],
+    }),
+  },
+  {
+    // a combo name means one structure (#501): `dec-calls` is the call spread's
+    name: "POST /spreads refuses a spread named as a combo of other legs",
+    world: world({ tables: { monitors: [combo({ id: "mon-2" })] }, provider: { quotes: BOOK } }),
+    request: request("POST", "/spreads", {
+      strike_date: EXPIRY, spreads: [{ ...PUT_SPREAD, name: "dec-calls", held: false, entry: undefined, opened_at: undefined }],
+    }),
+  },
+  {
+    // the candidate the owner watched has been sold, its two watch rules RINGING: the holding's own
+    // are made BESIDE them, and the watch rules stay as they were — unlinked, on, their bells kept,
+    // still watch rules (#501, retiring #322's replacement)
+    name: "POST /spreads keeps the watch rules beside a held spread's own, with their bells",
+    world: world({ tables: { monitors: WATCHING_PUTS.map(ringing) }, provider: { quotes: BOOK } }),
     request: request("POST", "/spreads", { strike_date: EXPIRY, spreads: [PUT_SPREAD] }),
   },
   {
-    // only a Monitor the request MAKES replaces one: the delta default switched off leaves the watch
-    // rule on the short put alone, and the new holding then adopts it, as POST /positions would
+    // the value watch rule stays beside the holding's value rule; the delta default switched off,
+    // nothing the request makes is on the short put's delta, so the new holding adopts that watch
+    // rule as POST /positions would
     name: "POST /spreads leaves the watch rule of a default switched off, and the holding adopts it",
     world: world({ tables: { monitors: WATCHING_PUTS }, provider: { quotes: BOOK } }),
     request: request("POST", "/spreads", {
@@ -2281,11 +2434,25 @@ export const HTTP: readonly HttpInput[] = [
     }),
   },
   {
-    // the short call's delta rule belongs to the condor already held: a 409, and nothing written
-    name: "POST /spreads refuses a clash with a rule another holding owns",
+    // the short call's delta rule at 0.30 belongs to the condor already held, and the new holding's
+    // is that rule exactly: a rule is never linked to two holdings that way, so a 409 asking for
+    // another threshold, and nothing written (#501)
+    name: "POST /spreads refuses an exact copy of a rule another holding owns",
     world: world({ tables: held, provider: { quotes: BOOK } }),
     request: request("POST", "/spreads", {
       strike_date: EXPIRY, spreads: [{ ...CALL_SPREAD, name: "dec-call-spread" }],
+    }),
+  },
+  {
+    // ...at another threshold, the new holding's rule is made beside the condor's, each its own
+    name: "POST /spreads adds a held spread's rule beside a rule another holding owns",
+    world: world({ tables: held, provider: { quotes: BOOK } }),
+    request: request("POST", "/spreads", {
+      strike_date: EXPIRY,
+      spreads: [{
+        ...CALL_SPREAD, name: "dec-call-spread",
+        monitors: [CALL_SPREAD.monitors[0], { ...CALL_SPREAD.monitors[1], threshold: 0.25 }],
+      }],
     }),
   },
   {
@@ -2298,29 +2465,47 @@ export const HTTP: readonly HttpInput[] = [
   // one contract, as the add form's "one contract" sends it (#331): a spread of one leg and the one
   // Monitor naming that leg, on any field, direction and compare
   {
-    // the strike the owner watched has been sold: its watch rule, linked to no holding, is replaced
-    // by the holding's own, as a held spread's are (#322)
-    name: "POST /spreads records one contract held, replacing the watch rule on it",
+    // the strike the owner watched has been sold: its watch rule at 0.15 stays beside the holding's
+    // own at 0.30, a watch rule still (#501)
+    name: "POST /spreads records one contract held beside the watch rule on it",
     world: world({ tables: { monitors: [WATCHING_PUTS[1]!] }, provider: { quotes: BOOK } }),
     request: request("POST", "/spreads", { strike_date: EXPIRY, spreads: [ONE_PUT] }),
   },
   {
-    // the watch rule was RINGING, its alarm sent: the holding's rule watches the same figure the same
-    // way at another threshold, so it keeps the bell, as a PATCH moving the threshold alone keeps it
-    // (#292) — remade fresh, the next sweep would say "crossed" a second time (#336)
-    name: "POST /spreads carries a ringing watch rule's alarm over to the holding's rule watching it the same way",
+    // the watch rule, RINGING, is set exactly as the holding's own: no copy is made, and the watch
+    // rule is linked to the new holding as it is, its bell kept — no second "crossed" (#501)
+    name: "POST /spreads attaches a ringing watch rule set exactly as the holding's own, its bell kept",
     world: world({
-      tables: { monitors: [{ ...WATCHING_PUTS[1]!, triggered: 1, last_alarm_at: "2026-11-09 14:45:00.000000", last_value: -0.21 }] },
+      tables: { monitors: [ringing({ ...WATCHING_PUTS[1]!, threshold: 0.3 })] },
       provider: { quotes: BOOK },
     }),
     request: request("POST", "/spreads", { strike_date: EXPIRY, spreads: [ONE_PUT] }),
   },
   {
-    // the same, but the holding's rule watches its size from BELOW: another rule, which a PATCH
-    // changing the direction would also make unrung (#292)
-    name: "POST /spreads starts the alarm afresh where the holding's rule watches another way",
+    // the exact watch rule was MUTED BY HAND: attached, it is switched back on with the holding (#501,
+    // the owner's decision), as a PATCH switches one on
+    name: "POST /spreads attaches a watch rule muted by hand set exactly as the holding's own, switching it on",
     world: world({
-      tables: { monitors: [{ ...WATCHING_PUTS[1]!, triggered: 1, last_alarm_at: "2026-11-09 14:45:00.000000", last_value: -0.21 }] },
+      tables: { monitors: [{ ...WATCHING_PUTS[1]!, threshold: 0.3, enabled: 0, disabled_reason: "manual" }] },
+      provider: { quotes: BOOK },
+    }),
+    request: request("POST", "/spreads", { strike_date: EXPIRY, spreads: [ONE_PUT] }),
+  },
+  {
+    // ...one the SERVICE switched off — here quarantined for a figure that never came — stays off
+    name: "POST /spreads attaches a watch rule the service switched off set exactly as the holding's own, still off",
+    world: world({
+      tables: { monitors: [{ ...WATCHING_PUTS[1]!, threshold: 0.3, enabled: 0, disabled_reason: "no-figure" }] },
+      provider: { quotes: BOOK },
+    }),
+    request: request("POST", "/spreads", { strike_date: EXPIRY, spreads: [ONE_PUT] }),
+  },
+  {
+    // the holding's rule watches the size from BELOW: another rule, made beside the ringing watch
+    // rule and starting unrung, each with its own bell — none is carried over (#501, retiring #336)
+    name: "POST /spreads keeps a ringing watch rule's bell beside the holding's own, which starts unrung",
+    world: world({
+      tables: { monitors: [ringing({ ...WATCHING_PUTS[1]!, threshold: 0.3 })] },
       provider: { quotes: BOOK },
     }),
     request: request("POST", "/spreads", {
@@ -2329,7 +2514,8 @@ export const HTTP: readonly HttpInput[] = [
   },
   {
     // the 7300 call sold from a watchlist that also watches the 7300/7350 call spread `cs` and the
-    // 6400 put: the call's watch rule is replaced, and the ADOPTION that follows every POST /spreads
+    // 6400 put: the call's watch rule, set exactly as the holding's, is attached to it (#501), and
+    // the ADOPTION that follows every POST /spreads
     // links `cs` to the new holding as covering all of it — the spread's row then reads the one
     // call's Entry. The dashboard names both before the save (#336); this is what it is held to.
     name: "POST /spreads records one contract held, and a watched spread holding it is linked to it",
@@ -2353,10 +2539,11 @@ export const HTTP: readonly HttpInput[] = [
     }),
   },
   {
-    // "Record as held" from the watched call spread `dec-calls` (#408): its value rule and its short
-    // leg's Δ are REPLACED by the holding's own; its Θ and its long leg's Δ are on nothing the save
+    // "Record as held" from the watched call spread `dec-calls` (#408): its value rule differs from
+    // the holding's stop, so it is KEPT beside it, a watch rule still, and its short leg's Δ is the
+    // holding's exactly, so it is attached (#501); its Θ and its long leg's Δ are on nothing the save
     // makes, so the adoption that follows every POST /spreads takes them over AS THEY ARE — the Θ as
-    // covering all of it, the long leg's Δ as one leg of it. The dashboard names both before the save.
+    // covering all of it, the long leg's Δ as one leg of it. The dashboard names all of it before the save.
     name: "POST /spreads takes over a watched spread's theta and its long leg's delta, kept as they are",
     world: world({
       tables: {
@@ -2520,8 +2707,8 @@ export const HTTP: readonly HttpInput[] = [
   },
   {
     // a two-leg 1×1 is still named as #293 named it (#351), so the watch rule saved under that name
-    // is the one the held spread replaces: the form posts this name, and the rule goes
-    name: "POST /spreads replaces a watch rule saved under the 1×1 spread's derived name",
+    // is on the held spread's value: kept beside the holding's own, a watch rule still (#501)
+    name: "POST /spreads keeps a watch rule saved under the 1×1 spread's derived name beside the holding's",
     world: world({
       tables: { monitors: [combo({
         id: "mon-watch-value", code: "1218_P6400_P6350", threshold: 2.5,

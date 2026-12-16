@@ -12,11 +12,13 @@ The non-sweeper half of the old Python's monitor.py; the sweeper itself is the e
 - `watchlist_quotes`' options are keyword arguments, and `now` defaults to None, which means now.
 """
 
+import json
 import logging
 import sqlite3
 from datetime import UTC, datetime
 from typing import Any
 
+from optionality.alarm import RuleShape, rule_short
 from optionality.exit import ExitPolicy
 from optionality.monitor import monitor_contracts
 from optionality.position import Position, positions_holding
@@ -24,7 +26,9 @@ from optionality.quote import display_records, round4
 
 from .db.open import atomic
 from .db.queries import (
+    combos_named,
     enabled_monitors,
+    held_rule_fields,
     link_monitor_to_positions,
     open_positions,
     orphan_monitors,
@@ -57,6 +61,71 @@ def edited_monitor(row: MonitorRow, changes: dict[str, Any]) -> dict[str, Any]:
     differs = any(k in changes and changes[k] != row[k] for k in ("field", "direction", "compare"))
     reenabled = changes.get("enabled") == 1 and row["enabled"] == 0
     return {**changes, "triggered": 0, "last_alarm_at": None} if differs or reenabled else changes
+
+
+def row_short(row: MonitorRow) -> str:
+    """A stored rule in its short form (#388): `|Δ| ≥ 0.20`, `close ≥ 3.81`, as every surface says one."""
+    return rule_short(
+        RuleShape(
+            field=row["field"],
+            combo=row["legs"] is not None,
+            compare=row["compare"],
+            direction=row["direction"],
+            threshold=row["threshold"],
+        )
+    )
+
+
+def same_rule_words(there: MonitorRow) -> str:
+    """The refusal of an exact copy of a rule (#501): one already there with the same code, field,
+    direction, compare and threshold, which would send every alarm twice. It names the rule, and keeps
+    the words the page reads a taken field by ("already exists"). One sentence for every door that
+    answers with a status — `POST /monitors`, its PATCH, `POST /spreads` — as before."""
+    return f"monitor for ({there['code']}, {there['field']}) already exists: {row_short(there)}"
+
+
+def name_taken_words(name: str) -> str:
+    """The refusal of a combo name already meaning another structure (#501)."""
+    return f"'{name}' already names a combo with other legs"
+
+
+def _structure_of(strike_date: str, legs: str | None) -> tuple[Any, ...]:
+    """A combo's structure, to compare: its expiry, then each leg with its sign and quantity, in any
+    order. Legs that will not read compare as the text they are."""
+    try:
+        parsed = json.loads(legs if legs is not None else "null")
+        mine: list[Any] = sorted(
+            (
+                leg["option_type"],
+                float(leg["strike"]),
+                float(leg["sign"]),
+                float(1 if leg.get("qty") is None else leg["qty"]),
+            )
+            for leg in parsed
+        )
+    except Exception:  # noqa: BLE001 — the TypeScript's bare `catch`: legs that will not read compare as their text
+        mine = [str(legs)]
+    return (strike_date, *mine)
+
+
+def other_structure_named(
+    db: sqlite3.Connection, name: str, strike_date: str, legs: str | None, except_ids: list[str] | None = None
+) -> MonitorRow | None:
+    """The combo rule already named `name` over ANOTHER structure than the one given, if there is one:
+    a combo name means one structure (#501), so two rules of a name are two rules on one spread, and a
+    name over different legs would let the book say one spread's figures under the other's name. The
+    same legs under the same name are allowed. `except_ids` is the rules being renamed, which are not in
+    their own way."""
+    mine = _structure_of(strike_date, legs)
+    skip = except_ids or []
+    return next(
+        (
+            m
+            for m in combos_named(db, name)
+            if m["id"] not in skip and _structure_of(m["strike_date"], m["legs"]) != mine
+        ),
+        None,
+    )
 
 
 def link_to_positions(db: sqlite3.Connection, monitor_id: str, contracts: list[str]) -> None:
@@ -182,8 +251,15 @@ def adopt_orphan_monitors(db: sqlite3.Connection) -> None:
     a day, a recomputing job would call that contract ambiguous, and a monitor that had worked for
     weeks would silently lose its entry and P&L mid-session. What you already have cannot be taken
     away by something you subsequently hold.
+
+    And never a rule BESIDE a holding's own (#501): one linked to no holding, on a (code, field) a rule
+    linked to an open holding watches — a watch rule kept when what it watched was recorded as held —
+    stays a watch rule. Worked out once, before any is linked, from the links as they stand, so two
+    watch rules on one field are adopted together as one would be; and derived each time, so once that
+    holding closes and its rules are unlinked the watch rule is adoptable like any other.
     """
-    orphans = orphan_monitors(db)
+    beside = held_rule_fields(db)
+    orphans = [m for m in orphan_monitors(db) if (m["code"], m["field"]) not in beside]
     if not orphans:
         return
     # never onto a closed holding: closing one is what ORPHANED the rules it took (ADR 0022), and

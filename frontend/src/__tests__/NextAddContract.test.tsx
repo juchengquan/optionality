@@ -1,7 +1,7 @@
 /** The add form's one-contract choice (#331): what it posts to `POST /spreads` — a spread of one
  *  leg and the Monitor naming it — where a refusal is said, what privacy hides, what it says it will
  *  replace, and that a save in flight cannot be sent twice. What the route then DOES with the body
- *  (the linking, the replacing) is held by its door scenarios; that the form FITS, on the desk and
+ *  (the linking, what it keeps and attaches) is held by its door scenarios; that the form FITS, on the desk and
  *  the phone, and that a held one reaches the holdings, is the browser suite's. */
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -20,7 +20,7 @@ const PAYOFF = {
   max_profit: 2.4, max_loss: null,
 };
 const ADDED = {
-  positions: [], monitors: [{ id: "m9", code: "US.SPXW261218P7150000", field: "option_delta" }], replaced: [],
+  positions: [], monitors: [{ id: "m9", code: "US.SPXW261218P7150000", field: "option_delta" }],
 };
 
 beforeEach(() => {
@@ -303,18 +303,18 @@ describe("a held contract", () => {
     expect(screen.getByText("max profit").nextElementSibling!.textContent).toMatch(/^[+−]\d+\.\d\d$/);
   });
 
-  it("names the watch rule it will replace, before saving", () => {
+  it("names the watch rule it keeps beside its own, before saving (#501)", () => {
     const watching: Monitor = {
       id: "w1", code: "US.SPXW261218P7150000", strike_date: "2026-12-18", option_type: "PUT", strike: 7150,
-      field: "option_delta", threshold: 0.15, direction: "above", compare: "abs", legs: null, enabled: true,
+      field: "option_delta", threshold: 0.1, direction: "above", compare: "abs", legs: null, enabled: true,
       scope: null, positions: [], disabled_reason: null, triggered: false, last_value: null,
       last_checked_at: null, created_at: null,
     };
     open({ monitors: [watching] });
     enterPut();
-    expect(screen.queryByText(/^Replaces the watch rules/)).toBeNull();
+    expect(screen.queryByText(/^Kept beside/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "I hold it" }));
-    expect(screen.getByText("Replaces the watch rules: 7150 put |Δ| ≥ 0.15")).toBeTruthy();
+    expect(screen.getByText("Kept beside this holding's rules: 7150 put |Δ| ≥ 0.10 — still watch rules.")).toBeTruthy();
   });
 });
 

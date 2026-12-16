@@ -289,7 +289,6 @@ export function serveContract(spreads?: { status: number; body: object }): { wha
         body: {
           positions: s.held ? [{ id: "p9", name: s.name }] : [],
           monitors: s.monitors.map((m, i) => ({ id: `m${writes.length}-${i}`, code: s.name, field: m.field ?? "option_delta" })),
-          replaced: [],
         },
       };
       if (answer.status < 400 && s.held) {
