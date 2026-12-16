@@ -642,8 +642,8 @@ class TestTheHistoryToolsTakeANameAsWellAsAnId:
                 "\n".join(
                     [
                         f'"{given}" names 2 rules; call again with one of their ids:',
-                        f"{ids['put_delta']} — |Δ| ≥ 0.15",
-                        f"{ids['put_price']} — |value| ≥ 9.50",
+                        # made at the harness's one instant, so in the order of their ids (#501)
+                        *sorted([f"{ids['put_delta']} — |Δ| ≥ 0.15", f"{ids['put_price']} — |value| ≥ 9.50"]),
                     ]
                 ),
             )

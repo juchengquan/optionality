@@ -125,14 +125,16 @@ export function patchOf(r: Rule, d: Draft): { body: PatchBody | null } | { error
  *
  *  A name is refused when it already means a combo of other legs ("already names a combo", #501).
  *  An exact copy of another rule is `monitor for (CODE, FIELD) already exists: <rule>`: about the
- *  name where a name was sent and the sentence names it with the rule's own field, about what the
- *  rule watches otherwise. */
+ *  name where a name was sent and the sentence names it with the rule's own field; about what the
+ *  rule watches where the field was moved, or nothing says what was sent; and otherwise — the copy
+ *  made by the threshold, the direction or the compare alone — about the threshold, beside its box. */
 export function spotOf(message: string, sent?: PatchBody, r?: Rule): Spot {
   if (/can be renamed|already names a combo/.test(message)) return "name";
   if (sent?.name !== undefined && r && message.startsWith(`monitor for (${sent.name}, ${r.field}) already exists`)) {
     return "name";
   }
   if (/threshold/i.test(message)) return "threshold";
+  if (/already exists/.test(message) && sent !== undefined && sent.field === undefined) return "threshold";
   if (/cannot watch|already exists/i.test(message)) return "field";
   return "form";
 }

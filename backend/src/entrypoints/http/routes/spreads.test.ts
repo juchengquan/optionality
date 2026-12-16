@@ -365,6 +365,24 @@ describe("all of it or none of it, when the write itself fails", () => {
     expect([count("positions"), count("monitors"), count("monitor_positions")]).toEqual([0, 1, 0]);
   });
 
+  it("never links one watch rule to two holdings when another save attaches it after the checks (#501)", async () => {
+    // the watch rule is the held spread's value rule exactly; between the checks and the write a
+    // second save records holding 'other' and attaches the same rule to it
+    start(racing(`insert into positions (id, name, strike_date, contracts, legs, created_at)
+        values ('race', 'other', '${EXPIRY}', 1, '[]', '2026-10-02 00:00:00.000000');
+      insert into monitor_positions (monitor_id, position_id) values ('w', 'race')`));
+    h.db.prepare(`insert into monitors (id, code, strike_date, option_type, strike, field, threshold, direction,
+      compare, legs, enabled, triggered, created_at) values ('w', 'p', '${EXPIRY}', 'CMB', 0, 'mid_price', 3,
+      'above', 'abs', '${JSON.stringify(PUTS.map((l) => ({ sign: l.side === "short" ? -1 : 1, option_type: l.option_type, strike: l.strike })))}',
+      1, 0, '2026-10-01 00:00:00.000000')`).run();
+    const resp = await post({ strike_date: EXPIRY, spreads: [{ ...heldSpread("p", PUTS, 1.5, { option_type: "PUT", strike: 7150 }), monitors: [{ threshold: 3 }] }] });
+    expect(resp.status).toBe(409);
+    expect((await body(resp)).detail).toBe(
+      "holding 'other' already has the rule |value| ≥ 3.00 on (p, mid_price): give this one a different threshold",
+    );
+    expect([count("positions"), count("monitors"), count("monitor_positions")]).toEqual([1, 1, 1]);
+  });
+
   it("gives two identical saves landing together one set of rules and a 409, held or watched (#501)", async () => {
     start();
     const both = await Promise.all([post(condor()), post(condor())]);

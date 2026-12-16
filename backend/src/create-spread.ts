@@ -252,6 +252,12 @@ function twiceOver(spread: Spread): SpreadFault | null {
 
 const isUniqueClash = (err: unknown) => err instanceof Error && /UNIQUE constraint failed/.test(err.message);
 
+/** A watch rule the checks chose to attach was attached to another open holding before the write: a
+ *  second save landing between this one's checks and its transaction. Thrown inside the transaction
+ *  so it rolls back and is answered as the checks would answer it, never linking one rule to two
+ *  holdings (#501). */
+class AttachRaced extends Error {}
+
 export async function createSpreads(deps: SpreadDeps, input: SpreadsInput): Promise<Added | SpreadFault> {
   const { db } = deps;
   const date = input.strike_date;
@@ -312,7 +318,7 @@ export async function createSpreads(deps: SpreadDeps, input: SpreadsInput): Prom
     // Something got in after the checks — a second save of the same spread, landing between this
     // one's checks and its transaction. The transaction is rolled back, and the clash is answered
     // as the checks would have answered it, rather than as a 500.
-    if (!isUniqueClash(err)) throw err;
+    if (!isUniqueClash(err) && !(err instanceof AttachRaced)) throw err;
     const clash = inTheWay(db, input.spreads, planned, false);
     if ("status" in clash) return clash;
     throw err;
@@ -353,6 +359,9 @@ function write(
       // a watch rule already set exactly so is the holding's as it is, its bell kept (#501)
       const there = attaching.get(p);
       if (there) {
+        if (positionsForMonitor(db, there.id).some((h) => h.closed_on === null)) {
+          throw new AttachRaced(`monitor ${there.id} was attached to another holding after the checks`);
+        }
         links.push({ monitorId: there.id, contracts: p.contracts, holding });
         continue;
       }

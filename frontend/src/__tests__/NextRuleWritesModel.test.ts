@@ -55,7 +55,13 @@ describe("renaming a combo", () => {
     expect(spotOf("monitor for (dec-wing, mid_price) already exists", { name: "dec-wing" }, rule)).toBe("name");
     // ...as the service words an exact copy since #501, naming the rule after it
     expect(spotOf("monitor for (dec-wing, mid_price) already exists: |value| ≥ 6.00", { name: "dec-wing" }, rule)).toBe("name");
-    expect(spotOf("monitor for (1218_P7150, mid_price) already exists: |value| ≥ 6.00", { threshold: 6 }, rule)).toBe("field");
+    // ...an exact copy made by the threshold alone is the threshold's, beside its box (review of #502)
+    expect(spotOf("monitor for (1218_P7150, mid_price) already exists: |value| ≥ 6.00", { threshold: 6 }, rule)).toBe("threshold");
+    expect(spotOf("monitor for (1218_P7150, mid_price) already exists: |value| ≥ 6.00", { direction: "above" }, rule))
+      .toBe("threshold");
+    // ...and one made by moving the field is the field's
+    expect(spotOf("monitor for (1218_P7150, option_delta) already exists: |Δ| ≥ 0.30", { field: "option_delta", threshold: 0.3 }, rule))
+      .toBe("field");
     // a name meaning a combo of other legs is the name's (#501)
     expect(spotOf("'dec-wing' already names a combo with other legs", { name: "dec-wing" }, rule)).toBe("name");
     // a field moved onto a (code, field) taken names the NEW field

@@ -488,6 +488,43 @@ class TestAllOfItOrNoneOfItWhenTheWriteItselfFails:
         assert resp.json()["detail"] == "monitor for (c, mid_price) already exists: |value| ≥ 2.50"
         assert [count(h, "positions"), count(h, "monitors"), count(h, "monitor_positions")] == [0, 1, 0]
 
+    async def test_never_links_one_watch_rule_to_two_holdings_when_another_save_attaches_it_first(self, start):
+        # the watch rule is the held spread's value rule exactly; between the checks and the write a
+        # second save records holding 'other' and attaches the same rule to it (#501)
+        holder = {}
+
+        async def fetch(codes):
+            holder["h"].db.execute(
+                f"""insert into positions (id, name, strike_date, contracts, legs, created_at)
+                values ('race', 'other', '{EXPIRY}', 1, '[]', '2026-10-02 00:00:00.000000')"""
+            )
+            holder["h"].db.execute("insert into monitor_positions (monitor_id, position_id) values ('w', 'race')")
+            return Batch(records=[{"code": c} for c in codes], unknown=[])
+
+        holder["h"] = h = start(fetch_quotes=fetch)
+        put_legs = json.dumps(
+            [
+                {
+                    "sign": -1 if leg["side"] == "short" else 1,
+                    "option_type": leg["option_type"],
+                    "strike": leg["strike"],
+                }
+                for leg in PUTS
+            ]
+        )
+        h.db.execute(
+            f"""insert into monitors (id, code, strike_date, option_type, strike, field, threshold, direction,
+            compare, legs, enabled, triggered, created_at) values ('w', 'p', '{EXPIRY}', 'CMB', 0, 'mid_price', 3,
+            'above', 'abs', '{put_legs}', 1, 0, '2026-10-01 00:00:00.000000')"""
+        )
+        spread = {**held_spread("p", PUTS, 1.5, {"option_type": "PUT", "strike": 7150}), "monitors": [{"threshold": 3}]}
+        resp = await post(h, {"strike_date": EXPIRY, "spreads": [spread]})
+        assert resp.status_code == 409
+        assert resp.json()["detail"] == (
+            "holding 'other' already has the rule |value| ≥ 3.00 on (p, mid_price): give this one a different threshold"
+        )
+        assert [count(h, "positions"), count(h, "monitors"), count(h, "monitor_positions")] == [1, 1, 1]
+
     async def test_gives_two_identical_saves_landing_together_one_set_of_rules_and_a_409(self, start):
         h = start()
         both = await asyncio.gather(post(h, condor()), post(h, condor()))

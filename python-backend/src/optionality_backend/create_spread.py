@@ -279,6 +279,13 @@ def _twice_over(spread: SpreadIn) -> SpreadFault | None:
     return None if words is None else _refuse(words)
 
 
+class _AttachRaced(Exception):
+    """A watch rule the checks chose to attach was attached to another open holding before the write: a
+    second save landing between this one's checks and its transaction. Raised inside the transaction so
+    it rolls back and is answered as the checks would answer it, never linking one rule to two holdings
+    (#501)."""
+
+
 def _is_unique_clash(err: BaseException) -> bool:
     return isinstance(err, sqlite3.IntegrityError) and "UNIQUE constraint failed" in str(err)
 
@@ -340,11 +347,11 @@ async def create_spreads(deps: SpreadDeps, given: SpreadsIn) -> Added | SpreadFa
     created_at = to_sql_datetime(deps.now())
     try:
         return await atomic(db, lambda: _write(db, given, planned, attaching, make_id, created_at))
-    except sqlite3.IntegrityError as err:
+    except (sqlite3.IntegrityError, _AttachRaced) as err:
         # Something got in after the checks — a second save of the same spread, landing between this
         # one's checks and its transaction. The transaction is rolled back, and the clash is answered as
         # the checks would have answered it, rather than as a 500.
-        if not _is_unique_clash(err):
+        if isinstance(err, sqlite3.IntegrityError) and not _is_unique_clash(err):
             raise
         clash = _in_the_way(db, given.spreads, planned, False)
         if isinstance(clash, SpreadFault):
@@ -392,6 +399,8 @@ def _write(
             # a watch rule already set exactly so is the holding's as it is, its bell kept (#501)
             there = attaching.get((i, j))
             if there is not None:
+                if any(h["closed_on"] is None for h in positions_for_monitor(db, there["id"])):
+                    raise _AttachRaced(f"monitor {there['id']} was attached to another holding after the checks")
                 links.append((there["id"], p.contracts, holding))
                 continue
             monitor = cast(
