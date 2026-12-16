@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { SpreadsIn } from "backend/schemas";
 import {
   addLeg, addSpread, contractCode, deltaEnabled, derivedName, flipSide, MAX_LEGS, MIN_LEGS, newDraft, previewOf,
-  contractCode as codeOf, isCreditStop, removeLeg, replacedBy, replaces, saveWords, takesOver, setLeg, setSpread, spreadsBody, stopWarning, valueChoosable, valueDefault, valueDirectionShown,
+  contractCode as codeOf, isCreditStop, besideOf, keeps, removeLeg, saveWords, takesOver, setLeg, setSpread, spreadsBody, stopWarning, valueChoosable, valueDefault, valueDirectionShown,
   valueEnabled, valueHint, valueShown,
   type AddDraft, type SpreadDraft,
 } from "../add";
@@ -388,7 +388,7 @@ describe("legs added and removed (#334)", () => {
     const legs = d.spreads[0]!.legs;
     const name = (n: number) => derivedName("2026-12-18", legs.slice(0, n));
     // one contract, and a two-leg spread of one each, are named exactly as #293 named them: the
-    // watch rules saved under those names must still be replaced when the spread is held (#322)
+    // watch rules saved under those names are still the ones a held spread finds there (#322, #501)
     expect(derivedName("2026-12-18", [legs[0]!])).toBe("20261218_P7150");
     expect(name(2)).toBe("20261218_P7150_P7100");
     expect(name(3)).toBe("20261218_+P7100_-P7150_-C7700");
@@ -444,7 +444,7 @@ describe("a watched spread's preview, signed by its structure", () => {
   });
 });
 
-describe("the watch rules a held spread will replace", () => {
+describe("the watch rules a held spread keeps beside its own, or attaches (#501)", () => {
   const rule = (over: Partial<Monitor>): Monitor => ({
     id: "m", code: "", strike_date: "2026-12-18", option_type: "PUT", strike: 0, field: "option_delta",
     threshold: 0.15, direction: "above", compare: "abs", legs: null, enabled: true, scope: null, positions: [],
@@ -454,24 +454,39 @@ describe("the watch rules a held spread will replace", () => {
     legs: [{ sign: -1, option_type: "PUT", strike: 7150 }, { sign: 1, option_type: "PUT", strike: 7100 }] });
   const delta = rule({ id: "d", code: contractCode("2026-12-18", "PUT", 7150), strike: 7150 });
 
-  it("are the Monitors on what it makes that no holding owns, said as the issue words them", () => {
+  it("keeps the Monitors on what it makes that no holding owns, said as the issue words them", () => {
     expect(contractCode("2026-12-18", "PUT", 7150)).toBe("US.SPXW261218P7150000");
     const d = condor();
-    expect(replaces(d, [value, delta])).toEqual([
-      ["20261218_P7150_P7100 |value| ≥ 1.80", "7150 put |Δ| ≥ 0.15"], [],
+    expect(keeps(d, [value, delta])).toEqual([
+      { kept: ["20261218_P7150_P7100 |value| ≥ 1.80", "7150 put |Δ| ≥ 0.15"], attached: [] }, { kept: [], attached: [] },
     ]);
+  });
+
+  it("attaches one set exactly as a rule the holding makes, and keeps the rest", () => {
+    const d = condor();
+    const body = spreadsBody(d) as { body: { spreads: { monitors: { option_type?: string; threshold: number }[] }[] } };
+    const at = body.body.spreads[0]!.monitors.find((m) => m.option_type)!.threshold;
+    expect(keeps(d, [value, { ...delta, threshold: at }])[0]).toEqual({
+      kept: ["20261218_P7150_P7100 |value| ≥ 1.80"], attached: [`7150 put |Δ| ≥ ${at.toFixed(2)}`],
+    });
+    // the same threshold the other way is another rule, kept
+    expect(keeps(d, [{ ...delta, threshold: at, direction: "below" }])[0]!.attached).toEqual([]);
   });
 
   it("say a signed stop as the cost to close it watches, not as a negative value", () => {
     const signed = { ...value, threshold: -11, direction: "below" as const, compare: "signed" as const };
-    expect(replaces(condor(), [signed])[0]).toEqual(["20261218_P7150_P7100 cost to close ≥ 11.00"]);
+    expect(keeps(condor(), [signed])[0]!.kept).toEqual(["20261218_P7150_P7100 cost to close ≥ 11.00"]);
   });
 
   it("are none for a rule another holding owns, a default switched off, or a watched spread", () => {
     const d = condor();
-    expect(replaces(d, [{ ...value, positions: [{ id: "p", name: "other" }] }, delta])[0]).toEqual(["7150 put |Δ| ≥ 0.15"]);
-    expect(replaces({ ...d, spreads: [{ ...d.spreads[0]!, deltaOn: false }] }, [value, delta])[0]).toEqual(["20261218_P7150_P7100 |value| ≥ 1.80"]);
-    expect(replaces(condor(false), [value, delta])).toEqual([[], []]);
+    expect(keeps(d, [{ ...value, positions: [{ id: "p", name: "other" }] }, delta])[0]!.kept).toEqual(["7150 put |Δ| ≥ 0.15"]);
+    expect(keeps({ ...d, spreads: [{ ...d.spreads[0]!, deltaOn: false }] }, [value, delta])[0]!.kept).toEqual(["20261218_P7150_P7100 |value| ≥ 1.80"]);
+    expect(keeps(condor(false), [value, delta])).toEqual([{ kept: [], attached: [] }, { kept: [], attached: [] }]);
+  });
+
+  it("attaches nothing while a rule's figure is not typed: only its (code, field) is known", () => {
+    expect(besideOf([{ code: delta.code, field: "option_delta" }], [delta])).toEqual({ kept: [delta], attached: [] });
   });
 });
 
@@ -659,11 +674,12 @@ describe("the direction of a spread's two rules (#405)", () => {
   });
 });
 
-describe("what a held save takes over, as the service takes it (#408)", () => {
+describe("what a held save keeps, attaches and takes over, as the service does it (#408, #501)", () => {
   type Sent = {
     strike_date: string;
     spreads: { name: string; held: boolean; legs: { side: string; option_type: "PUT" | "CALL"; strike: number; qty?: number }[];
-      monitors: { option_type?: "PUT" | "CALL"; strike?: number; field?: string }[] }[];
+      monitors: { option_type?: "PUT" | "CALL"; strike?: number; field?: string; threshold: number; direction?: string;
+        compare?: string }[] }[];
   };
   const names = scenarioNames("post-spreads-").filter((n) => scenario(n).expect.response?.status === 201);
 
@@ -676,26 +692,33 @@ describe("what a held save takes over, as the service takes it (#408)", () => {
       const s = scenario(name);
       const book = bookOf(s);
       const sent = s.request.body as Sent;
-      const keys = sent.spreads.filter((sp) => sp.held).flatMap((sp) => sp.monitors.map((m) => {
+      const keysOf = (sp: Sent["spreads"][number]) => sp.monitors.map((m) => {
         const leg = m.option_type !== undefined ? { option_type: m.option_type, strike: m.strike! }
           : sp.legs.length === 1 ? sp.legs[0]! : null;
         return {
           code: leg ? codeOf(sent.strike_date, leg.option_type, leg.strike) : sp.name,
           field: m.field ?? (leg ? "option_delta" : "mid_price"),
+          direction: m.direction ?? "above", compare: m.compare ?? "abs", threshold: m.threshold,
         };
-      }));
-      const replaced = replacedBy(keys, book.monitors);
+      });
       const rows = s.expect.rows;
-      expect(replaced.map((m) => m.id).sort()).toEqual((rows.monitors?.removed ?? []).map((r) => r.id as string).sort());
-      const out = takesOver(sent.strike_date, sent.spreads.map((sp) => (sp.held ? sp.legs : null)), replaced, book.monitors,
+      // nothing is ever deleted (#501)
+      expect(rows.monitors?.removed ?? []).toEqual([]);
+      const keys = sent.spreads.filter((sp) => sp.held).flatMap(keysOf);
+      const out = takesOver(sent.strike_date, sent.spreads.map((sp) => (sp.held ? sp.legs : null)), keys, book.monitors,
         book.holdings)!;
       const made = new Set((rows.monitors?.added ?? []).map((m) => m.id as string));
+      const linked = new Set((rows.monitor_positions?.added ?? []).map((l) => l.monitor_id as string));
       const scopes = new Map((rows.monitors?.changed ?? []).map((c) => [c.key.id as string, c.to.scope]));
       sent.spreads.forEach((sp, i) => {
+        const beside = sp.held ? besideOf(keysOf(sp), book.monitors) : { kept: [], attached: [] };
+        // the kept stay unlinked; the attached are linked to the holding, as it is, never copied
+        for (const m of beside.kept) expect(linked.has(m.id), m.id).toBe(false);
         const position = (rows.positions?.added ?? []).find((p) => p.name === sp.name);
         const expected = position === undefined ? [] : (rows.monitor_positions?.added ?? [])
           .filter((l) => l.position_id === position.id && !made.has(l.monitor_id as string)).map((l) => l.monitor_id as string);
-        expect(out[i]!.map((t) => t.monitor.id).sort(), `spread ${i + 1}`).toEqual(expected.sort());
+        expect([...beside.attached.map((m) => m.id), ...out[i]!.map((t) => t.monitor.id)].sort(), `spread ${i + 1}`)
+          .toEqual(expected.sort());
         for (const t of out[i]!) expect(t.scope, t.monitor.id).toBe(scopes.get(t.monitor.id));
       });
     });
@@ -706,9 +729,9 @@ describe("what a held save takes over, as the service takes it (#408)", () => {
     const other = { id: "h-other", strike_date: "2026-12-18",
       legs: [{ option_type: "CALL", strike: 7300 }, { option_type: "CALL", strike: 7400 }] };
     const news = [[{ option_type: "CALL", strike: 7300 }]];
-    const replaced = book.monitors.filter((m) => m.id === "mon-c7300");
-    expect(takesOver("2026-12-18", news, replaced, book.monitors, book.holdings)![0]!.map((t) => t.monitor.id)).toEqual(["mon-cs"]);
-    expect(takesOver("2026-12-18", news, replaced, book.monitors, [...book.holdings, other])).toEqual([[]]);
+    const planned = book.monitors.filter((m) => m.id === "mon-c7300");
+    expect(takesOver("2026-12-18", news, planned, book.monitors, book.holdings)![0]!.map((t) => t.monitor.id)).toEqual(["mon-cs"]);
+    expect(takesOver("2026-12-18", news, planned, book.monitors, [...book.holdings, other])).toEqual([[]]);
   });
 
   it("takes nothing it cannot say while the holdings are not read", () => {

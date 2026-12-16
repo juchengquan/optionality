@@ -506,7 +506,10 @@ through `typescript/package.json`'s `exports`. The library imports nothing from 
   they start with, ALL OR NOTHING — every refusal decided before ONE probe of every leg, then one
   transaction; `create-monitor.ts`'s order, and its refusals' words where the two overlap. A held
   spread's own Monitors are linked to IT, never re-inferred against the book (a shared strike made
-  that ambiguous), and a UNIQUE clash inside the write is the checks' own 409, not a 500. Beside it,
+  that ambiguous), and a UNIQUE clash inside the write is the checks' own 409, not a 500. It deletes
+  nothing (ADR 0032, #501): a held spread's rules are made beside the rules already on what it
+  watches, a watch rule set exactly as one of them attached to the holding instead, and the answer
+  is what was ADDED (`positions`, `monitors`), with no `replaced`. Beside it,
   `price-spreads.ts` behind `GET /spreads/quote` (#452, ADR 0027): any SPX structure an agent names,
   `?spread=<expiry>:<legs>[@<entry>]` once per structure, priced from ONE batch of every distinct
   leg — every refusal (422) decided first, a contract named twice or both ways in `POST /spreads`'
@@ -914,14 +917,23 @@ through `typescript/package.json`'s `exports`. The library imports nothing from 
   quoted sweep left them and nothing is said. A mid is a price only with an ask above zero, by ONE rule
   every vendor's mapping shares in both languages (`midPrice`, `domain/quote.ts`); the raw sides are kept.
   Expired monitors: mute with notice, auto-delete after `EXPIRED_RETENTION_DAYS`.
-  Nothing else is ever auto-deleted. One deletion is the OWNER's, triggered by saving: `POST /spreads`
-  recording a spread as HELD replaces a WATCH rule (linked to no holding) on a (code, field) it makes —
-  deleted and remade as the holding's in one transaction, named by the form before the save and in
-  its answer after (#293). Remade, it keeps the watch rule's alarm state (bell, last alarm, last
-  figure) where it watches the same field, direction and compare and the watch rule was on — the
-  rule a PATCH follows (`editedMonitor`, #292) — and starts afresh otherwise, so a ringing rule
-  recorded as held does not say "crossed" twice (#336). A watched spread, a switched-off default or another holding's rule never
-  replaces anything. A holding that ends is CLOSED, not deleted (ADR 0022): kept with
+  Nothing else is ever auto-deleted, and no save deletes anything (ADR 0032, #501, retiring #322's
+  replacement and #336's carried bell): a rule is deleted by the owner's DELETE or `/unwatch` and by
+  expiry retention alone. A contract or spread may carry SEVERAL rules on one field — an entry signal
+  and a stop — and only an EXACT copy (code, field, direction, compare and threshold) is refused, at
+  every door, with migration 0017's `uq_monitor_rule` as the backstop. `POST /spreads` recording a
+  spread as HELD makes the holding's rules BESIDE what is there: a WATCH rule (linked to no open
+  holding) on a (code, field) it makes stays a watch rule — unlinked, its bell kept, still on after
+  the holding closes — named by the form before the save ("Kept beside this holding's rules: …") and
+  by the toast after; one set EXACTLY as a rule it makes is attached to the new holding as it is, bell
+  and all, rather than copied; an exact copy of another open holding's rule is a 409 asking for a
+  different threshold. Each new rule starts with its own bell. `adoptOrphanMonitors` skips a rule
+  linked to no holding on a (code, field) a rule linked to an open holding watches — derived each
+  time, no column — so the kept watch rule is adoptable again once that holding closes. A combo name
+  means ONE structure (expiry, legs, signs and quantities): a new combo, a spread's value rule or a
+  rename onto a name a combo of other legs uses is refused; PATCH renames one rule, the bot's
+  `/rename` every rule of the name. Lists are ordered `created_at, id` last, so a holding's OWN rule,
+  where it has two on a field, is its oldest. A holding that ends is CLOSED, not deleted (ADR 0022): kept with
   its samples, out of everything live (`openPositions` — the sweep, `/positions/values`, linking), its
   rules unlinked — handed first to any open holding still holding their contracts (a roll), and
   disabled as `holding-closed` only when nothing open does — so no monitor is ever linked to a closed

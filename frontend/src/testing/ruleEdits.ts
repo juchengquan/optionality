@@ -1,7 +1,8 @@
 /** The owner's book with the three writes #336 adds to a rule's editor answered as the service
  *  answers them: a combo renamed (`PATCH /monitors/{id}` with a name), a total entry split across
  *  the holdings a rule covers (`POST /monitors/{id}/total-entry`), and a watched spread or contract
- *  recorded as held (`POST /spreads`, which replaces the watch rules on what it makes, #408).
+ *  recorded as held (`POST /spreads`, #408, which deletes nothing since #501: the watch rules on what
+ *  it makes stay beside its own, one set exactly as its own attached to it).
  *
  *  The book is `ownerBook`'s plus ONE rule, `CONDOR`: a combo over the condor held as two spreads on
  *  12-18, linked to both — and `r-calls` linked to the call spread alone, as `/quotes` already says,
@@ -108,8 +109,12 @@ export function serveRuleEdits(refuse: Refusals = {}, extra: Entry[] = [], reads
           const why = "only combo monitors can be renamed; a single-leg code is derived from its contract";
           return reply(422, { detail: why });
         }
-        if (name !== m.code && monitors.some((r) => r.id !== id && r.code === name && r.field === m.field)) {
-          return reply(409, { detail: `monitor for (${String(name)}, ${m.field}) already exists` });
+        // a combo name means one structure (#501): refused where it names a combo of other legs
+        const shape = (legs: Monitor["legs"]) => JSON.stringify([...(legs ?? [])]
+          .map((l) => `${l.option_type} ${l.strike} ${l.sign} ${l.qty ?? 1}`).sort());
+        if (name !== m.code && monitors.some((r) => r.id !== id && r.code === name && r.legs !== null
+          && (r.strike_date !== m.strike_date || shape(r.legs) !== shape(m.legs)))) {
+          return reply(409, { detail: `'${String(name)}' already names a combo with other legs` });
         }
       }
       const change = name === undefined ? fields : { ...fields, code: name };
@@ -161,41 +166,52 @@ export function serveRuleEdits(refuse: Refusals = {}, extra: Entry[] = [], reads
           ? s.legs.map((l) => ({ sign: l.side === "short" ? -1 : 1, option_type: l.option_type, strike: l.strike,
             ...(l.qty ? { qty: l.qty } : {}) })) : null,
       }));
-      // the watch rule on each (code, field), owned by no holding, is replaced (#322)
-      const replaced = monitors.filter((m) =>
-        keyed.some((k) => m.code === k.code && m.field === k.field) && m.positions.length === 0);
-      const gone = new Set(replaced.map((m) => m.id));
-      const was = quotes.find((q) => gone.has(q.id));
-      monitors = monitors.filter((m) => !gone.has(m.id));
-      quotes = quotes.filter((q) => !gone.has(q.id));
+      // a watch rule set exactly as one the holding makes is attached to it, its bell kept; every other
+      // on a (code, field) it makes stays beside its own, a watch rule still (#501)
+      const same = (m: Monitor, k: (typeof keyed)[number]) => m.code === k.code && m.field === k.field
+        && m.direction === (k.n.direction ?? "above") && m.compare === (k.n.compare ?? "abs") && m.threshold === k.n.threshold;
+      const attached = keyed.map((k) => monitors.find((m) => m.positions.length === 0 && same(m, k)) ?? null);
       const holding = {
         ...HOLDINGS[0]!, id: "h-new", name: s.name, strike_date: sent.strike_date, contracts: s.contracts,
         entry: s.entry, opened_at: s.opened_at, legs: s.legs, short_strikes: [], legs_delta: null,
       } as Holding;
       holdings.push(holding);
-      const made = keyed.map((k, i) => ({ id: `m-new-${i}`, code: k.code, field: k.field }));
+      const linked = [{ id: holding.id, name: holding.name }];
+      for (const m of attached) {
+        if (m === null) continue;
+        m.positions = linked;
+        m.scope = "all";
+        const q = quotes.find((r) => r.id === m.id);
+        if (q) Object.assign(q, { positions: linked, scope: "all", held: true });
+      }
+      const made = keyed.flatMap((k, i) => (attached[i] ? [] : [{ id: `m-new-${i}`, code: k.code, field: k.field }]));
       for (const [i, k] of keyed.entries()) {
-        const linked = [{ id: holding.id, name: holding.name }];
-        const row = { ...(was ?? quotes[0]!), id: `m-new-${i}`, code: k.code, field: k.field, threshold: k.n.threshold,
+        if (attached[i]) continue;
+        const row = { ...quotes[0]!, id: `m-new-${i}`, code: k.code, field: k.field, threshold: k.n.threshold,
           direction: k.n.direction ?? "above", compare: k.n.compare ?? "abs", legs: k.legs, strike_date: sent.strike_date,
           held: true, scope: "all", positions: linked } as Entry;
         quotes.push(row);
         monitors = [...monitors, ...monitorsOf([row])];
       }
       const codes = new Set(s.legs.map((l) => contract(l.option_type, l.strike)));
+      // what `/quotes` then says of a rule linked to nothing: its contracts are held, so it is not
+      // offered as "Record as held" again — a watch rule kept beside the holding's own (#501)
+      for (const q of quotes) {
+        const mine = q.legs?.map((l) => contract(l.option_type, l.strike)) ?? [q.code];
+        if (q.positions.length === 0 && mine.every((c) => codes.has(c))) q.held = true;
+      }
       // the adoption that follows (`adoptOrphanMonitors`), as this book needs it: a rule linked to
-      // nothing whose legs hold one of its contracts is linked to the new holding
+      // nothing whose legs hold one of its contracts is linked to the new holding — but never one
+      // beside a holding's own, on a (code, field) a linked rule watches (#501)
+      const beside = new Set(monitors.filter((m) => m.positions.length > 0).map((m) => `${m.code} ${m.field}`));
       for (const m of monitors) {
         const legs = m.legs?.map((l) => `US.SPXW${m.strike_date.slice(2).replaceAll("-", "")}${l.option_type[0]}${l.strike}000`);
-        if (m.positions.length === 0 && legs?.some((c) => codes.has(c))) {
+        if (m.positions.length === 0 && !beside.has(`${m.code} ${m.field}`) && legs?.some((c) => codes.has(c))) {
           m.positions = [{ id: holding.id, name: holding.name }];
           m.scope = "all";
         }
       }
-      return reply(201, {
-        positions: [{ id: holding.id, name: holding.name }], monitors: made,
-        replaced: replaced.map((m) => ({ id: m.id, code: m.code, field: m.field })),
-      });
+      return reply(201, { positions: [{ id: holding.id, name: holding.name }], monitors: made });
     }
 
     if (method === "GET") {

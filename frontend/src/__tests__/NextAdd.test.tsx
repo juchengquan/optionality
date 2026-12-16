@@ -181,28 +181,45 @@ describe("the add form", () => {
     expect(screen.queryByRole("status", { name: "spread 1's stop" })).toBeNull();
   });
 
-  it("names the watch rules a held spread will replace, before saving and after", async () => {
+  it("names the watch rules a held spread keeps beside its own, before saving (#501)", async () => {
     const watching: Monitor = {
       id: "w1", code: "US.SPXW261218P7150000", strike_date: "2026-12-18", option_type: "PUT", strike: 7150,
       field: "option_delta", threshold: 0.15, direction: "above", compare: "abs", legs: null, enabled: true,
       scope: null, positions: [], disabled_reason: null, triggered: false, last_value: null,
       last_checked_at: null, created_at: null,
     };
-    answer = { status: 201, body: { positions: [{ id: "p1", name: "x" }], monitors: [], replaced: [{ id: "w1", code: watching.code, field: "option_delta" }] } };
+    answer = { status: 201, body: { positions: [{ id: "p1", name: "x" }], monitors: [] } };
     const { onSaved } = open({ monitors: [watching] });
     type("expiry", "2026-12-18");
     type("spread 1, leg 1 strike", "7150");
     type("spread 1, leg 2 strike", "7100");
     type("spread 1 entry", "1.50");
-    expect(screen.getByText("Replaces the watch rules: 7150 put |Δ| ≥ 0.15")).toBeTruthy();
+    expect(screen.getByText("Kept beside this holding's rules: 7150 put |Δ| ≥ 0.15 — still watch rules.")).toBeTruthy();
+    expect(screen.queryByText(/Replaces/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /^Record/ }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
-    expect(onSaved.mock.calls[0]![0].replaced).toHaveLength(1);
+    expect(onSaved.mock.calls[0]![0]).not.toHaveProperty("replaced");
+  });
+
+  it("names a watch rule set exactly as the holding's own as attached to it, not kept beside (#501)", () => {
+    const watching: Monitor = {
+      id: "w1", code: "US.SPXW261218P7150000", strike_date: "2026-12-18", option_type: "PUT", strike: 7150,
+      field: "option_delta", threshold: 0.3, direction: "above", compare: "abs", legs: null, enabled: true,
+      scope: null, positions: [], disabled_reason: null, triggered: false, last_value: null,
+      last_checked_at: null, created_at: null,
+    };
+    open({ monitors: [watching] });
+    type("expiry", "2026-12-18");
+    type("spread 1, leg 1 strike", "7150");
+    type("spread 1, leg 2 strike", "7100");
+    type("spread 1 entry", "1.50");
+    expect(screen.queryByText(/^Kept beside/)).toBeNull();
+    expect(screen.getByText(/^Also links to this holding: 7150 put \|Δ\| ≥ 0\.30 is already set: attached to this holding/)).toBeTruthy();
   });
 });
 
 describe("a watch rule saved under #293's name (#351)", () => {
-  it("is still the one a held 1×1 spread replaces: the form derives that name exactly", async () => {
+  it("is still the one a held 1×1 spread finds there: the form derives that name exactly", async () => {
     const watching: Monitor = {
       id: "w1", code: "20261218_P7150_P7100", strike_date: "2026-12-18", option_type: "CMB", strike: 0,
       field: "mid_price", threshold: 1.8, direction: "above", compare: "abs", enabled: true,
@@ -215,7 +232,7 @@ describe("a watch rule saved under #293's name (#351)", () => {
     type("spread 1, leg 1 strike", "7150");
     type("spread 1, leg 2 strike", "7100");
     type("spread 1 entry", "1.50");
-    expect(screen.getByText(/^Replaces the watch rules: 20261218_P7150_P7100 \|value\| ≥ 1\.80/)).toBeTruthy();
+    expect(screen.getByText(/^Kept beside this holding's rules: 20261218_P7150_P7100 \|value\| ≥ 1\.80/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /^Record/ }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
     expect((posted()[0]!.body as { spreads: { name: string }[] }).spreads[0]!.name).toBe("20261218_P7150_P7100");

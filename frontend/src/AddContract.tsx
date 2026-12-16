@@ -5,7 +5,7 @@
  *
  *  What a save posts is `contract.ts`'s: a spread of ONE leg through `POST /spreads`, the spread
  *  form's own route, in one request — all of it or none, with that route's strict live probe, its
- *  linking and its replacing. A refusal — the draft's own or the service's — is said beside the box
+ *  linking and what it keeps beside its rule (#501). A refusal — the draft's own or the service's — is said beside the box
  *  it is about, or by the button that was pressed, inside the form as the spread form says one.
  */
 import { useEffect, useId, useRef, useState } from "react";
@@ -14,7 +14,7 @@ import { addSpreads, type Added, type Monitor } from "./shared/api";
 import { SideSign } from "./shared/Legs";
 import { Button } from "@/components/ui/button";
 import {
-  CONTRACT_FIELDS, contractBody, contractName, contractNote, contractPreview, contractReplaces, contractTakesOver,
+  CONTRACT_FIELDS, contractBody, contractName, contractNote, contractKeeps, contractPreview, contractTakesOver,
   contractSaveWords, refusalSpot, thresholdFault, type ContractDraft, type ContractSpot,
 } from "./contract";
 import { fieldWords, ruleWords, shortRule } from "./needs";
@@ -36,7 +36,7 @@ export function AddContract({
   privacy: boolean;
   /** the open holdings, or null where they are not valued: what a held save takes over (#408) */
   holdings: HeldLegs[] | null;
-  /** every rule, as `/monitors` gave them: what a held contract will replace is read from these */
+  /** every rule, as `/monitors` gave them: what a held contract keeps beside its own or attaches is read from these */
   monitors: Monitor[];
   spx: number | null;
   spxReason: string | null;
@@ -94,7 +94,7 @@ export function AddContract({
   const held = draft.held;
   // a watched contract always has its rule: with none it would record nothing
   const ruleOn = draft.rule || !held;
-  const replacing = contractReplaces(draft, monitors);
+  const keeping = contractKeeps(draft, monitors);
   const type = draft.option_type.toLowerCase();
   const typed = draft.threshold.trim() || "…";
   // drawn short (#388), said in words
@@ -224,7 +224,7 @@ export function AddContract({
               {said("field")}
               {error?.at === "threshold" ? said("threshold")
                 : fault && ruleOn ? <p id={`${id}-fault`} className="nx-add-warn" role="status">{fault}</p> : null}
-              <TakeOver held={held} replacing={replacing} taking={contractTakesOver(draft, monitors, holdings)} />
+              <TakeOver held={held} kept={keeping.kept} attached={keeping.attached} taking={contractTakesOver(draft, monitors, holdings)} />
             </div>
           </div>
           {held ? (

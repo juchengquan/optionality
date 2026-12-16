@@ -22,7 +22,7 @@ import { marketDay } from "./shared/format";
 import { SideSign } from "./shared/Legs";
 import {
   ALL_OR_NONE, addLeg, addSpread, deltaEnabled, isCreditStop, derivedName, deltaShown, flipSide, MAX_LEGS, MIN_LEGS, newDraft, previewOf,
-  removeLeg, removeSpread, replaces, saveWords, setLeg, setSpread, spreadsBody, stopWarning, takenOver, valueChange,
+  removeLeg, removeSpread, keeps, saveWords, setLeg, setSpread, spreadsBody, stopWarning, takenOver, valueChange,
   valueChoosable, valueDirectionChange, valueDirectionShown, valueEnabled, valueHint, valueShown,
   type AddDraft, type HeldLegs, type Preset, type SpreadDraft,
 } from "./add";
@@ -46,10 +46,10 @@ import { ErrorWords } from "./shared/ErrorWords";
 
 type Props = {
   privacy: boolean;
-  /** every rule, as `/monitors` gave them: what a held spread will replace is read from these */
+  /** every rule, as `/monitors` gave them: what a held spread keeps beside its own or attaches is read from these */
   monitors: Monitor[];
   /** the open holdings, as valued, or null where they are not: what a held save takes over besides
-   *  what it replaces is read against them (#408) */
+   *  what it keeps and attaches is read against them (#408, #501) */
   holdings: HeldLegs[] | null;
   /** SPX's derived price from the book's last batch, for the preview's marker, or null */
   spx: number | null;
@@ -127,7 +127,7 @@ function SpreadForm({
     else expiry.current?.focus();
     // on opening only
   }, [autoFocus]);
-  const replacing = replaces(draft, monitors);
+  const keeping = keeps(draft, monitors);
   const taking = takenOver(draft, monitors, holdings);
   const taken = initial?.kind === "spread" ? initial.taken : [];
 
@@ -170,7 +170,7 @@ function SpreadForm({
 
       {draft.spreads.map((s, i) => (
         <SpreadFields key={s.key} index={i} spread={s} draft={draft} privacy={privacy} id={id}
-                      replacing={replacing[i] ?? []} taking={taking === null ? null : taking[i] ?? []} taken={taken}
+                      keeping={keeping[i] ?? { kept: [], attached: [] }} taking={taking === null ? null : taking[i] ?? []} taken={taken}
                       spx={spx} spxReason={spxReason} onChange={change}
                       onRemove={draft.spreads.length > 1 ? () => change(removeSpread(draft, s.key)) : null} />
       ))}
@@ -197,10 +197,11 @@ const PRESET_WORDS: Record<Preset, string> = {
   put: "put spread", call: "call spread", condor: "condor as one holding",
 };
 
-function SpreadFields({ index, spread: s, draft, privacy, id, replacing, taking, taken, spx, spxReason, onChange, onRemove }: {
+function SpreadFields({ index, spread: s, draft, privacy, id, keeping, taking, taken, spx, spxReason, onChange, onRemove }: {
   index: number; spread: SpreadDraft; draft: AddDraft; privacy: boolean; id: string;
-  /** the watch rules saving this spread will replace, in words */
-  replacing: string[];
+  /** the watch rules saving this spread keeps beside its holding's own, and the ones it attaches, in
+   *  words (#501) */
+  keeping: { kept: string[]; attached: string[] };
   /** the rules its holding will take over besides, or null where the holdings are not read (#408) */
   taking: Monitor[] | null;
   /** the holdings' names on record, closed ones too, where the page read them for this draft */
@@ -317,11 +318,11 @@ function SpreadFields({ index, spread: s, draft, privacy, id, replacing, taking,
             <p className="nx-add-warn" role="status" aria-label={`spread ${n}'s name`}>
               {`A holding named ${name} is already on record, closed ones included, so saving under this name is refused. `
                 + "Rename it in the name box"
-                + (replacing.some((w) => w.startsWith(`${name} `))
-                  ? `: the watch rule ${name} is then kept, linked to the new holding, rather than replaced.` : ".")}
+                + ([...keeping.kept, ...keeping.attached].some((w) => w.startsWith(`${name} `))
+                  ? `: the watch rule ${name} is then kept, linked to the new holding.` : ".")}
             </p>
           ) : null}
-          <TakeOver held={held} replacing={replacing} taking={taking} />
+          <TakeOver held={held} kept={keeping.kept} attached={keeping.attached} taking={taking} />
           {onRemove ? (
             <button type="button" className="nx-add-ghost" aria-label={`remove spread ${n}`} onClick={onRemove}>
               <X aria-hidden="true" />remove

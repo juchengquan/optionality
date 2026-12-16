@@ -8,7 +8,8 @@
  *    what each holding gets shown before it is saved (`edit.ts`'s `splitPreview`);
  *  - a WATCH rule, on a spread or one contract, can be recorded as HELD (#408): "Record as held"
  *    opens the add form as "I hold it", prefilled from the rule, and its save through `POST /spreads`
- *    replaces the watch rule. It replaced #336's "I hold this", a form of its own in these controls.
+ *    keeps the watch rule beside the holding's own, or attaches it where it is set exactly so (#501).
+ *    It replaced #336's "I hold this", a form of its own in these controls.
  *
  *  - The draft is said in words as it is typed. The figure and its distance stay the SERVED row's,
  *    on the rule's own line just above the form, because only the service measures a distance (ADR

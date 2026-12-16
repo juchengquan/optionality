@@ -220,7 +220,9 @@ export const alsoWords = (e: Elsewhere) => `${entryName(e.entry)} also in ${e.in
  *  ALL of it (`scope` "all", `positions` exactly this holding — the fact its `schedule` comes from),
  *  a price rule (`mid_price`) before any other, and among those the one named as the holding: the
  *  value rule the add form makes with it. Its row draws it, where it was a row of its own named the
- *  same; any other rule stays a row under it. A rule renamed is still its own. */
+ *  same; any other rule stays a row under it. A rule renamed is still its own. Where two rank alike —
+ *  two rules on one field, a stop and a second rule beside it (#501) — the OLDEST is its own: the
+ *  service lists rules oldest first (`created_at`, then `id`), and the sort keeps that order. */
 export function ownRule(holding: { id: string; name: string }, rules: readonly Entry[]): Entry | null {
   const mine = rules.filter((r) => r.scope === "all" && r.positions.length === 1 && r.positions[0]!.id === holding.id);
   const rank = (r: Entry) => (r.field === "mid_price" ? 0 : 2) + (entryName(r) === holding.name ? 0 : 1);

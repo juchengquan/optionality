@@ -1,16 +1,17 @@
 /** The writes that start from a rule's controls, as a model: renaming a combo and splitting a total
  *  entry across the holdings a rule covers (#336), and "Record as held" (#408), which prefills the add
- *  form from a watch rule — a spread or one contract — so its save replaces that rule. Pure — what
+ *  form from a watch rule — a spread or one contract — so its save attaches that rule, as saved, to the
+ *  holding (#501). Pure — what
  *  each sends and what it says before sending; `NextRuleWrites.test.tsx` draws them. */
 import { describe, expect, it } from "vitest";
 
 import { MonitorPatch, SpreadsIn, TotalEntryIn } from "backend/schemas";
 import type { Entry, Holding, Monitor } from "../shared/api";
 import {
-  contractCode, deltaEnabled, heldFromWatch, replaces, ruleWords, setSpread, spreadsBody, valueDirectionShown,
+  contractCode, deltaEnabled, heldFromWatch, keeps, ruleWords, setSpread, spreadsBody, valueDirectionShown,
   valueEnabled, valueShown,
 } from "../add";
-import { contractBody, contractFromWatch, contractOfCode, contractReplaces, uniqueName } from "../contract";
+import { contractBody, contractFromWatch, contractKeeps, contractOfCode, uniqueName } from "../contract";
 import {
   draftOf, patchOf, recordOffered, renameNote, ruleOfEntry, ruleOfMonitor, splitOffered, splitPreview, splitCounts,
   spotOf, totalOf,
@@ -52,6 +53,11 @@ describe("renaming a combo", () => {
     const rule = ruleOfEntry(SPREAD);
     // the route checks the name first, against the rule's own field: `monitor for (NAME, FIELD)`
     expect(spotOf("monitor for (dec-wing, mid_price) already exists", { name: "dec-wing" }, rule)).toBe("name");
+    // ...as the service words an exact copy since #501, naming the rule after it
+    expect(spotOf("monitor for (dec-wing, mid_price) already exists: |value| ≥ 6.00", { name: "dec-wing" }, rule)).toBe("name");
+    expect(spotOf("monitor for (1218_P7150, mid_price) already exists: |value| ≥ 6.00", { threshold: 6 }, rule)).toBe("field");
+    // a name meaning a combo of other legs is the name's (#501)
+    expect(spotOf("'dec-wing' already names a combo with other legs", { name: "dec-wing" }, rule)).toBe("name");
     // a field moved onto a (code, field) taken names the NEW field
     expect(spotOf("monitor for (dec-wing, option_delta) already exists", { name: "dec-wing", field: "option_delta" }, rule))
       .toBe("field");
@@ -214,12 +220,12 @@ describe("Record as held (#408)", () => {
       expect([d.field, d.direction, d.compare, d.threshold]).toEqual(["option_theta", "below", "signed", "-0.05"]);
     });
 
-    it("posts a spread of one leg, held, carrying THIS rule, which the form names as replaced — once the Entry is typed", () => {
+    it("posts a spread of one leg, held, carrying THIS rule, which the form names as attached — once the Entry is typed", () => {
       const rule = ruleOfEntry(LONE);
       const monitors: Monitor[] = MONITORS.map((m) => m.id === LONE.id
         ? { ...m, code: LONE.code, option_type: "CALL", strike: 8000, field: LONE.field, threshold: LONE.threshold, positions: [] } : m);
       const d = { ...contractFromWatch(rule, TODAY, [])!, side: "long" as const, entry: "5.2", contracts: "2" };
-      expect(contractReplaces(d, monitors)).toEqual(["8000 call |Δ| ≥ 0.10"]);
+      expect(contractKeeps(d, monitors)).toEqual({ kept: [], attached: ["8000 call |Δ| ≥ 0.10"] });
       const out = contractBody(d, TODAY);
       expect(out).toEqual({
         body: {
@@ -236,7 +242,7 @@ describe("Record as held (#408)", () => {
     });
 
     it("posts what the door scenario's request posts, on the scenario's own world", () => {
-      const s = scenario("post-spreads-records-one-contract-held-replacing-the-watch-rule-on-it");
+      const s = scenario("post-spreads-records-one-contract-held-beside-the-watch-rule-on-it");
       const book = bookOf(s);
       const sent = s.request.body as {
         strike_date: string;
@@ -273,8 +279,8 @@ describe("Record as held (#408)", () => {
       expect([s.entry, s.contracts]).toEqual(["", "1"]);
     });
 
-    it("saves a credit with a holding's defaults, replacing both watch rules as the backend did on that world", () => {
-      const s = scenario("post-spreads-replaces-the-watch-rules-a-held-spread-clashes-with");
+    it("saves a credit with a holding's defaults, keeping both watch rules beside them as the backend did on that world", () => {
+      const s = scenario("post-spreads-keeps-the-watch-rules-beside-a-held-spread-s-own-with-their-bells");
       const book = bookOf(s);
       const watch = book.monitors.find((m) => m.legs)!;
       let d = heldFromWatch({ ...watch, legs: watch.legs! }, "2026-11-06");
@@ -290,14 +296,16 @@ describe("Record as held (#408)", () => {
         monitors: [{ threshold: -4.5, direction: "below", compare: "signed" }, { option_type: "PUT", strike: 6400, threshold: 0.3 }],
       }]);
       expect(SpreadsIn.safeParse(out.body).success).toBe(true);
-      // named as replaced, the rules the scenario's service deleted
-      const removed = s.expect.rows.monitors!.removed!.map((r) => r.id);
-      expect(replaces(d, book.monitors)[0]).toEqual(
-        book.monitors.filter((m) => removed.includes(m.id)).sort((a, b) => (a.legs ? 1 : 0) - (b.legs ? 1 : 0)).reverse().map(ruleWords));
+      // named as kept, the rules the scenario's service left unlinked beside the holding's own
+      const linked = new Set((s.expect.rows.monitor_positions?.added ?? []).map((l) => l.monitor_id));
+      expect(keeps(d, book.monitors)[0]).toEqual({
+        kept: book.monitors.filter((m) => !linked.has(m.id)).sort((a, b) => (a.legs ? 1 : 0) - (b.legs ? 1 : 0)).reverse().map(ruleWords),
+        attached: [],
+      });
     });
 
-    it("starts a debit's value rule ON at ≤, empty, refused in words until the stop is typed — and then replaces the watch rule (owner, #408)", () => {
-      const s = scenario("post-spreads-replaces-the-watch-rules-a-held-spread-clashes-with");
+    it("starts a debit's value rule ON at ≤, empty, refused in words until the stop is typed — and keeps the watch rule beside it (owner, #408, #501)", () => {
+      const s = scenario("post-spreads-keeps-the-watch-rules-beside-a-held-spread-s-own-with-their-bells");
       const book = bookOf(s);
       const debit = { ...WATCHED, legs: WATCHED.legs.map((l) => ({ ...l, sign: -l.sign })) };
       const monitors = book.monitors.map((m) => (m.legs ? { ...m, legs: debit.legs } : m));
@@ -306,8 +314,8 @@ describe("Record as held (#408)", () => {
       const one = d.spreads[0]!;
       expect([valueEnabled(true, one), valueDirectionShown(true, one), valueShown(true, one)]).toEqual([true, "below", ""]);
       expect(spreadsBody(d)).toEqual({ error: "spread 1: type the value its rule watches for" });
-      // named as replaced, not left to be adopted with its entry signal's threshold
-      expect(replaces(d, monitors)[0]).toEqual(["dec-puts |value| ≥ 2.50"]);
+      // named as kept beside it, never adopted with its entry signal's threshold
+      expect(keeps(d, monitors)[0]!.kept).toEqual(["dec-puts |value| ≥ 2.50"]);
       d = setSpread(d, one.key, { valueAt: "0.75" });
       const out = spreadsBody(d) as { body: { spreads: { monitors: object[] }[] } };
       expect(out.body.spreads[0]!.monitors).toEqual([
@@ -322,7 +330,7 @@ describe("Record as held (#408)", () => {
     });
   });
 
-  it("names a replaced rule in the one vocabulary every rule is worded in (#404)", () => {
+  it("names a rule already there in the one vocabulary every rule is worded in (#404)", () => {
     const lone: Monitor = { ...MONITORS[0]!, legs: null, option_type: "PUT", strike: 7150 };
     const spread: Monitor = { ...lone, legs: [{ sign: -1, option_type: "PUT", strike: 7150 }] };
     const leg = (over: Partial<Monitor>) => ruleWords({ ...lone, ...over });
