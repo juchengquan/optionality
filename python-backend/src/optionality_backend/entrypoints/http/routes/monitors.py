@@ -39,6 +39,8 @@ from ....create_monitor import (
     ComboLeg,
     CreateDeps,
     CreateFault,
+    Duplicate,
+    NameTaken,
     SingleInput,
     create_combo_monitor,
     create_single_monitor,
@@ -49,7 +51,7 @@ from ....db.queries import (
     clear_monitor_links,
     delete_monitor_row,
     find_monitor,
-    find_monitor_by_code_field,
+    find_same_rule,
     list_monitors,
     open_positions,
     positions_for_monitors,
@@ -60,7 +62,14 @@ from ....db.time import display_stored
 from ....db.values import from_sqlite_bool, from_sqlite_json, to_sqlite_bool
 from ....env import Settings
 from ....hydrate import to_monitor, to_position
-from ....monitors import apply_total_entry, edited_monitor, watchlist_quotes
+from ....monitors import (
+    apply_total_entry,
+    edited_monitor,
+    name_taken_words,
+    other_structure_named,
+    same_rule_words,
+    watchlist_quotes,
+)
 from ....schemas.monitor import (
     ComboMonitorIn,
     MonitorCreateIn,
@@ -312,8 +321,10 @@ def monitor_routes(deps: Deps) -> APIRouter:
         — the wording is the API's, as the bot's is the bot's."""
         if not is_fault(result):
             return one(cast(MonitorRow, result))
-        if result.kind == "duplicate":
-            raise http_error(409, f"monitor for ({result.code}, {result.field}) already exists")
+        if isinstance(result, Duplicate):
+            raise http_error(409, same_rule_words(result.there))
+        if isinstance(result, NameTaken):
+            raise http_error(409, name_taken_words(result.name))
         if result.kind == "threshold":
             # never None: create_monitor refused this threshold by the same rule
             raise http_error(422, cast(str, threshold_error(result.compare, result.threshold)))
@@ -339,8 +350,12 @@ def monitor_routes(deps: Deps) -> APIRouter:
                 raise http_error(
                     422, "only combo monitors can be renamed; a single-leg code is derived from its contract"
                 )
-            if given.name != row["code"] and find_monitor_by_code_field(db, given.name, row["field"], id_):
-                raise http_error(409, f"monitor for ({given.name}, {row['field']}) already exists")
+            # a combo name means one structure (#501): this rule alone is renamed, and refused where the
+            # name already means a combo of other legs
+            if given.name != row["code"] and other_structure_named(
+                db, given.name, row["strike_date"], row["legs"], [id_]
+            ):
+                raise http_error(409, name_taken_words(given.name))
             changes["code"] = given.name
         compare = given.compare if given.compare is not None else row["compare"]
         threshold = given.threshold if given.threshold is not None else row["threshold"]
@@ -358,9 +373,20 @@ def monitor_routes(deps: Deps) -> APIRouter:
         not_additive = combo_field_error(field) if given.field is not None and row["legs"] is not None else None
         if not_additive:
             raise http_error(422, not_additive)
-        code = changes.get("code", row["code"])
-        if field != row["field"] and find_monitor_by_code_field(db, code, field, id_):
-            raise http_error(409, f"monitor for ({code}, {field}) already exists")
+        # only an exact copy of another rule is refused (#501): a second rule on one field is not
+        there = find_same_rule(
+            db,
+            {
+                "code": changes.get("code", row["code"]),
+                "field": field,
+                "direction": given.direction if given.direction is not None else row["direction"],
+                "compare": compare,
+                "threshold": threshold,
+            },
+            id_,
+        )
+        if there is not None:
+            raise http_error(409, same_rule_words(there))
         if given.threshold is not None:
             changes["threshold"] = given.threshold
         if given.direction is not None:

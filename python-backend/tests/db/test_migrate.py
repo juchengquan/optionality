@@ -8,6 +8,8 @@ end.
 """
 
 import json
+import re
+import shutil
 import sqlite3
 
 import pytest
@@ -48,6 +50,13 @@ def pre_change_database(path):
         );
         CREATE UNIQUE INDEX ix_positions_name ON positions (name);
     """)
+    # ...and the rules and their links, as schema-base.sql records them: 0017 rebuilds the first and sets
+    # the second aside, so a fragment without them is a database no migration could meet
+    base = BASE.read_text(encoding="utf-8")
+    for table in ("monitors", "monitor_positions"):
+        found = re.search(rf"CREATE TABLE {table} \([\s\S]*?\n\);", base)
+        assert found is not None
+        db.executescript(found.group(0))
     return db
 
 
@@ -357,6 +366,83 @@ class TestTheTwoRoadsIntoADatabase:
         # nothing. It is only a baseline while every migration still has work to do on it.
         db = self.base_database(tmp_path / "base3.db")
         assert pending_migrations(db) == sorted(p.name for p in DIRECTORY.glob("*.sql"))
+        db.close()
+
+
+class Test0017RulesOnOneCodeFieldMayBeSeveralAnExactCopyNever:
+    """#501: `uq_monitor_code_field` gives way to `uq_monitor_rule`, the table rebuilt with its links set
+    aside and put back."""
+
+    NAME = "0017-several-rules-on-one-field.sql"
+
+    def before(self, tmp_path):
+        """A database as the live one stood before 0017: schema-base.sql migrated by every file before
+        it, so `monitors` carries the old `UNIQUE (code, field)` — then filled."""
+        earlier = tmp_path / "earlier"
+        earlier.mkdir()
+        for path in sorted(DIRECTORY.glob("*.sql")):
+            if path.name < self.NAME:
+                shutil.copy(path, earlier / path.name)
+        db = open_database(tmp_path / "before.db")
+        db.executescript(BASE.read_text(encoding="utf-8"))
+        migrate(db, earlier)
+        db.executescript("""
+            insert into positions (id, name, strategy, strike_date, contracts, entry, legs, created_at)
+            values ('pos-1', 'condor', null, '2026-12-18', 1, 6.4, '[]', '2026-11-02 14:30:00.000000');
+            insert into monitors values
+              ('m-1', 'condor', '2026-12-18', 'CMB', 0, 'mid_price', -3.81, 'below', 'signed',
+               '[{"sign":-1,"option_type":"PUT","strike":6350}]', 'all', 1, null, 1, -3.9,
+               '2026-12-15 15:00:00.000000', '2026-12-15 14:00:00.000000', '2026-12-01 10:00:00.000000'),
+              ('m-2', 'US.SPXW261218P6350000', '2026-12-18', 'PUT', 6350, 'option_delta', 0.12, 'above',
+               'abs', null, null, 0, 'manual', 0, null, null, null, '2026-12-02 10:00:00.000000');
+            insert into monitor_positions values ('m-1', 'pos-1');
+        """)
+        return db
+
+    @staticmethod
+    def everything(db):
+        return (
+            db.execute("select * from monitors order by id").fetchall(),
+            db.execute("select * from monitor_positions order by monitor_id").fetchall(),
+        )
+
+    def test_keeps_every_rule_column_for_column_and_every_link(self, tmp_path):
+        db = self.before(tmp_path)
+        was = self.everything(db)
+        assert migrate(db) == [self.NAME]
+        assert self.everything(db) == was
+        assert db.execute("pragma foreign_key_check").fetchall() == []
+        db.close()
+
+    def test_lets_a_second_rule_on_one_code_field_in_and_refuses_an_exact_copy_of_one(self, tmp_path):
+        db = self.before(tmp_path)
+        migrate(db)
+
+        def add(id_, threshold, direction, compare):
+            db.execute(
+                """insert into monitors (id, code, strike_date, option_type, strike, field, threshold, direction,
+                   compare, enabled, triggered, created_at)
+                   values (?, 'condor', '2026-12-18', 'CMB', 0, 'mid_price', ?, ?, ?, 1, 0, '2026-12-16 10:00:00')""",
+                (id_, threshold, direction, compare),
+            )
+
+        # an entry signal beside the stop: another threshold, another direction, another compare
+        add("m-3", 3.51, "above", "abs")
+        add("m-4", -3.81, "above", "signed")
+        add("m-5", -3.81, "below", "abs")
+        # the stop again, word for word: every alarm would be sent twice
+        with pytest.raises(sqlite3.IntegrityError, match="UNIQUE"):
+            add("m-6", -3.81, "below", "signed")
+        db.close()
+
+    def test_still_refuses_a_link_to_a_rule_that_is_not_there_and_keeps_the_codes_index(self, tmp_path):
+        db = self.before(tmp_path)
+        migrate(db)
+        with pytest.raises(sqlite3.IntegrityError, match="FOREIGN KEY"):
+            db.execute("insert into monitor_positions values ('nope', 'pos-1')")
+        assert db.execute(
+            "select name from sqlite_master where type='index' and tbl_name='monitors' and sql is not null"
+        ).fetchall() == [("ix_monitors_code",)]
         db.close()
 
 

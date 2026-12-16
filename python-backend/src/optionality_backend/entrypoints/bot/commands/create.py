@@ -26,11 +26,15 @@ from ....create_monitor import (
     ComboInput,
     ComboLeg,
     CreateFault,
+    Duplicate,
+    NameTaken,
     SingleInput,
     create_combo_monitor,
     create_single_monitor,
     is_fault,
 )
+from ....db.rows import MonitorRow
+from ....monitors import row_short
 from ..format import rule_text, threshold_error
 from .context import BotContext, creating, require_number
 
@@ -62,11 +66,24 @@ def _modifiers(extras: list[str], default_field: str) -> _Modifiers:
     return _Modifiers(field, direction, compare)
 
 
+def already_watching(there: MonitorRow) -> str:
+    """An exact copy refused (#501), naming the rule already there: a second rule on one field is made,
+    and only a copy, which would send every alarm twice, is not."""
+    return f"Already watching {there['code']} ({there['field']}): {row_short(there)}."
+
+
+def name_taken(name: str) -> str:
+    """A combo name means one structure (#501)."""
+    return f"'{name}' already names a combo with other legs."
+
+
 def _say(fault: CreateFault) -> str:
     """A refusal, in the bot's own words. The route answers the same faults with statuses, and the
     wording here is deliberately longer: it is read without the form that produced it."""
-    if fault.kind == "duplicate":
-        return f"Already watching {fault.code} ({fault.field})."
+    if isinstance(fault, Duplicate):
+        return already_watching(fault.there)
+    if isinstance(fault, NameTaken):
+        return name_taken(fault.name)
     if fault.kind == "threshold":
         return threshold_error(fault.compare, fault.threshold) or ""
     return fault.message

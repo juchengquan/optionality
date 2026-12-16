@@ -5,18 +5,21 @@ linked monitor until they are cleared, which is a fact about that table rather t
 """
 
 import sqlite3
-from typing import Any, cast
+from typing import Any, TypedDict, cast
 
 from ..rows import MonitorRow
 from .sql import insert_row, row, rows, update_fields
 
 #: The watchlist's order: expiry groups, combos before single legs, then calls before puts, then
-#: strike. `legs is null` is 0 for a combo and 1 for a single leg, so ascending puts the combos first —
-#: which is what the dashboard shows and what the bot's tables print.
+#: strike, then the oldest rule first (`created_at`, then `id`). `legs is null` is 0 for a combo and 1
+#: for a single leg, so ascending puts the combos first — which is what the dashboard shows and what
+#: the bot's tables print.
 #:
-#: Two combos in the same expiry have no defined order between them, in either backend: both carry
-#: option_type 'CMB' and strike 0.
-WATCHLIST_ORDER = "order by strike_date, legs is null, option_type, strike"
+#: The last two keys make it total (#501): one contract may carry several rules on a field, and where a
+#: holding has two, its OWN rule is the oldest — the one a list reads first, in either backend. Two
+#: combos in one expiry were in no defined order before, both carrying option_type 'CMB' and strike 0;
+#: they are now in the order they were made.
+WATCHLIST_ORDER = "order by strike_date, legs is null, option_type, strike, created_at, id"
 
 
 def list_monitors(db: sqlite3.Connection) -> list[MonitorRow]:
@@ -34,17 +37,38 @@ def find_monitor(db: sqlite3.Connection, id_: str) -> MonitorRow | None:
     return cast(MonitorRow | None, row(db, "select * from monitors where id = ?", id_))
 
 
-def find_monitor_by_code_field(
-    db: sqlite3.Connection, code: str, field: str, except_id: str | None = None
+class RuleKey(TypedDict):
+    """What makes two rules the SAME rule (`uq_monitor_rule`, #501): what it is named by and watches,
+    and how it compares. A (code, field) may carry several rules — an entry signal and a stop, a watch
+    rule beside a holding's own — and only an exact copy is refused, since it would send every alarm
+    twice. A `MonitorRow` is one."""
+
+    code: str
+    field: str
+    direction: str
+    compare: str
+    threshold: float
+
+
+def find_same_rule(
+    db: sqlite3.Connection, key: RuleKey | MonitorRow, except_id: str | None = None
 ) -> MonitorRow | None:
-    """The (code, field) pair is unique. `except_id` is for an update, which must not conflict with
-    itself."""
-    if except_id:
-        return cast(
-            MonitorRow | None,
-            row(db, "select * from monitors where code = ? and field = ? and id != ?", code, field, except_id),
-        )
-    return cast(MonitorRow | None, row(db, "select * from monitors where code = ? and field = ?", code, field))
+    """The rule `key` would copy exactly, if there is one. `except_id` is for an update, which must not
+    clash with itself."""
+    return cast(
+        MonitorRow | None,
+        row(
+            db,
+            """select * from monitors where code = ? and field = ? and direction = ? and compare = ?
+     and threshold = ? and id != ?""",
+            key["code"],
+            key["field"],
+            key["direction"],
+            key["compare"],
+            key["threshold"],
+            except_id or "",
+        ),
+    )
 
 
 def insert_monitor(db: sqlite3.Connection, value: MonitorRow) -> MonitorRow:
@@ -105,8 +129,16 @@ def find_monitors_by_identifier(
     if expanded_code:
         clauses.append("code = ?")
         params.append(expanded_code)
-    return cast(list[MonitorRow], rows(db, f"select * from monitors where {' or '.join(clauses)}", *params))
+    return cast(
+        list[MonitorRow],
+        rows(db, f"select * from monitors where {' or '.join(clauses)} order by created_at, id", *params),
+    )
 
 
-def find_combo_by_name(db: sqlite3.Connection, name: str) -> MonitorRow | None:
-    return cast(MonitorRow | None, row(db, "select * from monitors where code = ? and legs is not null", name))
+def combos_named(db: sqlite3.Connection, name: str) -> list[MonitorRow]:
+    """Every combo rule of a name, oldest first. A combo name means ONE structure (#501), so these share
+    their legs; they differ in what they watch or how."""
+    return cast(
+        list[MonitorRow],
+        rows(db, "select * from monitors where code = ? and legs is not null order by created_at, id", name),
+    )

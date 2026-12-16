@@ -1,8 +1,11 @@
 """Changing or removing a rule, by whatever the owner typed to name it. Port of
 backend/src/entrypoints/bot/commands/edit.ts.
 
-All three go through `_matches`, which returns EVERY match rather than the first: "Ambiguous" is an
-answer the owner can act on, and silently picking one is how the wrong alarm gets deleted.
+`/threshold` and `/unwatch` go through `_matches`, which returns EVERY match rather than the first:
+"Ambiguous" is an answer the owner can act on, and silently picking one is how the wrong alarm gets
+deleted. Since one contract or spread may carry several rules on a field (#501), the answer lists each
+as its id prefix and its short form, and the id prefix is what names one. `/rename` takes a combo's
+name, and moves every rule under it together: a name means one structure.
 
 **Where the Python differs, and why.** Only in spelling: a number typed into the phone is
 JavaScript's `Number` (`context.require_number`), and a word that is not one is caught as `except
@@ -17,15 +20,17 @@ from optionality.contract import expand_spx_short
 from ....db.open import atomic
 from ....db.queries import (
     clear_monitor_links,
+    combos_named,
     delete_monitor_row,
-    find_combo_by_name,
-    find_monitor_by_code_field,
     find_monitors_by_identifier,
+    find_same_rule,
     update_monitor_fields,
 )
 from ....db.rows import MonitorRow
+from ....monitors import other_structure_named, row_short
 from ..format import rule_text, threshold_error
 from .context import BotContext, require_number
+from .create import already_watching, name_taken
 
 
 def _matches(db: sqlite3.Connection, args: list[str]) -> list[MonitorRow]:
@@ -34,6 +39,12 @@ def _matches(db: sqlite3.Connection, args: list[str]) -> list[MonitorRow]:
     token = args[0] if args else ""
     joined = "".join(args).upper()
     return find_monitors_by_identifier(db, token, joined, expand_spx_short(joined))
+
+
+def _ambiguous(found: list[MonitorRow]) -> str:
+    """Several rules matched (#501): each as its id prefix and its short form, `b562aa49 close ≥ 3.81`,
+    so the owner can name one by its id."""
+    return "Ambiguous — matches: " + ", ".join(f"{m['id'][:8]} {row_short(m)}" for m in found)
 
 
 def threshold(ctx: BotContext, args: list[str]) -> str:
@@ -49,11 +60,14 @@ def threshold(ctx: BotContext, args: list[str]) -> str:
     if not found:
         return f"No monitor matches '{' '.join(identifier)}'."
     if len(found) > 1:
-        return "Ambiguous — matches: " + ", ".join(m["code"] for m in found)
+        return _ambiguous(found)
     monitor = found[0]
     bad = threshold_error(monitor["compare"], value)
     if bad:
         return bad
+    there = find_same_rule(ctx.db, {**monitor, "threshold": value}, monitor["id"])
+    if there is not None:
+        return already_watching(there)
     update_monitor_fields(ctx.db, monitor["id"], {"threshold": value})
     return rule_text(
         monitor["code"],
@@ -67,16 +81,27 @@ def threshold(ctx: BotContext, args: list[str]) -> str:
     )
 
 
-def rename(ctx: BotContext, args: list[str]) -> str:
+async def rename(ctx: BotContext, args: list[str]) -> str:
     if len(args) != 2:
         return "Usage: /rename <old combo name> <new name>"
     old, new = args
-    found = find_combo_by_name(ctx.db, old)
+    # every rule of the combo, together: a name means one structure (#501)
+    found = combos_named(ctx.db, old)
     if not found:
         return f"No combo named '{old}'."
-    if find_monitor_by_code_field(ctx.db, new, found["field"], found["id"]):
-        return f"'{new}' is already taken."
-    update_monitor_fields(ctx.db, found["id"], {"code": new})
+    ids = [m["id"] for m in found]
+    if other_structure_named(ctx.db, new, found[0]["strike_date"], found[0]["legs"], ids) is not None:
+        return name_taken(new)
+    for m in found:
+        there = find_same_rule(ctx.db, {**m, "code": new}, m["id"])
+        if there is not None and there["id"] not in ids:
+            return already_watching(there)
+
+    def move() -> None:
+        for m in found:
+            update_monitor_fields(ctx.db, m["id"], {"code": new})
+
+    await atomic(ctx.db, move)
     return f"Renamed {old} → {new} (alarm state and history kept)."
 
 
@@ -87,7 +112,7 @@ async def unwatch(ctx: BotContext, args: list[str]) -> str:
     if not found:
         return f"No monitor matches '{' '.join(args)}'."
     if len(found) > 1:
-        return "Ambiguous — matches: " + ", ".join(m["id"][:8] for m in found)
+        return _ambiguous(found)
     monitor = found[0]
 
     def remove() -> None:

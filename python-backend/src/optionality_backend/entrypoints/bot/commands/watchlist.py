@@ -25,7 +25,7 @@ from optionality.js import number
 from optionality.monitor import monitor_leg_codes
 from optionality.quote import Quote, round4
 
-from ....db.queries import find_combo_by_name, list_monitors
+from ....db.queries import combos_named, list_monitors
 from ....db.values import from_sqlite_bool
 from ....env import Settings
 from ....hydrate import to_monitor
@@ -136,7 +136,9 @@ async def combo(ctx: BotContext, args: list[str]) -> str:
     """
     if not args:
         return "Usage: /combo <name>"
-    found = find_combo_by_name(ctx.db, args[0])
+    # the oldest rule of the name: every rule of a name is on one structure (#501), and the table is the
+    # structure's, valued on that rule's field
+    found = next(iter(combos_named(ctx.db, args[0])), None)
     if not found:
         return f"No combo named '{args[0]}'."
     monitor = to_monitor(found)

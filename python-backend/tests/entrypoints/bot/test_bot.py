@@ -166,17 +166,30 @@ class TestWhoMayCommandIt:
 
 
 class TestWatch:
-    async def test_creates_a_monitor_and_says_so_if_one_already_exists(self, chat):
+    async def test_creates_a_monitor_a_second_beside_it_and_says_so_if_an_exact_copy_already_exists(self, chat):
         b = chat.bot()
         await b.handle_update(update(f"/watch {FUTURE} CALL 6500 0.6"))
         assert "watching" in chat.last().lower()
         assert len(chat.monitors()) == 1
-        assert chat.monitors()[0]["code"].endswith("C6500000")
+        code = chat.monitors()[0]["code"]
+        assert code.endswith("C6500000")
         assert chat.monitors()[0]["threshold"] == 0.6
 
+        await b.handle_update(update(f"/watch {FUTURE} CALL 6500 0.6"))
+        assert chat.last() == f"Already watching {code} (option_delta): |Δ| ≥ 0.60."
+        assert len(chat.monitors()) == 1
         await b.handle_update(update(f"/watch {FUTURE} CALL 6500 0.7"))
-        assert "already" in chat.last().lower()
-        assert chat.monitors()[0]["threshold"] == 0.6
+        assert "watching" in chat.last().lower()
+        assert sorted(m["threshold"] for m in chat.monitors()) == [0.6, 0.7]
+
+    async def test_refuses_a_combo_name_already_meaning_other_legs_and_makes_a_second_rule_on_the_same(self, chat):
+        b = chat.bot()
+        await b.handle_update(update(f"/watchcombo ic {FUTURE} -C8100 +C8150 2"))
+        await b.handle_update(update(f"/watchcombo ic {FUTURE} -C8200 +C8250 2"))
+        assert chat.last() == "'ic' already names a combo with other legs."
+        await b.handle_update(update(f"/watchcombo ic {FUTURE} +C8150 -C8100 -3.81 signed below"))
+        assert "watching" in chat.last().lower()
+        assert len(chat.monitors()) == 2
 
     async def test_does_not_ask_the_provider_about_a_rule_it_already_has(self, chat):
         # The two doors onto creation ran the same five steps in a different order: the route checked
@@ -189,7 +202,7 @@ class TestWatch:
         await b.handle_update(update(f"/watch {FUTURE} CALL 6500 0.6"))
         assert len(asked) == 1, "creating one must still probe the contract"
 
-        await b.handle_update(update(f"/watch {FUTURE} CALL 6500 0.7"))
+        await b.handle_update(update(f"/watch {FUTURE} CALL 6500 0.6"))
 
         assert "already" in chat.last().lower()
         assert len(asked) == 1, "the duplicate was sent to the Provider anyway"
@@ -631,13 +644,25 @@ class TestThreshold:
         assert "positive" in chat.last().lower()
         assert chat.monitors()[0]["threshold"] == 0.6
 
-    async def test_refuses_to_guess_between_two_matches(self, chat):
+    async def test_refuses_to_guess_between_two_matches_listing_each_by_id_prefix_and_short_form(self, chat):
         b = chat.bot()
         await b.handle_update(update(f"/watch {FUTURE} CALL 6500 0.6"))
-        await b.handle_update(update(f"/watch {FUTURE} CALL 6500 0.7 mid_price"))
+        await b.handle_update(update(f"/watch {FUTURE} CALL 6500 0.7"))
         await b.handle_update(update(f"/threshold {YYMMDD} C6500 0.5"))
-        assert "Ambiguous" in chat.last()
+        # made at one instant, so listed by id
+        a, z = sorted(chat.monitors(), key=lambda m: m["id"])
+        assert chat.last() == (
+            f"Ambiguous — matches: {a['id'][:8]} |Δ| ≥ {a['threshold']:.2f}, {z['id'][:8]} |Δ| ≥ {z['threshold']:.2f}"
+        )
         assert sorted(m["threshold"] for m in chat.monitors()) == [0.6, 0.7]
+        # ...and the id prefix names one
+        seventy = next(m for m in chat.monitors() if m["threshold"] == 0.7)
+        await b.handle_update(update(f"/threshold {seventy['id'][:8]} 0.5"))
+        assert sorted(m["threshold"] for m in chat.monitors()) == [0.5, 0.6]
+        # onto an exact copy of the other, refused
+        await b.handle_update(update(f"/threshold {seventy['id'][:8]} 0.6"))
+        assert chat.last() == f"Already watching {seventy['code']} (option_delta): |Δ| ≥ 0.60."
+        assert sorted(m["threshold"] for m in chat.monitors()) == [0.5, 0.6]
 
 
 class TestRename:
@@ -655,12 +680,25 @@ class TestRename:
         assert m["triggered"] == 1  # recreating it would have lost this
         assert m["last_value"] == 7.15
 
-    async def test_refuses_a_name_already_taken_a_combo_that_is_not_there_and_bad_arguments(self, chat):
+    async def test_moves_every_rule_of_the_combo_together(self, chat):
+        b = chat.bot()
+        await b.handle_update(update(f"/watchcombo old-name {FUTURE} +C8100 -C8150 10 below"))
+        await b.handle_update(update(f"/watchcombo old-name {FUTURE} +C8100 -C8150 4"))
+        await b.handle_update(update("/rename old-name new-name"))
+        assert chat.last() == "Renamed old-name → new-name (alarm state and history kept)."
+        assert [m["code"] for m in chat.monitors()] == ["new-name", "new-name"]
+
+    async def test_refuses_a_name_of_other_legs_an_exact_copy_a_combo_not_there_and_bad_arguments(self, chat):
         b = chat.bot()
         await b.handle_update(update(f"/watchcombo a {FUTURE} +C8100 -C8150 10 below"))
         await b.handle_update(update(f"/watchcombo c {FUTURE} +C8200 -C8250 10 below"))
         await b.handle_update(update("/rename c a"))
-        assert chat.last() == "'a' is already taken."
+        assert chat.last() == "'a' already names a combo with other legs."
+        # the same legs under the name are a second rule on one spread; the same rule is a copy
+        await b.handle_update(update(f"/watchcombo d {FUTURE} +C8100 -C8150 10 below"))
+        await b.handle_update(update("/rename d a"))
+        assert chat.last() == "Already watching a (mid_price): |value| ≤ 10.00."
+        assert sorted(m["code"] for m in chat.monitors()) == ["a", "c", "d"]
         await b.handle_update(update("/rename ghost whatever"))
         assert "no combo" in chat.last().lower()
         await b.handle_update(update("/rename only-one"))
@@ -701,7 +739,13 @@ class TestUnwatch:
         await b.handle_update(update(f"/watch {FUTURE} CALL 6500 0.6"))
         await b.handle_update(update(f"/watch {FUTURE} CALL 6500 0.7 mid_price"))
         await b.handle_update(update(f"/unwatch {YYMMDD} C6500"))
-        assert "Ambiguous" in chat.last()
+        a, z = sorted(chat.monitors(), key=lambda m: m["id"])
+
+        def words(m):
+            symbol = "|value|" if m["field"] == "mid_price" else "|Δ|"
+            return f"{symbol} ≥ {m['threshold']:.2f}"
+
+        assert chat.last() == f"Ambiguous — matches: {a['id'][:8]} {words(a)}, {z['id'][:8]} {words(z)}"
         assert len(chat.monitors()) == 2
 
     async def test_takes_the_position_links_with_it_and_leaves_the_position(self, chat):
