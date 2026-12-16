@@ -2159,6 +2159,26 @@ export const HTTP: readonly HttpInput[] = [
     }),
   },
   {
+    // ...and corrected DOWN to one, which is stored as no quantity: the watch rule kept beside it
+    // under its name takes the 1, never its old 2 (review round 2 of #502)
+    name: "PATCH /positions/{id} corrects a held 2×1 to a 1×1, and the watch rule kept beside it under its name follows to one",
+    world: world({
+      tables: {
+        positions: [position({
+          id: "pos-two", name: "dec-two", entry: 1.5,
+          legs: [{ side: "short", option_type: "PUT", strike: 6400, qty: 2 }, { side: "long", option_type: "PUT", strike: 6350 }],
+        })],
+        monitors: [combo({
+          id: "mon-watch", code: "dec-two", threshold: 0.8,
+          legs: [{ sign: -1, option_type: "PUT", strike: 6400, qty: 2 }, { sign: 1, option_type: "PUT", strike: 6350 }],
+        })],
+      },
+    }),
+    request: request("PATCH", "/positions/pos-two", {
+      legs: [{ side: "short", option_type: "PUT", strike: 6400 }, { side: "long", option_type: "PUT", strike: 6350 }],
+    }),
+  },
+  {
     // ...after which a combo under the name on the corrected legs is that one structure again
     name: "POST /spreads watches a corrected holding's structure under its name beside its rules",
     world: world({

@@ -156,10 +156,12 @@ export function correctQuantities(db: DatabaseSync, row: PositionRow, legs: Leg[
       continue;
     }
     if (!monitor.legs?.length || structureOf(watcher.strike_date, monitor.legs) !== oldShape) continue;
-    const followed = monitor.legs.map((l) => {
-      const at = after.legs.findIndex((h) => h.option_type === l.option_type && h.strike === l.strike);
-      return { sign: l.sign, option_type: l.option_type, strike: l.strike, ...storedQty(after.legs[at]?.qty ?? l.qty) };
-    });
+    // by contract, as the linked rules take theirs: a quantity corrected to one is stored as none, so
+    // the holding's leg is read through `corrected`, never `?? l.qty`, which kept the old one (#502)
+    const codes = monitorLegCodes(monitor);
+    const followed = monitor.legs.map((l, i) => ({
+      sign: l.sign, option_type: l.option_type, strike: l.strike, ...storedQty(corrected.get(codes[i]!) ?? l.qty),
+    }));
     const text = toSqliteJson(followed);
     if (text === watcher.legs) continue;
     updateMonitorFields(db, watcher.id, { legs: text, triggered: 0, last_alarm_at: null });

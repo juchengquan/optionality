@@ -1,0 +1,240 @@
+{
+  "name": "PATCH /positions/{id} corrects a held 2×1 to a 1×1, and the watch rule kept beside it under its name follows to one",
+  "world": {
+    "clock": "2026-11-09T15:00:00.000Z",
+    "settings": {
+      "API_TOKEN": "tok",
+      "DISPLAY_TZ": "Asia/Singapore",
+      "MONITOR_INTERVAL_SECONDS": "15",
+      "TELEGRAM_BOT_TOKEN": "t",
+      "TELEGRAM_CHAT_ID": "42"
+    },
+    "provider": {
+      "name": "moomoo",
+      "reachable": true,
+      "quote_grade": {
+        "us_option": null,
+        "realtime": null,
+        "read_at": null,
+        "failure": null
+      },
+      "down": null,
+      "rejects": {},
+      "unknown": [],
+      "quotes": {}
+    },
+    "sources": {},
+    "telegram": "up",
+    "sweeps": [],
+    "tables": {
+      "positions": [
+        {
+          "id": "pos-two",
+          "name": "dec-two",
+          "strategy": "iron condor",
+          "strike_date": "2026-12-18",
+          "contracts": 1,
+          "entry": 1.5,
+          "legs": [
+            {
+              "side": "short",
+              "option_type": "PUT",
+              "strike": 6400,
+              "qty": 2
+            },
+            {
+              "side": "long",
+              "option_type": "PUT",
+              "strike": 6350
+            }
+          ],
+          "created_at": "2026-11-02 14:30:00.000000",
+          "opened_at": "2026-10-12",
+          "manage_notified_at": null,
+          "closed_on": null,
+          "exit": null,
+          "qty_corrected_at": null
+        }
+      ],
+      "monitors": [
+        {
+          "id": "mon-watch",
+          "code": "dec-two",
+          "strike_date": "2026-12-18",
+          "option_type": "CMB",
+          "strike": 0,
+          "field": "mid_price",
+          "threshold": 0.8,
+          "direction": "above",
+          "compare": "abs",
+          "legs": [
+            {
+              "sign": -1,
+              "option_type": "PUT",
+              "strike": 6400,
+              "qty": 2
+            },
+            {
+              "sign": 1,
+              "option_type": "PUT",
+              "strike": 6350
+            }
+          ],
+          "scope": null,
+          "enabled": 1,
+          "disabled_reason": null,
+          "triggered": 0,
+          "last_value": null,
+          "last_checked_at": null,
+          "last_alarm_at": null,
+          "created_at": "2026-11-02 14:30:00.000000"
+        }
+      ],
+      "monitor_positions": [],
+      "position_samples": [],
+      "watch_samples": [],
+      "reference_securities": [],
+      "sweep_interval": []
+    }
+  },
+  "request": {
+    "method": "PATCH",
+    "path": "/positions/pos-two",
+    "headers": {
+      "Authorization": "Bearer tok"
+    },
+    "body": {
+      "legs": [
+        {
+          "side": "short",
+          "option_type": "PUT",
+          "strike": 6400
+        },
+        {
+          "side": "long",
+          "option_type": "PUT",
+          "strike": 6350
+        }
+      ]
+    }
+  },
+  "expect": {
+    "response": {
+      "status": 200,
+      "body": {
+        "id": "pos-two",
+        "name": "dec-two",
+        "strategy": "iron condor",
+        "strike_date": "2026-12-18",
+        "contracts": 1,
+        "entry": 1.5,
+        "legs": [
+          {
+            "side": "short",
+            "option_type": "PUT",
+            "strike": 6400
+          },
+          {
+            "side": "long",
+            "option_type": "PUT",
+            "strike": 6350
+          }
+        ],
+        "created_at": "2026-11-02 22:30:00+08:00",
+        "opened_at": "2026-10-12",
+        "closed_on": null,
+        "exit": null,
+        "realized_points": null,
+        "unreadable": null,
+        "followed_monitors": [
+          {
+            "id": "mon-watch",
+            "code": "dec-two"
+          }
+        ],
+        "rescoped_monitors": []
+      }
+    },
+    "rows": {
+      "positions": {
+        "changed": [
+          {
+            "key": {
+              "id": "pos-two"
+            },
+            "from": {
+              "legs": [
+                {
+                  "side": "short",
+                  "option_type": "PUT",
+                  "strike": 6400,
+                  "qty": 2
+                },
+                {
+                  "side": "long",
+                  "option_type": "PUT",
+                  "strike": 6350
+                }
+              ],
+              "qty_corrected_at": null
+            },
+            "to": {
+              "legs": [
+                {
+                  "side": "short",
+                  "option_type": "PUT",
+                  "strike": 6400
+                },
+                {
+                  "side": "long",
+                  "option_type": "PUT",
+                  "strike": 6350
+                }
+              ],
+              "qty_corrected_at": "2026-11-09 15:00:00.000000"
+            }
+          }
+        ]
+      },
+      "monitors": {
+        "changed": [
+          {
+            "key": {
+              "id": "mon-watch"
+            },
+            "from": {
+              "legs": [
+                {
+                  "sign": -1,
+                  "option_type": "PUT",
+                  "strike": 6400,
+                  "qty": 2
+                },
+                {
+                  "sign": 1,
+                  "option_type": "PUT",
+                  "strike": 6350
+                }
+              ]
+            },
+            "to": {
+              "legs": [
+                {
+                  "sign": -1,
+                  "option_type": "PUT",
+                  "strike": 6400
+                },
+                {
+                  "sign": 1,
+                  "option_type": "PUT",
+                  "strike": 6350
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "calls": {}
+  }
+}
