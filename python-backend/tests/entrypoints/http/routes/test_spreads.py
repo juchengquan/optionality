@@ -819,6 +819,22 @@ class TestAHeldSpreadBesideTheRulesAlreadyThereDeletesNothing:
         # the delta watch rule differs from the holding's 0.30, so it stays beside it
         assert links_of(h, other) == [[], None]
 
+    async def test_switches_an_attached_rule_on_where_muted_by_hand_and_leaves_one_the_service_switched_off(
+        self, start
+    ):
+        h = start()
+        watched = await self.watch(h, [{"threshold": 3}, {"option_type": "PUT", "strike": 7150, "threshold": 0.3}])
+        value, delta = (m["id"] for m in watched["monitors"])
+        h.db.execute("update monitors set enabled = 0, disabled_reason = 'manual' where id = ?", (value,))
+        h.db.execute("update monitors set enabled = 0, disabled_reason = 'no-figure' where id = ?", (delta,))
+        added = created(await self.hold(h))
+        id_ = added["positions"][0]["id"]
+        assert added["monitors"] == []
+        assert links_of(h, value)[0] == [id_]
+        assert links_of(h, delta)[0] == [id_]
+        assert self.rule(h, value)[1:3] == (1, None)
+        assert self.rule(h, delta)[1:3] == (0, "no-figure")
+
     async def test_adopts_a_watch_rule_on_a_field_the_holding_makes_no_rule_on_as_before(self, start):
         h = start()
         watched = await self.watch(h, [{"threshold": 1.8}, {"option_type": "PUT", "strike": 7150, "threshold": 0.15}])

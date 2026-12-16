@@ -585,10 +585,18 @@ function besideRules(d: AddDraft, monitors: Monitor[]): Beside[] {
   return d.spreads.map((_, i) => (d.held ? besideOf(rules[i] ?? [], monitors) : { kept: [], attached: [] }));
 }
 
-/** Per spread, the watch rules a held save keeps beside the holding's own and the ones it attaches,
- *  in words (`ruleWords`). Read from the `/monitors` the page already has. */
+/** An attached rule in words: "… is already set: attached to this holding", and "and switched back
+ *  on" where it was muted by hand — the service switches such a rule on with the holding, and leaves
+ *  one IT switched off as it is (#501, the owner's decision). */
+export function attachedWords(m: Monitor): string {
+  const on = !m.enabled && m.disabled_reason === "manual" ? " and switched back on" : "";
+  return `${ruleWords(m)} is already set: attached to this holding${on}`;
+}
+
+/** Per spread, the watch rules a held save keeps beside the holding's own (`ruleWords`) and the ones it
+ *  attaches (`attachedWords`), in words. Read from the `/monitors` the page already has. */
 export function keeps(d: AddDraft, monitors: Monitor[]): { kept: string[]; attached: string[] }[] {
-  return besideRules(d, monitors).map((b) => ({ kept: b.kept.map(ruleWords), attached: b.attached.map(ruleWords) }));
+  return besideRules(d, monitors).map((b) => ({ kept: b.kept.map(ruleWords), attached: b.attached.map(attachedWords) }));
 }
 
 /** A holding as the take-over reads one: its expiry and its legs, each with its quantity. */

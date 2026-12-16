@@ -1853,6 +1853,45 @@ describe("correcting a held leg's quantity (#359)", () => {
     ]);
   });
 
+  it("takes a watch rule kept beside it under its name with it, so the name keeps one structure (#501)", async () => {
+    start();
+    // the watch rule on the 1×3, then the 1×3 held beside it, under the same name
+    const watched = await body(await h.call("/spreads", json({ strike_date: EXPIRY, spreads: [{
+      name: "ratio", legs: TYPED, held: false, monitors: [{ threshold: 0.8 }],
+    }] })));
+    const kept = watched.monitors[0].id as string;
+    const id = await held();
+    // both ringing: a rule whose legs change is a new rule, unrung
+    ringing("ratio");
+    const answer = await body(await patch(id, { legs: MEANT }));
+    const legs = (mid: string) => JSON.parse((h.db.prepare("select legs from monitors where id = ?").get(mid) as { legs: string }).legs);
+    expect(legs(kept)).toEqual([
+      { sign: 1, option_type: "PUT", strike: 7100 }, { sign: -1, option_type: "PUT", strike: 7075, qty: 2 },
+    ]);
+    expect(h.db.prepare("select triggered, last_alarm_at, scope from monitors where id = ?").get(kept))
+      .toEqual({ triggered: 0, last_alarm_at: null, scope: null });
+    expect(answer.followed_monitors.map((m: { id: string }) => m.id)).toContain(kept);
+    expect(h.db.prepare("select count(*) n from monitor_positions where monitor_id = ?").get(kept)).toEqual({ n: 0 });
+    // a later combo under the name on the corrected legs is the same structure
+    const more = await h.call("/spreads", json({ strike_date: EXPIRY, spreads: [{
+      name: "ratio", legs: MEANT, held: false, monitors: [{ threshold: 3 }],
+    }] }));
+    expect(more.status, JSON.stringify(await body(more.clone()))).toBe(201);
+  });
+
+  it("leaves a watch rule under its name that never valued its old structure alone (#501)", async () => {
+    start();
+    const id = await held();
+    // a row from before a name meant one structure: the 1×1 under the holding's name
+    h.db.prepare(`insert into monitors (id, code, strike_date, option_type, strike, field, threshold, direction,
+      compare, legs, enabled, triggered, created_at) values ('w11', 'ratio', ?, 'CMB', 0, 'mid_price', 0.8,
+      'above', 'abs', '[{"sign":1,"option_type":"PUT","strike":7100},{"sign":-1,"option_type":"PUT","strike":7075}]',
+      1, 0, '2026-10-01 00:00:00.000000')`).run(EXPIRY);
+    await patch(id, { legs: MEANT });
+    expect(JSON.parse((h.db.prepare("select legs from monitors where id = 'w11'").get() as { legs: string }).legs))
+      .toEqual([{ sign: 1, option_type: "PUT", strike: 7100 }, { sign: -1, option_type: "PUT", strike: 7075 }]);
+  });
+
   it("takes its value rule with it, as a new rule: same name, the new quantities, unrung", async () => {
     start();
     const id = await held();

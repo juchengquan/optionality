@@ -64,6 +64,7 @@ from .db.values import new_id, to_sqlite_json
 from .hydrate import to_position
 from .monitors import (
     adopt_orphan_monitors,
+    edited_monitor,
     link_to_positions,
     name_taken_words,
     other_structure_named,
@@ -401,6 +402,13 @@ def _write(
             if there is not None:
                 if any(h["closed_on"] is None for h in positions_for_monitor(db, there["id"])):
                     raise _AttachRaced(f"monitor {there['id']} was attached to another holding after the checks")
+                # muted by hand, it is switched back on with the holding it now watches for; switched off by
+                # the service — quarantine, expiry, a holding's close — it stays off (#501, the owner's
+                # decision). Switched on as a PATCH switches one on (`edited_monitor`, #292)
+                if there["enabled"] == 0 and there["disabled_reason"] == "manual":
+                    update_monitor_fields(
+                        db, there["id"], edited_monitor(there, {"enabled": 1, "disabled_reason": None})
+                    )
                 links.append((there["id"], p.contracts, holding))
                 continue
             monitor = cast(

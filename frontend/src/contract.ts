@@ -18,7 +18,7 @@
 import { readNumber } from "./shared/numbers";
 import type { DraftPayoff, Monitor } from "./shared/api";
 import {
-  besideOf, contractCode, derivedName, type PlannedRule, ruleWords, takesOver, type HeldLegs, type OptionType,
+  attachedWords, besideOf, contractCode, derivedName, type PlannedRule, ruleWords, takesOver, type HeldLegs, type OptionType,
   type Side, type SpreadsBody,
 } from "./add";
 
@@ -196,7 +196,7 @@ export function refusalSpot(text: string): ContractSpot {
  *  nothing to them. Read from the `/monitors` the page has. */
 export function contractKeeps(d: ContractDraft, monitors: Monitor[]): { kept: string[]; attached: string[] } {
   const b = besideOf(plannedRule(d), monitors);
-  return { kept: b.kept.map(ruleWords), attached: b.attached.map(ruleWords) };
+  return { kept: b.kept.map(ruleWords), attached: b.attached.map(attachedWords) };
 }
 
 /** The rule a held contract makes, whole where its threshold reads, else only its (contract, field). */

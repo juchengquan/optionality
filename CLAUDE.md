@@ -926,13 +926,15 @@ through `typescript/package.json`'s `exports`. The library imports nothing from 
   holding) on a (code, field) it makes stays a watch rule — unlinked, its bell kept, still on after
   the holding closes — named by the form before the save ("Kept beside this holding's rules: …") and
   by the toast after; one set EXACTLY as a rule it makes is attached to the new holding as it is, bell
-  and all, rather than copied; an exact copy of another open holding's rule is a 409 asking for a
+  and all, rather than copied — switched back on if it was muted by hand (`manual`), left off if the
+  service switched it off; an exact copy of another open holding's rule is a 409 asking for a
   different threshold. Each new rule starts with its own bell. `adoptOrphanMonitors` skips a rule
   linked to no holding on a (code, field) a rule linked to an open holding watches — derived each
   time, no column — so the kept watch rule is adoptable again once that holding closes. A combo name
   means ONE structure (expiry, legs, signs and quantities): a new combo, a spread's value rule or a
   rename onto a name a combo of other legs uses is refused; PATCH renames one rule, the bot's
-  `/rename` every rule of the name. Lists are ordered `created_at, id` last, so a holding's OWN rule,
+  `/rename` every rule of the name; a quantity correction takes the watch combos under the holding's
+  name that valued its old structure to the new quantities too. Lists are ordered `created_at, id` last, so a holding's OWN rule,
   where it has two on a field, is its oldest. A holding that ends is CLOSED, not deleted (ADR 0022): kept with
   its samples, out of everything live (`openPositions` — the sweep, `/positions/values`, linking), its
   rules unlinked — handed first to any open holding still holding their contracts (a roll), and

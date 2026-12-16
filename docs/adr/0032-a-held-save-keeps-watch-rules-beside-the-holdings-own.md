@@ -38,7 +38,11 @@ to miss, and the deletion was the only one in the service a save made.
    that is a WATCH rule (linked to no open holding) is **attached** — linked to the new holding as it
    is, its bell kept, no copy made (Q8); an exact match another open holding owns is refused with 409,
    asking for a different threshold, so a rule is never linked to two holdings that way (Q16). No
-   bell is carried over: a new rule starts with its own (Q9). The answer drops `replaced` (Q10).
+   bell is carried over: a new rule starts with its own (Q9). The answer drops `replaced` (Q10). An
+   attached watch rule that was **muted by hand** (`disabled_reason` `manual`) is switched back on
+   with the holding, as a PATCH switches one on (`editedMonitor`); one the **service** switched off —
+   quarantine, expiry, a holding's close — stays off (owner, 2026-12-16, review of #502). The form says
+   which: "… is already set: attached to this holding and switched back on".
 4. **Adoption leaves a watch rule beside a holding's own alone.** `adoptOrphanMonitors` does not link
    an unlinked rule when a rule on the same (code, field) is linked to an open holding — worked out
    from the links as they stand before any is linked, each time, with no column. Once that holding
@@ -56,7 +60,14 @@ to miss, and the deletion was the only one in the service a save made.
    what it ordered by before, so where a holding has two rules on one field the oldest reads first:
    the page's `ownRule` takes it, and `/monitors/{id}/samples` draws the oldest price rule's
    threshold (Q14).
-8. **The page says "kept".** The add form's "Replaces the watch rules: …" becomes
+8. **A quantity correction keeps a name on one structure** (owner, 2026-12-16, review of #502).
+   Correcting a holding's leg quantities (`PATCH /positions/{id}`, #359) also takes every WATCH combo
+   rule under the holding's name — linked to nothing — that valued exactly its OLD structure (expiry,
+   signs, quantities) to the new quantities, unrung, as the holding's own value rule is; it is named
+   among the answer's `followed_monitors`. Without it, a watch rule kept beside the holding would go on
+   valuing the mistyped structure under the name, and every later combo under that name would be
+   refused.
+9. **The page says "kept".** The add form's "Replaces the watch rules: …" becomes
    "Kept beside this holding's rules: … — still watch rules."; an exact match goes under
    "Also links to this holding: …" as "… is already set: attached to this holding"; the toast reads
    what was kept and linked back from `/monitors` after the save (Q10).
@@ -72,5 +83,7 @@ to miss, and the deletion was the only one in the service a save made.
   write to the live book, the owner's call after deploy.
 - Every alarm of a contract that carries two rules on a field is sent per rule, as each is its own
   rule; only an exact copy, which would say the same thing twice, is refused.
-- An exact-match watch rule that was switched off is attached as it is — still off — since it is
-  linked rather than remade.
+- **Kept as built** (owner, 2026-12-16): closing a holding whose rule is on a (code, field) where
+  another open holding already has its own rule switches that rule off (`holding-closed`) rather than
+  handing it on — the other holding has its own; and a held save under ANOTHER name adopts a watch
+  rule on the same legs, as before, the form saying so under "Also links to this holding".

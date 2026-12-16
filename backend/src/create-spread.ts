@@ -45,7 +45,7 @@ import { toSqlDatetime } from "./db/time.ts";
 import { newId, toSqliteJson } from "./db/values.ts";
 import { toPosition } from "./hydrate.ts";
 import {
-  adoptOrphanMonitors, linkToPositions, nameTakenWords, otherStructureNamed, rowShort, sameRuleWords,
+  adoptOrphanMonitors, editedMonitor, linkToPositions, nameTakenWords, otherStructureNamed, rowShort, sameRuleWords,
 } from "./monitors.ts";
 import {
   DEFAULT_COMBO_FIELD, DEFAULT_COMPARE, DEFAULT_DIRECTION, DEFAULT_SINGLE_FIELD, thresholdError,
@@ -361,6 +361,12 @@ function write(
       if (there) {
         if (positionsForMonitor(db, there.id).some((h) => h.closed_on === null)) {
           throw new AttachRaced(`monitor ${there.id} was attached to another holding after the checks`);
+        }
+        // muted by hand, it is switched back on with the holding it now watches for; switched off by
+        // the service — quarantine, expiry, a holding's close — it stays off (#501, the owner's
+        // decision). Switched on as a PATCH switches one on (`editedMonitor`, #292)
+        if (there.enabled === 0 && there.disabled_reason === "manual") {
+          updateMonitorFields(db, there.id, editedMonitor(there, { enabled: 1, disabled_reason: null }));
         }
         links.push({ monitorId: there.id, contracts: p.contracts, holding });
         continue;

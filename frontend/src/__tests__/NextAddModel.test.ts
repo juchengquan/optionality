@@ -467,8 +467,15 @@ describe("the watch rules a held spread keeps beside its own, or attaches (#501)
     const body = spreadsBody(d) as { body: { spreads: { monitors: { option_type?: string; threshold: number }[] }[] } };
     const at = body.body.spreads[0]!.monitors.find((m) => m.option_type)!.threshold;
     expect(keeps(d, [value, { ...delta, threshold: at }])[0]).toEqual({
-      kept: ["20261218_P7150_P7100 |value| ≥ 1.80"], attached: [`7150 put |Δ| ≥ ${at.toFixed(2)}`],
+      kept: ["20261218_P7150_P7100 |value| ≥ 1.80"],
+      attached: [`7150 put |Δ| ≥ ${at.toFixed(2)} is already set: attached to this holding`],
     });
+    // muted by hand, it is switched back on; switched off by the service, it is not (#501)
+    const muted = { ...delta, threshold: at, enabled: false, disabled_reason: "manual" };
+    expect(keeps(d, [muted])[0]!.attached)
+      .toEqual([`7150 put |Δ| ≥ ${at.toFixed(2)} is already set: attached to this holding and switched back on`]);
+    expect(keeps(d, [{ ...muted, disabled_reason: "no-figure" }])[0]!.attached)
+      .toEqual([`7150 put |Δ| ≥ ${at.toFixed(2)} is already set: attached to this holding`]);
     // the same threshold the other way is another rule, kept
     expect(keeps(d, [{ ...delta, threshold: at, direction: "below" }])[0]!.attached).toEqual([]);
   });

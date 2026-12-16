@@ -7,9 +7,6 @@
 import type { Monitor } from "./shared/api";
 import { ruleWords } from "./add";
 
-/** "… is already set: attached to this holding" — one exact match, in words (#501). */
-export const attachedWords = (rule: string) => `${rule} is already set: attached to this holding`;
-
 /** "Kept beside this holding's rules: … — still watch rules." */
 export const keptWords = (rules: readonly string[]) =>
   `Kept beside this holding's rules: ${rules.join(", ")} — still watch rules.`;
@@ -18,14 +15,14 @@ export function TakeOver({ held, kept, attached, taking }: {
   held: boolean;
   /** in words */
   kept: string[];
-  /** in words */
+  /** in words, each its whole line (`add.ts`'s `attachedWords`) */
   attached: string[];
   /** null where the holdings are not read, so what is taken over cannot be said yet */
   taking: Monitor[] | null;
 }) {
   if (!held) return null;
   const links = [
-    ...attached.map(attachedWords),
+    ...attached,
     ...(taking !== null && taking.length > 0
       ? [`${taking.map(ruleWords).join(", ")} — kept as they are; edit or delete them after`] : []),
   ];

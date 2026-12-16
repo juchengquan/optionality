@@ -175,7 +175,7 @@ describe("the watch rule a held contract keeps beside its own, or attaches (#501
 
   it("is named as attached when the rule typed is it exactly", () => {
     expect(contractKeeps(put({ held: true, threshold: "0.15" }), [watching]))
-      .toEqual({ kept: [], attached: ["7150 put |Δ| ≥ 0.15"] });
+      .toEqual({ kept: [], attached: ["7150 put |Δ| ≥ 0.15 is already set: attached to this holding"] });
   });
 
   it("is nothing when watched, on another field, owned by a holding, or with no rule", () => {

@@ -2139,6 +2139,43 @@ export const HTTP: readonly HttpInput[] = [
     }),
   },
   {
+    // #501: a watch rule kept beside the holding under its name, on the mistyped 1×3, takes the
+    // corrected quantities with the holding's own value rule, unrung and still a watch rule, so the
+    // name keeps meaning one structure (the owner's decision on #502's review)
+    name: "PATCH /positions/{id} corrects a held 1×3 to a 1×2, and the watch rule kept beside it under its name follows",
+    world: world({
+      tables: {
+        ...typed13,
+        monitors: [...typed13.monitors, combo({
+          id: "mon-watch", code: "dec-ratio", threshold: 0.8, triggered: 1, last_alarm_at: "2026-11-09 14:00:00.000000",
+          legs: [{ sign: 1, option_type: "PUT", strike: 6400 }, { sign: -1, option_type: "PUT", strike: 6350, qty: 3 }],
+        })],
+      },
+    }),
+    request: request("PATCH", "/positions/pos-ratio", {
+      legs: [
+        { side: "short", option_type: "PUT", strike: 6350, qty: 2 }, { side: "long", option_type: "PUT", strike: 6400 },
+      ],
+    }),
+  },
+  {
+    // ...after which a combo under the name on the corrected legs is that one structure again
+    name: "POST /spreads watches a corrected holding's structure under its name beside its rules",
+    world: world({
+      tables: {
+        ...ratioHeld,
+        monitors: [...ratioHeld.monitors, combo({
+          id: "mon-watch", code: "dec-ratio", threshold: 0.8,
+          legs: [{ sign: 1, option_type: "PUT", strike: 6400 }, { sign: -1, option_type: "PUT", strike: 6350, qty: 2 }],
+        })],
+      },
+      provider: { quotes: BOOK },
+    }),
+    request: request("POST", "/spreads", {
+      strike_date: EXPIRY, spreads: [{ ...RATIO, held: false, entry: undefined, opened_at: undefined, monitors: [{ threshold: 3 }] }],
+    }),
+  },
+  {
     // a rule that valued other quantities is not re-quantified; it is given the scope it now has
     name: "PATCH /positions/{id} corrects a held 1×2 to a 1×1, and a 1×1 rule on it becomes all of it",
     world: world({
@@ -2420,6 +2457,25 @@ export const HTTP: readonly HttpInput[] = [
     name: "POST /spreads attaches a ringing watch rule set exactly as the holding's own, its bell kept",
     world: world({
       tables: { monitors: [ringing({ ...WATCHING_PUTS[1]!, threshold: 0.3 })] },
+      provider: { quotes: BOOK },
+    }),
+    request: request("POST", "/spreads", { strike_date: EXPIRY, spreads: [ONE_PUT] }),
+  },
+  {
+    // the exact watch rule was MUTED BY HAND: attached, it is switched back on with the holding (#501,
+    // the owner's decision), as a PATCH switches one on
+    name: "POST /spreads attaches a watch rule muted by hand set exactly as the holding's own, switching it on",
+    world: world({
+      tables: { monitors: [{ ...WATCHING_PUTS[1]!, threshold: 0.3, enabled: 0, disabled_reason: "manual" }] },
+      provider: { quotes: BOOK },
+    }),
+    request: request("POST", "/spreads", { strike_date: EXPIRY, spreads: [ONE_PUT] }),
+  },
+  {
+    // ...one the SERVICE switched off — here quarantined for a figure that never came — stays off
+    name: "POST /spreads attaches a watch rule the service switched off set exactly as the holding's own, still off",
+    world: world({
+      tables: { monitors: [{ ...WATCHING_PUTS[1]!, threshold: 0.3, enabled: 0, disabled_reason: "no-figure" }] },
       provider: { quotes: BOOK },
     }),
     request: request("POST", "/spreads", { strike_date: EXPIRY, spreads: [ONE_PUT] }),

@@ -231,7 +231,8 @@ describe("Record as held (#408)", () => {
       const monitors: Monitor[] = MONITORS.map((m) => m.id === LONE.id
         ? { ...m, code: LONE.code, option_type: "CALL", strike: 8000, field: LONE.field, threshold: LONE.threshold, positions: [] } : m);
       const d = { ...contractFromWatch(rule, TODAY, [])!, side: "long" as const, entry: "5.2", contracts: "2" };
-      expect(contractKeeps(d, monitors)).toEqual({ kept: [], attached: ["8000 call |Δ| ≥ 0.10"] });
+      expect(contractKeeps(d, monitors))
+        .toEqual({ kept: [], attached: ["8000 call |Δ| ≥ 0.10 is already set: attached to this holding"] });
       const out = contractBody(d, TODAY);
       expect(out).toEqual({
         body: {

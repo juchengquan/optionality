@@ -625,6 +625,21 @@ describe("a held spread beside the rules already there: it deletes nothing (#501
     expect(linksOf(other)).toEqual([[], null]);
   });
 
+  it("switches an attached watch rule back on where it was muted by hand, and leaves one the service switched off (#501)", async () => {
+    start();
+    const watched = await watch([{ threshold: 3 }, { option_type: "PUT", strike: 7150, threshold: 0.3 }]);
+    const [value, delta] = watched.monitors.map((m: { id: string }) => m.id) as [string, string];
+    h.db.prepare("update monitors set enabled = 0, disabled_reason = 'manual' where id = ?").run(value);
+    h.db.prepare("update monitors set enabled = 0, disabled_reason = 'no-figure' where id = ?").run(delta);
+    const added = await created(await post({ strike_date: EXPIRY, spreads: [heldSpread("p", PUTS, 1.5, { option_type: "PUT", strike: 7150 })] }));
+    const id = added.positions[0].id as string;
+    expect(added.monitors).toEqual([]);
+    expect(linksOf(value)[0]).toEqual([id]);
+    expect(linksOf(delta)[0]).toEqual([id]);
+    expect(rule(value)).toMatchObject({ enabled: 1, disabled_reason: null });
+    expect(rule(delta)).toMatchObject({ enabled: 0, disabled_reason: "no-figure" });
+  });
+
   it("adopts a watch rule on a field the holding makes no rule on, as before", async () => {
     start();
     const watched = await watch([{ threshold: 1.8 }, { option_type: "PUT", strike: 7150, threshold: 0.15 }]);
