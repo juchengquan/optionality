@@ -10,11 +10,17 @@
  *       (`MAX_PROBE_LEGS`), a spread that would record nothing, a watched spread carrying a
  *       holding's figures, a rule on a leg the spread does not have, a threshold the rule
  *       refuses, a combo field that does not add up, a name or a rule given twice;
- *    2. the database: a holding of that name, a Monitor on that (code, field) already there;
+ *    2. the database: a holding of that name, a combo name already meaning other legs, an exact copy
+ *       of a rule already there — or, for a HELD spread, an exact copy of a WATCH rule, which it
+ *       attaches rather than copies (#501);
  *    3. ONE probe of every leg of every spread, deduplicated — strict as POST /positions and
  *       POST /monitors are, so one Contract the Provider refuses refuses the whole request;
  *    4. one transaction: the holdings, then the Monitors, each linked to what holds its Contracts,
  *       then any older rule the new holdings now cover is adopted, as POST /positions does.
+ *
+ *  It deletes nothing (#501, ADR 0032, retiring #322's replacement): a held spread's rules are made
+ *  BESIDE any rule already on what it watches, a watch rule staying a watch rule, unadopted, and
+ *  surviving the holding's close.
  *
  *  It never trades. The only call that leaves the machine is the bounded market-data probe the
  *  two older routes already make (CLAUDE.md's invariants).
@@ -31,14 +37,16 @@ import { positionsHolding } from "optionality/domain/position";
 import { type QuoteFetcher, verifyContracts } from "optionality/quotes";
 import { atomic } from "./db/open.ts";
 import {
-  clearMonitorLinks, deleteMonitorRow, findMonitorByCodeField, findPositionByName, insertMonitor,
-  insertPosition, linkMonitorToPositions, positionsForMonitor, updateMonitorFields,
+  findPositionByName, findSameRule, insertMonitor, insertPosition, linkMonitorToPositions,
+  positionsForMonitor, updateMonitorFields,
 } from "./db/queries/index.ts";
 import type { MonitorRow, PositionRow } from "./db/rows.ts";
 import { toSqlDatetime } from "./db/time.ts";
 import { newId, toSqliteJson } from "./db/values.ts";
 import { toPosition } from "./hydrate.ts";
-import { adoptOrphanMonitors, editedMonitor, linkToPositions } from "./monitors.ts";
+import {
+  adoptOrphanMonitors, linkToPositions, nameTakenWords, otherStructureNamed, rowShort, sameRuleWords,
+} from "./monitors.ts";
 import {
   DEFAULT_COMBO_FIELD, DEFAULT_COMPARE, DEFAULT_DIRECTION, DEFAULT_SINGLE_FIELD, thresholdError,
 } from "./schemas/monitor.ts";
@@ -90,12 +98,12 @@ export interface SpreadFault {
   message: string;
 }
 
-/** What was added, by id: the page reads the book again rather than trusting an echo of it. And
- *  the watch rules a held spread replaced, which the form names before the save and after it. */
+/** What was added, by id: the page reads the book again rather than trusting an echo of it. A watch
+ *  rule a held spread attached rather than copied (#501) was not added, and is read back from
+ *  `/monitors`, linked to the holding. */
 export interface Added {
   positions: { id: string; name: string }[];
   monitors: { id: string; code: string; field: string }[];
-  replaced: { id: string; code: string; field: string }[];
 }
 
 export function isSpreadFault(result: Added | SpreadFault): result is SpreadFault {
@@ -172,34 +180,46 @@ function plan(
   };
 }
 
-/** Step 2, the database: the first clash it finds, or the watch rules a HELD spread replaces.
+/** Step 2, the database: the first clash it finds, or the WATCH rules a held spread attaches.
  *
- *  A planned Monitor whose (code, field) is already taken is a 409 — unless the spread is held and
- *  the rule in the way is linked to no holding: a WATCH rule on the candidate the owner has now
- *  sold, which the holding's own rule replaces (owner's decision, #322). One another holding owns
- *  is still a 409, and a watched spread never replaces anything. `replacing: false` asks for the
- *  409 alone, which is how a clash the write itself ran into is answered. */
+ *  Only an exact copy clashes (#501): a planned rule with the same code, field, direction, compare
+ *  and threshold as one already there. Anything else is made beside what is there, a watch rule's
+ *  or another holding's alike. The exact copy is a 409 — unless the spread is held and the rule is
+ *  linked to no open holding: a WATCH rule already set on what the owner has now sold, which is
+ *  linked to the new holding as it is, its bell kept, rather than made twice. One another open
+ *  holding owns is refused, asking for another threshold: a rule is never linked to two holdings
+ *  that way. And a combo name means one structure: a spread named as a combo of other legs is
+ *  refused. `attaching: false` asks for the 409 alone, which is how a clash the write itself ran
+ *  into is answered. */
 function inTheWay(
-  db: DatabaseSync, spreads: Spread[], planned: Planned[][], replacing: boolean,
-): MonitorRow[] | SpreadFault {
+  db: DatabaseSync, spreads: Spread[], planned: Planned[][], attaching: boolean,
+): Map<Planned, MonitorRow> | SpreadFault {
   for (const spread of spreads) {
     if (spread.held && findPositionByName(db, spread.name)) {
       return refuse(`position '${spread.name}' already exists`, 409);
     }
   }
-  const replaced: MonitorRow[] = [];
+  const attached = new Map<Planned, MonitorRow>();
   for (const [i, spread] of spreads.entries()) {
     for (const p of planned[i]!) {
-      const there = findMonitorByCodeField(db, p.code, p.field);
-      if (!there) continue;
-      const watching = positionsForMonitor(db, there.id).every((h) => h.closed_on !== null);
-      if (!(replacing && spread.held && watching)) {
-        return refuse(`monitor for (${p.code}, ${p.field}) already exists`, 409);
+      if (p.columns.legs && otherStructureNamed(db, p.code, p.columns as MonitorRow)) {
+        return refuse(nameTakenWords(p.code), 409);
       }
-      replaced.push(there);
+      const there = findSameRule(db, p.columns as MonitorRow);
+      if (!there) continue;
+      const owner = positionsForMonitor(db, there.id).find((h) => h.closed_on === null);
+      if (owner) {
+        return refuse(
+          `holding '${owner.name}' already has the rule ${rowShort(there)} on (${p.code}, ${p.field}): `
+            + "give this one a different threshold",
+          409,
+        );
+      }
+      if (!(attaching && spread.held)) return refuse(sameRuleWords(there), 409);
+      attached.set(p, there);
     }
   }
-  return replaced;
+  return attached;
 }
 
 /** Two legs on one contract: a typo, or a leg that cancels itself. Held twice over is ONE leg with a
@@ -228,20 +248,6 @@ export function twiceOverWords(
 function twiceOver(spread: Spread): SpreadFault | null {
   const words = twiceOverWords(`'${spread.name}'`, spread.legs);
   return words === null ? null : refuse(words);
-}
-
-/** What a watch rule's alarm leaves the holding's rule that replaces it (#336): its state — the bell,
- *  when it last sent, the figure it last read — where the new rule watches the same figure the same
- *  way, as a PATCH moving the threshold alone keeps it (#292); nothing where it watches another way
- *  or the watch rule was off, as such a PATCH would forget it. One rule, `editedMonitor`'s, so the
- *  two doors cannot disagree. Remade fresh, a ringing rule would send "crossed" again next sweep. */
-function carriedAlarm(was: MonitorRow | undefined, now: MonitorRow): Partial<MonitorRow> {
-  if (!was) return {};
-  const edited = editedMonitor(was, {
-    field: now.field, direction: now.direction, compare: now.compare, threshold: now.threshold, enabled: now.enabled,
-  });
-  if (edited.triggered !== undefined) return {};
-  return { triggered: was.triggered, last_alarm_at: was.last_alarm_at, last_value: was.last_value };
 }
 
 const isUniqueClash = (err: unknown) => err instanceof Error && /UNIQUE constraint failed/.test(err.message);
@@ -277,7 +283,9 @@ export async function createSpreads(deps: SpreadDeps, input: SpreadsInput): Prom
     for (const [i, m] of spread.monitors.entries()) {
       const p = plan(date, spread, m, i);
       if ("status" in p) return p;
-      const key = `${p.code}\u0000${p.field}`;
+      // an exact copy only: two rules on one field, an entry signal and a stop, are two rules (#501)
+      const c = p.columns;
+      const key = [p.code, p.field, c.direction, c.compare, c.threshold].join("\u0000");
       if (watched.has(key)) return refuse(`the monitor for (${p.code}, ${p.field}) is given twice`);
       watched.add(key);
       mine.push(p);
@@ -286,8 +294,8 @@ export async function createSpreads(deps: SpreadDeps, input: SpreadsInput): Prom
   }
 
   // 2. the database
-  const replacing = inTheWay(db, input.spreads, planned, true);
-  if ("status" in replacing) return replacing;
+  const attaching = inTheWay(db, input.spreads, planned, true);
+  if ("status" in attaching) return attaching;
 
   // 3. one probe, last: the one step that leaves the machine
   const codes = [...new Set(input.spreads.flatMap((s) =>
@@ -299,7 +307,7 @@ export async function createSpreads(deps: SpreadDeps, input: SpreadsInput): Prom
   const id = deps.newId ?? newId;
   const createdAt = toSqlDatetime(deps.now());
   try {
-    return await atomic(db, () => write(db, input, planned, replacing, id, createdAt));
+    return await atomic(db, () => write(db, input, planned, attaching, id, createdAt));
   } catch (err) {
     // Something got in after the checks — a second save of the same spread, landing between this
     // one's checks and its transaction. The transaction is rolled back, and the clash is answered
@@ -312,20 +320,11 @@ export async function createSpreads(deps: SpreadDeps, input: SpreadsInput): Prom
 }
 
 function write(
-  db: DatabaseSync, input: SpreadsInput, planned: Planned[][], replacing: MonitorRow[],
+  db: DatabaseSync, input: SpreadsInput, planned: Planned[][], attaching: Map<Planned, MonitorRow>,
   id: () => string, createdAt: string,
 ): Added {
   const date = input.strike_date;
-  const added: Added = {
-    positions: [], monitors: [],
-    replaced: replacing.map((m) => ({ id: m.id, code: m.code, field: m.field })),
-  };
-  // the watch rules a held spread replaces go first, so their (code, field) is free: a deletion the
-  // owner asked for by saving, not one the service decided on (CLAUDE.md's retention invariant)
-  for (const m of replacing) {
-    clearMonitorLinks(db, m.id);
-    deleteMonitorRow(db, m.id);
-  }
+  const added: Added = { positions: [], monitors: [] };
   const links: { monitorId: string; contracts: string[]; holding: PositionRow | null }[] = [];
   for (const [i, spread] of input.spreads.entries()) {
     let holding: PositionRow | null = null;
@@ -351,13 +350,18 @@ function write(
       added.positions.push({ id: holding.id, name: holding.name });
     }
     for (const p of planned[i]!) {
+      // a watch rule already set exactly so is the holding's as it is, its bell kept (#501)
+      const there = attaching.get(p);
+      if (there) {
+        links.push({ monitorId: there.id, contracts: p.contracts, holding });
+        continue;
+      }
       const row = {
         id: id(), code: "", strike_date: "", option_type: "", strike: 0, field: "", threshold: 0,
         direction: DEFAULT_DIRECTION, compare: DEFAULT_COMPARE, legs: null, scope: null,
         enabled: 1, disabled_reason: null, triggered: 0, last_value: null, last_checked_at: null,
         last_alarm_at: null, created_at: createdAt, ...p.columns,
       } as MonitorRow;
-      Object.assign(row, carriedAlarm(replacing.find((m) => m.code === p.code && m.field === p.field), row));
       insertMonitor(db, row);
       added.monitors.push({ id: row.id, code: p.code, field: p.field });
       links.push({ monitorId: row.id, contracts: p.contracts, holding });
@@ -378,7 +382,8 @@ function write(
       linkToPositions(db, monitorId, contracts);
     }
   }
-  // and a rule set before these holdings were recorded is adopted by them, as POST /positions does
+  // and a rule set before these holdings were recorded is adopted by them, as POST /positions does —
+  // all but a watch rule beside one of their own (#501), which stays a watch rule
   adoptOrphanMonitors(db);
   return added;
 }

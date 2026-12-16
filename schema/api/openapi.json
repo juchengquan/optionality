@@ -4936,34 +4936,11 @@
                           "field"
                         ]
                       }
-                    },
-                    "replaced": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "id": {
-                            "type": "string"
-                          },
-                          "code": {
-                            "type": "string"
-                          },
-                          "field": {
-                            "type": "string"
-                          }
-                        },
-                        "required": [
-                          "id",
-                          "code",
-                          "field"
-                        ]
-                      }
                     }
                   },
                   "required": [
                     "positions",
-                    "monitors",
-                    "replaced"
+                    "monitors"
                   ]
                 }
               }

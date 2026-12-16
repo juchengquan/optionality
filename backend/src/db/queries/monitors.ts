@@ -10,12 +10,15 @@ import type { MonitorRow } from "../rows.ts";
 import { insertRow, row, rows, updateFields } from "./sql.ts";
 
 /** The watchlist's order: expiry groups, combos before single legs, then calls before puts, then
- *  strike. `legs is null` is 0 for a combo and 1 for a single leg, so ascending puts the combos
- *  first — which is what the dashboard shows and what the bot's tables print.
+ *  strike, then the oldest rule first (`created_at`, then `id`). `legs is null` is 0 for a combo
+ *  and 1 for a single leg, so ascending puts the combos first — which is what the dashboard shows
+ *  and what the bot's tables print.
  *
- *  Two combos in the same expiry have no defined order between them, here or in the Python: both
- *  carry option_type 'CMB' and strike 0. */
-const WATCHLIST_ORDER = "order by strike_date, legs is null, option_type, strike";
+ *  The last two keys make it total (#501): one contract may carry several rules on a field, and
+ *  where a holding has two, its OWN rule is the oldest — the one a list reads first, here and in
+ *  the Python. Two combos in one expiry were in no defined order before, both carrying option_type
+ *  'CMB' and strike 0; they are now in the order they were made. */
+const WATCHLIST_ORDER = "order by strike_date, legs is null, option_type, strike, created_at, id";
 
 export function listMonitors(db: DatabaseSync): MonitorRow[] {
   return rows<MonitorRow>(db, `select * from monitors ${WATCHLIST_ORDER}`);
@@ -34,16 +37,21 @@ export function findMonitor(db: DatabaseSync, id: string): MonitorRow | undefine
   return row<MonitorRow>(db, "select * from monitors where id = ?", id);
 }
 
-/** The (code, field) pair is unique. `exceptId` is for an update, which must not conflict with
- *  itself. */
-export function findMonitorByCodeField(
-  db: DatabaseSync, code: string, field: string, exceptId?: string,
-): MonitorRow | undefined {
-  return exceptId
-    ? row<MonitorRow>(
-      db, "select * from monitors where code = ? and field = ? and id != ?", code, field, exceptId,
-    )
-    : row<MonitorRow>(db, "select * from monitors where code = ? and field = ?", code, field);
+/** What makes two rules the SAME rule (`uq_monitor_rule`, #501): what it is named by and watches,
+ *  and how it compares. A (code, field) may carry several rules — an entry signal and a stop, a
+ *  watch rule beside a holding's own — and only an exact copy is refused, since it would send every
+ *  alarm twice. */
+export type RuleKey = Pick<MonitorRow, "code" | "field" | "direction" | "compare" | "threshold">;
+
+/** The rule `key` would copy exactly, if there is one. `exceptId` is for an update, which must not
+ *  clash with itself. */
+export function findSameRule(db: DatabaseSync, key: RuleKey, exceptId?: string): MonitorRow | undefined {
+  return row<MonitorRow>(
+    db,
+    `select * from monitors where code = ? and field = ? and direction = ? and compare = ?
+     and threshold = ? and id != ?`,
+    key.code, key.field, key.direction, key.compare, key.threshold, exceptId ?? "",
+  );
 }
 
 export function insertMonitor(db: DatabaseSync, value: MonitorRow): MonitorRow {
@@ -107,9 +115,15 @@ export function findMonitorsByIdentifier(
     clauses.push("code = ?");
     params.push(expandedCode);
   }
-  return rows<MonitorRow>(db, `select * from monitors where ${clauses.join(" or ")}`, ...params);
+  return rows<MonitorRow>(
+    db, `select * from monitors where ${clauses.join(" or ")} order by created_at, id`, ...params,
+  );
 }
 
-export function findComboByName(db: DatabaseSync, name: string): MonitorRow | undefined {
-  return row<MonitorRow>(db, "select * from monitors where code = ? and legs is not null", name);
+/** Every combo rule of a name, oldest first. A combo name means ONE structure (#501), so these share
+ *  their legs; they differ in what they watch or how. */
+export function combosNamed(db: DatabaseSync, name: string): MonitorRow[] {
+  return rows<MonitorRow>(
+    db, "select * from monitors where code = ? and legs is not null order by created_at, id", name,
+  );
 }

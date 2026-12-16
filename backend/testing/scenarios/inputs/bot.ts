@@ -260,9 +260,21 @@ export const BOT: readonly BotInput[] = [
     update: message("/watch 2026-12-18 CALL 7300"),
   },
   {
-    name: "/watch refuses a rule already there without asking the Provider",
+    // only an exact copy is refused (#501), and before the Provider is asked
+    name: "/watch refuses an exact copy of a rule already there without asking the Provider",
+    world: world({ tables: held, provider: { quotes: BOOK } }),
+    update: message("/watch 2026-12-18 CALL 7300 0.3"),
+  },
+  {
+    name: "/watch adds a second rule on a field a rule already watches",
     world: world({ tables: held, provider: { quotes: BOOK } }),
     update: message("/watch 2026-12-18 CALL 7300 0.35"),
+  },
+  {
+    // a combo name means one structure (#501)
+    name: "/watchcombo refuses a name already meaning other legs",
+    world: world({ tables: held, provider: { quotes: BOOK } }),
+    update: message("/watchcombo dec-calls 2026-12-18 -P6400 +P6350 4"),
   },
   {
     name: "/watch refuses a contract the Provider does not know",
@@ -354,6 +366,18 @@ export const BOT: readonly BotInput[] = [
     update: message("/threshold 20261218 C7300 0.35"),
   },
   {
+    // two rules on one field of one contract (#501): each listed by its id prefix and short form
+    name: "/threshold refuses to guess between rules on one contract, listing each",
+    world: world({ tables: { ...held, monitors: [...held.monitors, monitor({ id: "mon-3", threshold: 0.15 })] } }),
+    update: message("/threshold 261218 C7300 0.2"),
+  },
+  {
+    // ...and takes the id prefix
+    name: "/threshold names one rule by its id prefix",
+    world: world({ tables: { ...held, monitors: [...held.monitors, monitor({ id: "mon-3", threshold: 0.15 })] } }),
+    update: message("/threshold mon-3 0.2"),
+  },
+  {
     name: "/threshold refuses a zero threshold",
     world: world({ tables: held }),
     update: message("/threshold dec-calls 0"),
@@ -364,11 +388,29 @@ export const BOT: readonly BotInput[] = [
     update: message("/rename dec-calls dec-call-spread"),
   },
   {
-    name: "/rename refuses a name already taken",
+    // a combo name means one structure (#501): `dec-wing` is the put spread's
+    name: "/rename refuses a name meaning other legs",
     world: world({
-      tables: { ...held, monitors: [...held.monitors, combo({ id: "mon-3", code: "dec-wing" })] },
+      tables: {
+        ...held,
+        monitors: [...held.monitors, combo({
+          id: "mon-3", code: "dec-wing",
+          legs: [{ sign: -1, option_type: "PUT", strike: 6400 }, { sign: 1, option_type: "PUT", strike: 6350 }],
+        })],
+      },
     }),
     update: message("/rename dec-calls dec-wing"),
+  },
+  {
+    // every rule under the old name moves together: the stop and the entry signal on one spread
+    name: "/rename moves every rule of the combo",
+    world: world({
+      tables: {
+        ...held,
+        monitors: [...held.monitors, combo({ id: "mon-3", threshold: -2, direction: "below", compare: "signed" })],
+      },
+    }),
+    update: message("/rename dec-calls dec-call-spread"),
   },
   {
     name: "/snapshot quotes a contract nothing watches",

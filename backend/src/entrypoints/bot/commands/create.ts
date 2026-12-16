@@ -9,6 +9,8 @@
 import { type BotContext, type Command, creating, requireNumber } from "./context.ts";
 import { buildSpxCode, normalizeStrikeDate } from "optionality/domain/contract";
 import { type CreateFault, createComboMonitor, createSingleMonitor, isFault } from "../../../create-monitor.ts";
+import type { MonitorRow } from "../../../db/rows.ts";
+import { rowShort } from "../../../monitors.ts";
 import { ruleText, thresholdError } from "../format.ts";
 
 const LEG_TOKEN = /^([+-])([CP])(\d+(?:\.\d+)?)$/;
@@ -32,10 +34,19 @@ function modifiers(extras: string[], defaultField: string) {
 /** A refusal, in the bot's own words. The route answers the same faults with statuses, and the
  *  wording here is deliberately longer: it is read without the form that produced it. */
 function say(fault: CreateFault): string {
-  if (fault.kind === "duplicate") return `Already watching ${fault.code} (${fault.field}).`;
+  if (fault.kind === "duplicate") return alreadyWatching(fault.there);
+  if (fault.kind === "name-taken") return nameTaken(fault.name);
   if (fault.kind === "threshold") return thresholdError(fault.compare, fault.threshold)!;
   return fault.message;
 }
+
+/** An exact copy refused (#501), naming the rule already there: a second rule on one field is made,
+ *  and only a copy, which would send every alarm twice, is not. */
+export const alreadyWatching = (there: MonitorRow) =>
+  `Already watching ${there.code} (${there.field}): ${rowShort(there)}.`;
+
+/** A combo name means one structure (#501). */
+export const nameTaken = (name: string) => `'${name}' already names a combo with other legs.`;
 
 export const watch: Command = async (ctx: BotContext, args) => {
   const usage = "Usage: /watch <YYYY-MM-DD> <CALL|PUT> <strike> <threshold> [field] [above|below]";

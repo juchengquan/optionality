@@ -1,5 +1,5 @@
 {
-  "name": "POST /spreads starts the alarm afresh where the holding's rule watches another way",
+  "name": "POST /spreads keeps the watch rules beside a held spread's own, with their bells",
   "world": {
     "clock": "2026-11-09T15:00:00.000Z",
     "settings": {
@@ -101,6 +101,37 @@
           "last_checked_at": null,
           "last_alarm_at": "2026-11-09 14:45:00.000000",
           "created_at": "2026-11-02 14:30:00.000000"
+        },
+        {
+          "id": "mon-watch-value",
+          "code": "dec-puts",
+          "strike_date": "2026-12-18",
+          "option_type": "CMB",
+          "strike": 0,
+          "field": "mid_price",
+          "threshold": 2.5,
+          "direction": "above",
+          "compare": "abs",
+          "legs": [
+            {
+              "sign": -1,
+              "option_type": "PUT",
+              "strike": 6400
+            },
+            {
+              "sign": 1,
+              "option_type": "PUT",
+              "strike": 6350
+            }
+          ],
+          "scope": null,
+          "enabled": 1,
+          "disabled_reason": null,
+          "triggered": 1,
+          "last_value": -0.21,
+          "last_checked_at": null,
+          "last_alarm_at": "2026-11-09 14:45:00.000000",
+          "created_at": "2026-11-02 14:30:00.000000"
         }
       ],
       "monitor_positions": [],
@@ -120,26 +151,30 @@
       "strike_date": "2026-12-18",
       "spreads": [
         {
-          "name": "1218_P6400",
+          "name": "dec-puts",
           "held": true,
-          "entry": 4.5,
-          "contracts": 1,
+          "entry": 2.25,
           "opened_at": "2026-11-06",
           "legs": [
             {
               "side": "short",
               "option_type": "PUT",
               "strike": 6400
+            },
+            {
+              "side": "long",
+              "option_type": "PUT",
+              "strike": 6350
             }
           ],
           "monitors": [
             {
+              "threshold": 4.5
+            },
+            {
               "option_type": "PUT",
               "strike": 6400,
-              "field": "option_delta",
-              "threshold": 0.3,
-              "direction": "below",
-              "compare": "abs"
+              "threshold": 0.3
             }
           ]
         }
@@ -153,19 +188,17 @@
         "positions": [
           {
             "id": "00000000000000000000000000000001",
-            "name": "1218_P6400"
+            "name": "dec-puts"
           }
         ],
         "monitors": [
           {
             "id": "00000000000000000000000000000002",
-            "code": "US.SPXW261218P6400000",
-            "field": "option_delta"
-          }
-        ],
-        "replaced": [
+            "code": "dec-puts",
+            "field": "mid_price"
+          },
           {
-            "id": "mon-watch-delta",
+            "id": "00000000000000000000000000000003",
             "code": "US.SPXW261218P6400000",
             "field": "option_delta"
           }
@@ -177,16 +210,21 @@
         "added": [
           {
             "id": "00000000000000000000000000000001",
-            "name": "1218_P6400",
+            "name": "dec-puts",
             "strategy": null,
             "strike_date": "2026-12-18",
             "contracts": 1,
-            "entry": 4.5,
+            "entry": 2.25,
             "legs": [
               {
                 "side": "short",
                 "option_type": "PUT",
                 "strike": 6400
+              },
+              {
+                "side": "long",
+                "option_type": "PUT",
+                "strike": 6350
               }
             ],
             "created_at": "2026-11-09 15:00:00.000000",
@@ -202,15 +240,26 @@
         "added": [
           {
             "id": "00000000000000000000000000000002",
-            "code": "US.SPXW261218P6400000",
+            "code": "dec-puts",
             "strike_date": "2026-12-18",
-            "option_type": "PUT",
-            "strike": 6400,
-            "field": "option_delta",
-            "threshold": 0.3,
-            "direction": "below",
+            "option_type": "CMB",
+            "strike": 0,
+            "field": "mid_price",
+            "threshold": 4.5,
+            "direction": "above",
             "compare": "abs",
-            "legs": null,
+            "legs": [
+              {
+                "sign": -1,
+                "option_type": "PUT",
+                "strike": 6400
+              },
+              {
+                "sign": 1,
+                "option_type": "PUT",
+                "strike": 6350
+              }
+            ],
             "scope": "all",
             "enabled": 1,
             "disabled_reason": null,
@@ -219,11 +268,26 @@
             "last_checked_at": null,
             "last_alarm_at": null,
             "created_at": "2026-11-09 15:00:00.000000"
-          }
-        ],
-        "removed": [
+          },
           {
-            "id": "mon-watch-delta"
+            "id": "00000000000000000000000000000003",
+            "code": "US.SPXW261218P6400000",
+            "strike_date": "2026-12-18",
+            "option_type": "PUT",
+            "strike": 6400,
+            "field": "option_delta",
+            "threshold": 0.3,
+            "direction": "above",
+            "compare": "abs",
+            "legs": null,
+            "scope": "leg",
+            "enabled": 1,
+            "disabled_reason": null,
+            "triggered": 0,
+            "last_value": null,
+            "last_checked_at": null,
+            "last_alarm_at": null,
+            "created_at": "2026-11-09 15:00:00.000000"
           }
         ]
       },
@@ -232,6 +296,10 @@
           {
             "monitor_id": "00000000000000000000000000000002",
             "position_id": "00000000000000000000000000000001"
+          },
+          {
+            "monitor_id": "00000000000000000000000000000003",
+            "position_id": "00000000000000000000000000000001"
           }
         ]
       }
@@ -239,6 +307,7 @@
     "calls": {
       "moomoo": [
         [
+          "US.SPXW261218P6350000",
           "US.SPXW261218P6400000"
         ]
       ]

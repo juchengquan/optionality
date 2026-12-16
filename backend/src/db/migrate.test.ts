@@ -47,6 +47,12 @@ function preChangeDatabase(path: string): DatabaseSync {
     );
     CREATE UNIQUE INDEX ix_positions_name ON positions (name);
   `);
+  // ...and the rules and their links, as schema-base.sql records them: 0017 rebuilds the first and
+  // sets the second aside, so a fragment without them is a database no migration could meet
+  const base = readFileSync(new URL("../../../schema/schema-base.sql", import.meta.url), "utf8");
+  for (const table of ["monitors", "monitor_positions"]) {
+    db.exec(new RegExp(`CREATE TABLE ${table} \\([\\s\\S]*?\\n\\);`).exec(base)![0]);
+  }
   return db;
 }
 
@@ -373,6 +379,75 @@ describe("0015: no price read outside a regular session is a day's price (#416)"
       expect(r.legs_mid, r.observed_at).toBe(takenInSession(r.observed_at) ? '{"US.X":3.65}' : null);
       expect(r.legs_iv).toBe('{"US.X":14.5}');
     }
+  });
+});
+
+describe("0017: rules on one (code, field) may be several, an exact copy never (#501)", () => {
+  const NAME = "0017-several-rules-on-one-field.sql";
+  /** A database as the live one stood before 0017: schema-base.sql migrated by every file before
+   *  it, so `monitors` carries the old `UNIQUE (code, field)` — then filled. */
+  function before(): DatabaseSync {
+    const earlier = join(dir, "earlier");
+    mkdirSync(earlier);
+    const all = new URL("../../../schema/migrations/", import.meta.url);
+    for (const name of readdirSync(all).filter((n) => n.endsWith(".sql") && n < NAME)) {
+      writeFileSync(join(earlier, name), readFileSync(new URL(name, all)));
+    }
+    const db = openDatabase(join(dir, "before.db"));
+    db.exec(readFileSync(new URL("../../../schema/schema-base.sql", import.meta.url), "utf8"));
+    migrate(db, earlier);
+    db.exec(`
+      insert into positions (id, name, strategy, strike_date, contracts, entry, legs, created_at)
+      values ('pos-1', 'condor', null, '2026-12-18', 1, 6.4, '[]', '2026-11-02 14:30:00.000000');
+      insert into monitors values
+        ('m-1', 'condor', '2026-12-18', 'CMB', 0, 'mid_price', -3.81, 'below', 'signed',
+         '[{"sign":-1,"option_type":"PUT","strike":6350}]', 'all', 1, null, 1, -3.9,
+         '2026-12-15 15:00:00.000000', '2026-12-15 14:00:00.000000', '2026-12-01 10:00:00.000000'),
+        ('m-2', 'US.SPXW261218P6350000', '2026-12-18', 'PUT', 6350, 'option_delta', 0.12, 'above',
+         'abs', null, null, 0, 'manual', 0, null, null, null, '2026-12-02 10:00:00.000000');
+      insert into monitor_positions values ('m-1', 'pos-1');
+    `);
+    return db;
+  }
+  const everything = (db: DatabaseSync) => ({
+    monitors: db.prepare("select * from monitors order by id").all(),
+    links: db.prepare("select * from monitor_positions order by monitor_id").all(),
+  });
+
+  it("keeps every rule, column for column, and every link", () => {
+    const db = before();
+    const was = everything(db);
+    expect(migrate(db)).toEqual([NAME]);
+    expect(everything(db)).toEqual(was);
+    expect(db.prepare("pragma foreign_key_check").all()).toEqual([]);
+    db.close();
+  });
+
+  it("lets a second rule on one (code, field) in, and refuses an exact copy of one", () => {
+    const db = before();
+    migrate(db);
+    const add = db.prepare(
+      `insert into monitors (id, code, strike_date, option_type, strike, field, threshold, direction,
+       compare, enabled, triggered, created_at)
+       values (?, 'condor', '2026-12-18', 'CMB', 0, 'mid_price', ?, ?, ?, 1, 0, '2026-12-16 10:00:00')`,
+    );
+    // an entry signal beside the stop: another threshold, another direction, another compare
+    expect(() => add.run("m-3", 3.51, "above", "abs")).not.toThrow();
+    expect(() => add.run("m-4", -3.81, "above", "signed")).not.toThrow();
+    expect(() => add.run("m-5", -3.81, "below", "abs")).not.toThrow();
+    // the stop again, word for word: every alarm would be sent twice
+    expect(() => add.run("m-6", -3.81, "below", "signed")).toThrow(/UNIQUE/);
+    db.close();
+  });
+
+  it("still refuses a link to a rule that is not there, and keeps the code's index", () => {
+    const db = before();
+    migrate(db);
+    expect(() => db.prepare("insert into monitor_positions values ('nope', 'pos-1')").run())
+      .toThrow(/FOREIGN KEY/);
+    expect(db.prepare("select name from sqlite_master where type='index' and tbl_name='monitors' and sql is not null")
+      .all()).toEqual([{ name: "ix_monitors_code" }]);
+    db.close();
   });
 });
 

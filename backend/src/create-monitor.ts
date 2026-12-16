@@ -24,19 +24,26 @@
  *
  *  Faults come back as values rather than exceptions, because the two doors answer differently: a
  *  route raises an HTTP status, and the bot writes a sentence to a chat. A `duplicate` carries the
- *  code and the field instead of a message for the same reason — the two already word it their own
+ *  rule already there instead of a message for the same reason — the two already word it their own
  *  way, and this module has no business choosing between "409" and "Already watching".
+ *
+ *  A duplicate is an EXACT copy (#501): the same code, field, direction, compare and threshold. A
+ *  contract or a spread may carry several rules on one field — an entry signal and a stop — and
+ *  only a copy, which would send every alarm twice, is refused; the database's `uq_monitor_rule`
+ *  is the backstop. And a combo name means one structure: a new combo under a name already used by
+ *  a combo of other legs is refused, where the same legs under that name are a second rule on it.
  */
 import type { DatabaseSync } from "node:sqlite";
 
-import { findMonitor, findMonitorByCodeField, insertMonitor } from "./db/queries/index.ts";
+import { findMonitor, findSameRule, insertMonitor } from "./db/queries/index.ts";
 import { atomic } from "./db/open.ts";
 import type { MonitorRow } from "./db/rows.ts";
+import type { RuleKey } from "./db/queries/index.ts";
 import { newId, toSqliteBool, toSqliteJson } from "./db/values.ts";
 import { toSqlDatetime } from "./db/time.ts";
 import { buildSpxCode } from "optionality/domain/contract";
 import { comboFieldError, thresholdFault, watchFieldError } from "optionality/domain/monitor";
-import { linkToPositions } from "./monitors.ts";
+import { linkToPositions, otherStructureNamed } from "./monitors.ts";
 import {
   DEFAULT_COMBO_FIELD, DEFAULT_COMPARE, DEFAULT_DIRECTION, DEFAULT_ENABLED, DEFAULT_SINGLE_FIELD,
 } from "./schemas/monitor.ts";
@@ -88,7 +95,10 @@ export type CreateFault =
   | { kind: "field"; message: string }
   | { kind: "combo-field"; message: string }
   | { kind: "unknown-contract"; message: string }
-  | { kind: "duplicate"; code: string; field: string };
+  /** an exact copy of `there`, a rule already on the book (#501) */
+  | { kind: "duplicate"; code: string; field: string; there: MonitorRow }
+  /** a combo name already used by a combo of other legs (#501) */
+  | { kind: "name-taken"; name: string };
 
 export function isFault(result: MonitorRow | CreateFault): result is CreateFault {
   return "kind" in result;
@@ -119,7 +129,8 @@ function blank(deps: CreateDeps, over: Partial<MonitorRow>): MonitorRow {
   } as MonitorRow;
 }
 
-/** The shared tail: refuse a duplicate, prove the contracts exist, then write and link.
+/** The shared tail: refuse a combo name meaning another structure and an exact copy, prove the
+ *  contracts exist, then write and link.
  *
  *  `contracts` is what the rule WATCHES — the contract itself for a single, the legs for a combo,
  *  whose own code is a name. The probe sees them deduplicated and sorted because that is a batch;
@@ -127,10 +138,13 @@ function blank(deps: CreateDeps, over: Partial<MonitorRow>): MonitorRow {
  *  of a holding only where it names each contract as many times as the holding holds it (#351).
  */
 async function finish(
-  deps: CreateDeps, code: string, field: string, contracts: string[], row: () => MonitorRow,
+  deps: CreateDeps, key: RuleKey, combo: Pick<MonitorRow, "strike_date" | "legs"> | null, contracts: string[],
+  row: () => MonitorRow,
 ): Promise<MonitorRow | CreateFault> {
   const { db } = deps;
-  if (findMonitorByCodeField(db, code, field)) return { kind: "duplicate", code, field };
+  if (combo && otherStructureNamed(db, key.code, combo)) return { kind: "name-taken", name: key.code };
+  const there = findSameRule(db, key);
+  if (there) return { kind: "duplicate", code: key.code, field: key.field, there };
   // last, and only now: this is the one step that leaves the machine
   const missing = await verifyContracts([...new Set(contracts)].sort(), deps.fetchQuotes);
   if (missing) return { kind: "unknown-contract", message: missing };
@@ -158,15 +172,17 @@ export async function createSingleMonitor(
 
   const code = buildSpxCode(input.strike_date, input.option_type, input.strike);
   const enabled = input.enabled ?? DEFAULT_ENABLED;
+  const direction = input.direction ?? DEFAULT_DIRECTION;
+  const key = { code, field, direction, compare, threshold: input.threshold };
 
-  return finish(deps, code, field, [code], () => blank(deps, {
+  return finish(deps, key, null, [code], () => blank(deps, {
     code,
     strike_date: input.strike_date,
     option_type: input.option_type,
     strike: input.strike,
     field,
     threshold: input.threshold,
-    direction: input.direction ?? DEFAULT_DIRECTION,
+    direction,
     compare,
     enabled: toSqliteBool(enabled),
     disabled_reason: enabled ? null : "manual",
@@ -191,17 +207,20 @@ export async function createComboMonitor(
 
   const enabled = input.enabled ?? DEFAULT_ENABLED;
   const legCodes = input.legs.map((l) => buildSpxCode(input.strike_date, l.option_type, l.strike));
+  const direction = input.direction ?? DEFAULT_DIRECTION;
+  const legs = toSqliteJson(input.legs);
+  const key = { code: input.name, field, direction, compare, threshold: input.threshold };
 
-  return finish(deps, input.name, field, legCodes, () => blank(deps, {
+  return finish(deps, key, { strike_date: input.strike_date, legs }, legCodes, () => blank(deps, {
     code: input.name,
     strike_date: input.strike_date,
     option_type: "CMB",
     strike: 0,
     field,
     threshold: input.threshold,
-    direction: input.direction ?? DEFAULT_DIRECTION,
+    direction,
     compare,
-    legs: toSqliteJson(input.legs),
+    legs,
     enabled: toSqliteBool(enabled),
     disabled_reason: enabled ? null : "manual",
   }));

@@ -136,17 +136,31 @@ describe("who may command it", () => {
 });
 
 describe("/watch", () => {
-  it("creates a monitor, and says so if one already exists", async () => {
+  it("creates a monitor, a second one beside it, and says so if an exact copy already exists (#501)", async () => {
     const b = bot();
     await b.handleUpdate(update(`/watch ${FUTURE} CALL 6500 0.6`));
     expect(last().toLowerCase()).toContain("watching");
     expect(monitors()).toHaveLength(1);
-    expect(monitors()[0]!.code).toMatch(/C6500000$/);
+    const code = monitors()[0]!.code;
+    expect(code).toMatch(/C6500000$/);
     expect(monitors()[0]!.threshold).toBe(0.6);
 
+    await b.handleUpdate(update(`/watch ${FUTURE} CALL 6500 0.6`));
+    expect(last()).toBe(`Already watching ${code} (option_delta): |Δ| ≥ 0.60.`);
+    expect(monitors()).toHaveLength(1);
     await b.handleUpdate(update(`/watch ${FUTURE} CALL 6500 0.7`));
-    expect(last().toLowerCase()).toContain("already");
-    expect(monitors()[0]!.threshold).toBe(0.6);
+    expect(last().toLowerCase()).toContain("watching");
+    expect(monitors().map((m) => m.threshold).sort()).toEqual([0.6, 0.7]);
+  });
+
+  it("refuses a combo name already meaning other legs, and makes a second rule on the same legs (#501)", async () => {
+    const b = bot();
+    await b.handleUpdate(update(`/watchcombo ic ${FUTURE} -C8100 +C8150 2`));
+    await b.handleUpdate(update(`/watchcombo ic ${FUTURE} -C8200 +C8250 2`));
+    expect(last()).toBe("'ic' already names a combo with other legs.");
+    await b.handleUpdate(update(`/watchcombo ic ${FUTURE} +C8150 -C8100 -3.81 signed below`));
+    expect(last().toLowerCase()).toContain("watching");
+    expect(monitors()).toHaveLength(2);
   });
 
   it("does not ask the Provider about a rule it already has", async () => {
@@ -164,7 +178,7 @@ describe("/watch", () => {
     await b.handleUpdate(update(`/watch ${FUTURE} CALL 6500 0.6`));
     expect(asked, "creating one must still probe the contract").toHaveLength(1);
 
-    await b.handleUpdate(update(`/watch ${FUTURE} CALL 6500 0.7`));
+    await b.handleUpdate(update(`/watch ${FUTURE} CALL 6500 0.6`));
 
     expect(last().toLowerCase()).toContain("already");
     expect(asked, "the duplicate was sent to the Provider anyway").toHaveLength(1);
@@ -663,13 +677,24 @@ describe("/threshold", () => {
     expect(monitors()[0]!.threshold).toBe(0.6);
   });
 
-  it("refuses to guess between two matches", async () => {
+  it("refuses to guess between two matches, listing each by id prefix and short form (#501)", async () => {
     const b = bot();
     await b.handleUpdate(update(`/watch ${FUTURE} CALL 6500 0.6`));
-    await b.handleUpdate(update(`/watch ${FUTURE} CALL 6500 0.7 mid_price`));
+    await b.handleUpdate(update(`/watch ${FUTURE} CALL 6500 0.7`));
     await b.handleUpdate(update(`/threshold ${YYMMDD} C6500 0.5`));
-    expect(last()).toContain("Ambiguous");
+    // made at one instant, so listed by id
+    const [a, z] = monitors().sort((x, y) => (x.id < y.id ? -1 : 1));
+    const words = (m: { threshold: number }) => `|Δ| ≥ ${m.threshold.toFixed(2)}`;
+    expect(last()).toBe(`Ambiguous — matches: ${a!.id.slice(0, 8)} ${words(a!)}, ${z!.id.slice(0, 8)} ${words(z!)}`);
     expect(monitors().map((m) => m.threshold).sort()).toEqual([0.6, 0.7]);
+    // ...and the id prefix names one
+    const seventy = monitors().find((m) => m.threshold === 0.7)!;
+    await b.handleUpdate(update(`/threshold ${seventy.id.slice(0, 8)} 0.5`));
+    expect(monitors().map((m) => m.threshold).sort()).toEqual([0.5, 0.6]);
+    // onto an exact copy of the other, refused
+    await b.handleUpdate(update(`/threshold ${seventy.id.slice(0, 8)} 0.6`));
+    expect(last()).toBe(`Already watching ${seventy.code} (option_delta): |Δ| ≥ 0.60.`);
+    expect(monitors().map((m) => m.threshold).sort()).toEqual([0.5, 0.6]);
   });
 });
 
@@ -689,12 +714,26 @@ describe("/rename", () => {
     expect(m.last_value).toBe(7.15);
   });
 
-  it("refuses a name already taken, a combo that is not there, and bad arguments", async () => {
+  it("moves every rule of the combo together (#501)", async () => {
+    const b = bot();
+    await b.handleUpdate(update(`/watchcombo old-name ${FUTURE} +C8100 -C8150 10 below`));
+    await b.handleUpdate(update(`/watchcombo old-name ${FUTURE} +C8100 -C8150 4`));
+    await b.handleUpdate(update("/rename old-name new-name"));
+    expect(last()).toBe("Renamed old-name → new-name (alarm state and history kept).");
+    expect(monitors().map((m) => m.code)).toEqual(["new-name", "new-name"]);
+  });
+
+  it("refuses a name of other legs, an exact copy, a combo that is not there, and bad arguments", async () => {
     const b = bot();
     await b.handleUpdate(update(`/watchcombo a ${FUTURE} +C8100 -C8150 10 below`));
     await b.handleUpdate(update(`/watchcombo c ${FUTURE} +C8200 -C8250 10 below`));
     await b.handleUpdate(update("/rename c a"));
-    expect(last()).toBe("'a' is already taken.");
+    expect(last()).toBe("'a' already names a combo with other legs.");
+    // the same legs under the name are a second rule on one spread; the same rule is a copy
+    await b.handleUpdate(update(`/watchcombo d ${FUTURE} +C8100 -C8150 10 below`));
+    await b.handleUpdate(update("/rename d a"));
+    expect(last()).toBe("Already watching a (mid_price): |value| ≤ 10.00.");
+    expect(monitors().map((m) => m.code).sort()).toEqual(["a", "c", "d"]);
     await b.handleUpdate(update("/rename ghost whatever"));
     expect(last().toLowerCase()).toContain("no combo");
     await b.handleUpdate(update("/rename only-one"));
@@ -738,7 +777,10 @@ describe("/unwatch", () => {
     await b.handleUpdate(update(`/watch ${FUTURE} CALL 6500 0.6`));
     await b.handleUpdate(update(`/watch ${FUTURE} CALL 6500 0.7 mid_price`));
     await b.handleUpdate(update(`/unwatch ${YYMMDD} C6500`));
-    expect(last()).toContain("Ambiguous");
+    const [a, z] = monitors().sort((x, y) => (x.id < y.id ? -1 : 1));
+    const words = (m: { field: string; threshold: number }) =>
+      m.field === "mid_price" ? `|value| ≥ ${m.threshold.toFixed(2)}` : `|Δ| ≥ ${m.threshold.toFixed(2)}`;
+    expect(last()).toBe(`Ambiguous — matches: ${a!.id.slice(0, 8)} ${words(a!)}, ${z!.id.slice(0, 8)} ${words(z!)}`);
     expect(monitors()).toHaveLength(2);
   });
 

@@ -10,7 +10,7 @@ import { monitorLegCodes } from "optionality/domain/monitor";
 import { round4 } from "optionality/domain/quote";
 import { shortSpxCode } from "optionality/domain/contract";
 import { exitPolicy } from "optionality/domain/exit";
-import { findComboByName, listMonitors } from "../../../db/queries/index.ts";
+import { combosNamed, listMonitors } from "../../../db/queries/index.ts";
 import { fromSqliteBool } from "../../../db/values.ts";
 import { toMonitor } from "../../../hydrate.ts";
 import { watchlistQuotes } from "../../../monitors.ts";
@@ -93,7 +93,9 @@ export const vol: Command = (ctx) =>
  */
 export const combo: Command = async (ctx, args) => {
   if (args.length === 0) return "Usage: /combo <name>";
-  const found = findComboByName(ctx.db, args[0]!);
+  // the oldest rule of the name: every rule of a name is on one structure (#501), and the table is
+  // the structure's, valued on that rule's field
+  const found = combosNamed(ctx.db, args[0]!)[0];
   if (!found) return `No combo named '${args[0]}'.`;
   const monitor = toMonitor(found);
   const codes = monitorLegCodes(monitor);

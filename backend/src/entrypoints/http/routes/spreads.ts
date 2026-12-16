@@ -19,12 +19,12 @@ import { valid } from "../validate.ts";
 import { LastCloseOut, StrikeDistanceOut } from "./monitors.ts";
 import { PayoffOut } from "./positions.ts";
 
-/** What was added, by id and name: the page reads the book afresh rather than an echo of it. */
+/** What was added, by id and name: the page reads the book afresh rather than an echo of it. Nothing
+ *  is deleted (#501): a watch rule already there stays, beside the holding's own, or — set exactly
+ *  as one the holding makes — is linked to it, and the page reads either back from `/monitors`. */
 const AddedOut = z.object({
   positions: z.array(z.object({ id: z.string(), name: z.string() })),
   monitors: z.array(z.object({ id: z.string(), code: z.string(), field: z.string() })),
-  /** the watch rules a held spread replaced: deleted, with the holding's own made in their place */
-  replaced: z.array(z.object({ id: z.string(), code: z.string(), field: z.string() })),
 });
 
 const create = documented(

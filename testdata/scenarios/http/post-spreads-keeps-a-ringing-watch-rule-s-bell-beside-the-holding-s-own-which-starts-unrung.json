@@ -1,5 +1,5 @@
 {
-  "name": "POST /spreads carries a ringing watch rule's alarm over to the holding's rule watching it the same way",
+  "name": "POST /spreads keeps a ringing watch rule's bell beside the holding's own, which starts unrung",
   "world": {
     "clock": "2026-11-09T15:00:00.000Z",
     "settings": {
@@ -89,7 +89,7 @@
           "option_type": "PUT",
           "strike": 6400,
           "field": "option_delta",
-          "threshold": 0.15,
+          "threshold": 0.3,
           "direction": "above",
           "compare": "abs",
           "legs": null,
@@ -138,7 +138,7 @@
               "strike": 6400,
               "field": "option_delta",
               "threshold": 0.3,
-              "direction": "above",
+              "direction": "below",
               "compare": "abs"
             }
           ]
@@ -159,13 +159,6 @@
         "monitors": [
           {
             "id": "00000000000000000000000000000002",
-            "code": "US.SPXW261218P6400000",
-            "field": "option_delta"
-          }
-        ],
-        "replaced": [
-          {
-            "id": "mon-watch-delta",
             "code": "US.SPXW261218P6400000",
             "field": "option_delta"
           }
@@ -208,22 +201,17 @@
             "strike": 6400,
             "field": "option_delta",
             "threshold": 0.3,
-            "direction": "above",
+            "direction": "below",
             "compare": "abs",
             "legs": null,
             "scope": "all",
             "enabled": 1,
             "disabled_reason": null,
-            "triggered": 1,
-            "last_value": -0.21,
+            "triggered": 0,
+            "last_value": null,
             "last_checked_at": null,
-            "last_alarm_at": "2026-11-09 14:45:00.000000",
+            "last_alarm_at": null,
             "created_at": "2026-11-09 15:00:00.000000"
-          }
-        ],
-        "removed": [
-          {
-            "id": "mon-watch-delta"
           }
         ]
       },

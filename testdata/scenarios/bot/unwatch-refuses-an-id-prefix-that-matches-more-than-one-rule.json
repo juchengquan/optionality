@@ -146,7 +146,7 @@
   "expect": {
     "reply": {
       "chat_id": "42",
-      "text": "Ambiguous — matches: mon-1, mon-2",
+      "text": "Ambiguous — matches: mon-1 |Δ| ≥ 0.30, mon-2 |value| ≥ 4.00",
       "parse_mode": null
     },
     "rows": {},

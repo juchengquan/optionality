@@ -1,5 +1,5 @@
 {
-  "name": "POST /spreads records one contract held, replacing the watch rule on it",
+  "name": "/watch adds a second rule on a field a rule already watches",
   "world": {
     "clock": "2026-11-09T15:00:00.000Z",
     "settings": {
@@ -80,138 +80,143 @@
     "telegram": "up",
     "sweeps": [],
     "tables": {
-      "positions": [],
+      "positions": [
+        {
+          "id": "pos-1",
+          "name": "dec-condor",
+          "strategy": "iron condor",
+          "strike_date": "2026-12-18",
+          "contracts": 1,
+          "entry": 6.4,
+          "legs": [
+            {
+              "side": "short",
+              "option_type": "CALL",
+              "strike": 7300
+            },
+            {
+              "side": "long",
+              "option_type": "CALL",
+              "strike": 7350
+            },
+            {
+              "side": "short",
+              "option_type": "PUT",
+              "strike": 6400
+            },
+            {
+              "side": "long",
+              "option_type": "PUT",
+              "strike": 6350
+            }
+          ],
+          "created_at": "2026-11-02 14:30:00.000000",
+          "opened_at": "2026-10-12",
+          "manage_notified_at": null,
+          "closed_on": null,
+          "exit": null,
+          "qty_corrected_at": null
+        }
+      ],
       "monitors": [
         {
-          "id": "mon-watch-delta",
-          "code": "US.SPXW261218P6400000",
+          "id": "mon-1",
+          "code": "US.SPXW261218C7300000",
           "strike_date": "2026-12-18",
-          "option_type": "PUT",
-          "strike": 6400,
+          "option_type": "CALL",
+          "strike": 7300,
           "field": "option_delta",
-          "threshold": 0.15,
+          "threshold": 0.3,
           "direction": "above",
           "compare": "abs",
           "legs": null,
-          "scope": null,
+          "scope": "leg",
+          "enabled": 1,
+          "disabled_reason": null,
+          "triggered": 1,
+          "last_value": 0.312,
+          "last_checked_at": "2026-11-09 14:59:45.000000",
+          "last_alarm_at": "2026-11-09 14:40:00.000000",
+          "created_at": "2026-11-02 14:30:00.000000"
+        },
+        {
+          "id": "mon-2",
+          "code": "dec-calls",
+          "strike_date": "2026-12-18",
+          "option_type": "CMB",
+          "strike": 0,
+          "field": "mid_price",
+          "threshold": 4,
+          "direction": "above",
+          "compare": "abs",
+          "legs": [
+            {
+              "sign": -1,
+              "option_type": "CALL",
+              "strike": 7300
+            },
+            {
+              "sign": 1,
+              "option_type": "CALL",
+              "strike": 7350
+            }
+          ],
+          "scope": "calls",
           "enabled": 1,
           "disabled_reason": null,
           "triggered": 0,
-          "last_value": null,
-          "last_checked_at": null,
+          "last_value": -1,
+          "last_checked_at": "2026-11-09 14:59:45.000000",
           "last_alarm_at": null,
           "created_at": "2026-11-02 14:30:00.000000"
         }
       ],
-      "monitor_positions": [],
+      "monitor_positions": [
+        {
+          "monitor_id": "mon-1",
+          "position_id": "pos-1"
+        },
+        {
+          "monitor_id": "mon-2",
+          "position_id": "pos-1"
+        }
+      ],
       "position_samples": [],
       "watch_samples": [],
       "reference_securities": [],
       "sweep_interval": []
     }
   },
-  "request": {
-    "method": "POST",
-    "path": "/spreads",
-    "headers": {
-      "Authorization": "Bearer tok"
-    },
-    "body": {
-      "strike_date": "2026-12-18",
-      "spreads": [
-        {
-          "name": "1218_P6400",
-          "held": true,
-          "entry": 4.5,
-          "contracts": 1,
-          "opened_at": "2026-11-06",
-          "legs": [
-            {
-              "side": "short",
-              "option_type": "PUT",
-              "strike": 6400
-            }
-          ],
-          "monitors": [
-            {
-              "option_type": "PUT",
-              "strike": 6400,
-              "field": "option_delta",
-              "threshold": 0.3,
-              "direction": "above",
-              "compare": "abs"
-            }
-          ]
-        }
-      ]
+  "update": {
+    "update_id": 1,
+    "message": {
+      "chat": {
+        "id": 42
+      },
+      "text": "/watch 2026-12-18 CALL 7300 0.35"
     }
   },
   "expect": {
-    "response": {
-      "status": 201,
-      "body": {
-        "positions": [
-          {
-            "id": "00000000000000000000000000000001",
-            "name": "1218_P6400"
-          }
-        ],
-        "monitors": [
-          {
-            "id": "00000000000000000000000000000002",
-            "code": "US.SPXW261218P6400000",
-            "field": "option_delta"
-          }
-        ],
-        "replaced": [
-          {
-            "id": "mon-watch-delta",
-            "code": "US.SPXW261218P6400000",
-            "field": "option_delta"
-          }
-        ]
-      }
+    "reply": {
+      "chat_id": "42",
+      "text": "Watching US.SPXW261218C7300000: alarm when |Δ| ≥ 0.35",
+      "parse_mode": null
     },
     "rows": {
-      "positions": {
-        "added": [
-          {
-            "id": "00000000000000000000000000000001",
-            "name": "1218_P6400",
-            "strategy": null,
-            "strike_date": "2026-12-18",
-            "contracts": 1,
-            "entry": 4.5,
-            "legs": [
-              {
-                "side": "short",
-                "option_type": "PUT",
-                "strike": 6400
-              }
-            ],
-            "created_at": "2026-11-09 15:00:00.000000",
-            "opened_at": "2026-11-06",
-            "manage_notified_at": null,
-            "closed_on": null,
-            "exit": null,
-            "qty_corrected_at": null
-          }
-        ]
-      },
       "monitors": {
         "added": [
           {
-            "id": "00000000000000000000000000000002",
-            "code": "US.SPXW261218P6400000",
+            "id": "00000000000000000000000000000001",
+            "code": "US.SPXW261218C7300000",
             "strike_date": "2026-12-18",
-            "option_type": "PUT",
-            "strike": 6400,
+            "option_type": "CALL",
+            "strike": 7300,
             "field": "option_delta",
-            "threshold": 0.3,
+            "threshold": 0.35,
             "direction": "above",
             "compare": "abs",
             "legs": null,
-            "scope": "all",
+            "scope": "leg",
             "enabled": 1,
             "disabled_reason": null,
             "triggered": 0,
@@ -220,18 +225,13 @@
             "last_alarm_at": null,
             "created_at": "2026-11-09 15:00:00.000000"
           }
-        ],
-        "removed": [
-          {
-            "id": "mon-watch-delta"
-          }
         ]
       },
       "monitor_positions": {
         "added": [
           {
-            "monitor_id": "00000000000000000000000000000002",
-            "position_id": "00000000000000000000000000000001"
+            "monitor_id": "00000000000000000000000000000001",
+            "position_id": "pos-1"
           }
         ]
       }
@@ -239,7 +239,7 @@
     "calls": {
       "moomoo": [
         [
-          "US.SPXW261218P6400000"
+          "US.SPXW261218C7300000"
         ]
       ]
     }
