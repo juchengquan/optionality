@@ -54,7 +54,7 @@ h3 { font-size: 1.125rem; font-weight: 600; margin-bottom: 0.3rem; }
   /* The light ground is flock's warm palette (the owner, 2026-12-17): a cream page, white cards and
      popovers, warm greys for borders and the muted surfaces — the rest is shadcn's neutral. The
      muted text is flock's oklch(0.5 0 0), not shadcn's 0.556, which is 4.49:1 on the cream page and
-     4.34:1 on the warm grey, under the 4.5:1 small text needs. */
+     4.07:1 on the warm grey, under the 4.5:1 small text needs. */
   --background: #faf9f5; --foreground: oklch(0.145 0 0); --card: #ffffff; --card-foreground: oklch(0.145 0 0); --popover: #ffffff; --popover-foreground: oklch(0.145 0 0); --primary: oklch(0.205 0 0); --primary-foreground: oklch(0.985 0 0); --secondary: #f0eee6; --secondary-foreground: oklch(0.205 0 0); --muted: #f0eee6; --muted-foreground: oklch(0.5 0 0); --accent: #f0eee6; --accent-foreground: oklch(0.205 0 0); --destructive: oklch(0.577 0.245 27.325); --border: #e6e3d8; --input: #e6e3d8; --ring: oklch(0.708 0 0); --chart-1: oklch(0.87 0 0); --chart-2: oklch(0.556 0 0); --chart-3: oklch(0.439 0 0); --chart-4: oklch(0.371 0 0); --chart-5: oklch(0.269 0 0); --radius: 0.625rem; --sidebar: oklch(0.985 0 0); --sidebar-foreground: oklch(0.145 0 0); --sidebar-primary: oklch(0.205 0 0); --sidebar-primary-foreground: oklch(0.985 0 0); --sidebar-accent: oklch(0.97 0 0); --sidebar-accent-foreground: oklch(0.205 0 0); --sidebar-border: oklch(0.922 0 0); --sidebar-ring: oklch(0.708 0 0);
 }
 /* the US session runs 21:30-04:00 in DISPLAY_TZ=Asia/Singapore — read at night */
