@@ -1088,7 +1088,7 @@ said once now, on both arrangements, and the fact only the repeat carried is kep
   draw the hollow dot, as before. A detail's one strip — the inspector, a sheet — still says it
   whole (#416). This revises #416's "the reason in its words" on every strip of the book.
   *Amended 2026-12-17 (below): the note is said by the page, not the book — an asterisk on the SPX
-  pill's figure, its words the pill's hover, name and tap; a line of its own beside the pills only
+  pill's name (`SPX*`), its words the pill's hover, name and tap; a line of its own beside the pills only
   where no pill is SPX's. `SpxNote` was deleted.*
 - **An expired rule says "expired" once**: beside its reason's label `expired`, its note is `Fri 6
   Nov — the service deletes it on Sat 14 Nov` (the desk's fold and the phone's switched-off list);
@@ -1282,8 +1282,11 @@ colours and the fonts.
   `Curb, thin quotes` with every fact the line adds kept (`; 1 not quoted, as of the close, …`),
   and the market-closed line whole; the line in full on hover and to a reader; nothing in the
   regular session. The books no longer draw a session line of their own (`ClosedLine` deleted).
-- **The References are pills on it** (ADR 0018, amended the same day), and SPX's not-current note
-  an asterisk on the SPX pill's figure.
+- **The References are pills on it** (ADR 0018, amended the same day): the move muted, a short
+  muted mark only where a figure is not live (`· last known`, `· delayed`, `· 15m late`), and the
+  read time outside the session in each reading's words alone; SPX's not-current note an asterisk
+  on the word SPX, `SPX*`. On the desk this makes the held header taller — title, status line, its
+  quieter second line — which the owner kept (2026-12-17).
 - **Needs-you, quieter**: no filled box. On the desk one line — a `needs you` label in the font's
   small capitals (never a CSS transform, part H) with a count chip, then each item's glyph, its name
   bold and its state in its kind's colour, separated in the text, a thin bar in the tone's colour,

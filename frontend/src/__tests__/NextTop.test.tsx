@@ -172,7 +172,9 @@ describe("the References as pills", () => {
     render(<ReferencePills references={[ref(), ibkr]} />);
     const pills = document.querySelectorAll(".nx-pill");
     expect(pills).toHaveLength(1);
-    expect(pills[0]!.querySelector("[aria-hidden]")!.textContent).toBe("SPX6974.08−0.15%yahoo·6974.08ibkr");
+    // yahoo's figure is its last known one, so it carries that mark; ibkr's is a last trade, live,
+    // and "last" is not drawn (the owner, 2026-12-17)
+    expect(pills[0]!.querySelector("[aria-hidden]")!.textContent).toBe("SPX6974.08−0.15%yahoo·last known·6974.08ibkr");
   });
 
   it("keeps each reading's whole old wording on hover and for a reader", () => {
@@ -200,17 +202,38 @@ describe("the References as pills", () => {
     expect(screen.queryByText("SPX (ibkr) 6974.08 +1.17% last", { selector: "li" })).toBeNull();
   });
 
-  it("colours a move by its sign, and a flat one as neither", () => {
+  it("keeps the move muted, coloured neither up nor down (the owner, 2026-12-17)", () => {
     render(<ReferencePills references={[ref({ change: 0 }), ref({ id: "v", label: "VIX", change: 0.01 }), ref({ id: "w", label: "W", change: -0.01 })]} />);
-    expect([...document.querySelectorAll<HTMLElement>(".nx-pill-change")].map((c) => [c.textContent, c.dataset.sign ?? null]))
-      .toEqual([["+0.00%", null], ["+1.00%", "up"], ["−1.00%", "down"]]);
+    const moves = [...document.querySelectorAll<HTMLElement>(".nx-pill-change")];
+    expect(moves.map((c) => c.textContent)).toEqual(["+0.00%", "+1.00%", "−1.00%"]);
+    for (const c of moves) expect(c.hasAttribute("data-sign")).toBe(false);
+  });
+
+  it("marks a figure that is not live, in the vendor's own words, and nothing for a live one", () => {
+    render(<ReferencePills references={[
+      ref({ id: "a", label: "A", last_known: true }),
+      ref({ id: "b", label: "B", last_known: false, delayed: true, delayed_by_minutes: 15 }),
+      ref({ id: "c", label: "C", last_known: false, delayed: true }),
+      ref({ id: "d", label: "D", last_known: null, field: "last_price" }),
+      ref({ id: "e", label: "E", last_known: true, delayed: true, delayed_by_minutes: 15 }),
+    ]} />);
+    const marks = (name: string) => [...screen.getByRole("button", { name: new RegExp(`^${name} `) })
+      .querySelectorAll(".nx-pill-mark")].map((m) => m.textContent);
+    expect(marks("A")).toEqual(["last known"]);
+    expect(marks("B")).toEqual(["15m late"]);
+    expect(marks("C")).toEqual(["delayed"]);
+    // a last trade from a live feed is live: "last" stays in its words, never drawn
+    expect(marks("D")).toEqual([]);
+    expect(marks("E")).toEqual(["15m late, last known"]);
   });
 
   it("marks SPX's figure with an asterisk where it is not current, the reason on hover and to a reader", () => {
     render(<ReferencePills references={[ref(), ibkr]} spxNotes={["index not computed overnight — the last close's level"]} />);
     const mark = document.querySelector("[data-spx-mark]")!;
     expect(mark.textContent).toBe("*");
-    expect(mark.closest(".nx-pill-fig")!.textContent).toBe("6974.08*");
+    // on the word SPX, not on one reading's figure: the note is about SPX, whichever source
+    expect(mark.closest(".nx-pill-name")!.textContent).toBe("SPX*");
+    expect(document.querySelector(".nx-pill-fig")!.textContent).toBe("6974.08");
     const pill = screen.getByRole("button");
     expect(pill.getAttribute("title")).toContain("* SPX: index not computed overnight — the last close's level");
     expect(pill.textContent).toContain("* SPX: index not computed overnight — the last close's level");

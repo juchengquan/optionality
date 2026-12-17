@@ -191,8 +191,6 @@ html[data-nx-arrangement="desk"] { scroll-padding-top: calc(var(--nx-head-h, 0px
 .nx-pill-name { font-weight: 650; color: var(--foreground); }
 .nx-pill-reading { display: inline-flex; align-items: baseline; gap: 0.3rem; white-space: nowrap; }
 .nx-pill-fig { font-weight: 600; color: var(--foreground); }
-.nx-pill-change[data-sign="up"] { color: var(--up); }
-.nx-pill-change[data-sign="down"] { color: var(--down); }
 .nx-pill-sep { opacity: 0.7; }
 .nx-pill-words { font-size: 0.75rem; color: var(--muted-foreground); padding-left: 0.6rem; }
 .nx-spx-note { font-size: 0.75rem; }

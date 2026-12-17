@@ -50,7 +50,7 @@ export function referenceTitle(reference: Reference): string {
  *  IBKR reports a tier and no duration, so `15m late` and `delayed` are each what their vendor
  *  actually said rather than what we assumed.
  */
-function freshness(reference: Reference): string[] {
+export function freshness(reference: Reference): string[] {
   const said: string[] = [];
   if (reference.delayed === true) {
     const minutes = reference.delayed_by_minutes;

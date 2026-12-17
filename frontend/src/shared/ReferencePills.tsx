@@ -2,16 +2,18 @@ import { useState } from "react";
 
 import type { Reference } from "./api";
 import { DASH } from "./format";
-import { changeText, drawnReadings, FIGURE, referenceName, referenceWords } from "./readings";
+import { changeText, drawnReadings, FIGURE, freshness, referenceName, referenceWords } from "./readings";
 
 /** The market, read beside the strikes — and nothing more (ADR 0018): one pill per Reference's name,
  *  its readings by source, `SPX 6974.08 −0.15% yahoo · 6974.08 ibkr` (the owner, 2026-12-17, where a
  *  strip said each reading in full on a line of its own).
  *
- *  Each reading's whole words — the vendor and what it said of its freshness, "last", when it was read
- *  outside the session, a dash's reason — are the pill's hover, its name to a reader, and the list a
- *  tap opens (`referenceWords`, as the saved picture says them). The first reading carries the day's
- *  move; the others' are in their words.
+ *  A reading whose figure is not live carries a short muted mark after its source, in the vendor's
+ *  own words — `last known`, `delayed`, `15m late` (`freshness`) — and a live one none: "last", a
+ *  last trade, is not drawn (the owner, 2026-12-17). Each reading's whole words — those marks, "last",
+ *  when it was read outside the session, a dash's reason — are the pill's hover, its name to a
+ *  reader, and the list a tap opens (`referenceWords`, as the saved picture says them). The first
+ *  reading carries the day's move, muted like the rest; the others' are in their words.
  *
  *  It is furniture by design, and never urgency-coloured: a Reference cannot need you — nothing
  *  alarms on it and nothing is derived from it — so it never enters `needs()`.
@@ -20,7 +22,8 @@ import { changeText, drawnReadings, FIGURE, referenceName, referenceWords } from
  *  than polling them (#371): the words for when the service read each reading. A reading with NO
  *  time is then not drawn at all, rather than drawn as if current (ADR 0018; `drawnReadings`).
  *  @param spxNotes why SPX is not current where the book says so (`bookSpxReasons`): an asterisk on
- *  the SPX pill's figure, as each strike strip marks its price, its words the pill's own — or, with
+ *  the SPX pill's name, `SPX*` — the note is about SPX, whichever source read it — its words the
+ *  pill's own — or, with
  *  no SPX pill to carry it, a line of its own, so it is never lost. */
 export function ReferencePills({ references, timeOf, spxNotes = [] }: {
   references: Reference[];
@@ -49,18 +52,18 @@ export function ReferencePills({ references, timeOf, spxNotes = [] }: {
             <button type="button" className="nx-pill" aria-expanded={shown} title={words.join("\n")}
                     onClick={() => setOpen(shown ? null : name)}>
               <span className="nx-pill-short" aria-hidden="true">
-                <span className="nx-pill-name">{name}</span>
+                <span className="nx-pill-name">{name}{marks.length > 0 ? <span data-spx-mark="">*</span> : null}</span>
                 {readings.map(({ reference }, i) => {
                   const change = i === 0 ? changeText(reference.change) : null;
+                  const said = freshness(reference);
                   return (
                     <span key={reference.id} className="nx-pill-reading">
                       {i > 0 ? <span className="nx-pill-sep">·</span> : null}
-                      <span className="nx-pill-fig">
-                        {reference.figure === null ? DASH : FIGURE.format(reference.figure)}
-                        {i === 0 && marks.length > 0 ? <span data-spx-mark="">*</span> : null}
-                      </span>
-                      {change ? <span className="nx-pill-change" data-sign={signOf(reference.change)}>{change}</span> : null}
+                      <span className="nx-pill-fig">{reference.figure === null ? DASH : FIGURE.format(reference.figure)}</span>
+                      {change ? <span className="nx-pill-change">{change}</span> : null}
                       <span className="nx-pill-source">{reference.source}</span>
+                      {said.length > 0
+                        ? <><span className="nx-pill-sep">·</span><span className="nx-pill-mark">{said.join(", ")}</span></> : null}
                     </span>
                   );
                 })}
@@ -74,9 +77,4 @@ export function ReferencePills({ references, timeOf, spxNotes = [] }: {
       {noted === null ? notes.map((n) => <p key={n} className="nx-meta nx-spx-note" data-spx-note="">{n}</p>) : null}
     </div>
   );
-}
-
-/** A move's colour: up or down by its sign, and none for a flat day, which is neither. */
-function signOf(change: number | null): "up" | "down" | undefined {
-  return change === null || change === 0 ? undefined : change > 0 ? "up" : "down";
 }
