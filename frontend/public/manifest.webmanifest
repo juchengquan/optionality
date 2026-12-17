@@ -1,0 +1,13 @@
+{
+  "name": "optionality",
+  "short_name": "optionality",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#1f6b43",
+  "background_color": "#faf9f5",
+  "icons": [
+    { "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}

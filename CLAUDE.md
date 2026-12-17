@@ -611,6 +611,13 @@ through `typescript/package.json`'s `exports`. The library imports nothing from 
   read keeps that read's figures, dimmed, under the error and "as of" its time. On the phone the
   BOOK's header drops its title "optionality" (kept for a screen reader) so its six controls fit
   at 320px; the account page keeps its own.
+  **The icon and the manifest**: `frontend/public/` holds `favicon.svg` (the tab's, lucide's
+  `trending-up` in white on #1f6b43, its licence inside), `apple-touch-icon.png` (the home screen's,
+  180px) and `manifest.webmanifest` (standalone, start_url and scope the base, so both pages open in
+  it), copied by the build to the base unhashed and linked from `index.html` by absolute paths Vite
+  prefixes with `UI_BASE`. Outside `/assets/`, so Caddy serves them `no-store`, as the page. The PNG
+  is made from `frontend/icon/touch.svg` by `node tools/touch-icon.mjs` (Playwright's Chromium),
+  and `tools/app-icon.test.mjs` holds it to a fresh render, the links, and the manifest.
 - `entrypoints/http/hc.types.ts` — `hc<AppType>` against a hand-written call for every endpoint (ADR 0009, phase 5),
   so a route whose shape changed is a compile error in the frontend rather than a blank cell at the
   end of a sweep. Nothing imports it; `make typecheck` is what runs it. Its COVERAGE is the whole

@@ -75,6 +75,11 @@ describe("the encoding Caddy answers with (#483)", () => {
     for (const font of assets().filter((f) => f.endsWith(".woff2"))) {
       expect((await get(port, `/opt/assets/${font}`, "zstd")).cache, font).toBe("public, max-age=31536000, immutable");
     }
+    // the icons and the manifest are public/'s, at the base under names of their own with no hash:
+    // re-read every time, as the page is, so a changed icon is never held in a cache (2026-12-17)
+    for (const file of ["favicon.svg", "apple-touch-icon.png", "manifest.webmanifest"]) {
+      expect((await get(port, `/opt/${file}`, "zstd")).cache, file).toBe("no-store");
+    }
   });
 
   it("is the file as it is to one that offers neither", async () => {
@@ -88,7 +93,7 @@ describe("the encoding Caddy answers with (#483)", () => {
 
 describe("the files each page asks for (#483)", () => {
   let browser;
-  const asked = {}, askedAt = {}, arrivedAt = {};
+  const asked = {}, askedAt = {}, arrivedAt = {}, besides = {};
 
   beforeAll(async () => {
     expect(named("libraries"), "one libraries chunk").toHaveLength(1);
@@ -106,13 +111,16 @@ describe("the files each page asks for (#483)", () => {
       // every round trip 200 ms longer, so which file was asked for before which arrived is plain
       const cdp = await context.newCDPSession(tab);
       await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 200, downloadThroughput: -1, uploadThroughput: -1 });
-      const files = [], at = {}, arrived = {};
+      const files = [], at = {}, arrived = {}, other = [];
       const asset = (r) => (/\/assets\//.test(r.url()) ? r.url().split("/assets/")[1] : null);
-      tab.on("request", (r) => { const f = asset(r); if (f) { files.push(f); at[f] ??= Date.now(); } });
+      tab.on("request", (r) => {
+        const f = asset(r);
+        if (f) { files.push(f); at[f] ??= Date.now(); } else if (!/\/api\//.test(r.url())) other.push(new URL(r.url()).pathname);
+      });
       tab.on("requestfinished", (r) => { const f = asset(r); if (f) arrived[f] ??= Date.now(); });
       await tab.goto(`http://127.0.0.1:${port}${path}`, { waitUntil: "networkidle" });
       await tab.waitForFunction(() => (document.getElementById("root")?.childElementCount ?? 0) > 0);
-      asked[page] = files; askedAt[page] = at; arrivedAt[page] = arrived;
+      asked[page] = files; askedAt[page] = at; arrivedAt[page] = arrived; besides[page] = other;
       await context.close();
     }
   });
@@ -142,6 +150,18 @@ describe("the files each page asks for (#483)", () => {
     for (const page of ["book", "account"]) {
       expect(asked[page].filter((f, i) => asked[page].indexOf(f) !== i), page).toEqual([]);
     }
+  });
+
+  /** The icons and the manifest, public/'s files at the base, are the browser's to ask for or not:
+   *  this Chromium, headless, asked for none of them when measured (2026-12-17), a browser with a tab
+   *  bar asks for `favicon.svg` (454 bytes, no-store) beside the page, and iOS reads the manifest and
+   *  `apple-touch-icon.png` only when the page is added to the home screen. So they are left out, and
+   *  anything else outside /assets/ is still a file the first load did not ask for before. */
+  const PUBLIC = ["/opt/favicon.svg", "/opt/apple-touch-icon.png", "/opt/manifest.webmanifest"];
+
+  it("each page asks for nothing outside /assets/ but itself, the API and, as the browser likes, public/'s icons", () => {
+    const beyond = (paths) => paths.filter((p) => !PUBLIC.includes(p));
+    expect({ book: beyond(besides.book), account: beyond(besides.account) }).toEqual({ book: ["/opt/"], account: ["/opt/account"] });
   });
 
   /** Geist's subsets are the exception (2026-12-17): a browser fetches a subset only when the page
