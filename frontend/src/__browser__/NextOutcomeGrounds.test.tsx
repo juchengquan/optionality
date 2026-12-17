@@ -49,7 +49,8 @@ describe("P&L's red and green on the desk, on every ground they are drawn on", (
   /** Every state a row is tinted for, each holding's row drawing a red and a green figure
    *  (2026-12-17): at rest, hovered, and selected with its inspector beside the table. The entry
    *  signal's row is a watched rule's, which has no P&L in any book (`tintedBook.ts`). */
-  it("on every tinted row, at rest, each hovered and each selected", async () => {
+  for (const scheme of ["light", "dark"] as const) it(`on every tinted row, at rest, each hovered and each selected, in the ${scheme} scheme`, async () => {
+    await commands.colorScheme(scheme);
     await desk(() => { window.fetch = tintedBookService().fetch; });
     const rows = [...document.querySelectorAll<HTMLElement>(".nxd-row")];
     expect(Object.fromEntries(rows.map((r) => [r.dataset.ref, r.dataset.state]))).toEqual(TINTED_STATES);

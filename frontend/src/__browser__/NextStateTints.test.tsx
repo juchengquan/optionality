@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { Next } from "../Next";
 import { tintedBookService } from "../testing/tintedBook";
+import { leftEdge, visiblyChanged } from "./ink";
 import { settle } from "./nextBook";
 import { computedGround } from "./outcomes";
 
@@ -121,6 +122,35 @@ describe("a hovered or selected row, and the inspector, lifted to the card (ligh
     expect(row.boxShadow, "the selection's bar").toMatch(/^(oklch|rgb|color)\([^)]*\) 3px 0px 0px 0px inset/);
     expect(getComputedStyle(document.querySelector(".nxd-inspector")!).backgroundColor).toBe(computedGround("var(--card)"));
   });
+});
+
+/** j and k's cursor is a bar at the row's left (`palette.css`); an alert's bar is drawn over the
+ *  row's own left edge, so the cursor must still change what a reader sees there (review of #506). */
+describe("the keyboard cursor, seen on an alert row and a calm one", () => {
+  for (const scheme of ["light", "dark"] as const) {
+    it(`changes the row's left edge in the ${scheme} scheme`, async () => {
+      await desk(1440, scheme);
+      await userEvent.hover(document.querySelector(".nx-head")!);
+      const order = [...document.querySelectorAll<HTMLElement>(".nxd-row")].map((r) => r.dataset.ref!);
+      const changed: Record<string, boolean> = {};
+      for (const ref of ["h-stop", "h-calm"]) {
+        const before = await leftEdge(rowOf(ref));
+        // j walks from the top; the rows are drawn in the one book's order
+        const cursor = () => document.querySelector<HTMLElement>(".nxd-row[data-cursor]")?.dataset.ref;
+        while (cursor() !== ref) {
+          await userEvent.keyboard(order.indexOf(cursor() ?? "") < order.indexOf(ref) ? "j" : "k");
+        }
+        // j moves the focus with the cursor; its ring is the button's, not the cursor's mark
+        (document.activeElement as HTMLElement | null)?.blur();
+        await settle();
+        expect(rowOf(ref).hasAttribute("data-cursor"), `${ref} keeps the cursor without the focus`).toBe(true);
+        expect(rowOf(ref).hasAttribute("data-selected"), `${ref} only under the cursor`).toBe(false);
+        // at least two CSS pixels' worth of the edge, at the screenshot's scale
+        changed[ref] = visiblyChanged(await leftEdge(rowOf(ref)), before) >= 2 * devicePixelRatio;
+      }
+      expect(changed).toEqual({ "h-stop": true, "h-calm": true });
+    });
+  }
 });
 
 describe("the dark scheme, drawn as it was", () => {

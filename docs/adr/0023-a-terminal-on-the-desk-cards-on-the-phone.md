@@ -1322,6 +1322,8 @@ of which darkened the cream under its figures. In the light scheme, red on a rin
 - **A hovered or selected row is lifted to the card's white** (`--card`), not darkened: a hover with
   a 2px bar in the border's colour, the selection with a 3px bar in the ink and a hairline above and
   below. **The inspector is the card** too.
+- **The keyboard cursor** (j and k) stays visible on an alert row: its 2px bar in the muted ink
+  is drawn just inside the alert's bar, since the alert's would otherwise cover it.
 - **An alert row selected** keeps its wash and bar, and the selection is said by a line in the ink
   above and below it. *(Held for the owner: whether the selection should win instead — one rule in
   `desk/desk.css` says how to switch.)*
@@ -1339,9 +1341,11 @@ of which darkened the cream under its figures. In the light scheme, red on a rin
 | the inspector | 4.62 | 5.12 | 4.34 | 4.82 |
 
 Held by `__browser__/NextOutcomeGrounds.test.tsx` (a book with a row in every tinted state, each
-holding with a red and a green figure, at rest, hovered and selected, with no ground let off; the
-measure counts a gradient's every stop as a ground), `__browser__/NextStateTints.test.tsx` (the
+holding with a red and a green figure, at rest, hovered and selected, in both schemes, with no
+ground let off; the measure takes every colour a gradient may paint, between its stops too, stacks
+its layers, and throws on a colour or an image it cannot read — `__tests__/GroundMeasure.test.ts`), `__browser__/NextStateTints.test.tsx` (the
 wash behind the name only and ended before the first figure at 900, 1280, 1440 and 1920px with the
-inspector shut and open, the lift to the card, glyph and hue apart, and the dark scheme as it was),
+inspector shut and open, the lift to the card, glyph and hue apart, the cursor seen on an alert
+row and a calm one in both schemes, and the dark scheme as it was),
 and `__browser__/NextDesk.test.tsx` (an entry signal set to look like risk drawn exactly as a
 ringing row).

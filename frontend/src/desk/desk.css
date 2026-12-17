@@ -119,6 +119,11 @@
     background: linear-gradient(90deg, color-mix(in oklch, var(--chip) 14%, transparent) 60%, transparent);
     box-shadow: inset 4px 0 0 var(--chip);
   }
+  /* j and k's cursor (palette.css: a 2px bar at the row's left, in the muted ink) would sit under
+     the alert's bar, so on an alert row it is drawn just inside it (review of #506) */
+  .nxd-row[data-cursor]:not([data-selected]):not([data-state="calm"]) > [data-col="name"] {
+    box-shadow: inset 4px 0 0 var(--chip), inset 6px 0 0 var(--muted-foreground);
+  }
   /* An alert row selected: the alert keeps its bar and wash, and the selection is said by a line
      above and below it. The owner has yet to choose between this and the selection winning; for
      that, replace this rule with
