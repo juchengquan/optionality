@@ -136,7 +136,9 @@ describe("an alert row selected (light scheme)", () => {
     await userEvent.hover(document.querySelector(".nxd-head")!);
     expect(rowOf("h-stop").hasAttribute("data-selected")).toBe(true);
     expect(washWrongs(rowOf("h-stop")).filter((w) => !w.includes("the row is filled"))).toEqual([]);
-    expect(getComputedStyle(rowOf("h-stop")).boxShadow).toMatch(/0px 1px 0px 0px inset, .* 0px -1px 0px 0px inset$/);
+    // the lines in the ink, and none of a calm row's selection bar
+    const ink = computedGround("var(--foreground)");
+    expect(getComputedStyle(rowOf("h-stop")).boxShadow).toBe(`${ink} 0px 1px 0px 0px inset, ${ink} 0px -1px 0px 0px inset`);
   });
 });
 
