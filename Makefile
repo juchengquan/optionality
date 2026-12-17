@@ -402,9 +402,11 @@ check-scenarios:
 # The repo-wide tools' own arithmetic (ADR 0016) — the release version in particular, which is
 # where a version scheme goes wrong silently. Its own invocation because tools/ is not a package:
 # it is what reads and writes ACROSS the packages, so neither workspace's suite covers it. Capped at
-# two workers on the command line, as every package's vitest config caps it (VITEST_MAX_WORKERS overrides).
+# two workers on the command line, as every package's vitest config caps it (VITEST_MAX_WORKERS overrides,
+# a whole number of at least 1; anything else is 2, as the configs read it).
 test-tools: playwright-chromium
-	bunx vitest run --root tools --maxWorkers=$${VITEST_MAX_WORKERS:-2} --minWorkers=1
+	n="$${VITEST_MAX_WORKERS:-2}"; case "$$n" in ""|*[!0-9]*|0*) n=2;; esac; \
+		bunx vitest run --root tools --maxWorkers=$$n --minWorkers=1
 
 # Cutting a release of the Python package (ADR 0016). Two steps, because CLAUDE.md forbids pushing
 # to main: the version bump is a commit and goes through a PR like anything else, so only the tag

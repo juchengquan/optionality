@@ -5,7 +5,9 @@ export default defineConfig({
     // At most two test workers (VITEST_MAX_WORKERS overrides): vitest's default is one per core
     // but one, 11 here, and two suites run side by side beside another project's check took this
     // machine's load to 43 on 2026-12-17. The owner's cap; the suite is slower and the machine usable.
-    maxWorkers: Number(process.env.VITEST_MAX_WORKERS) || 2,
+    // a whole number of at least 1, or 2: the Makefile's tools run reads it the same way
+    maxWorkers: Number.isInteger(Number(process.env.VITEST_MAX_WORKERS)) && Number(process.env.VITEST_MAX_WORKERS) >= 1
+      ? Number(process.env.VITEST_MAX_WORKERS) : 2,
     minWorkers: 1,
     // The domain counts an option's life from New York's calendar day, so a date test is only
     // meaningful if the machine's own zone is known. Pinning it to UTC means the suite reads the

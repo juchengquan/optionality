@@ -38,10 +38,13 @@ export default defineConfig({
   // files on every run from a cold cache (measured 2026-11-10, twice; main's config: no reload).
   optimizeDeps: { entries: ["src/__browser__/**/*.test.tsx"] },
   test: {
-    // At most two test workers (VITEST_MAX_WORKERS overrides): vitest's default is one per core
-    // but one, 11 here, and two suites run side by side beside another project's check took this
-    // machine's load to 43 on 2026-12-17. The owner's cap; the suite is slower and the machine usable.
-    maxWorkers: Number(process.env.VITEST_MAX_WORKERS) || 2,
+    // At most two test tabs in all (VITEST_MAX_WORKERS overrides, a whole number of at least 1): the
+    // two instances below each get a pool of their own, run at the same time (@vitest/browser), so
+    // each takes half — one tab each by default. vitest's default is one per core but one, 11 here,
+    // per instance; on 2026-12-17 suites side by side beside another project's check took this
+    // machine's load to 43, and the owner capped every run.
+    maxWorkers: Math.max(1, Math.floor((Number.isInteger(Number(process.env.VITEST_MAX_WORKERS))
+      && Number(process.env.VITEST_MAX_WORKERS) >= 1 ? Number(process.env.VITEST_MAX_WORKERS) : 2) / 2)),
     minWorkers: 1,
     // EMPTY, deliberately: each instance below names its own files. An instance's list is merged
     // INTO this one, not put in its place — with the suite's pattern here every desktop test ran

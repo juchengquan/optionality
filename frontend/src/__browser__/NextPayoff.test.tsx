@@ -119,7 +119,7 @@ describe("in the desk's inspector", () => {
     const insp = await inspector(900, "h-ic");
     const payoff = await payoffIn(insp);
     await pointAt(payoff, payoff.querySelector("[data-strike='7400']")!);
-    expect(shown(payoff)).toBe("SPX 7400.00 | 499.50 above SPX now | +5.00 pts per contract · $•••");
+    await expect.poll(() => shown(payoff)).toBe("SPX 7400.00 | 499.50 above SPX now | +5.00 pts per contract · $•••");
     expect(payoff.textContent).not.toMatch(/\$\d/);
     expect(chartFaults(payoff).join(" | ")).toBe("");
   });
@@ -142,7 +142,7 @@ describe("in the add form's preview", () => {
       await expect.poll(strikes).toBe("+P7100 −P7150");
       expect(chartFaults(payoff).join(" | ")).toBe("");
       await pointAt(payoff, payoff.querySelector("[data-strike='7100']")!);
-      expect(shown(payoff)).toBe("SPX 7100.00 | −48.50 pts per contract");
+      await expect.poll(() => shown(payoff)).toBe("SPX 7100.00 | −48.50 pts per contract");
       expect(tipFaults(payoff, spread)).toEqual([]);
       await userEvent.fill(screen.getByLabelText("spread 1, leg 2 strike"), "7050");
       await expect.poll(strikes).toBe("+P7050 −P7150");
