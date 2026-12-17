@@ -119,31 +119,41 @@ test:
 # commit could pass while the canonical TypeScript broke — `make test` alone is only the Python.
 #
 # `lint` first and alone, then TWO LANES side by side: the Python suites (`make test`, one core,
-# about a minute and a half) in the background, and the JavaScript lane (`check-js`, in its own order)
-# in front. The Python reads nothing the JavaScript lane writes, and the vitest suites keep their
-# own cap of two workers, so this is one busy core more than a serial run, never more.
-# Each lane's output goes to its own log, so neither is interleaved with the other: the JavaScript
-# lane's is the terminal, the Python's a file printed when the lane ends — whole when it fails, its
-# summary lines when it passes — and either lane failing fails the check, after both have ended.
-# ^C stops both. A background job of a non-interactive shell ignores SIGINT, so the Python lane
-# would run on after the check had stopped: it is started in a process group of its own (`set -m`),
-# and the trap terminates that whole group — make, uv and pytest.
+# about a minute and a half) and the JavaScript lane (`check-js`, in its own order). The Python
+# reads nothing the JavaScript lane writes, and the vitest suites keep their own cap of two workers,
+# so this is one busy core more than a serial run, never more.
+# Each lane's output goes to its own place, so neither is interleaved with the other: the JavaScript
+# lane's is the terminal, the Python's a log printed when the lane ends — whole when it fails, its
+# summary lines when it passes (pytest writes `in 70.13s (0:01:10)` past a minute). The log is one
+# fixed path per checkout under $TMPDIR, overwritten each run, so only the latest is kept. Either
+# lane failing fails the check, after both have ended.
+# ^C, TERM or HUP stops both, at once. Each lane is a background job in a process group of its own
+# (`set -m`), and the shell only WAITS: bash runs a trap only between commands, so a lane run in the
+# foreground held a TERM sent to make (which make 3.81 passes to this shell alone) until that lane
+# had finished — measured, eight minutes on. A `wait` returns as soon as a trapped signal arrives,
+# and the trap terminates both groups — make, uv, pytest, vitest — whose ends `lane` then waits for.
 check: lint
-	@dir=$$(mktemp -d); log="$$dir/python.log"; start=$$(date +%s); \
+	@dir="$${TMPDIR:-/tmp}"; dir="$${dir%/}/optionality-check-$$(printf %s "$(CURDIR)" | shasum | cut -c1-12)"; \
+	mkdir -p "$$dir"; rm -f "$$dir"/*.end; log="$$dir/python.log"; start=$$(date +%s); \
 	echo "python lane: make test, in the background; its log: $$log"; \
-	set -m; ( $(MAKE) --no-print-directory test; s=$$?; date +%s >"$$dir/python.end"; exit $$s ) \
-		>"$$log" 2>&1 </dev/null & py=$$!; set +m; \
-	trap 'kill -TERM -$$py 2>/dev/null' INT TERM HUP; \
-	$(MAKE) --no-print-directory check-js; js=$$?; js_secs=$$(( $$(date +%s) - start )); \
-	wait $$py; python=$$?; py_secs=$$(( $$(cat "$$dir/python.end" 2>/dev/null || date +%s) - start )); \
-	trap - INT TERM HUP; \
-	if [ $$python -eq 0 ]; then \
-		echo "--- python lane passed in $${py_secs}s:"; grep -E '^door scenarios|^=+ .* in [0-9.]+s =+$$' "$$log"; \
+	set -m; \
+	( $(MAKE) --no-print-directory test; s=$$?; date +%s >"$$dir/python.end"; exit $$s ) >"$$log" 2>&1 </dev/null & py=$$!; \
+	( $(MAKE) --no-print-directory check-js; s=$$?; date +%s >"$$dir/js.end"; exit $$s ) </dev/null & js=$$!; \
+	set +m; \
+	trap 'stopped=1; kill -TERM -$$py -$$js 2>/dev/null' INT TERM HUP; \
+	lane() { wait $$1; r=$$?; while kill -0 $$1 2>/dev/null; do wait $$1; r=$$?; done; return $$r; }; \
+	lane $$js; js_rc=$$?; lane $$py; py_rc=$$?; trap - INT TERM HUP; \
+	if [ -n "$$stopped" ]; then echo "--- make check stopped: both lanes terminated"; exit 130; fi; \
+	js_secs=$$(( $$(cat "$$dir/js.end" 2>/dev/null || date +%s) - start )); \
+	py_secs=$$(( $$(cat "$$dir/python.end" 2>/dev/null || date +%s) - start )); \
+	if [ $$py_rc -eq 0 ]; then \
+		echo "--- python lane passed in $${py_secs}s:"; \
+		grep -E '^door scenarios|^=+ .* in [0-9.]+s( \([0-9:]+\))? =+$$' "$$log"; \
 	else \
-		echo "--- python lane FAILED (exit $$python) after $${py_secs}s; its log, $$log:"; cat "$$log"; \
+		echo "--- python lane FAILED (exit $$py_rc) after $${py_secs}s; its log, $$log:"; cat "$$log"; \
 	fi; \
-	echo "--- javascript lane $$( [ $$js -eq 0 ] && echo passed || echo "FAILED (exit $$js)" ) in $${js_secs}s"; \
-	[ $$js -eq 0 ] && [ $$python -eq 0 ] || exit 1; \
+	echo "--- javascript lane $$( [ $$js_rc -eq 0 ] && echo passed || echo "FAILED (exit $$js_rc)" ) in $${js_secs}s"; \
+	[ $$js_rc -eq 0 ] && [ $$py_rc -eq 0 ] || exit 1; \
 	echo "all checks passed"
 
 # The JavaScript lane of `make check`, in order: the installs' link check, the types, that every

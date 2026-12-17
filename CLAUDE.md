@@ -57,9 +57,10 @@ through `typescript/package.json`'s `exports`. The library imports nothing from 
   `check-scenarios`, `test-tools` (the repo-wide `tools/`, which no
   workspace's suite covers; since #483 it needs Playwright's Chromium, which its prerequisite
   `playwright-chromium` installs, and caddy, on PATH or as `CADDY_BIN`), the library suite (`test-lib`), the API suite, both UI suites,
-  `check-ui` and `check-opend`. The Python lane writes to its own log (the path is printed first),
-  printed whole when it fails and its summary lines when it passes; either lane failing fails the check
-  once both have ended, and ^C stops both (the `check` rule says how). This list went stale twice
+  `check-ui` and `check-opend`. The Python lane writes to its own log — one fixed path per checkout
+  under `$TMPDIR`, overwritten each run and printed first — shown whole when it fails and its summary
+  lines when it passes; either lane failing fails the check once both have ended, and ^C, or a TERM
+  to make alone, stops both at once (the `check` rule says how). This list went stale twice
   without a gate noticing, and it is worth knowing why:
   `check-make-targets` checks that every backticked invocation names a rule that EXISTS, never that a
   documented SET is complete, so a target added to the `check` or `check-js` rule is nobody's job to

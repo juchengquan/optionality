@@ -903,6 +903,10 @@ payoff's maximums and the errors' words — is the second half, built and record
   comparison drawn) and close form, a rule's total Entry split, every payoff's crosshair readout and
   tooltip as the keys move it, and the saved picture. Not Copy as text (above). A held spread's value
   cell is read to a screen reader as "cost to close", as it is drawn.
+  *(Amended 2026-12-18, #509: the page walk is held by `PageWalk.test.tsx`, which walks each state
+  once — desk and phone, in session, out of it, and out of it with SPX the last close's level — and
+  applies this guard there with the page's others, each reported apart. `NumberFormatPage.test.tsx`,
+  whose only tests were these walks, was removed.)*
 
 ## Amended 2026-11-16: one vocabulary across the page — times, words, order (second half)
 
@@ -1018,6 +1022,10 @@ zone mark.
   browser's `NextGreekLabels` to what it computes on every heading, label and button. `NextReasons`
   holds the reason words across five surfaces, `NextDetailOrder` the section order, `NextPhone` the
   cards against the desk's rows, `PlainErrors` the errors, `Times` the clocks.
+  *(Amended 2026-12-18, #509: the page walk is held by `PageWalk.test.tsx`, which walks each state
+  once — desk and phone, in session, out of it, and out of it with SPX the last close's level — and
+  applies this guard there with the page's others, each reported apart. `WordsPage.test.tsx` keeps
+  the checks' self-tests.)*
 
 
 ## Amended 2026-11-17: each thing said once
@@ -1105,6 +1113,10 @@ of it with SPX the last close's level — each row and card, and each list of th
 text a viewer reads drawn twice in one place, nor six words in a row said in two texts, and no bar toward a threshold; and each removal
 above by name, with the fact it
 kept, each failing when its repeat is put back.
+*(Amended 2026-12-18, #509: the page walk is held by `PageWalk.test.tsx`, which walks each state
+once — desk and phone, in session, out of it, and out of it with SPX the last close's level — and
+applies this guard there with the page's others, each reported apart. `SaidOnce.test.tsx` keeps the
+check's self-tests and each removal by name; the reader is `testing/saidOnce.ts`.)*
 
 
 ## Amended 2026-11-17: one date format — YYYYMMDD on the page and the bot
@@ -1160,6 +1172,10 @@ prose — and the bot's `Fri 13 Nov` and ISO.
   number — each held to planted faults. The bot's tables by `isContract`'s tests, and a test that no
   `/monitors` on the owner's book or in a door scenario cuts a contract. The bot's by its tests and the door scenarios; the domain's
   by its golden cases.
+  *(Amended 2026-12-18, #509: the page walk is held by `PageWalk.test.tsx`, which walks each state
+  once — desk and phone, in session, out of it, and out of it with SPX the last close's level — and
+  applies this guard there with the page's others, each reported apart. `WordsPage.test.tsx` keeps
+  the date checks' self-tests.)*
 
 
 ## Amended 2026-11-17: a derived name's date is YYYYMMDD too
