@@ -336,31 +336,140 @@ function srgbOf(computed: string): { rgb: [number, number, number]; alpha: numbe
   throw new Error(`not a colour this reads: "${computed}"`);
 }
 
-/** The ground `el` is drawn on, as the browser composites it: every background from the page up
- *  to `el` itself, each over the ones beneath it (gamma-encoded sRGB, as a translucent fill is). */
-function groundOf(el: Element): [number, number, number] {
-  const layers: { rgb: [number, number, number]; alpha: number }[] = [];
+/** A colour as painted: gamma-encoded sRGB and its alpha. */
+export type Fill = { rgb: [number, number, number]; alpha: number };
+type RGB = [number, number, number];
+
+/** `s` split at its commas outside any parentheses (a computed value's list), each trimmed. */
+function splitTop(s: string, by = ","): string[] {
+  const out: string[] = [];
+  let depth = 0, from = 0;
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] === "(") depth++;
+    else if (s[i] === ")") depth--;
+    else if (depth === 0 && s[i] === by) { out.push(s.slice(from, i)); from = i + 1; }
+  }
+  out.push(s.slice(from));
+  return out.map((x) => x.trim()).filter((x) => x !== "");
+}
+
+/** functions a gradient's arguments may hold that are lengths or positions, never a colour */
+const NOT_COLOURS = new Set(["calc", "min", "max", "clamp", "var", "env"]);
+
+/** The colour an argument of a gradient names, or null for one naming none (a direction, a hint, an
+ *  interpolation space). A computed value writes every colour as a function, so a function that is
+ *  not a length's is a colour, and one this cannot read throws (`srgbOf`). */
+function stopColour(arg: string): Fill | null {
+  const fns = splitTop(arg, " ").filter((t) => /^[a-z-]+\(/i.test(t) && !NOT_COLOURS.has(t.slice(0, t.indexOf("("))));
+  return fns.length === 0 ? null : srgbOf(fns[0]!);
+}
+
+const encodeX = (x: number) => (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055);
+const decodeX = (x: number) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
+
+/** gamma-encoded sRGB as OKLab, and back */
+function toOklab(rgb: RGB): RGB {
+  const [r, g, b] = rgb.map(decodeX) as RGB;
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s];
+}
+function fromOklab([L, a, b]: RGB): RGB {
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  const clamp = (x: number) => Math.min(1, Math.max(0, x));
+  return [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s].map((x) => encodeX(clamp(x))) as RGB;
+}
+
+/** how many colours are sampled between two stops, in each space */
+const STEPS = 8;
+
+/** Every colour a gradient may paint between two stops: each a share `t` of the way, premultiplied,
+ *  in sRGB and in OKLab alike — the space a browser picks depends on the colours and the syntax, and
+ *  a hint only moves where along the line each colour falls, never which colours the line holds. */
+function between(a: Fill, b: Fill): Fill[] {
+  const out: Fill[] = [];
+  for (let i = 0; i <= STEPS; i++) {
+    const t = i / STEPS;
+    const alpha = a.alpha * (1 - t) + b.alpha * t;
+    if (alpha === 0) { out.push({ rgb: a.rgb, alpha: 0 }); continue; }
+    for (const [into, back] of [[(c: RGB) => c, (c: RGB) => c], [toOklab, fromOklab]] as const) {
+      const [pa, pb] = [into(a.rgb), into(b.rgb)];
+      const mixed = pa.map((x, k) => (x * a.alpha * (1 - t) + pb[k]! * b.alpha * t) / alpha) as RGB;
+      out.push({ rgb: back(mixed), alpha });
+    }
+  }
+  return out;
+}
+
+/** A computed `background-image` as the fills each of its layers may paint, TOPMOST first: a
+ *  gradient's stops and every colour between them. Never optimistic: an image that is no gradient,
+ *  or a colour this cannot read, throws rather than being skipped. */
+export function backgroundFills(image: string): Fill[][] {
+  if (image === "none") return [];
+  return splitTop(image).map((layer) => {
+    const m = /^(?:repeating-)?(?:linear|radial|conic)-gradient\((.*)\)$/s.exec(layer);
+    if (!m) throw new Error(`cannot measure the ground under an image: "${layer}"`);
+    const args = splitTop(m[1]!);
+    // the spaces `between` samples in; any other (a polar one with its hue path, srgb-linear, …)
+    // could paint colours neither holds, so it is refused rather than measured short
+    for (const space of args.flatMap((arg) => stopColour(arg) ? [] : [...arg.matchAll(/(?:^|\s)in\s+([a-z0-9-]+)/gi)].map((x) => x[1]!))) {
+      if (space !== "srgb" && space !== "oklab") throw new Error(`cannot measure a gradient's interpolation in ${space}: "${layer}"`);
+    }
+    const stops = args.map(stopColour).filter((c): c is Fill => c !== null);
+    if (stops.length === 0) throw new Error(`cannot measure a gradient with no colour read: "${layer}"`);
+    return stops.length === 1 ? stops : stops.slice(1).flatMap((b, i) => between(stops[i]!, b));
+  });
+}
+
+/** Every ground the layers may composite to, over `base`, the layers listed BOTTOM first. A layer
+ *  that `covers` paints one of its fills everywhere (a background colour); one that does not (a
+ *  gradient) may leave what is under it as it was, which is a ground too. */
+export function groundsUnder(layers: readonly { fills: readonly Fill[]; covers: boolean }[], base: RGB): RGB[] {
+  const over = (g: RGB, { rgb, alpha }: Fill) => g.map((x, i) => alpha * rgb[i]! + (1 - alpha) * x) as RGB;
+  let grounds: RGB[] = [base];
+  for (const { fills, covers } of layers) {
+    const next = grounds.flatMap((g) => [...(covers ? [] : [g]), ...fills.map((f) => over(g, f))]);
+    // one ground per distinct colour, so stacked gradients stay a handful
+    grounds = [...new Map(next.map((g) => [g.map((x) => x.toFixed(4)).join(), g])).values()];
+  }
+  return grounds;
+}
+
+/** The grounds `el` may be drawn on, as the browser composites them: every background from the page
+ *  up to `el` itself, each over the ones beneath it (gamma-encoded sRGB, as a translucent fill is),
+ *  an element's gradients over its colour (2026-12-17: an alert row's wash is one). */
+function groundsOf(el: Element): RGB[] {
+  const layers: { fills: Fill[]; covers: boolean }[] = [];
   for (let e: Element | null = el; e; e = e.parentElement) {
-    const bg = getComputedStyle(e).backgroundColor;
-    const c = srgbOf(bg);
-    if (c.alpha > 0) layers.push(c);
+    const s = getComputedStyle(e);
+    // topmost first, as listed; reversed below with everything else
+    for (const fills of backgroundFills(s.backgroundImage)) layers.push({ fills, covers: false });
+    const c = srgbOf(s.backgroundColor);
+    if (c.alpha > 0) layers.push({ fills: [c], covers: true });
     if (c.alpha >= 1) break;
   }
-  let ground: [number, number, number] = [1, 1, 1];
-  for (const { rgb, alpha } of layers.reverse()) ground = ground.map((g, i) => alpha * rgb[i]! + (1 - alpha) * g) as typeof ground;
-  return ground;
+  return groundsUnder(layers.reverse(), [1, 1, 1]);
 }
 
 const decodedLuminance = (rgb: [number, number, number]) =>
   toLuminance(rgb.map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)) as [number, number, number]);
 
-/** The contrast of `el`'s text against the ground it is actually drawn on (WCAG). */
+/** The contrast of `el`'s text against the ground it is actually drawn on (WCAG): the least, where a
+ *  gradient under it gives it more than one. */
 export function contrastInSitu(el: Element): number {
   const text = srgbOf(getComputedStyle(el).color);
-  const ground = groundOf(el);
-  const ink = ground.map((g, i) => text.alpha * text.rgb[i]! + (1 - text.alpha) * g) as [number, number, number];
-  const [hi, lo] = [decodedLuminance(ink), decodedLuminance(ground)].sort((p, q) => q - p);
-  return (hi! + 0.05) / (lo! + 0.05);
+  return Math.min(...groundsOf(el).map((ground) => {
+    const ink = ground.map((g, i) => text.alpha * text.rgb[i]! + (1 - text.alpha) * g) as [number, number, number];
+    const [hi, lo] = [decodedLuminance(ink), decodedLuminance(ground)].sort((p, q) => q - p);
+    return (hi! + 0.05) / (lo! + 0.05);
+  }));
 }
 
 /** Why `el` is not drawn as a chip — a filled pill whose ink reads on its fill — or null where it is.

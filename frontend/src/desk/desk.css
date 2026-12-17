@@ -94,26 +94,55 @@
   border-bottom: 1px solid var(--nxd-line);
   cursor: default;
 }
-/* 3% of the ink in the light scheme, 4% in the dark (the owner, Q26 on #505, 2026-12-17): at 4% on
-   the cream a hovered row's red P&L was 4.47:1, under the 4.5:1 small text needs */
-.nxd-row:hover { background: color-mix(in oklch, var(--foreground) 3%, transparent); }
-@media (prefers-color-scheme: dark) {
-  .nxd-row:hover { background: color-mix(in oklch, var(--foreground) 4%, transparent); }
-}
-.nxd-row[data-selected] {
-  background: color-mix(in oklch, var(--foreground) 8%, transparent);
-  box-shadow: inset 2px 0 0 var(--foreground);
-}
-/* a row that asks for attention is tinted in its state's colour, faintly: the chip says it */
+/* a row that asks for attention names its state's colour: its chip and its tint answer to it */
 .nxd-row[data-state="entry"] { --chip: var(--entry); }
 .nxd-row[data-state="alarm"], .nxd-row[data-state="stop"] { --chip: var(--alarm); }
 .nxd-row[data-state="fault"] { --chip: var(--fault); }
 .nxd-row[data-state="target"] { --chip: var(--entry); }
 .nxd-row[data-state="manage"] { --chip: var(--warn); }
 .nx[data-entry="risk"] .nxd-row[data-state="entry"] { --chip: var(--alarm); }
-.nxd-row:not([data-state="calm"]) {
-  background: color-mix(in oklch, var(--chip) 10%, var(--background));
-  box-shadow: inset 3px 0 0 var(--chip);
+
+/* The light scheme (ADR 0023, amended 2026-12-17): every figure on a row sits on the plain page or
+   the card, so P&L's red and green read at 4.5:1 on every row. An alert's state is a wash in its
+   colour behind the row's NAME and chip only, fading out before the first figure (the name's cell
+   ends where the next column begins, at every width), with a 4px bar; a hovered or selected row is
+   lifted to the card's white rather than darkened, the selection's bar the heavier. The tints they
+   replace darkened the cream under the figures: red on a ringing row was 4.11:1, green 3.87:1. */
+@media (prefers-color-scheme: light) {
+  /* the hover's bar kept subtle, the border's grey (the owner, Q37) */
+  .nxd-row:hover { background: var(--card); box-shadow: inset 2px 0 0 var(--border); }
+  .nxd-row[data-selected] {
+    background: var(--card);
+    box-shadow: inset 3px 0 0 var(--foreground), inset 0 1px 0 var(--border), inset 0 -1px 0 var(--border);
+  }
+  .nxd-row:not([data-state="calm"]) > [data-col="name"] {
+    align-self: stretch;
+    background: linear-gradient(90deg, color-mix(in oklch, var(--chip) 14%, transparent) 60%, transparent);
+    box-shadow: inset 4px 0 0 var(--chip);
+  }
+  /* j and k's cursor (palette.css: a 2px bar at the row's left, in the muted ink) would sit under
+     the alert's bar, so on an alert row it is drawn just inside it (review of #506) */
+  .nxd-row[data-cursor]:not([data-selected]):not([data-state="calm"]) > [data-col="name"] {
+    box-shadow: inset 4px 0 0 var(--chip), inset 6px 0 0 var(--muted-foreground);
+  }
+  /* An alert row selected: the alert keeps its bar and wash, and the selection is said by a line
+     above and below it (the owner's decision, Q28 (a), 2026-12-17) */
+  .nxd-row:not([data-state="calm"])[data-selected] {
+    box-shadow: inset 0 1px 0 var(--foreground), inset 0 -1px 0 var(--foreground);
+  }
+}
+/* The dark scheme, as it was: the hover 4% of the ink, the selection 8%, an alert row tinted whole
+   (10% of its colour) with a 3px bar, which a hover or a selection does not change */
+@media (prefers-color-scheme: dark) {
+  .nxd-row:hover { background: color-mix(in oklch, var(--foreground) 4%, transparent); }
+  .nxd-row[data-selected] {
+    background: color-mix(in oklch, var(--foreground) 8%, transparent);
+    box-shadow: inset 2px 0 0 var(--foreground);
+  }
+  .nxd-row:not([data-state="calm"]) {
+    background: color-mix(in oklch, var(--chip) 10%, var(--background));
+    box-shadow: inset 3px 0 0 var(--chip);
+  }
 }
 .nxd-row[data-state="fault"] .nxd-name { text-decoration: line-through; text-decoration-color: var(--fault); }
 
@@ -162,8 +191,12 @@
   display: flex; flex-direction: column; gap: 0.75rem;
   padding: 0.75rem 1rem 1rem;
   border: 1px solid var(--nxd-line); border-radius: var(--radius-md);
-  background: color-mix(in oklch, var(--foreground) 2%, var(--background));
+  /* the card's white in the light scheme (2026-12-17), so P&L reads on it as on the page */
+  background: var(--card);
   font-size: 0.8125rem;
+}
+@media (prefers-color-scheme: dark) {
+  .nxd-inspector { background: color-mix(in oklch, var(--foreground) 2%, var(--background)); }
 }
 .nxd-insp-head { display: flex; align-items: center; gap: 0.5rem; }
 .nxd-insp-head h3 { flex: 1; font-family: var(--nxd-mono); font-size: 1rem; font-weight: 700; overflow-wrap: anywhere; }
