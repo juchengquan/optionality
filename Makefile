@@ -119,12 +119,12 @@ test:
 # commit could pass while the canonical TypeScript broke — `make test` alone is only the Python.
 #
 # `lint` first and alone, then TWO LANES side by side: the Python suites (`make test`, one core,
-# about three minutes) in the background, and the JavaScript lane (`check-js`, in its own order)
+# about a minute and a half) in the background, and the JavaScript lane (`check-js`, in its own order)
 # in front. The Python reads nothing the JavaScript lane writes, and the vitest suites keep their
 # own cap of two workers, so this is one busy core more than a serial run, never more.
 # Each lane's output goes to its own log, so neither is interleaved with the other: the JavaScript
 # lane's is the terminal, the Python's a file printed when the lane ends — whole when it fails, its
-# last lines when it passes — and either lane failing fails the check, after both have ended.
+# summary lines when it passes — and either lane failing fails the check, after both have ended.
 # ^C stops both. A background job of a non-interactive shell ignores SIGINT, so the Python lane
 # would run on after the check had stopped: it is started in a process group of its own (`set -m`),
 # and the trap terminates that whole group — make, uv and pytest.
@@ -138,7 +138,7 @@ check: lint
 	wait $$py; python=$$?; py_secs=$$(( $$(cat "$$dir/python.end" 2>/dev/null || date +%s) - start )); \
 	trap - INT TERM HUP; \
 	if [ $$python -eq 0 ]; then \
-		echo "--- python lane passed in $${py_secs}s; the end of its log:"; tail -n 3 "$$log"; \
+		echo "--- python lane passed in $${py_secs}s:"; grep -E '^door scenarios|^=+ .* in [0-9.]+s =+$$' "$$log"; \
 	else \
 		echo "--- python lane FAILED (exit $$python) after $${py_secs}s; its log, $$log:"; cat "$$log"; \
 	fi; \

@@ -51,14 +51,14 @@ through `typescript/package.json`'s `exports`. The library imports nothing from 
   suite is checked zone-independent instead — `env` would not reach its Chromium. Targets, in the
   order they run: lint first and alone, then TWO LANES side by side. The Python lane is `make test`,
   the Python suites (the library's, then the Python backend's), started in the background — one
-  core, about three minutes, reading nothing the other lane writes — so it costs the wall clock
+  core, about a minute and a half, reading nothing the other lane writes — so it costs the wall clock
   nothing and the machine one busy core, the vitest cap untouched. The JavaScript lane is
   `check-js`, in front, in order: `check-workspace-links`, typecheck, `check-api`, `check-cases`,
   `check-scenarios`, `test-tools` (the repo-wide `tools/`, which no
   workspace's suite covers; since #483 it needs Playwright's Chromium, which its prerequisite
   `playwright-chromium` installs, and caddy, on PATH or as `CADDY_BIN`), the library suite (`test-lib`), the API suite, both UI suites,
   `check-ui` and `check-opend`. The Python lane writes to its own log (the path is printed first),
-  printed whole when it fails and its last lines when it passes; either lane failing fails the check
+  printed whole when it fails and its summary lines when it passes; either lane failing fails the check
   once both have ended, and ^C stops both (the `check` rule says how). This list went stale twice
   without a gate noticing, and it is worth knowing why:
   `check-make-targets` checks that every backticked invocation names a rule that EXISTS, never that a
