@@ -1,9 +1,10 @@
-/** The Reference strip, and the Settings panel that keeps one (ADR 0018) — carried from
- *  `References.test.tsx` (#337), which held them against the old page's `App` until #301 deleted
- *  both. A slow source is `NextSlowReferences.test.tsx`'s; the strip outside the session, `NextPage`'s.
+/** The References — a pill per name since 2026-12-17, a strip before — and the Settings panel that
+ *  keeps them (ADR 0018), carried from `References.test.tsx` (#337), which held them against the old
+ *  page's `App` until #301 deleted both. A slow source is `NextSlowReferences.test.tsx`'s; the
+ *  References outside the session, `NextPage`'s.
  *
- *  Both arrangements: Settings is the desk's side panel and the phone's tab, and the strip sits on
- *  both. 10:00 New York on a Tuesday, in session, where the strip is polled.
+ *  Both arrangements: Settings is the desk's side panel and the phone's sheet, and the pills sit on
+ *  both. 10:00 New York on a Tuesday, in session, where the References are polled.
  */
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";

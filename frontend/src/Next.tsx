@@ -430,7 +430,7 @@ export function Next({ base = import.meta.env.BASE_URL }: {
   const status = (
     <StatusLine fetchedAt={book.health?.monitor.fetched_at ?? null} polledAt={book.polledAt} polledAtMs={book.polledAtMs}
                 refreshSeconds={book.refresh} sweepSeconds={book.health?.settings.sweep_seconds ?? null}
-                dot={dotOf(phase, book.error !== null)}
+                dot={dotOf(phase, book.error !== null, book.polledAt !== null)}
                 session={sessionWords(holdings !== null ? book.holdingsAt : null, book.holdingsServed, holdings, now, phase)}>
       {phone ? null : pills}
     </StatusLine>

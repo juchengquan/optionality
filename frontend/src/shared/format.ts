@@ -161,11 +161,6 @@ export function fetchedWords(served: string, now: Date = new Date()): string {
   return p.date === today ? clock : `${weekdayDate(p.date)} ${clock}`;
 }
 
-/** New York's calendar day at an instant, as `2026-12-14`. */
-const NEW_YORK_DAY = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit",
-});
-
 /** The status line's clock (the owner, 2026-12-17): "22:19:58 ET · 11:19:58 SGT" — the market's
  *  clock first, then the viewer's, where the freshness line said "fetched at" the other way round.
  *  Where the figures are not from the viewer's today, both clocks carry their own day — "Mon 20261214
@@ -177,10 +172,10 @@ export function statusClock(fetchedAt: string | null, now: Date = new Date()): s
   const p = stampParts(fetchedAt);
   if (!market || !p?.at) return local;
   const dated = local !== `${p.clock}:${p.seconds} ${zoneOfStamp(fetchedAt)}`;
-  return `${dated ? `${weekdayDate(NEW_YORK_DAY.format(p.at))} ` : ""}${market} · ${local}`;
+  return `${dated ? `${weekdayDate(marketDay(p.at))} ` : ""}${market} · ${local}`;
 }
 
-/** The line's words, for the freshness line (`Freshness.tsx`) and the saved
+/** The freshness line's words: the status line's hover (`StatusLine.tsx`) and the saved
  *  picture's header and its text (#394). Both cadences where the page has one (#442): this page's
  *  refresh and the service's sweep are two knobs, set in two places, and a line naming one read as
  *  if it were the other. The saved picture refreshes nothing, so it names the sweep alone. */

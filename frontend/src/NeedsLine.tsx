@@ -44,7 +44,8 @@ export function NeedsLine({ items, arrangement, entryStyle, onReveal = reveal }:
   // the index too: two items can say the same words about two rows, and a key must not
   const key = (n: Need, i: number) => `${i}:${n.kind}:${n.text}`;
   const label = (
-    <span className="nx-needs-label">needs you <span className="nx-needs-count">{items.length}</span></span>
+    // the colon a reader hears and a copy takes; the eye has the line's own spacing
+    <span className="nx-needs-label">needs you <span className="nx-needs-count">{items.length}</span><span className="sr-only">: </span></span>
   );
 
   if (arrangement === "phone") {
@@ -71,10 +72,13 @@ export function NeedsLine({ items, arrangement, entryStyle, onReveal = reveal }:
   return (
     <div className="nx-needs nx-needs-line" role="status" aria-label="needs you" data-tone={tone}>
       {label}
+      {/* a separator in the TEXT between items, so a reader and a copy hear them apart */}
       {named.map((n, i) => (
-        <span key={key(n, i)} className="nx-need" data-kind={n.kind}><Item need={n} /></span>
+        <span key={key(n, i)} className="nx-need" data-kind={n.kind}>
+          {i > 0 ? <span className="nx-needs-sep">{" · "}</span> : null}<Item need={n} />
+        </span>
       ))}
-      {rest > 0 ? <span className="nx-needs-more">{`+${rest} more`}</span> : null}
+      {rest > 0 ? <span className="nx-needs-more"><span className="nx-needs-sep">{" · "}</span>{`+${rest} more`}</span> : null}
     </div>
   );
 }

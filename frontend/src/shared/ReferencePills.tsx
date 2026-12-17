@@ -59,7 +59,7 @@ export function ReferencePills({ references, timeOf, spxNotes = [] }: {
                         {reference.figure === null ? DASH : FIGURE.format(reference.figure)}
                         {i === 0 && marks.length > 0 ? <span data-spx-mark="">*</span> : null}
                       </span>
-                      {change ? <span className="nx-pill-change" data-sign={/^[+<]/.test(change) ? "up" : "down"}>{change}</span> : null}
+                      {change ? <span className="nx-pill-change" data-sign={signOf(reference.change)}>{change}</span> : null}
                       <span className="nx-pill-source">{reference.source}</span>
                     </span>
                   );
@@ -74,4 +74,9 @@ export function ReferencePills({ references, timeOf, spxNotes = [] }: {
       {noted === null ? notes.map((n) => <p key={n} className="nx-meta nx-spx-note" data-spx-note="">{n}</p>) : null}
     </div>
   );
+}
+
+/** A move's colour: up or down by its sign, and none for a flat day, which is neither. */
+function signOf(change: number | null): "up" | "down" | undefined {
+  return change === null || change === 0 ? undefined : change > 0 ? "up" : "down";
 }

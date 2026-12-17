@@ -412,7 +412,7 @@ describe("the market-closed line and its refresh (#371)", () => {
   });
 });
 
-describe("the References strip outside the session (#371)", () => {
+describe("the References outside the session (#371)", () => {
   for (const where of ["desk", "phone"] as const) {
     it(`is drawn on the ${where} with the service's time on every reading`, async () => {
       document.cookie = `ui_arrangement=${where};path=/`;

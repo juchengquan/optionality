@@ -140,9 +140,6 @@ export function everyHoldingValued(holdings: readonly Holding[] | null, error: s
   return holdings !== null && error === null && holdings.every((h) => h.valued_reason === null);
 }
 
-/** The market-closed line's words, for the status line (`sessionWords`) and the saved picture's header
- *  (#394), so the two cannot word the session apart. `now` is the clock that decides whether a time
- *  needs its date. */
 /** The session line as the status line says it (the owner, 2026-12-17): nothing in the regular
  *  session; elsewhere its short words after the clock — "overnight, thin quotes", with every fact
  *  the line adds after the session's name kept — and the line whole (`closedLineText`) for a hover
@@ -157,6 +154,9 @@ export function sessionWords(
   return { short: `${phase === "overnight" ? "overnight" : "Curb"}, thin quotes${thinTail(holdings)}`, full };
 }
 
+/** The market-closed line's words, for the status line (`sessionWords`) and the saved picture's header
+ *  (#394), so the two cannot word the session apart. `now` is the clock that decides whether a time
+ *  needs its date. */
 export function closedLineText(
   at: string | null, served: string | null | undefined, holdings: readonly Holding[] | null,
   now: Date = new Date(), phase: MarketPhase = "closed",

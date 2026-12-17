@@ -1,7 +1,7 @@
 /** The whole page, walked (review of #418; the owner's standard of 2026-11-16): every place it
  *  draws words or a figure, opened and read from the page itself (`<Next />`) behind a service —
  *  the table or the cards, every inspector and sheet with its payoff's crosshair moved along, the
- *  References strip, the price map, the closed trades each opened, a holding's edit form (its
+ *  References' pills, the price map, the closed trades each opened, a holding's edit form (its
  *  quantity changed, so its payoff comparison draws) and its close form, a rule's total Entry split,
  *  and Settings. Each place is handed to `read` with where it is, and each guard decides what it
  *  checks there: `NumberFormatPage.test.tsx` the sign of every figure, `WordsPage.test.tsx` the
@@ -142,7 +142,7 @@ async function readPalette(read: Read): Promise<void> {
 export async function walkDesk(read: Read, now: Date = MONDAY, shape?: (path: string, body: unknown) => unknown): Promise<{ names: number; charts: number; compared: number; split: number }> {
   await openPage("desk", now, shape);
   read("page", document.body);
-  // the References strip, down on the day
+  // the References' pills, down on the day
   expect(document.body.textContent).toContain("−0.40%");
 
   // the price map, opened

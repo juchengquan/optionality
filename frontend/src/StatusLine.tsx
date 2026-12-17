@@ -5,19 +5,23 @@ import type { MarketPhase } from "./session";
 
 /** How the figures stand, as the status line's dot draws it: green in the regular session with the
  *  last read good, blue in the Curb and overnight, grey while the market is closed, red when the last
- *  read failed (the owner, 2026-12-17). */
-export type Dot = "ok" | "thin" | "closed" | "failed";
+ *  read failed (the owner, 2026-12-17); before the first read, no colour at all. */
+export type Dot = "ok" | "thin" | "closed" | "failed" | "waiting";
 
 /** The dot in words, for a reader and on hover: a colour alone says nothing to either. */
 export const DOT_WORDS: Record<Dot, string> = {
   ok: "in session — the last read was good",
   thin: "Curb or overnight session — live quotes, thin",
-  closed: "market closed — the book is valued from its last close",
+  closed: "market closed",
   failed: "the last read failed — the figures are not current",
+  waiting: "nothing read yet",
 };
 
-export function dotOf(phase: MarketPhase, failed: boolean): Dot {
+/** @param read whether a poll has landed yet: before one, the dot claims nothing (grey, "nothing
+ *  read yet"), unless the read already failed */
+export function dotOf(phase: MarketPhase, failed: boolean, read = true): Dot {
   if (failed) return "failed";
+  if (!read) return "waiting";
   if (phase === "regular") return "ok";
   return phase === "closed" ? "closed" : "thin";
 }

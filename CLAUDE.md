@@ -568,8 +568,9 @@ through `typescript/package.json`'s `exports`. The library imports nothing from 
   `index.html` is the build's one entry, and `src/__tests__/Entries.test.ts` holds that. The page's source is
   `src/` itself (moved up from `src/next/`, the rollout's name, in #363): its modules at the top,
   with `desk/`, `phone/` and `snapshot/` for what only one arrangement, or the saved picture and its text, draws.
-  Beside them, `src/shared/` (`api.ts`, `format.ts`, `prefs.ts`, the References panel and strip,
-  `Freshness`, the column picker, `groups.ts`, `app.css`, and `Legs.tsx`, which every place that writes a leg draws it through — its type in `--call`/`--put`, a short leg bold, #391), `src/components/` (shadcn's),
+  Beside them, `src/shared/` (`api.ts`, `format.ts`, `prefs.ts`, the References panel and
+  its pills (`ReferencePills`, a pill per name on the status line, 2026-12-17; the strip and
+  `Freshness` before — the top's status line is `src/StatusLine.tsx`), the column picker, `groups.ts`, `app.css`, and `Legs.tsx`, which every place that writes a leg draws it through — its type in `--call`/`--put`, a short leg bold, #391), `src/components/` (shadcn's),
   `src/testing/` (the suites' services and books) and `vite-env.d.ts`, which `shared/api.ts` needs
   for `import.meta.env`. The page's component and most of its test files are still named `Next*`
   (`Next.tsx`, `NextDesk.test.tsx`, …) — the rollout's name again, left

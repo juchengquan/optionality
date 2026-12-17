@@ -164,6 +164,8 @@ html[data-nx-arrangement="desk"] { scroll-padding-top: calc(var(--nx-head-h, 0px
 .nx-dot[data-dot="ok"] { background: var(--green); }
 .nx-dot[data-dot="thin"] { background: var(--entry); }
 .nx-dot[data-dot="closed"] { background: oklch(0.7 0 0); }
+/* before the first read: an outline, no colour, so it claims nothing */
+.nx-dot[data-dot="waiting"] { background: transparent; box-shadow: inset 0 0 0 1px var(--muted-foreground); }
 .nx-dot[data-dot="failed"] { background: var(--red); }
 /* the desk's header: the title over its status line, the buttons on the title's row */
 .nx-head-title { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
@@ -216,10 +218,11 @@ html[data-nx-arrangement="desk"] { scroll-padding-top: calc(var(--nx-head-h, 0px
 .nx-need-state { color: var(--chip); }
 .nx-needs [data-kind] .nx-glyph { color: var(--chip); }
 .nx-needs-line {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1rem;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.6rem;
   padding: 0.125rem 0 0.125rem 0.6rem; border-left: 2px solid var(--chip); font-size: 0.875rem;
 }
 .nx-needs-more { color: var(--muted-foreground); }
+.nx-needs-sep { color: var(--muted-foreground); margin-right: 0.6rem; }
 .nx-needs-rows ul { display: flex; flex-direction: column; gap: 0.375rem; margin-top: 0.375rem; }
 .nx-needs-rows li > * {
   display: flex; align-items: center; gap: 0.25rem; width: 100%; min-height: 2.75rem; text-align: left;

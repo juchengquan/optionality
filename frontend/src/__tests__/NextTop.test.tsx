@@ -30,8 +30,15 @@ describe("the dot says how the figures stand", () => {
     expect(dotOf("overnight", false)).toBe("thin");
   });
 
-  it("is grey while the market is closed, the book valued from its last close", () => {
+  it("is grey while the market is closed, saying only that", () => {
     expect(dotOf("closed", false)).toBe("closed");
+    expect(DOT_WORDS.closed).toBe("market closed");
+  });
+
+  it("makes no claim before the first read has landed", () => {
+    for (const phase of ["regular", "curb", "overnight", "closed"] as const) expect(dotOf(phase, false, false)).toBe("waiting");
+    // a failure before any read is still a failure
+    expect(dotOf("regular", true, false)).toBe("failed");
   });
 
   it("is red when the last read failed, whatever the hour", () => {
@@ -39,7 +46,7 @@ describe("the dot says how the figures stand", () => {
   });
 
   it("says what it means in words, every state its own", () => {
-    expect(new Set(Object.values(DOT_WORDS)).size).toBe(4);
+    expect(new Set(Object.values(DOT_WORDS)).size).toBe(5);
   });
 });
 
@@ -193,6 +200,12 @@ describe("the References as pills", () => {
     expect(screen.queryByText("SPX (ibkr) 6974.08 +1.17% last", { selector: "li" })).toBeNull();
   });
 
+  it("colours a move by its sign, and a flat one as neither", () => {
+    render(<ReferencePills references={[ref({ change: 0 }), ref({ id: "v", label: "VIX", change: 0.01 }), ref({ id: "w", label: "W", change: -0.01 })]} />);
+    expect([...document.querySelectorAll<HTMLElement>(".nx-pill-change")].map((c) => [c.textContent, c.dataset.sign ?? null]))
+      .toEqual([["+0.00%", null], ["+1.00%", "up"], ["−1.00%", "down"]]);
+  });
+
   it("marks SPX's figure with an asterisk where it is not current, the reason on hover and to a reader", () => {
     render(<ReferencePills references={[ref(), ibkr]} spxNotes={["index not computed overnight — the last close's level"]} />);
     const mark = document.querySelector("[data-spx-mark]")!;
@@ -248,8 +261,10 @@ describe("the needs-you line", () => {
   it("on the desk: a label with a count, then each item's name and its state apart", () => {
     render(<NeedsLine items={[...items]} arrangement="desk" entryStyle="opportunity" />);
     const line = screen.getByRole("status", { name: "needs you" });
-    expect(line.querySelector(".nx-needs-label")!.textContent).toBe("needs you 2");
+    expect(line.querySelector(".nx-needs-label")!.textContent).toBe("needs you 2: ");
     expect(line.querySelector(".nx-needs-count")!.textContent).toBe("2");
+    // what a reader hears and a copy takes: the label, its count and each item apart
+    expect(line.textContent).toBe("needs you 2: 20270122_P6350_P6300 ringing · 20270122 P6350 entry signal");
     expect([...line.querySelectorAll(".nx-need")].map((n) => [
       n.querySelector(".nx-need-name")!.textContent, n.querySelector(".nx-need-state")!.textContent,
     ])).toEqual([["20270122_P6350_P6300", "ringing"], ["20270122 P6350", "entry signal"]]);
@@ -259,7 +274,7 @@ describe("the needs-you line", () => {
     const many = Array.from({ length: 5 }, (_, i) => ({ kind: "alarm" as const, name: `n${i}`, state: "ringing", text: `n${i} ringing` }));
     render(<NeedsLine items={many} arrangement="desk" entryStyle="opportunity" />);
     expect(document.querySelectorAll(".nx-need")).toHaveLength(3);
-    expect(screen.getByRole("status").textContent).toContain("+2 more");
+    expect(screen.getByRole("status").textContent).toBe("needs you 5: n0 ringing · n1 ringing · n2 ringing · +2 more");
   });
 
   it("on the phone: a row per item, each a button to its row with its name and state", () => {

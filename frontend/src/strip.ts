@@ -5,7 +5,7 @@
  *  Every figure is the service's (ADR 0005): the short strikes, their Δ and their distances in
  *  points and σ are `short_strikes` (`strikeDistances` in the domain), and SPX is the row's own
  *  `spx`, derived from the same batch (ADR 0024). Where it has none, the row's `spx_reason` says
- *  why, and nothing here fills the gap — not the References strip's SPX, which nothing derives
+ *  why, and nothing here fills the gap — not the References' SPX, which nothing derives
  *  from (ADR 0018). The one piece of arithmetic is where a strike sits on the drawn scale.
  */
 import { delta, spx } from "./shared/numbers";

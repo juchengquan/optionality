@@ -1,7 +1,7 @@
 /** Every browser test starts IN New York's session, at a pinned instant (#371).
  *
  *  Since #371 what the page fetches, and the few words that say when a figure was read, follow the
- *  session: outside it the References strip carries a time on every reading, the market-closed
+ *  session: outside it every Reference reading carries a time, the market-closed
  *  line is drawn above the book, and a Level's chip says when it was valued. This suite used to
  *  read the machine's real clock and pick a view by hand, which was enough while that switch
  *  decided; with the session deciding (and since #375 no switch at all), the same test would
