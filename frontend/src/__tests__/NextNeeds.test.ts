@@ -96,7 +96,7 @@ describe("a fired rule on the watchlist is an entry signal, not an alarm", () =>
     const roll = entry({ code: "1218_7150P", positions: [], held: true, triggered: true });
     expect(isEntrySignal(roll)).toBe(false);
     expect(needsYou([roll], [], health(), null))
-      .toEqual([{ kind: "alarm", text: "1218_7150P ringing", ref: "e1" }]);
+      .toEqual([{ kind: "alarm", name: "1218_7150P", state: "ringing", text: "1218_7150P ringing", ref: "e1" }]);
   });
 
   it("files a fired watchlist rule as an entry and a fired holding rule as an alarm", () => {
@@ -106,8 +106,8 @@ describe("a fired rule on the watchlist is an entry signal, not an alarm", () =>
         positions: [{ id: "p1", name: "1218_7700C" }] }),
     ], [], health(), null);
     expect(items).toEqual([
-      { kind: "alarm", text: "1218_7700C ringing", ref: "h" },
-      { kind: "entry", text: "1218_7150P entry signal", ref: "w" },
+      { kind: "alarm", name: "1218_7700C", state: "ringing", text: "1218_7700C ringing", ref: "h" },
+      { kind: "entry", name: "1218_7150P", state: "entry signal", text: "1218_7150P entry signal", ref: "w" },
     ]);
   });
 });
@@ -140,7 +140,7 @@ describe("holdings, when the page has them", () => {
 
   it("adds a holding's Level that no row spoke for", () => {
     const items = needsYou([], [], health(), [holding({ schedule: { reached: "target", manage_by_due: false } })]);
-    expect(items).toEqual([{ kind: "target", text: "1231_7000P at target", ref: "p2" }]);
+    expect(items).toEqual([{ kind: "target", name: "1231_7000P", state: "at target", text: "1231_7000P at target", ref: "p2" }]);
   });
 
   it("does not say a holding twice when its rule's row already did", () => {
@@ -160,7 +160,7 @@ describe("a combo drawn in the watchlist because it only partly overlaps a holdi
 
   it("leaves the holding's Level to the holding, which is where the book draws it", () => {
     const items = needsYou([spread], [], health(), holdings);
-    expect(items).toEqual([{ kind: "stop", text: "1231_7700 at stop", ref: "h-7700" }]);
+    expect(items).toEqual([{ kind: "stop", name: "1231_7700", state: "at stop", text: "1231_7700 at stop", ref: "h-7700" }]);
   });
 
   it("is placed by the valued holdings even where their Levels are not the line's to say (outside the session)", () => {
@@ -175,7 +175,7 @@ describe("a combo drawn in the watchlist because it only partly overlaps a holdi
 
   it("says it as the rule's own while the holdings are not valued, as before", () => {
     const items = needsYou([spread], [], health(), null);
-    expect(items).toEqual([{ kind: "stop", text: "1231_C7700 at stop", ref: "w-7700" }]);
+    expect(items).toEqual([{ kind: "stop", name: "1231_C7700", state: "at stop", text: "1231_C7700 at stop", ref: "w-7700" }]);
   });
 
   it("still says its own bell, leading to it where it is drawn", () => {
@@ -255,6 +255,6 @@ describe("a holding the service cannot read (#422)", () => {
       { id: "p9", name: "x", unreadable: "position x cannot be read: legs must be a list" },
       { id: "p1", name: "y", unreadable: null },
     ]);
-    expect(items).toEqual([{ kind: "fault", text: "x cannot be read — its stored row is damaged", ref: "p9" }]);
+    expect(items).toEqual([{ kind: "fault", name: "x", state: "cannot be read — its stored row is damaged", text: "x cannot be read — its stored row is damaged", ref: "p9" }]);
   });
 });

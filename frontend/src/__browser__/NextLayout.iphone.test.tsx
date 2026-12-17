@@ -223,7 +223,7 @@ describe("the book", () => {
     await show();
     const banners = screen.getByRole("status", { name: "needs you" });
     expect(within(banners).getByRole("list")).toBeTruthy();
-    expect(within(banners).getByText("1218_7150P entry signal")).toBeTruthy();
+    expect(within(banners).getByRole("button", { name: "1218_7150P entry signal" })).toBeTruthy();
   });
 
   it("brings the row a banner is about into view when it is tapped", async () => {

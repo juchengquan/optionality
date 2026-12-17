@@ -42,13 +42,13 @@ export function References({
       <h3 className="text-sm font-semibold mb-1">On the page</h3>
       {pending ? <p className="meta" role="status">refreshing references…</p> : null}
       {references.length === 0 ? (
-        <p className="meta">nothing kept — the strip above the tables stays away until there is</p>
+        <p className="meta">nothing kept — the pills at the top of the page stay away until there are</p>
       ) : (
         <ul className="meta">
           {references.map((r) => (
             <li key={r.id}>
               {referenceTitle(r)}
-              {/* the whole sentence, where the strip shows a dash: a class refusal reads
+              {/* the whole sentence, where the pill shows a dash: a class refusal reads
                   "US stock indices are not supported", which is the one thing that explains why
                   an index cannot be kept directly (ADR 0018) */}
               {r.error ? <>{` — ${r.error}`}<RawDetails plain={r.error} raw={rawReason(r, "error")} /></> : ""}
@@ -115,7 +115,7 @@ export function References({
             {SOURCES.map((s) => <option key={s} value={s}>{s}</option>)}
           </NativeSelect>
           <FieldDescription>
-            Which vendor answers for this code. Named outright and not "the Provider", so the strip
+            Which vendor answers for this code. Named outright and not "the Provider", so the page
             can say where the figure came from — the only reason a Reference is allowed a source
             the rest of the service does not use. A vendor this build cannot reach is refused here
             too, with that reason.
@@ -123,7 +123,7 @@ export function References({
           <FieldDescription>
             Only some vendors say how fresh a figure is. <strong>ibkr</strong> reports which data
             tier served it, and <strong>yahoo</strong> reports how many minutes late it is — so
-            the strip can mark those. Where an <strong>ibkr</strong> index sends only its last
+            the page can say those. Where an <strong>ibkr</strong> index sends only its last
             close, as it does overnight, the service shows that close and marks it last known
             itself. <strong>moomoo</strong> reports nothing of the kind, so a
             moomoo figure carries no freshness mark, and the absence of one there means "it never

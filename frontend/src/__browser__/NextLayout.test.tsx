@@ -86,7 +86,14 @@ describe("the header, with no switch", () => {
       const [title, spacer, ...buttons] = kids;
       const box = (el: Element) => el.getBoundingClientRect();
       expect(kids.map((k) => k.tagName.toLowerCase() + (k.className.includes("nx-spacer") ? ".spacer" : "")))
-        .toEqual(["h1", "span.spacer", "button", "button", "button", "button", "button", "a", "button", "button"]);
+        .toEqual(["div", "span.spacer", "button", "button", "button", "button", "button", "a", "button", "button"]);
+      // the title, and under it the status line (2026-12-17): the buttons on the title's row
+      const h1 = title!.querySelector("h1")!;
+      const status = title!.querySelector<HTMLElement>(".nx-status")!;
+      expect(title!.firstElementChild).toBe(h1);
+      expect(box(status).top).toBeGreaterThanOrEqual(box(h1).bottom - 0.5);
+      expect(Math.abs(box(buttons[0]!).top + box(buttons[0]!).height / 2 - (box(h1).top + box(h1).height / 2)),
+        "the buttons beside the title").toBeLessThan(4);
       expect(buttons.map((b) => b.getAttribute("aria-label")!.replace(/ \(.*\)$/, "")))
         .toEqual(["save as image", "copy as text", "hide the money", "refresh now", "find and act", "account", "add", "settings"]);
       // drawn as its neighbours are: the same height, centred on their row

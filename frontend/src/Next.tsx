@@ -14,13 +14,14 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Toaster, toast } from "@/components/ui/toast";
 import { marketDay } from "./shared/format";
 import { setDisplayZone, viewerClock } from "./shared/times";
-import { everyHoldingValued, valuedAt, valuedStamp } from "./levels";
-import { Freshness } from "./shared/Freshness";
+import { everyHoldingValued, sessionWords, valuedAt, valuedStamp } from "./levels";
 import {
   readArrangement, readEntryStyle, readHidden, readPrivacy, readRefresh, readUp, writeArrangement,
   writeEntryStyle, writePrivacy, writeRefresh, writeUp, type ArrangementChoice, type EntryStyle, type UpColour,
 } from "./shared/prefs";
-import { ReferenceStrip } from "./shared/ReferenceStrip";
+import { ReferencePills } from "./shared/ReferencePills";
+import { dotOf, StatusLine } from "./StatusLine";
+import { bookSpxReasons } from "./strip";
 import { useDismissOnBack } from "./shared/useDismissOnBack";
 import { AddSpread, type AddInitial } from "./AddSpread";
 import { heldFromWatch } from "./add";
@@ -415,6 +416,25 @@ export function Next({ base = import.meta.env.BASE_URL }: {
     error: book.error, references: book.references, hidden: readHidden(), takenAt: new Date(),
   });
   const saveView = () => void save(viewNow());
+
+  // the market, at every hour (#371): polled in session; outside it read once with the holdings, and
+  // every reading says when — a figure frozen at a read would otherwise be taken for current (ADR
+  // 0018). SPX's note, why the book's SPX is not current, is the SPX pill's asterisk (2026-12-17)
+  const pills = (
+    <ReferencePills references={book.references} timeOf={session ? undefined : servedWhen}
+                    spxNotes={bookSpxReasons(holdings, quotes)} />
+  );
+  // the clock, the dot and the session's words, where the freshness line and the session line were
+  // (2026-12-17): outside the session, when the service valued what is drawn, or that the quotes are
+  // live and thin (#371, #416), which each book said above its rows before
+  const status = (
+    <StatusLine fetchedAt={book.health?.monitor.fetched_at ?? null} polledAt={book.polledAt} polledAtMs={book.polledAtMs}
+                refreshSeconds={book.refresh} sweepSeconds={book.health?.settings.sweep_seconds ?? null}
+                dot={dotOf(phase, book.error !== null)}
+                session={sessionWords(holdings !== null ? book.holdingsAt : null, book.holdingsServed, holdings, now, phase)}>
+      {phone ? null : pills}
+    </StatusLine>
+  );
   // built and written inside the press: Safari grants the clipboard only while the gesture runs
   const copyText = () => void copyView(viewNow());
   const copyViewNow = useRef(copyText);
@@ -428,7 +448,14 @@ export function Next({ base = import.meta.env.BASE_URL }: {
          data-entry={entryStyle}>
       {/* held at the top while the page scrolls, on both arrangements, clear of the notch (#410) */}
       <header ref={header} className="nx-head">
-        <h1>optionality</h1>
+        {/* the desk's status line under the title, in the header held at the top: the clock, the
+            session and the References are read from anywhere down the book */}
+        {phone ? <h1>optionality</h1> : (
+          <div className="nx-head-title">
+            <h1>optionality</h1>
+            {status}
+          </div>
+        )}
         <span className="nx-spacer" />
         <Button variant="ghost" size="sm" aria-label="save as image" disabled={shooting}
                 onClick={saveView}>
@@ -481,13 +508,9 @@ export function Next({ base = import.meta.env.BASE_URL }: {
             <ErrorWords raw={book.errorRaw ?? ""} again="tried again at the next poll" />
           </div>
         ) : null}
-        <Freshness fetchedAt={book.health?.monitor.fetched_at ?? null} polledAt={book.polledAt}
-                   sweepSeconds={book.health?.settings.sweep_seconds ?? null} refreshSeconds={book.refresh} />
+        {/* the phone's status line and its References under the header, which is its buttons alone */}
+        {phone ? <>{status}{pills}</> : null}
         <NeedsLine items={items} arrangement={arrangement} entryStyle={entryStyle} onReveal={reveal} />
-        {/* the market, at every hour (#371): polled in session; outside it read once with the
-            holdings, and every reading says when — a figure frozen at a read would otherwise be
-            taken for current (ADR 0018) */}
-        <ReferenceStrip references={book.references} timeOf={session ? undefined : servedWhen} />
         {/* a close's account (#294): the holding has left the book, and its detail with it */}
         {/* one per close, newest first, each until its own Done: a second close never discards the
             first's account, nor a correction half typed into it */}
@@ -715,6 +738,8 @@ function useBook(session: boolean, edge: number, regular: boolean) {
   // what was thrown, as thrown: the banner's title, beside its plain words (part N)
   const [errorRaw, setErrorRaw] = useState<string | null>(null);
   const [polledAt, setPolledAt] = useState<string | null>(null);
+  // the same moment as an instant: the status line counts the screen's age from it
+  const [polledAtMs, setPolledAtMs] = useState<number | null>(null);
   const [refresh, setRefresh] = useState(15);
   const [refreshing, setRefreshing] = useState(false);
   const [pollFrom, setPollFrom] = useState(0);
@@ -762,7 +787,9 @@ function useBook(session: boolean, edge: number, regular: boolean) {
       setErrorRaw(rawError(why));
     } else {
       // only when everything arrived: "screen updated" is a claim about the figures
-      setPolledAt(viewerClock(new Date()));
+      const at = new Date();
+      setPolledAt(viewerClock(at));
+      setPolledAtMs(at.getTime());
       setError(null);
       setErrorRaw(null);
     }
@@ -926,7 +953,7 @@ function useBook(session: boolean, edge: number, regular: boolean) {
   }, [loadLine]);
 
   return {
-    quotes, monitors, health, references, holdings, holdingsError, holdingsAt, holdingsServed, error, errorRaw, polledAt,
+    quotes, monitors, health, references, holdings, holdingsError, holdingsAt, holdingsServed, error, errorRaw, polledAt, polledAtMs,
     holdingsKept: holdings === null && holdingsError !== null ? lastValued : null,
     closes, quotesFailed, quotesRead,
     refresh, setRefresh, refreshing, refreshNow, act, loadHoldings, loadReferences,

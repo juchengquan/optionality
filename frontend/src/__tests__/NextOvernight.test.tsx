@@ -3,12 +3,11 @@
  *  session it is — "overnight session — live quotes, thin", never "market closed". SPX outside the
  *  regular session is the last close's level, and is said so beside its price, never as current.
  */
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { ClosedLine } from "../ClosedLine";
 import { StrikeStrip } from "../StrikeStrip";
-import { closedLineText, levelWords, thinLineWords } from "../levels";
+import { closedLineText, levelWords, sessionWords, thinLineWords } from "../levels";
 import { spxOfBook, spxWords } from "../pricemap";
 import { spxStripWords, type Strip } from "../strip";
 import { holding } from "../testing/ownerBook";
@@ -59,8 +58,8 @@ describe("the session line in the Curb and GTH", () => {
     expect(closedLineText("09:30", null, [overnight("a")], new Date(), "overnight"))
       .toBe("overnight session — live quotes, thin");
     expect(closedLineText("09:30", null, [overnight("a")], new Date(), "closed")).toBe("market closed — valued at 09:30");
-    render(<ClosedLine at="09:30" holdings={[overnight("a")]} phase="overnight" className="x" />);
-    expect(screen.getByText("overnight session — live quotes, thin")).toBeTruthy();
+    expect(sessionWords("09:30", null, [overnight("a")], new Date(), "overnight")?.full)
+      .toBe("overnight session — live quotes, thin");
   });
 });
 

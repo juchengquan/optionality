@@ -87,32 +87,6 @@ th:first-child, td:first-child {
      Wider buys no height back, narrower buys 4% at the cost of a line. */
   th:first-child, td:first-child { min-width: 5.5rem; white-space: normal; }
 }
-/* The Reference strip (ADR 0018): the market, read beside the strikes.
-   Quieter than the needs-you line and never coloured by urgency — it is furniture by design. Wraps rather than scrolls: at
-   390px three References take two rows, and nothing here may push the page sideways. */
-.references { display: flex; flex-wrap: wrap; gap: 0.3rem 1.1rem; margin-bottom: 1rem;
-              font-size: 0.875rem; color: var(--muted-foreground); }
-/* The ITEM may break, and at 320px it has to. Measured in Chromium rather than read off the CSS
-   (NextReferences*.test.tsx, through __browser__/nextCarried.ts's stripLines), twice:
-
-     "Nasdaq 100 (via QQQ ×25) 14,962.50 -1.23% last"             325px  (ADR 0018)
-     "Nasdaq 100 (yahoo, 15m late, last known) 14,962.50 -1.23%"  419px  (ADR 0019)
-
-   ADR 0019 dropped the scale's arithmetic and added a vendor and up to two freshness marks, which
-   is a net 94px LONGER — so the 320px case was re-measured rather than inherited. What must NOT
-   break is a figure or a percentage, so the nowrap is on the parts rather than on the whole. */
-.reference-name, .reference-figure, .reference-change { white-space: nowrap; }
-.reference-name { color: var(--foreground); }
-/* tabular, so a figure that ticks does not move the ones beside it */
-.reference-figure { font-variant-numeric: tabular-nums; color: var(--foreground);
-                    font-weight: 600; }
-.reference-change { font-variant-numeric: tabular-nums; margin-left: 0.35rem; }
-/* said only when the figure is a last trade, which is the weaker claim */
-.reference-field { margin-left: 0.35rem; font-size: 0.8125rem; opacity: 0.8; }
-/* when the service read it, outside the session (#371): kept whole, as the figure is */
-.reference-time { margin-left: 0.35rem; font-size: 0.8125rem; white-space: nowrap; }
-.reference-time::before { content: "· "; }
-
 /* the meta line now holds a control, so it needs to align its contents */
 .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
 /* Element selectors on components are a trap here: Tailwind v4 puts its utilities in a cascade

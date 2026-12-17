@@ -39,9 +39,9 @@ export function serveReferences(): void {
     : book(url, init))) as typeof fetch;
 }
 
-/** The strip's items, and how many lines they took. */
+/** The References' pills (2026-12-17; the strip's items before), and how many lines they took. */
 export function stripLines(): { items: HTMLElement[]; lines: number } {
-  const items = [...document.querySelectorAll<HTMLElement>(".nx .references .reference")];
+  const items = [...document.querySelectorAll<HTMLElement>(".nx .nx-pills .nx-pill")];
   return { items, lines: new Set(items.map((i) => Math.round(i.getBoundingClientRect().top))).size };
 }
 

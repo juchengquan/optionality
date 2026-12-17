@@ -55,18 +55,17 @@
 }
 /* the header's labels are drawn as written, never in capitals (part H, 2026-11-16): an upper-case ν
    is "Ν", and a heading in capitals shouts where weight and size already say what it is */
-.nxd-picker { margin-left: auto; }
-.nxd-picker button { height: 1.5rem; width: 1.5rem; padding: 0; }
-
-.nxd-section h2 { font: inherit; }
-.nxd-section {
-  display: flex; align-items: center;
-  margin: 0.75rem 0 0;
-  padding: 0.25rem 0.75ch;
-  font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
-  font-size: 0.875rem; font-weight: 700;
-  border-bottom: 1px solid var(--nxd-line);
+/* the price map's toggle and the column picker, in the headings' row at the right end of the column
+   that takes the slack (2026-12-17), sized to the row's height */
+.nxd-picker {
+  justify-self: end; z-index: 1;
+  display: flex; align-items: center; gap: 0.25rem; padding: 0 0.25rem 0 0.5rem;
+  background: var(--background);
 }
+.nxd-picker button { height: 1.375rem; width: 1.375rem; padding: 0; }
+/* the label sharing its cell with them hugs its words, so nothing is drawn over it */
+.nxd-head > [data-beside-picker] { justify-self: start; max-width: 100%; }
+
 /* the book's two sections, Spreads and Contracts (2026-11-17): above their expiries' headings, in
    the page's ink rather than the expiries' muted small caps */
 .nxd-part { margin-top: 0.75rem; }
@@ -226,7 +225,7 @@
 }
 .nxd-maptoggle[aria-expanded="true"] { color: var(--foreground); border-color: var(--foreground); }
 /* the toggle shares the picker's corner, but not its square icon-button size */
-.nxd-picker .nxd-maptoggle { width: auto; padding: 0 0.6rem; }
+.nxd-picker .nxd-maptoggle { width: auto; padding: 0 0.6rem; margin-right: 0; }
 
 /* a holding kept through a failed valuation (kept.ts): said at the top, and its figures dimmed so
    they are not read as current */

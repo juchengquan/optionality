@@ -1,4 +1,4 @@
-import { unreadableWords } from "./UnreadableHoldings";
+import { UNREADABLE_STATE } from "./UnreadableHoldings";
 import { trueMinus } from "./shared/numbers";
 import { REASONS } from "./shared/groups";
 import type { Entry, Health, Holding, Monitor } from "./shared/api";
@@ -22,6 +22,12 @@ export type NeedKind = "fault" | "stop" | "alarm" | "entry" | "target" | "manage
 
 export interface Need {
   kind: NeedKind;
+  /** what it is about — a row's name, the Provider's, "alarms" — drawn bold before its state (the
+   *  owner, 2026-12-17); none where the state says it all */
+  name?: string;
+  /** what is the matter with it: "ringing", "at stop", "— unknown contract" */
+  state: string;
+  /** the item in words, name then state: what the saved picture, its text and Settings say */
   text: string;
   /** the row it is about — a watchlist entry's id or a holding's — so a banner can lead to it */
   ref?: string;
@@ -73,6 +79,11 @@ export function monitorName(monitor: Monitor): string {
  *  `/quotes` that is still polled there. The holding's own chip says them, as of the valuation it
  *  was drawn from; a line saying them from the poll would contradict it, or say a Level the row
  *  does not show. A rule's own alarm and every fault are said at every hour. */
+/** An item: its name and its state, and its words the two said together. */
+function need(kind: NeedKind, name: string, state: string, ref?: string): Need {
+  return { kind, name, state, text: `${name} ${state}`, ...(ref === undefined ? {} : { ref }) };
+}
+
 export function needsYou(
   quotes: Entry[], monitors: Monitor[], health: Health | null, holdings: Holding[] | null,
   placedBy: Holding[] | null = holdings, levels = true,
@@ -82,13 +93,13 @@ export function needsYou(
 ): Need[] {
   const out: Need[] = [];
   for (const h of unreadable) {
-    if (h.unreadable) out.push({ kind: "fault", text: unreadableWords(h.name), ref: h.id });
+    if (h.unreadable) out.push(need("fault", h.name, UNREADABLE_STATE, h.id));
   }
   if (health && !health.provider.ok) {
-    out.push({ kind: "fault", text: `${health.provider.name} down — the figures are stale` });
+    out.push(need("fault", health.provider.name, "down — the figures are stale"));
   }
   if (health?.monitor.alarms.bad) {
-    out.push({ kind: "fault", text: `alarms ${health.monitor.alarms.label}` });
+    out.push(need("fault", "alarms", health.monitor.alarms.label));
   }
   // A combo the book draws in Spreads because it only partly overlaps a holding (#346) does
   // not speak for that holding's Levels: the holding is drawn on its own, and says them itself.
@@ -97,18 +108,18 @@ export function needsYou(
     : quotes.filter((e) => overlapOf(e, placedBy) !== null).map((e) => e.id));
   for (const e of quotes) {
     const name = entryName(e);
-    if (e.error) out.push({ kind: "fault", text: `${name} — ${e.error}`, ref: e.id });
+    if (e.error) out.push(need("fault", name, `— ${e.error}`, e.id));
     // the Levels are the holding's to say when this rule is drawn apart from it
     const schedule = !levels || apart.has(e.id) ? null : e.schedule;
-    if (schedule?.reached === "stop") out.push({ kind: "stop", text: `${name} at stop`, ref: e.id });
+    if (schedule?.reached === "stop") out.push(need("stop", name, "at stop", e.id));
     if (e.triggered) {
       out.push(isEntrySignal(e)
-        ? { kind: "entry", text: `${name} entry signal`, ref: e.id }
-        : { kind: "alarm", text: `${name} ringing`, ref: e.id });
+        ? need("entry", name, "entry signal", e.id)
+        : need("alarm", name, "ringing", e.id));
     }
-    if (schedule?.reached === "target") out.push({ kind: "target", text: `${name} at target`, ref: e.id });
+    if (schedule?.reached === "target") out.push(need("target", name, "at target", e.id));
     if (schedule?.manage_by_due) {
-      out.push({ kind: "manage", text: `${name} at its manage-by`, ref: e.id });
+      out.push(need("manage", name, "at its manage-by", e.id));
     }
   }
   for (const m of monitors) {
@@ -116,7 +127,7 @@ export function needsYou(
     // named with what it watches: a contract can carry a delta rule and a price rule, and two
     // identical lines would say one thing twice while hiding which rule it was
     const what = fieldWords(m.field);
-    if (why) out.push({ kind: "fault", text: `${monitorName(m)} ${what} quarantined — ${why}` });
+    if (why) out.push(need("fault", `${monitorName(m)} ${what}`, `quarantined — ${why}`));
   }
   const spokenFor = new Set(
     quotes.filter((e) => !apart.has(e.id)).map((e) => e.schedule?.position_id)
@@ -124,10 +135,10 @@ export function needsYou(
   );
   for (const h of levels ? holdings ?? [] : []) {
     if (spokenFor.has(h.id)) continue;
-    if (h.schedule?.reached === "stop") out.push({ kind: "stop", text: `${h.name} at stop`, ref: h.id });
-    if (h.schedule?.reached === "target") out.push({ kind: "target", text: `${h.name} at target`, ref: h.id });
+    if (h.schedule?.reached === "stop") out.push(need("stop", h.name, "at stop", h.id));
+    if (h.schedule?.reached === "target") out.push(need("target", h.name, "at target", h.id));
     if (h.schedule?.manage_by_due) {
-      out.push({ kind: "manage", text: `${h.name} at its manage-by`, ref: h.id });
+      out.push(need("manage", h.name, "at its manage-by", h.id));
     }
   }
   return out.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind));

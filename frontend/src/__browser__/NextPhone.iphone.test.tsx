@@ -364,10 +364,11 @@ describe("the book outside the session (#374)", () => {
  *  pushed sideways. Its words alone since #410 — the header's refresh is the one there is. */
 describe("the market-closed line on the phone", () => {
   const stamped = HOLDINGS.map((h) => ({ ...h, fetched_at: "2026-11-16 01:00:12+08:00" }));
-  it("fits in the book, with nothing to press", async () => {
+  it("fits on the status line, with nothing to press", async () => {
     outsideTheSession();
     await show(QUOTES, stamped);
-    const line = document.querySelector<HTMLElement>(".nx-mkt-closed")!;
+    // after the status line's clock since 2026-12-17, its drawn words (a reader hears them whole)
+    const line = document.querySelector<HTMLElement>(".nx-status-session [aria-hidden]")!;
     expect(line.textContent).toBe("market closed — valued at 01:00 SGT");
     expect(within(line).queryByRole("button")).toBeNull();
     const box = line.getBoundingClientRect();

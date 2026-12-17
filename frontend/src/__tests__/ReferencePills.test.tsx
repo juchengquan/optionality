@@ -1,4 +1,5 @@
-/** The Reference strip: what it says, and what it refuses to say (ADR 0018). */
+/** The References, as pills since 2026-12-17 (the strip before): what they say, and what they refuse
+ *  to say (ADR 0018). A reading's whole words are its pill's hover and its name to a reader. */
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -6,7 +7,7 @@ import { servedWhen } from "../session";
 import { setDisplayZone } from "../shared/times";
 import { Still } from "../snapshot/Still";
 import type { Reference } from "../shared/api";
-import { ReferenceStrip } from "../shared/ReferenceStrip";
+import { ReferencePills } from "../shared/ReferencePills";
 import { referenceTitle, referenceWords } from "../shared/readings";
 
 afterEach(() => { cleanup(); vi.useRealTimers(); });
@@ -89,52 +90,52 @@ describe("how fresh the vendor says it is", () => {
 
 describe("the figure", () => {
   it("is two-placed with no separator, as the strikes and breakevens beside it are written", () => {
-    render(<ReferenceStrip references={[spx()]} />);
+    render(<ReferencePills references={[spx()]} />);
     expect(screen.getByText("7587.30")).toBeTruthy();
   });
 
   it("carries the day's move, signed", () => {
-    render(<ReferenceStrip references={[spx()]} />);
+    render(<ReferencePills references={[spx()]} />);
     expect(screen.getByText("+0.40%")).toBeTruthy();
   });
 
   it("signs a day down the other way", () => {
-    render(<ReferenceStrip references={[spx({ change: -0.0123 })]} />);
+    render(<ReferencePills references={[spx({ change: -0.0123 })]} />);
     expect(screen.getByText("\u22121.23%")).toBeTruthy();
   });
 
   it("says nothing about the move where no close arrived", () => {
-    render(<ReferenceStrip references={[spx({ change: null })]} />);
+    render(<ReferencePills references={[spx({ change: null })]} />);
     expect(screen.queryByText(/%/)).toBeNull();
   });
 });
 
 describe("where the figure came from", () => {
   it("stays quiet about a mid, which is what every other figure on the page is", () => {
-    render(<ReferenceStrip references={[spx()]} />);
+    render(<ReferencePills references={[spx()]} />);
     expect(screen.queryByText("last")).toBeNull();
   });
 
   it("says so when it is the last trade, because that can be a session old", () => {
     // measured: SPY's last read 755.72 while its own book gave 758.73
-    render(<ReferenceStrip references={[spx({ field: "last_price", figure: 7557.2 })]} />);
-    expect(screen.getByText("last")).toBeTruthy();
+    render(<ReferencePills references={[spx({ field: "last_price", figure: 7557.2 })]} />);
+    expect(screen.getByRole("button").getAttribute("title")).toBe("SPX (moomoo) 7557.20 +0.40% last");
   });
 });
 
 describe("a Reference with no figure", () => {
   it("is a dash, and still a Reference", () => {
-    render(<ReferenceStrip references={[spx({
+    render(<ReferencePills references={[spx({
       figure: null, field: null, change: null, name: null,
       error: "snapshot API failed: US stock indices are not supported",
     })]} />);
     // the row stays: removing it is the owner's decision, and its absence is not an event
-    expect(screen.getByText("SPX (moomoo)")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^SPX \(moomoo\) — / })).toBeTruthy();
     expect(screen.getByText("—")).toBeTruthy();
   });
 
   it("is never painted as urgent", () => {
-    const { container } = render(<ReferenceStrip references={[spx({
+    const { container } = render(<ReferencePills references={[spx({
       figure: null, field: null, change: null, error: "Client connection failed!",
     })]} />);
     // `bad` is the class the top line uses for a fault, and a backdrop must never claim to be one
@@ -142,17 +143,17 @@ describe("a Reference with no figure", () => {
   });
 
   it("carries the reason where a pointer can reach it", () => {
-    const { container } = render(<ReferenceStrip references={[spx({
+    const { container } = render(<ReferencePills references={[spx({
       figure: null, error: "snapshot API failed: US stock indices are not supported",
     })]} />);
-    expect(container.querySelector(".reference")!.getAttribute("title"))
+    expect(container.querySelector(".nx-pill")!.getAttribute("title"))
       .toContain("US stock indices are not supported");
   });
 });
 
 describe("nothing kept", () => {
   it("draws nothing at all", () => {
-    const { container } = render(<ReferenceStrip references={[]} />);
+    const { container } = render(<ReferencePills references={[]} />);
     expect(container.firstChild).toBeNull();
   });
 });
@@ -163,7 +164,8 @@ describe("nothing kept", () => {
 describe("outside the session, every reading says when it was read", () => {
   const vix = spx({ id: "r2", code: "^VIX", label: "VIX", source: "yahoo", figure: 16.82, change: null,
     fetched_at: "2026-11-13 21:04:40+08:00" });
-  const readings = () => [...document.querySelectorAll(".references .reference")].map((r) => r.textContent ?? "");
+  // each reading's whole words, as its pill's hover says them, a line a reading
+  const readings = () => [...document.querySelectorAll<HTMLElement>(".nx-pill")].flatMap((p) => p.title.split("\n"));
   // Friday 13 November, 21:30 in the service's +08:00: the stamps are today's, after the last edge
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-13T13:30:00Z") });
@@ -172,10 +174,10 @@ describe("outside the session, every reading says when it was read", () => {
   const timeOf = (served: string | null | undefined) => servedWhen(served);
 
   it("puts the service's time on each reading, to the minute", () => {
-    render(<ReferenceStrip references={[spx(), vix]} timeOf={timeOf} />);
+    render(<ReferencePills references={[spx(), vix]} timeOf={timeOf} />);
     expect(readings()).toEqual([
-      "SPX (moomoo) 7587.30+0.40%read at 21:04 SGT",
-      "VIX (yahoo) 16.82read at 21:04 SGT",
+      "SPX (moomoo) 7587.30 +0.40% read at 21:04 SGT",
+      "VIX (yahoo) 16.82 read at 21:04 SGT",
     ]);
   });
 
@@ -184,24 +186,24 @@ describe("outside the session, every reading says when it was read", () => {
     // row reads as Yahoo's last known one does, never a bare dash. The figure is invented.
     const close = spx({ code: "SPX", source: "ibkr", figure: 7412.63, field: "prev_close_price",
       change: null, delayed: false, last_known: true });
-    render(<ReferenceStrip references={[close]} timeOf={timeOf} />);
-    expect(readings()).toEqual(["SPX (ibkr, last known) 7412.63read at 21:04 SGT"]);
+    render(<ReferencePills references={[close]} timeOf={timeOf} />);
+    expect(readings()).toEqual(["SPX (ibkr, last known) 7412.63 read at 21:04 SGT"]);
     expect(referenceWords(close, "21:04 SGT")).toBe("SPX (ibkr, last known) 7412.63 read at 21:04 SGT");
   });
 
   it("says a dash was TRIED at that time: its source was asked and gave nothing (#371's review)", () => {
-    render(<ReferenceStrip references={[spx({ figure: null, change: null, error: "no quote" })]} timeOf={timeOf} />);
-    expect(readings()).toEqual(["SPX (moomoo) —tried at 21:04 SGT"]);
+    render(<ReferencePills references={[spx({ figure: null, change: null, error: "no quote" })]} timeOf={timeOf} />);
+    expect(readings()).toEqual(["SPX (moomoo) — tried at 21:04 SGT (no quote)"]);
   });
 
   it("dates a reading from another day", () => {
-    render(<ReferenceStrip references={[spx({ fetched_at: "2026-11-12 21:04:11+08:00" })]} timeOf={timeOf} />);
-    expect(readings()).toEqual(["SPX (moomoo) 7587.30+0.40%read at Thu 21:04 SGT"]);
+    render(<ReferencePills references={[spx({ fetched_at: "2026-11-12 21:04:11+08:00" })]} timeOf={timeOf} />);
+    expect(readings()).toEqual(["SPX (moomoo) 7587.30 +0.40% read at Thu 21:04 SGT"]);
   });
 
   it("never draws a reading without its time", () => {
     for (const stamp of [undefined, null, "", "x"]) {
-      render(<ReferenceStrip references={[spx(), vix, spx({ id: "r3", label: "NDX", fetched_at: stamp as never })]}
+      render(<ReferencePills references={[spx(), vix, spx({ id: "r3", label: "NDX", fetched_at: stamp as never })]}
                              timeOf={timeOf} />);
       for (const r of readings()) expect(r, "a reading drawn without its time").toMatch(/(read|tried) at \d\d:\d\d SGT$/);
       expect(readings().some((r) => r.startsWith("NDX"))).toBe(false);
@@ -210,12 +212,12 @@ describe("outside the session, every reading says when it was read", () => {
   });
 
   it("draws nothing when no reading can say when", () => {
-    render(<ReferenceStrip references={[spx({ fetched_at: undefined as never })]} timeOf={timeOf} />);
-    expect(document.querySelector(".references")).toBeNull();
+    render(<ReferencePills references={[spx({ fetched_at: undefined as never })]} timeOf={timeOf} />);
+    expect(document.querySelector(".nx-pills")).toBeNull();
   });
 
   it("says no time in session, where it is polled", () => {
-    render(<ReferenceStrip references={[spx(), vix]} />);
+    render(<ReferencePills references={[spx(), vix]} />);
     expect(readings().every((r) => !r.includes("read at"))).toBe(true);
     expect(readings()).toHaveLength(2);
   });

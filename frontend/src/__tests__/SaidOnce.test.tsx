@@ -219,15 +219,19 @@ for (const arrangement of ["desk", "phone"] as const) {
       }
     });
 
-    it("says SPX's reason once for the whole book, each strip marking its price instead", async () => {
+    it("says SPX's reason once for the whole page, each strip marking its price instead", async () => {
       await openPage(arrangement, MONDAY, stale);
       const book = document.querySelector(".nx-book")!;
+      // said by the page's References since 2026-12-17 — the SPX pill's asterisk, or with no SPX
+      // pill kept, as here, a line of its own beside them — and never by the book
+      const page = document.querySelector(".nx")!;
+      expect(count(seen(book), REASON)).toBe(0);
       // once in what is seen, and once in what a reader hears: the marks are hidden from it
-      expect(count(seen(book), REASON)).toBe(1);
-      const heard = book.cloneNode(true) as Element;
+      expect(count(seen(page), REASON)).toBe(1);
+      const heard = page.cloneNode(true) as Element;
       for (const el of heard.querySelectorAll("[aria-hidden='true']")) el.remove();
       expect(count(heard.textContent!, REASON)).toBe(1);
-      expect(within(book as HTMLElement).getByText(`* SPX: ${REASON}`)).toBeTruthy();
+      expect(within(page as HTMLElement).getByText(`* SPX: ${REASON}`)).toBeTruthy();
       const strips = [...book.querySelectorAll("figure[aria-label='strike strip']")];
       if (arrangement === "phone") {
         // every card's strip: its price and the mark, never the reason

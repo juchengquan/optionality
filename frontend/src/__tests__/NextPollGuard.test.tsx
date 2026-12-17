@@ -33,7 +33,7 @@ async function open(arrangement: Arrangement): Promise<PageService> {
   if (arrangement === "desk") document.cookie = "ui_arrangement=desk;path=/";
   render(<Next />);
   await waitFor(() => expect(document.querySelector('[data-ref="w-dec18"]')).toBeTruthy());
-  await waitFor(() => expect(screen.queryByText(/screen updated/)).toBeTruthy());
+  await waitFor(() => expect(screen.queryByText(/screen \d+[smh] ago/)).toBeTruthy());
   await drain();
   return svc;
 }

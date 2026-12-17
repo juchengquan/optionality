@@ -36,7 +36,7 @@ async function open(arrangement: Arrangement): Promise<PageService> {
   render(<Next />);
   await waitFor(() => expect(document.querySelector('[data-ref="w-dec18"]')).toBeTruthy());
   // the first read has landed — health with it, which sets the cadence
-  await waitFor(() => expect(screen.queryByText(/screen updated/)).toBeTruthy());
+  await waitFor(() => expect(screen.queryByText(/screen \d+[smh] ago/)).toBeTruthy());
   await drain();
   return svc;
 }

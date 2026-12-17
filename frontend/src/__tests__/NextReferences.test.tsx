@@ -33,7 +33,7 @@ async function open(arrangement: Arrangement, references: Reference[]): Promise<
   return svc;
 }
 
-const strip = () => document.querySelector(".nx .references");
+const strip = () => document.querySelector(".nx .nx-pills");
 const drain = () => new Promise((r) => setTimeout(r, 50));
 
 /** The References panel in Settings: the desk's side panel, or the phone's sheet (#410). */
@@ -46,18 +46,23 @@ describe.each(arrangements)("on the %s, the strip", (arrangement) => {
   it("draws the figure the poll brought back", async () => {
     await open(arrangement, [SPX]);
     await waitFor(() => expect(strip()).toBeTruthy());
-    expect(within(strip() as HTMLElement).getByText("SPX (moomoo)")).toBeTruthy();
+    // the reading's whole words are its pill's name, the figure drawn in it
+    expect(within(strip() as HTMLElement).getByRole("button", { name: /^SPX \(moomoo\) 7587\.30/ })).toBeTruthy();
     expect(within(strip() as HTMLElement).getByText("7587.30")).toBeTruthy();
   });
 
-  it("sits BELOW what needs you, which must stay the conspicuous line", async () => {
-    // the needs-you line appears rather than reports, and a line that is almost always the same
-    // becomes furniture — which this strip is by design, so it must not take that position. The
-    // owner's book has two rules that fired, so the line has something to say.
+  it("sits with the status line, above what needs you, quiet beside it (the owner, 2026-12-17)", async () => {
+    // furniture by design, and a pill rather than a line now: the needs-you line under it is the one
+    // that appears, and stays the conspicuous one by its bar and colours. The owner's book has two
+    // rules that fired, so the line has something to say.
     await open(arrangement, [SPX]);
     await waitFor(() => expect(strip()).toBeTruthy());
     const needs = screen.getByRole("status", { name: "needs you" });
-    expect(needs.compareDocumentPosition(strip()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(needs.compareDocumentPosition(strip()!) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    // on the desk on the status line's first row, in the header; on the phone under the status line
+    const status = document.querySelector(".nx-status")!;
+    if (arrangement === "desk") expect(status.querySelector(".nx-status-main")!.contains(strip())).toBe(true);
+    else expect(status.compareDocumentPosition(strip()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("stays away entirely while nothing is kept", async () => {

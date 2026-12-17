@@ -112,7 +112,13 @@ export function closeLineWords(holdings: readonly Holding[] | null): string | nu
  *  had a leg unquoted and were valued from their latest close, and which close; and where the
  *  Provider could not be asked, that. The bot's `/holdings` line, word for word (`thinLine`). */
 export function thinLineWords(holdings: readonly Holding[] | null, phase: "overnight" | "curb"): string {
-  let line = phase === "overnight" ? "overnight session — live quotes, thin" : "Curb — live quotes, thin";
+  return (phase === "overnight" ? "overnight session — live quotes, thin" : "Curb — live quotes, thin") + thinTail(holdings);
+}
+
+/** What the session line says after the session's name in the Curb and GTH: "; 1 not quoted, as of
+ *  the close, …", "; the Provider could not be asked", or nothing. */
+function thinTail(holdings: readonly Holding[] | null): string {
+  let line = "";
   const closes = (holdings ?? []).filter((h) => h.valued_from === "close");
   if (closes.length > 0) {
     const latest = closes.reduce((a, b) => ((b.valued_on ?? "") > (a.valued_on ?? "") ? b : a));
@@ -134,9 +140,23 @@ export function everyHoldingValued(holdings: readonly Holding[] | null, error: s
   return holdings !== null && error === null && holdings.every((h) => h.valued_reason === null);
 }
 
-/** The market-closed line's words, for the line (`ClosedLine.tsx`) and the saved picture's header
+/** The market-closed line's words, for the status line (`sessionWords`) and the saved picture's header
  *  (#394), so the two cannot word the session apart. `now` is the clock that decides whether a time
  *  needs its date. */
+/** The session line as the status line says it (the owner, 2026-12-17): nothing in the regular
+ *  session; elsewhere its short words after the clock — "overnight, thin quotes", with every fact
+ *  the line adds after the session's name kept — and the line whole (`closedLineText`) for a hover
+ *  and a reader. The market-closed line is short enough to say whole. */
+export function sessionWords(
+  at: string | null, served: string | null | undefined, holdings: readonly Holding[] | null,
+  now: Date, phase: MarketPhase,
+): { short: string; full: string } | null {
+  if (phase === "regular") return null;
+  const full = closedLineText(at, served, holdings, now, phase);
+  if (phase === "closed") return { short: full, full };
+  return { short: `${phase === "overnight" ? "overnight" : "Curb"}, thin quotes${thinTail(holdings)}`, full };
+}
+
 export function closedLineText(
   at: string | null, served: string | null | undefined, holdings: readonly Holding[] | null,
   now: Date = new Date(), phase: MarketPhase = "closed",

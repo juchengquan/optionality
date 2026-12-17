@@ -1,8 +1,6 @@
-import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { Freshness } from "../shared/Freshness";
-import { marketClock } from "../shared/format";
+import { freshnessWords, marketClock } from "../shared/format";
 import { setDisplayZone } from "../shared/times";
 
 /** The freshness line, in both zones.
@@ -33,32 +31,29 @@ describe("the market clock", () => {
   });
 });
 
+/** The freshness line's words: the status line's hover since 2026-12-17, and the saved picture's
+ *  header and its text, which still say them whole. */
 describe("the freshness line", () => {
   it("gives the service's time, the session's, and the screen's", () => {
     setDisplayZone("Asia/Singapore");
-    render(<Freshness fetchedAt="2026-10-21 21:47:23+08:00" polledAt="21:48:14 SGT" sweepSeconds={15} />);
-
-    const line = screen.getByText(/fetched at/);
+    const line = freshnessWords("2026-10-21 21:47:23+08:00", "21:48:14 SGT", 15);
     // the service's stamp by its zone's name, and dated, being from another day — never "+08:00"
-    expect(line.textContent).toContain("fetched at Wed 20261021 21:47:23 SGT");
-    expect(line.textContent).not.toContain("+08:00");
-    expect(line.textContent, "the session time is missing").toContain("09:47:23 ET");
-    expect(line.textContent).toContain("screen updated 21:48:14 SGT");
-    expect(line.textContent).toContain("sweeps every 15s");
+    expect(line).toContain("fetched at Wed 20261021 21:47:23 SGT");
+    expect(line).not.toContain("+08:00");
+    expect(line, "the session time is missing").toContain("09:47:23 ET");
+    expect(line).toContain("screen updated 21:48:14 SGT");
+    expect(line).toContain("sweeps every 15s");
   });
 
   it("says both cadences: how often this page refreshes, and how often the service sweeps (#442)", () => {
     // the owner's 5s page beside the service's 15s sweep — two knobs, set in two places
-    render(<Freshness fetchedAt="2026-10-21 21:47:23+08:00" polledAt="21:48:14 SGT" sweepSeconds={15}
-                      refreshSeconds={5} />);
-    expect(screen.getByText(/fetched at/).textContent)
+    expect(freshnessWords("2026-10-21 21:47:23+08:00", "21:48:14 SGT", 15, undefined, 5))
       .toMatch(/ · screen updated 21:48:14 SGT · refreshes every 5s · service sweeps every 15s$/);
   });
 
   it("says it is waiting before the first sweep, and claims no session time", () => {
-    render(<Freshness fetchedAt={null} polledAt={null} sweepSeconds={null} />);
-
-    expect(screen.getByText(/waiting for first sweep/)).toBeTruthy();
-    expect(screen.queryByText(/\bET\b/)).toBeNull();
+    const line = freshnessWords(null, null, null);
+    expect(line).toContain("waiting for first sweep");
+    expect(line).not.toMatch(/\bET\b/);
   });
-})
+});

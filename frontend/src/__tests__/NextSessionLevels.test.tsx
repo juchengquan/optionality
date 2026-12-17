@@ -252,7 +252,7 @@ describe("one clock for a valuation", () => {
   it("says when the holdings were valued in the service's zone, as the chip does, whatever the device's", async () => {
     // this suite runs at TZ=UTC: 15:00 here is 23:00 in the service's +08:00
     await open("desk", SUNDAY);
-    expect(document.querySelector(".nx-mkt-closed")!.textContent).toContain("market closed — valued at 23:04");
+    expect(document.querySelector(".nx-status-session")!.textContent).toContain("market closed — valued at 23:04");
     expect(chipIn(document, "p1")).toBe("at stop · as valued at 23:04 SGT");
   });
 
@@ -263,7 +263,7 @@ describe("one clock for a valuation", () => {
     fireEvent.click(screen.getByRole("button", { name: "settings" }));
     await until(() => expect(chipIn(document, "p1")).toBe("at stop · as valued at 23:09 SGT"));
     expect(screen.getByText("holdings valued at 23:09:30 SGT")).toBeTruthy();
-    expect(document.querySelector(".nx-mkt-closed")!.textContent).toContain("valued at 23:09");
+    expect(document.querySelector(".nx-status-session")!.textContent).toContain("valued at 23:09");
   });
 
   it("moves the line and the chip on together by the header's refresh, the one there is (#410)", async () => {
@@ -271,7 +271,7 @@ describe("one clock for a valuation", () => {
     stamp = "2026-11-08 23:11:02+08:00";
     fireEvent.click(screen.getByRole("button", { name: "refresh now" }));
     await until(() => expect(chipIn(document, "p1")).toBe("at stop · as valued at 23:11 SGT"));
-    expect(document.querySelector(".nx-mkt-closed")!.textContent).toContain("market closed — valued at 23:11");
+    expect(document.querySelector(".nx-status-session")!.textContent).toContain("market closed — valued at 23:11");
   });
 });
 
@@ -281,7 +281,7 @@ describe("a valuation from another day says its date (#371's review)", () => {
     stamp = "2026-11-06 23:04:11+08:00";
     await open("desk", SUNDAY);
     expect(chipIn(document, "p1")).toBe("at stop · as valued at Fri 23:04 SGT");
-    expect(document.querySelector(".nx-mkt-closed")!.textContent).toContain("market closed — valued at Fri 23:04");
+    expect(document.querySelector(".nx-status-session")!.textContent).toContain("market closed — valued at Fri 23:04");
     fireEvent.click(within(document.querySelector<HTMLElement>('.nxd-row[data-ref="p1"]')!)
       .getByRole("button", { name: "1231_7000P held" }));
     const inspector = await screen.findByRole("complementary", { name: "inspector: 1231_7000P" });
