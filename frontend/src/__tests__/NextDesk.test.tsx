@@ -541,14 +541,15 @@ describe("one column set, in session and out of it (#372)", () => {
     });
   }
 
-  it("says when the holdings were valued, outside the session, where nothing re-values them", () => {
+  it("leaves when the holdings were valued, outside the session, to the page's status line (2026-12-17)", () => {
+    // the page says it once, after its clock (NextPage's market-closed line); the book says nothing
     render(<DeskBook {...props({ session: false, holdingsAt: "23:14:05" })} />);
-    expect(screen.getByText("market closed — valued at 23:14")).toBeTruthy();
+    expect(screen.queryByText(/market closed/)).toBeNull();
   });
 
   it("says nothing of it in the session, where the holdings are polled (#371)", () => {
     render(<DeskBook {...props({ session: true, holdingsAt: "23:14:05" })} />);
-    expect(document.querySelector(".nx-mkt-closed")).toBeNull();
+    expect(document.querySelector(".nx-status-session")).toBeNull();
   });
 });
 

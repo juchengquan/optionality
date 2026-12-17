@@ -265,9 +265,10 @@ describe("on the phone (arrangement B)", () => {
     render(<PhoneBook {...deskProps({ holdings: HOLDINGS.map(bare) })} />);
     const fig = within(card("h-puts")).getByRole("figure", { name: "strike strip" });
     expect(fig.querySelector(".nxs-k[data-side=short]")!.textContent).toBe("6400Δ −0.210");
-    // the reason is the book's to say, once, under its heading (2026-11-17); the strip marks its dash
+    // the reason is the page's to say, once — the SPX pill's asterisk since 2026-12-17, under the
+    // book's heading before (2026-11-17); the strip marks its dash, and the book says nothing
     expect(fig.querySelector(".nxs-spx-words")!.textContent).toBe("SPX —*");
     expect(fig.textContent).not.toContain(REASON);
-    expect(screen.getAllByText(`* SPX: ${REASON}`)).toHaveLength(1);
+    expect(screen.queryAllByText(`* SPX: ${REASON}`)).toHaveLength(0);
   });
 });

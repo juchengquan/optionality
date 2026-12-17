@@ -13,7 +13,6 @@ import { reasonLabel } from "../shared/groups";
 import { readHidden, readPriceMap, writeHidden, writePriceMap } from "../shared/prefs";
 import { Money, type BookProps } from "../Book";
 import { AttentionChip } from "../AttentionChip";
-import { ClosedLine } from "../ClosedLine";
 import { monitorName, sentence, shapeOf, shortRule, storedRuleWords } from "../needs";
 import { ShortWords } from "../RuleWords";
 import { costAndPace, paceOutcome } from "../pace";
@@ -28,8 +27,8 @@ import {
   rowName, rowState, rowStrip, ruleOfRow, subRules, tableRows,
   type DeskColumn, type DeskRow,
 } from "./columns";
-import { SpxNote, StrikeStrip } from "../StrikeStrip";
-import { bookSpxReasons, joinStrips, stripOfHolding } from "../strip";
+import { StrikeStrip } from "../StrikeStrip";
+import { joinStrips, stripOfHolding } from "../strip";
 import { holdOnDesk, inFold, NOTHING_SELECTED, rowElement, useDeskKeys, type DeskSelection } from "./keys";
 import { useDeskFit } from "./useDeskFit";
 import { ExpiryHeading } from "../ExpiryHeading";
@@ -252,22 +251,26 @@ export function DeskBook({ selection, ...props }: BookProps & {
                                  selected={current ? rowId(current) : null} onSelect={pickOnMap} /> : null}
       <div className="nxd-table" ref={fit.ref} style={{ "--nxd-cols": fit.template } as React.CSSProperties}>
         <div className="nxd-head nxd-grid">
-          {fit.columns.map((c) => (
-            <span key={c.key} data-col={c.key} data-align={c.align} data-greek={GREEK.test(c.label) ? "" : undefined}>{c.label}</span>
+          {/* each label in its own column, placed rather than flowed: the picker below shares a cell */}
+          {fit.columns.map((c, i) => (
+            <span key={c.key} data-col={c.key} data-align={c.align} data-greek={GREEK.test(c.label) ? "" : undefined}
+                  data-beside-picker={c.key === fit.flexible ? "" : undefined}
+                  style={{ gridRow: 1, gridColumn: i + 1 }}>{c.label}</span>
           ))}
-        </div>
-
-        <OneBook {...props} placed={placed} ctx={ctx} folds={folds} foldGroup={foldGroup} picker={
-          // on the first section's line, at its end: over the header it sat on top of a label
-          <>
+          {/* in the headings' row, where a band of their own under it held nothing else (2026-12-17): at
+              the right end of the column that takes the slack — the rule's, or the name's where the
+              rule has dropped — whose label is short and at its left, so it covers no heading */}
+          <span className="nxd-picker" style={{ gridRow: 1, gridColumn: fit.columns.findIndex((c) => c.key === fit.flexible) + 1 }}>
             <button type="button" className="nxd-maptoggle" aria-expanded={mapOpen}
                     aria-controls={mapOpen ? mapId : undefined} onClick={toggleMap}>
               price map
             </button>
             <ColumnPicker label="book" hidden={hidden} onToggle={onToggle} onReset={onReset}
                           all={pickable} />
-          </>
-        } />
+          </span>
+        </div>
+
+        <OneBook {...props} placed={placed} ctx={ctx} folds={folds} foldGroup={foldGroup} />
         <Muted monitors={placed.muted} />
       </div>
 
@@ -311,33 +314,23 @@ const ALARM_COLUMN = COLUMNS.find((c) => c.key === "alarm")!;
 // ---- the sections
 
 /** The book in two sections (the owner, 2026-11-17): Spreads, then Contracts, each by expiry, its
- *  held rows first. What the book says before its rows — the session line, SPX's reason, a
- *  valuation's failure or that it is under way, and that there is nothing at all — is said once,
- *  above them. */
-function OneBook({ placed, quotes, holdings, holdingsError, holdingsAt, holdingsServed, session, phase, ctx, folds, foldGroup, picker }: BookProps & {
-  placed: BookModel; ctx: Ctx; folds: ReturnType<typeof useFolds>; picker: React.ReactNode;
+ *  held rows first. What the book says before its rows — a valuation's failure or that it is under
+ *  way, and that there is nothing at all — is said once, above them. The session line and SPX's
+ *  reason are the page's status line's since 2026-12-17 (`StatusLine`, `ReferencePills`). */
+function OneBook({ placed, holdings, holdingsError, ctx, folds, foldGroup }: BookProps & {
+  placed: BookModel; ctx: Ctx; folds: ReturnType<typeof useFolds>;
   foldGroup: (kind: SectionKind, expiry: string, button: HTMLButtonElement) => void;
 }) {
   const empty = placed.book.length === 0 && placed.unplaced.length === 0 && placed.quarantined.length === 0;
   return (
     <section aria-labelledby="nxd-book">
-      <div className="nxd-section">
-        {/* the book is the page: its heading is for a reader, as the sections' were */}
-        <h2 id="nxd-book" className="sr-only">Book</h2>
-        <span className="nxd-picker">{picker}</span>
-      </div>
+      {/* the book is the page: its heading is for a reader, as the sections' were */}
+      <h2 id="nxd-book" className="sr-only">Book</h2>
       {holdingsError !== null
         ? <div className="nx-meta nxd-note">{"the holdings could not be valued — "}<ErrorWords raw={holdingsError} again="refresh to try again" /></div> : null}
       {holdings === null && holdingsError === null ? <p className="nx-meta nxd-note">valuing…</p> : null}
       {/* one line for an empty book, whichever half is missing (2026-11-17) */}
       {holdings !== null && empty ? <p className="nx-meta nxd-note">{NOTHING}</p> : null}
-      {/* outside the session (#371): when the service valued what is drawn; the header's refresh
-          values it again (#410). In the Curb and GTH, that the quotes are live and thin (#416) */}
-      {(phase ?? (session ? "regular" : "closed")) !== "regular"
-        ? <ClosedLine at={holdings !== null ? holdingsAt : null} served={holdingsServed} holdings={holdings}
-                      phase={phase ?? "closed"} className="nx-meta nxd-note" /> : null}
-      {/* why SPX is not current, once for the book: its rows' strips draw the hollow dot (2026-11-17) */}
-      <SpxNote reasons={bookSpxReasons(holdings, quotes)} className="nx-meta nxd-note" />
       {placed.sections.map((s) => (
         <section key={s.kind} className="nxd-part" data-section={s.kind} aria-labelledby={`nxd-part-${s.kind}`}>
           <h2 id={`nxd-part-${s.kind}`} className="nxd-part-head">{s.title}</h2>

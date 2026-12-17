@@ -22,7 +22,7 @@ it("asks the line and the valuation once at a time while the Provider is slower 
   // 10:00 New York on a Tuesday: in session, so every poll asks for the valuation too
   vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"], now: new Date("2026-11-10T15:00:00Z") });
   render(<Next />);
-  await waitFor(() => expect(screen.queryByText(/screen updated/)).toBeTruthy());
+  await waitFor(() => expect(screen.queryByText(/screen \d+[smh] ago/)).toBeTruthy());
   await drain();
   const quotes = svc.count("/quotes");
   const values = svc.count("/positions/values");

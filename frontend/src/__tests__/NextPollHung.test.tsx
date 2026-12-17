@@ -24,7 +24,7 @@ async function hangOneQuotes() {
   // 10:00 New York on a Tuesday: in session
   vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"], now: new Date("2026-11-10T15:00:00Z") });
   render(<Next />);
-  await waitFor(() => expect(screen.queryByText(/screen updated/)).toBeTruthy());
+  await waitFor(() => expect(screen.queryByText(/screen \d+[smh] ago/)).toBeTruthy());
   await drain();
   // exactly ONE /quotes hangs for ever; every later one answers
   const inner = window.fetch;

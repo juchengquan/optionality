@@ -82,7 +82,7 @@ export function RuleLine({ entry, marked = true, own = false, within, children }
 export function HoldingCard({ placed, quotes, monitors, privacy, session, onOpen, spxSaid = false }: {
   placed: PlacedHolding; quotes: Entry[]; monitors: Monitor[]; privacy: boolean; session: boolean;
   onOpen: () => void;
-  /** the book says why SPX is not current, once (`SpxNote`): the strip marks it rather than says it */
+  /** the page says why SPX is not current, once (the SPX pill's asterisk, `ReferencePills`): the strip marks it rather than says it */
   spxSaid?: boolean;
 }) {
   const { holding, rules } = placed;

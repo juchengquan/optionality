@@ -8,7 +8,8 @@ import { RawDetails } from "./shared/ErrorWords";
  *  list and in the needs-you line, with the service's own reason one tap away. Not "fix it": the
  *  page has no way to — a correction of its legs is refused, since the legs are what will not read —
  *  and deleting it is the one remedy offered here. */
-export const unreadableWords = (name: string) => `${name} cannot be read — its stored row is damaged`;
+export const UNREADABLE_STATE = "cannot be read — its stored row is damaged";
+export const unreadableWords = (name: string) => `${name} ${UNREADABLE_STATE}`;
 
 /** The holdings the service could not read (#422, the owner's decision): each listed by name, with
  *  the service's reason and its id behind "details" (#420's standard: plain words, the raw text
@@ -27,7 +28,7 @@ export function UnreadableHoldings<H extends Pick<Holding, "id" | "name" | "unre
         {rows.map((h) => (
           <li key={h.id} data-unreadable={h.id} data-ref={h.id}>
             <div>
-              <strong>{h.name}</strong>{" cannot be read — its stored row is damaged"}
+              <strong>{h.name}</strong>{` ${UNREADABLE_STATE}`}
               <RawDetails plain={unreadableWords(h.name)} raw={`${h.unreadable ?? ""} (id ${h.id})`} />
             </div>
             <Remove holding={h} onDeleted={() => onDeleted(h)} />

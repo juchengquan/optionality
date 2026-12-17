@@ -1,4 +1,4 @@
-/** The Reference strip on a phone (ADR 0018) — carried from `References.test.tsx` (#337), which
+/** The References on a phone (ADR 0018), a pill per name under the status line since 2026-12-17 — carried from `References.test.tsx` (#337), which
  *  measured it on the old page's `App` at a phone's width until #301 deleted both. Runs in
  *  the suite's `iphone` instance: Playwright's iPhone profile, touch and a coarse pointer.
  *
@@ -38,7 +38,7 @@ describe("the strip on a phone", () => {
       await show();
       const { items, lines } = stripLines();
       expect(items).toHaveLength(3);
-      if (outside) for (const item of items) expect(item.textContent).toMatch(/read at 01:00 SGT$/);
+      if (outside) for (const item of items) expect(item.title).toMatch(/read at 01:00 SGT$/);
       // each one whole, inside the page: a figure clipped at the edge is the shape of bug a green
       // suite hides
       for (const item of items) {
@@ -71,12 +71,12 @@ describe("the strip on a phone", () => {
     });
   }
 
-  it("sits below the freshness line and above the cards", async () => {
+  it("sits under the status line and above the cards (2026-12-17)", async () => {
     await show();
-    const strip = document.querySelector(".nx .references")!.getBoundingClientRect();
-    const fresh = document.querySelector(".nx .meta")!.getBoundingClientRect();
+    const strip = document.querySelector(".nx .nx-pills")!.getBoundingClientRect();
+    const status = document.querySelector(".nx .nx-status")!.getBoundingClientRect();
     const card = document.querySelector(".nx [data-ref]")!.getBoundingClientRect();
-    expect(strip.top).toBeGreaterThan(fresh.top);
+    expect(strip.top).toBeGreaterThanOrEqual(status.bottom);
     expect(strip.bottom).toBeLessThanOrEqual(card.top);
   });
 });

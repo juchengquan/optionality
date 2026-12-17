@@ -5,11 +5,10 @@
  *  back on: out of hours it keeps its dash, with the sweep's last reading IN the session beside it
  *  (F8) — and never a reading from outside it, which before #380 could be a 0 from a bid 0 / ask 0.
  */
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { ClosedLine } from "../ClosedLine";
-import { closeLineWords, closeWords, levelWords } from "../levels";
+import { closeLineWords, closeWords, levelWords, sessionWords } from "../levels";
 import { lastKnown, withLastKnown } from "../lastknown";
 import { sentence } from "../needs";
 import { newYorkWhen } from "../session";
@@ -73,11 +72,10 @@ describe("naming the close", () => {
   });
 
   it("draws the line with the close, and the time it was valued at where nothing is from one", () => {
-    render(<ClosedLine at="05:14:59" served="2026-11-14 05:14:59+08:00" holdings={[fromClose("a")]} className="x" />);
-    expect(screen.getByText("market closed — as of the close, Fri 20261113 16:14 ET")).toBeTruthy();
-    cleanup();
-    render(<ClosedLine at="21:00:00" holdings={[live("a")]} className="x" />);
-    expect(screen.getByText("market closed — valued at 21:00")).toBeTruthy();
+    // the status line's words (2026-12-17), where the books drew a line of their own
+    expect(sessionWords("05:14:59", "2026-11-14 05:14:59+08:00", [fromClose("a")], new Date(), "closed")?.short)
+      .toBe("market closed — as of the close, Fri 20261113 16:14 ET");
+    expect(sessionWords("21:00:00", null, [live("a")], new Date(), "closed")?.short).toBe("market closed — valued at 21:00");
   });
 
   it("puts no time on a chip from a close: the line says it, on New York's clock", () => {

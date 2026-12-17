@@ -203,7 +203,8 @@ describe("the market-closed line fits", () => {
   for (const width of [900, 1280, 2560]) {
     it(`at ${width}px, with the inspector shut and open`, async () => {
       await show(width);
-      const line = document.querySelector<HTMLElement>(".nx-mkt-closed")!;
+      // after the status line's clock since 2026-12-17, its drawn words (a reader hears them whole)
+      const line = document.querySelector<HTMLElement>(".nx-status-session [aria-hidden]")!;
       // the words alone since #410: the header's refresh is the one there is
       expect(line.textContent).toBe("market closed — valued at 01:00 SGT");
       expect(within(line).queryByRole("button")).toBeNull();
@@ -211,7 +212,7 @@ describe("the market-closed line fits", () => {
       expect(overflowsSideways()).toBe(false);
 
       await inspect("h-ic");
-      expect(clipped(document.querySelector<HTMLElement>(".nx-mkt-closed")!)).toEqual([]);
+      expect(clipped(document.querySelector<HTMLElement>(".nx-status-session [aria-hidden]")!)).toEqual([]);
       expect(overflowsSideways()).toBe(false);
     });
   }
@@ -219,7 +220,7 @@ describe("the market-closed line fits", () => {
   it("is not drawn in session", async () => {
     vi.setSystemTime(new Date("2026-11-12T17:00:00Z"));
     await show(1280);
-    expect(document.querySelector(".nx-mkt-closed")).toBeNull();
+    expect(document.querySelector(".nx-status-session")).toBeNull();
   });
 });
 

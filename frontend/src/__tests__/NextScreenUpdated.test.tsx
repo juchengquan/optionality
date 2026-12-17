@@ -29,7 +29,9 @@ function at(arrangement: Arrangement, iso: string) {
   if (arrangement === "desk") document.cookie = "ui_arrangement=desk;path=/";
 }
 
-const line = () => document.querySelector(".nx .meta")?.textContent ?? "";
+// the status line's hover, which says the freshness line's whole sentence (2026-12-17): the line
+// itself says the screen's AGE, counting up, and this its time
+const line = () => document.querySelector(".nx .nx-status")?.getAttribute("title") ?? "";
 const button = () => document.querySelector<HTMLButtonElement>('[aria-label="refresh now"]')!;
 
 describe.each(arrangements)("on the %s, what the page says about its own freshness", (arrangement) => {
@@ -45,6 +47,9 @@ describe.each(arrangements)("on the %s, what the page says about its own freshne
     // with its zone by name, never the offset it was served with
     expect(line()).toContain("fetched at 23:14:05 SGT · 10:14:05 ET");
     expect(line()).not.toContain("+08:00");
+    // and the line drawn: the market's clock first, the screen's age beside both cadences
+    expect(document.querySelector(".nx-status-clock")!.textContent).toBe("10:14:05 ET · 23:14:05 SGT");
+    expect(document.querySelector(".nx-status-rest")!.textContent).toMatch(/^screen \d+s ago · page 15s · service 15s$/);
   });
 
   it("moves when the refresh button is pressed, which is the whole point", async () => {
@@ -65,6 +70,7 @@ describe.each(arrangements)("on the %s, what the page says about its own freshne
     at(arrangement, "2026-11-10T15:00:00Z");
     render(<Next />);
     expect(line()).not.toMatch(/screen updated/);
+    expect(document.querySelector(".nx-status-rest")?.textContent ?? "").not.toMatch(/screen/);
   });
 
   it("does not move for a poll that failed, which brought no figures", async () => {

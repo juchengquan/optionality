@@ -1,6 +1,6 @@
 /** The hyphen-minus guard over the WHOLE page (review of #418): `NumberFormat.test.tsx` walks the
  *  book's table, inspectors, cards and sheets; this walks everything else the page draws a figure
- *  in, from the page itself (`<Next />`) behind a service — the References strip, the price map, the
+ *  in, from the page itself (`<Next />`) behind a service — the References' pills, the price map, the
  *  closed trades, a holding's edit form with its quantity's payoff comparison and its close form, a
  *  rule's editor with its total Entry split, and every payoff's crosshair readout and tooltip. Text
  *  and every title and aria-label alike (`saidBy`).

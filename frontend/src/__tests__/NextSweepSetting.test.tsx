@@ -69,7 +69,7 @@ function serveSweep(): SweepService {
 async function open(): Promise<SweepService> {
   const svc = serveSweep();
   render(<Next />);
-  await waitFor(() => expect(screen.queryByText(/screen updated/)).toBeTruthy());
+  await waitFor(() => expect(screen.queryByText(/screen \d+[smh] ago/)).toBeTruthy());
   return svc;
 }
 
@@ -107,7 +107,7 @@ describe("the service's sweep in Settings", () => {
     await waitFor(() => expect(svc.chosen).toEqual([{ sweep_seconds: 5 }]));
     await waitFor(() => expect(svc.count("/health"), "/health was not read again").toBeGreaterThan(healthReads));
     await waitFor(() => expect(sweepBox(settings).value).toBe("5"));
-    expect(document.body.textContent).toContain("service sweeps every 5s");
+    expect(document.body.textContent).toContain("service 5s");
   });
 
   it("goes back to .env's with null", async () => {
@@ -140,7 +140,7 @@ describe("a stored value the service refused (#442's review)", () => {
     const svc = serveSweep();
     svc.stored = "2";
     render(<Next />);
-    await waitFor(() => expect(screen.queryByText(/screen updated/)).toBeTruthy());
+    await waitFor(() => expect(screen.queryByText(/screen \d+[smh] ago/)).toBeTruthy());
     const settings = await openSettings();
     expect(sweepBox(settings).value).toBe("default");
     expect(within(settings).getByText(/stored choice/).textContent)
@@ -159,7 +159,7 @@ describe("the header", () => {
     document.cookie = "ui_refresh=5;path=/";
     await open();
     await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
-    expect(screen.getByText(/screen updated/).textContent)
-      .toMatch(/ · refreshes every 5s · service sweeps every 15s$/);
+    expect(screen.getByText(/screen \d+[smh] ago/).textContent)
+      .toBe(`${screen.getByText(/screen \d+[smh] ago/).textContent!.split(" · ")[0]} · page 5s · service 15s`);
   });
 });

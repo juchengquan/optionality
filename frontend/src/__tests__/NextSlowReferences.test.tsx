@@ -98,7 +98,7 @@ async function openSpread(arrangement: Arrangement): Promise<HTMLElement> {
 /** Lets every answer already given run through to the screen. */
 const drain = () => new Promise((r) => setTimeout(r, 50));
 
-const strip = () => document.querySelector(".references");
+const strip = () => document.querySelector(".nx-pills");
 
 describe.each(arrangements)("on the %s, a Reference source that never answers", (arrangement) => {
   it("does not stop the book being drawn, and the strip appears when its figures do", async () => {

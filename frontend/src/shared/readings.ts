@@ -1,4 +1,4 @@
-/** A Reference reading in words (ADR 0018, ADR 0019): what the strip draws (`ReferenceStrip.tsx`),
+/** A Reference reading in words (ADR 0018, ADR 0019): what the pills say (`ReferencePills.tsx`),
  *  the References panel names, and the saved picture and its text say (#394). Pure, so the picture's
  *  builder (`snapshot/plain.ts`) reaches it without a component. */
 import { fixed, spx } from "./numbers";
@@ -8,6 +8,11 @@ import { DASH } from "./format";
 /** `US.SPY` → `SPY`. The market prefix is on every code in this service and carries nothing. */
 function shortCode(code: string): string {
   return code.replace(/^US\./, "");
+}
+
+/** What the Reference is called: its label, or its code where it has none. */
+export function referenceName(reference: Reference): string {
+  return reference.label || shortCode(reference.code);
 }
 
 /** What the Reference is called, the vendor that answered, and how fresh the vendor says it is.
@@ -24,7 +29,7 @@ function shortCode(code: string): string {
  *  still named, because that is the part no code can tell you.
  */
 export function referenceTitle(reference: Reference): string {
-  const name = reference.label || shortCode(reference.code);
+  const name = referenceName(reference);
   const said = freshness(reference);
   return `${name} (${[reference.source, ...said].join(", ")})`;
 }
@@ -45,7 +50,7 @@ export function referenceTitle(reference: Reference): string {
  *  IBKR reports a tier and no duration, so `15m late` and `delayed` are each what their vendor
  *  actually said rather than what we assumed.
  */
-function freshness(reference: Reference): string[] {
+export function freshness(reference: Reference): string[] {
   const said: string[] = [];
   if (reference.delayed === true) {
     const minutes = reference.delayed_by_minutes;

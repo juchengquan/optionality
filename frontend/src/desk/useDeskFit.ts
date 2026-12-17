@@ -70,5 +70,5 @@ export function useDeskFit(
     ? columns.map((c) => c.key === flexible ? `minmax(${least(c.key)}px, 1fr)` : `${widthOf(c.key)}px`).join(" ")
     : columns.map((c) => c.key === flexible ? "minmax(max-content, 1fr)" : "max-content").join(" ");
 
-  return { ref, columns, offered, template };
+  return { ref, columns, offered, template, flexible };
 }

@@ -406,12 +406,13 @@ describe("one book, in session and out of it (#374)", () => {
     }
   });
 
-  it("says when they were valued outside the session, and not in it (#371)", () => {
+  it("leaves when they were valued to the page's status line, in session and out (2026-12-17)", () => {
+    // the page says it once, after its clock (NextPage's market-closed line); the book says nothing
     draw({ session: false });
-    expect(within(region("Book")).getByText("market closed — valued at 23:14")).toBeTruthy();
+    expect(within(region("Book")).queryByText(/market closed/)).toBeNull();
     cleanup();
     draw({ session: true });
-    expect(document.querySelector(".nx-mkt-closed")).toBeNull();
+    expect(document.querySelector(".nx-status-session")).toBeNull();
   });
 
   it("gives each holding's card its cost to close and pace gap in ONE field, the gap in its outcome's colour (2026-11-16)", () => {

@@ -3,7 +3,6 @@ import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import "./phone.css";
 import type { BookProps } from "../Book";
 import { Money } from "../Book";
-import { ClosedLine } from "../ClosedLine";
 import { NOTHING, placeBook, type BookModel, type ExpiryBook, type PlacedHolding } from "../placement";
 import { keptHolding } from "../kept";
 import { HoldingCard, OffList, RuleCard } from "./Cards";
@@ -11,7 +10,6 @@ import { DetailSheet, type Subject } from "./Detail";
 import { ExpiryHeading } from "../ExpiryHeading";
 import { useFolds, type SectionKind } from "../folds";
 import { ErrorWords } from "../shared/ErrorWords";
-import { SpxNote } from "../StrikeStrip";
 import { bookSpxReasons } from "../strip";
 
 /** The phone's book, arrangement B (ADR 0023, #290): cards and the detail sheet — ONE book, by
@@ -24,7 +22,7 @@ import { bookSpxReasons } from "../strip";
  *  was opened, and closes itself if what it shows is gone.
  */
 export function PhoneBook({
-  quotes, monitors, holdings, holdingsKept, holdingsError, holdingsAt, holdingsServed, quotesRead = true, session, phase, privacy,
+  quotes, monitors, holdings, holdingsKept, holdingsError, quotesRead = true, session, privacy,
   entryStyle, writes,
   journal,
 }: BookProps) {
@@ -45,17 +43,12 @@ export function PhoneBook({
   useEffect(() => { if (gone) setOpenId(null); }, [gone]);
 
   const empty = placed.book.length === 0 && placed.unplaced.length === 0 && placed.quarantined.length === 0;
-  // why SPX is not current, said once for the book rather than on every card's strip (2026-11-17)
+  // why SPX is not current, said once for the page rather than on every card's strip (2026-11-17), as
+  // the SPX pill's asterisk since 2026-12-17: the cards' strips mark their price with one too
   const spxReasons = bookSpxReasons(holdings, quotes);
   const spxSaid = spxReasons.length > 0;
   const status = (
     <>
-      {/* outside the session (#371): when the service valued what is drawn; the header's refresh
-          values it again (#410). In the Curb and GTH, that the quotes are live and thin (#416) */}
-      {(phase ?? (session ? "regular" : "closed")) !== "regular"
-        ? <ClosedLine at={holdings !== null ? holdingsAt : null} served={holdingsServed} holdings={holdings}
-                      phase={phase ?? "closed"} className="nxp-meta" /> : null}
-      <SpxNote reasons={spxReasons} className="nxp-meta" />
       {holdingsError !== null
         ? <div className="nxp-meta">{"the holdings could not be valued — "}<ErrorWords raw={holdingsError} again="refresh to try again" /></div> : null}
       {holdings === null && holdingsError === null ? <p className="nxp-meta">valuing…</p> : null}

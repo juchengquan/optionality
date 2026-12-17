@@ -19,8 +19,8 @@ import { deltaWords, distanceWords, gapWords, scaleOf, spxStripWords, stripDraws
 import { Leg } from "./shared/Legs";
 import "./StrikeStrip.css";
 
-/** @param reasonSaid the book this strip sits in says why SPX is not current, once, under its
- *  heading (`SpxNote`): the strip marks its price with an asterisk instead of saying it again — the
+/** @param reasonSaid the page says why SPX is not current, once — under the book's heading until
+ *  2026-12-17, the SPX pill's asterisk since (`ReferencePills`' `spxNotes`): the strip marks its price with an asterisk instead of saying it again — the
  *  same sentence was on every card of the phone's book (2026-11-17). A detail's one strip says it. */
 /** How near two short strikes may sit, in percent of the scale, before their labels would touch: a
  *  label is a strike over a Δ, about 7ch of 0.72rem, centred on its mark; at 358px and at a 24px
@@ -163,13 +163,3 @@ export function HoldingStrip({ holding, reasonSaid = false }: { holding: Holding
   return strip ? <StrikeStrip strip={strip} reasonSaid={reasonSaid} /> : null;
 }
 
-/** Why SPX is not current, said once for a book (2026-11-17): "* SPX: index not computed overnight
- *  — the last close's level", the asterisk each strip's price carries. Read by a screen reader once
- *  per view, where the strips' marks are hidden from it. */
-export function SpxNote({ reasons, className }: { reasons: readonly string[]; className: string }) {
-  return (
-    <>
-      {reasons.map((r) => <p key={r} className={`${className} nx-spx-note`} data-spx-note="">{`* SPX: ${r}`}</p>)}
-    </>
-  );
-}

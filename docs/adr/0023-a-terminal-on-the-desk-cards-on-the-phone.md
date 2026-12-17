@@ -361,6 +361,9 @@ holidays not detected: the same edges `inSession` and the daily sample use, ADR 
   because a figure frozen at entry would be read as current (ADR 0018). The time is what answers
   that here: outside the session no reading is drawn without one. After the close, the last
   close is the figure the owner wants, and hiding it would send them to another app for it.
+  *Amended 2026-12-17 (below): the strip is a pill per Reference name on the status line; the
+  read time is each reading's words — the pill's hover, its name to a reader, its tap — and the
+  status line's grey dot and "market closed — …" say the figures are not live.*
 
 **The needs-you line** states holdings' Levels only in session. Outside it, a Level appears only
 on its chip, with "as valued at HH:MM": #354's rule (option (b) and its clarification), keyed by
@@ -530,7 +533,8 @@ an image can miss. **This supersedes #300's "A's table from the desk, B's cards 
   short form (#388).
 - **A header block says what the table is:** when it was taken, on New York's clock and on
   DISPLAY_TZ's (`/health`'s `display_tz`); the session, in the page's words ("in session", or the
-  market-closed line's); how fresh the figures are (the Freshness line); any warning; the
+  market-closed line's); how fresh the figures are (the freshness line's words, `freshnessWords` —
+  kept for the picture when the page drew a status line instead, 2026-12-17); any warning; the
   References in the strip's words, with the time each was read outside the session and, after a
   dash, why (the strip's title to a pointer); and the
   needs-you line with every item named, since a picture cannot be opened to read "+N more". As on
@@ -1083,6 +1087,9 @@ said once now, on both arrangements, and the fact only the repeat carried is kep
   (or `SPX —*`), the mark hidden from a screen reader, which hears the note once; the desk's rows
   draw the hollow dot, as before. A detail's one strip — the inspector, a sheet — still says it
   whole (#416). This revises #416's "the reason in its words" on every strip of the book.
+  *Amended 2026-12-17 (below): the note is said by the page, not the book — an asterisk on the SPX
+  pill's name (`SPX*`), its words the pill's hover, name and tap; a line of its own beside the pills only
+  where no pill is SPX's. `SpxNote` was deleted.*
 - **An expired rule says "expired" once**: beside its reason's label `expired`, its note is `Fri 6
   Nov — the service deletes it on Sat 14 Nov` (the desk's fold and the phone's switched-off list);
   where no label stands beside it, the note still starts `expired`.
@@ -1255,3 +1262,41 @@ seeded books shaped as the service shapes them, each holding and rule once on ev
 `NextDeskKeys.test.tsx` (the keys' order), and the browser's `NextOneBook*.test.tsx` (nothing
 sideways at 900, 1024, 1280 and 1440px with the inspector shut and open, and under the iPhone 13
 profile).
+
+## Amended 2026-12-17: the top of the page — one status line, the References as pills, a quieter needs-you
+
+The owner approved a calmer top (PR #503; the mock `mock/top-flock`, variant A). Nothing below the
+top changes: the rows, cards and tables, the saved picture and its text, the account page, the
+colours and the fonts.
+
+- **A status line replaces the freshness line** (`StatusLine.tsx`): `● 22:19:58 ET · 11:19:58 SGT`,
+  the market's clock first, then smaller and muted `screen 12s ago · page 15s · service 15s`, the
+  screen's age counting up each second. Where the figures are not today's both clocks carry their
+  day. The dot: green in the regular session with the last read good, blue in the Curb and
+  overnight, grey while the market is closed, red when the last read failed, and an empty ring
+  before the first read; its meaning is said in words to a reader and on hover. The freshness
+  line's whole sentence is the status line's hover. On the desk it sits under the title in the
+  held header; on the phone it is the page's first line, under a header that is its controls
+  alone, as before.
+- **The session line folds into it** (`sessionWords`): after the clock, `overnight, thin quotes` or
+  `Curb, thin quotes` with every fact the line adds kept (`; 1 not quoted, as of the close, …`),
+  and the market-closed line whole; the line in full on hover and to a reader; nothing in the
+  regular session. The books no longer draw a session line of their own (`ClosedLine` deleted).
+- **The References are pills on it** (ADR 0018, amended the same day): the move muted, a short
+  muted mark in brackets only where a figure is not live (`yahoo (last known)`, `(delayed)`,
+  `(15m late)`), `·` only between readings on the desk and a reading a line on the phone, and the
+  read time outside the session in each reading's words alone; SPX's not-current note an asterisk
+  on the word SPX, `SPX*`. On the desk this makes the held header taller — title, status line, its
+  quieter second line — which the owner kept (2026-12-17).
+- **Needs-you, quieter**: no filled box. On the desk one line — a `needs you` label in the font's
+  small capitals (never a CSS transform, part H) with a count chip, then each item's glyph, its name
+  bold and its state in its kind's colour, separated in the text, a thin bar in the tone's colour,
+  still naming three and counting the rest. On the phone the label, then an outlined row per item
+  (glyph, name, state, chevron) with a thin bar in its kind's colour, a tap still bringing its row
+  into view. `needs.ts` carries each item's name and state as data; its words are unchanged.
+- **The desk's price map and column picker** sit in the column headings' row, at the end of the
+  column that takes the slack (the rule's, or the name's where the rule has dropped), so no band
+  is left under the headings; neither covers a label.
+
+Held by `__tests__/NextTop.test.tsx`, `__browser__/NextTop.test.tsx` (the desk at 900, 1440 and
+2560px) and `__browser__/NextTop.iphone.test.tsx` (320 and 390px, every pill and row a 44pt target).

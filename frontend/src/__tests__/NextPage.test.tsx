@@ -64,7 +64,7 @@ let closes: object[] = [];
 let referenceStamp = "";
 let holdingStamp = "";
 /** the market-closed line, wherever the arrangement draws it */
-const closedLine = () => document.querySelector<HTMLElement>(".nx-mkt-closed");
+const closedLine = () => document.querySelector<HTMLElement>(".nx-status-session");
 
 /** the GETs the page made, by path; writes are kept apart in `writes` */
 let calls: string[] = [];
@@ -412,15 +412,16 @@ describe("the market-closed line and its refresh (#371)", () => {
   });
 });
 
-describe("the References strip outside the session (#371)", () => {
+describe("the References outside the session (#371)", () => {
   for (const where of ["desk", "phone"] as const) {
     it(`is drawn on the ${where} with the service's time on every reading`, async () => {
       document.cookie = `ui_arrangement=${where};path=/`;
       at(EVENING);
       await open();
-      await until(() => expect(document.querySelectorAll(".references .reference")).toHaveLength(2));
-      for (const r of document.querySelectorAll(".references .reference")) {
-        expect(r.textContent, "every reading says when").toMatch(/(read|tried) at 06:58 SGT$/);
+      await until(() => expect(document.querySelectorAll(".nx-pills .nx-pill-reading")).toHaveLength(2));
+      // each reading's whole words, its pill's hover and its name to a reader (2026-12-17)
+      for (const r of [...document.querySelectorAll<HTMLElement>(".nx-pill")].flatMap((p) => p.title.split("\n"))) {
+        expect(r, "every reading says when").toMatch(/(read|tried) at 06:58 SGT( \(.*\))?$/);
       }
     });
   }
@@ -430,8 +431,8 @@ describe("the References strip outside the session (#371)", () => {
     at(EVENING);
     referenceStamp = "2026-11-03 21:04:11+08:00";
     await open();
-    await until(() => expect(document.querySelectorAll(".references .reference")).toHaveLength(2));
-    expect(document.querySelector(".references")!.textContent).toContain("read at Tue 20261103 21:04");
+    await until(() => expect(document.querySelectorAll(".nx-pills .nx-pill-reading")).toHaveLength(2));
+    expect(document.querySelector(".nx-pills")!.textContent).toContain("read at Tue 20261103 21:04");
   });
 
   it("never draws a reading without its time", async () => {
@@ -439,27 +440,27 @@ describe("the References strip outside the session (#371)", () => {
     at(EVENING);
     references = [reference, { ...unread, fetched_at: undefined }];
     await open();
-    await until(() => expect(document.querySelectorAll(".references .reference")).toHaveLength(1));
-    expect(document.querySelector(".references")!.textContent).toContain("read at 06:58");
-    expect(document.querySelector(".references")!.textContent).not.toContain("VIX");
+    await until(() => expect(document.querySelectorAll(".nx-pills .nx-pill-reading")).toHaveLength(1));
+    expect(document.querySelector(".nx-pills")!.textContent).toContain("read at 06:58");
+    expect(document.querySelector(".nx-pills")!.textContent).not.toContain("VIX");
   });
 
   it("is drawn in session as it was, with no time", async () => {
     document.cookie = "ui_arrangement=desk;path=/";
     at(SESSION);
     await open();
-    await until(() => expect(document.querySelectorAll(".references .reference")).toHaveLength(2));
-    expect(document.querySelector(".references")!.textContent).not.toContain("read at");
+    await until(() => expect(document.querySelectorAll(".nx-pills .nx-pill-reading")).toHaveLength(2));
+    expect(document.querySelector(".nx-pills")!.textContent).not.toContain("read at");
   });
 
   it("is read again by the refresh, with its new time", async () => {
     document.cookie = "ui_arrangement=desk;path=/";
     at(EVENING);
     await open();
-    await until(() => expect(document.querySelector(".references")!.textContent).toContain("read at 06:58"));
+    await until(() => expect(document.querySelector(".nx-pills")!.textContent).toContain("read at 06:58"));
     referenceStamp = "2026-11-10 07:09:30+08:00";
     fireEvent.click(screen.getByRole("button", { name: "refresh now" }));
-    await until(() => expect(document.querySelector(".references")!.textContent).toContain("read at 07:09"));
+    await until(() => expect(document.querySelector(".nx-pills")!.textContent).toContain("read at 07:09"));
   });
 });
 
@@ -843,7 +844,10 @@ describe("one page at every hour (#375)", () => {
     const book = document.querySelector(".nx-book")!;
     const fold = screen.getByRole("region", { name: "closed trades" });
     return {
-      header: [...document.querySelectorAll(".nx-head > *")].map((el) => `${el.tagName}:${labelOf(el)}`),
+      // the header's controls and title; the desk's status line under the title is the session line's
+      // place since 2026-12-17, and differs by the hour as that line does
+      header: [...document.querySelectorAll(".nx-head > :not(.nx-head-title), .nx-head-title > h1")]
+        .map((el) => `${el.tagName}:${labelOf(el)}`),
       columns: where === "desk"
         ? [...document.querySelectorAll(".nxd-head [data-col]")].map((h) => h.getAttribute("data-col")) : null,
       // no bar of views, on either arrangement (#410)
@@ -1189,7 +1193,10 @@ describe("a holding the service cannot read (#422)", () => {
       // and the readable holding is drawn as ever, while the broken one is no row of the book
       expect(screen.getAllByText("1231_7000P").length).toBeGreaterThan(0);
       expect(document.querySelectorAll("[data-unreadable]").length).toBe(1);
-      expect(screen.getAllByText("1231_broken"), "drawn once, in its list, and in no row of the book").toHaveLength(1);
+      // the needs-you line names it, its name drawn apart from its state (2026-12-17)
+      const needs = screen.getByRole("status", { name: "needs you" });
+      expect(screen.getAllByText("1231_broken").filter((el) => !needs.contains(el)),
+        "drawn once, in its list, and in no row of the book").toHaveLength(1);
     });
   }
 
