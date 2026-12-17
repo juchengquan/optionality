@@ -1283,7 +1283,8 @@ colours and the fonts.
   and the market-closed line whole; the line in full on hover and to a reader; nothing in the
   regular session. The books no longer draw a session line of their own (`ClosedLine` deleted).
 - **The References are pills on it** (ADR 0018, amended the same day): the move muted, a short
-  muted mark only where a figure is not live (`· last known`, `· delayed`, `· 15m late`), and the
+  muted mark in brackets only where a figure is not live (`yahoo (last known)`, `(delayed)`,
+  `(15m late)`), `·` only between readings on the desk and a reading a line on the phone, and the
   read time outside the session in each reading's words alone; SPX's not-current note an asterisk
   on the word SPX, `SPX*`. On the desk this makes the held header taller — title, status line, its
   quieter second line — which the owner kept (2026-12-17).

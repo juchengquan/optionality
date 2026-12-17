@@ -174,7 +174,7 @@ describe("the References as pills", () => {
     expect(pills).toHaveLength(1);
     // yahoo's figure is its last known one, so it carries that mark; ibkr's is a last trade, live,
     // and "last" is not drawn (the owner, 2026-12-17)
-    expect(pills[0]!.querySelector("[aria-hidden]")!.textContent).toBe("SPX6974.08−0.15%yahoo·last known·6974.08ibkr");
+    expect(pills[0]!.querySelector("[aria-hidden]")!.textContent).toBe("SPX6974.08−0.15%yahoo(last known)·6974.08ibkr");
   });
 
   it("keeps each reading's whole old wording on hover and for a reader", () => {
@@ -219,12 +219,14 @@ describe("the References as pills", () => {
     ]} />);
     const marks = (name: string) => [...screen.getByRole("button", { name: new RegExp(`^${name} `) })
       .querySelectorAll(".nx-pill-mark")].map((m) => m.textContent);
-    expect(marks("A")).toEqual(["last known"]);
-    expect(marks("B")).toEqual(["15m late"]);
-    expect(marks("C")).toEqual(["delayed"]);
+    // in brackets after its source (the owner, 2026-12-17): `·` is only between readings
+    expect(marks("A")).toEqual(["(last known)"]);
+    expect(marks("B")).toEqual(["(15m late)"]);
+    expect(marks("C")).toEqual(["(delayed)"]);
     // a last trade from a live feed is live: "last" stays in its words, never drawn
     expect(marks("D")).toEqual([]);
-    expect(marks("E")).toEqual(["15m late, last known"]);
+    expect(marks("E")).toEqual(["(15m late, last known)"]);
+    for (const pill of document.querySelectorAll(".nx-pill")) expect(pill.querySelectorAll(".nx-pill-sep")).toHaveLength(0);
   });
 
   it("marks SPX's figure with an asterisk where it is not current, the reason on hover and to a reader", () => {

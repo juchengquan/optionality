@@ -66,3 +66,41 @@ describe("the top of the phone", () => {
     expect(document.querySelector(".nx-status .nx-dot")!.getAttribute("data-dot")).toBe("closed");
   });
 });
+
+/** Two readings of one name, as the owner's SPX is read: yahoo's last known, and ibkr's. */
+const TWO_SPX = [
+  { id: "y", code: "^GSPC", label: "SPX", source: "yahoo", name: "S&P 500", figure: 6974.08, field: "mid_price",
+    change: -0.0015, error: null, delayed: false, last_known: true, delayed_by_minutes: null, fetched_at: "2026-11-16 01:00:15+08:00" },
+  { id: "i", code: "SPX", label: "SPX", source: "ibkr", name: "S&P 500", figure: 6974.08, field: "last_price",
+    change: 0.0117, error: null, delayed: true, last_known: true, delayed_by_minutes: 15, fetched_at: "2026-11-16 01:00:15+08:00" },
+];
+
+describe("a pill of several readings on the phone (the owner, 2026-12-17)", () => {
+  for (const width of [320, 390]) {
+    it(`puts each reading on a line of its own, under the first, none starting with a separator, at ${width}px`, async () => {
+      await page.viewport(width, 664);
+      serveBook();
+      const book = window.fetch;
+      window.fetch = ((url: string, init?: RequestInit) => (String(url).endsWith("/references")
+        ? Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(TWO_SPX) })
+        : book(url, init))) as typeof fetch;
+      render(<Next />);
+      await settle();
+      const pill = document.querySelector<HTMLElement>(".nx-main > .nx-pills .nx-pill")!;
+      const name = pill.querySelector(".nx-pill-name")!;
+      const readings = [...pill.querySelectorAll<HTMLElement>(".nx-pill-reading")];
+      expect(readings).toHaveLength(2);
+      const [first, second] = readings.map(box);
+      expect(second!.top, "the second reading shares the first's line").toBeGreaterThanOrEqual(first!.bottom - 0.5);
+      expect(Math.abs(second!.left - first!.left), "the second reading not under the first").toBeLessThan(1);
+      expect(first!.left).toBeGreaterThan(box(name).right);
+      // no separator drawn, so no line starts with one; a reader still hears them apart
+      for (const sep of pill.querySelectorAll<HTMLElement>(".nx-pill-sep")) expect(sep.getClientRects()).toHaveLength(0);
+      expect(pill.querySelector(".sr-only")!.textContent).toContain("; ");
+      expect(readings[0]!.querySelector(".nx-pill-mark")!.textContent).toBe("(last known)");
+      expect(pastTheScreen(pill, width)).toEqual([]);
+      expect(tooSmall([pill])).toEqual([]);
+      expect(overflowsSideways()).toBe(false);
+    });
+  }
+});

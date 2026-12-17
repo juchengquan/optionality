@@ -8,9 +8,11 @@ import { changeText, drawnReadings, FIGURE, freshness, referenceName, referenceW
  *  its readings by source, `SPX 6974.08 −0.15% yahoo · 6974.08 ibkr` (the owner, 2026-12-17, where a
  *  strip said each reading in full on a line of its own).
  *
- *  A reading whose figure is not live carries a short muted mark after its source, in the vendor's
- *  own words — `last known`, `delayed`, `15m late` (`freshness`) — and a live one none: "last", a
- *  last trade, is not drawn (the owner, 2026-12-17). Each reading's whole words — those marks, "last",
+ *  A reading whose figure is not live carries a short muted mark in brackets after its source, in
+ *  the vendor's own words — `(last known)`, `(delayed)`, `(15m late)`, several in one bracket
+ *  (`freshness`) — and a live one none: "last", a last trade, is not drawn (the owner, 2026-12-17).
+ *  `·` is drawn only between readings, and only on the desk: on the phone each reading of a pill is
+ *  a line of its own, under the first (next.css). Each reading's whole words — those marks, "last",
  *  when it was read outside the session, a dash's reason — are the pill's hover, its name to a
  *  reader, and the list a tap opens (`referenceWords`, as the saved picture says them). The first
  *  reading carries the day's move, muted like the rest; the others' are in their words.
@@ -62,8 +64,7 @@ export function ReferencePills({ references, timeOf, spxNotes = [] }: {
                       <span className="nx-pill-fig">{reference.figure === null ? DASH : FIGURE.format(reference.figure)}</span>
                       {change ? <span className="nx-pill-change">{change}</span> : null}
                       <span className="nx-pill-source">{reference.source}</span>
-                      {said.length > 0
-                        ? <><span className="nx-pill-sep">·</span><span className="nx-pill-mark">{said.join(", ")}</span></> : null}
+                      {said.length > 0 ? <span className="nx-pill-mark">{`(${said.join(", ")})`}</span> : null}
                     </span>
                   );
                 })}

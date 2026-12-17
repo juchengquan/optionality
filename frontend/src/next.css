@@ -181,6 +181,12 @@ html[data-nx-arrangement="desk"] { scroll-padding-top: calc(var(--nx-head-h, 0px
 /* on the phone a pill a line (the owner, 2026-11-17, for the strip): the same reading in the same
    place, never two side by side where a wider phone or a short figure would have let them share one */
 .nx[data-arrangement="phone"] .nx-pills { flex-direction: column; align-items: flex-start; gap: 0.75rem; }
+/* on the phone a pill's readings are a line each, the second and later under the first rather than
+   under the name, and no separator is drawn, so no line starts with one (the owner, 2026-12-17) */
+.nx[data-arrangement="phone"] .nx-pill-short { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+.nx[data-arrangement="phone"] .nx-pill-name { grid-row: 1 / span 9; }
+.nx[data-arrangement="phone"] .nx-pill-reading { grid-column: 2; }
+.nx[data-arrangement="phone"] .nx-pill-sep { display: none; }
 .nx-pill-place { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; max-width: 100%; }
 .nx-pill {
   display: inline-flex; max-width: 100%; padding: 0.125rem 0.6rem;

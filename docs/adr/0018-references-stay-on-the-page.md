@@ -167,15 +167,18 @@ needs you.
 
 What a pill draws is the name, each reading's figure and source, and the first reading's move,
 muted like the rest and coloured neither up nor down (the owner, 2026-12-17). A reading whose
-figure is NOT live carries a short muted mark after its source, in the vendor's own words —
-`· last known`, `· delayed`, `· 15m late` — and a live one carries none: "last", a last trade, is
-not drawn. Everything else a reading said — "last", when it was read outside the session (the
+figure is NOT live carries a short muted mark in brackets after its source, in the vendor's own
+words — `yahoo (last known)`, `(delayed)`, `(15m late)`, several in one bracket — and a live one
+carries none: "last", a last trade, is not drawn. `·` separates readings only, and only on the
+desk: `SPX* 6974.08 −0.15% yahoo (last known) · 6974.08 ibkr`. On the phone a pill's readings are
+a line each, the second and later under the first rather than under the name, with no separator
+drawn, so no line starts with one; a reader still hears them apart. Everything else a reading said — "last", when it was read outside the session (the
 owner kept it off the pill, 2026-12-17), a dash's reason — is each reading's whole words (`referenceWords`, as the saved
 picture says them): the pill's hover, its name to a reader, and a list a tap opens. A reading with
 no time is still not drawn outside the session at all. Outside the session the status line's grey
 dot and "market closed — …" beside the pills now carry this ADR's concern that a frozen figure
 not be taken for current. SPX's not-current note (ADR 0023, 2026-11-17) is an asterisk on the word
-SPX — `SPX* 6974.08 yahoo · 6974.08 ibkr`, since the note is about SPX whichever source read it —
+SPX — `SPX* 6974.08 …`, since the note is about SPX whichever source read it —
 its words the pill's; with no pill named SPX it stays a line of its own beside them.
 Still never urgency-coloured, never in `needs()`, and the saved picture and its text say the
 References in their words exactly as before.
