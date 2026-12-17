@@ -4,7 +4,7 @@
 	launchd-ui-install launchd-ui-restart launchd-ui-uninstall ui-logs \
 	backup restore launchd-backup-install launchd-backup-uninstall backup-logs rotate-logs \
 	launchd-opend-install launchd-opend-uninstall opend-logs check-opend opend-sync \
-	test-tools playwright-chromium py-cut py-tag ibkr-fake-gateway check-py-backend check-workspace-links
+	test-tools playwright-chromium py-cut py-tag ibkr-fake-gateway check-py-backend check-workspace-links check-js
 
 API_LABEL = com.optionality.api
 API_PLIST = $(HOME)/Library/LaunchAgents/$(API_LABEL).plist
@@ -60,9 +60,11 @@ check-boundaries:
 # modules, it places, modifies, cancels and exercises no order outside a `trading/` that does not
 # exist, and nothing outside the engine reaches past the engine's door (check-seams' rule, which reads
 # no Python). pytest rather than a node script because all three read the Python AST; each file says
-# why it refuses what it refuses. `make test` runs them again with the rest of the backend's suite.
+# why it refuses what it refuses. They run HERE and only here: `make test` leaves them out of the
+# backend's suite, so `make check` runs each once (`lint` before `test`).
+PY_BACKEND_LINES = tests/test_library_boundary.py tests/test_no_trading.py tests/test_seams.py
 check-py-backend:
-	uv run --directory python-backend pytest -q tests/test_library_boundary.py tests/test_no_trading.py tests/test_seams.py
+	uv run --directory python-backend pytest -q $(PY_BACKEND_LINES)
 
 # `src/` is the service and `testing/` is the harness that fakes it. Nothing the service runs may
 # import the harness — it prices every code it is asked for. See tools/check-test-support.mjs.
@@ -106,16 +108,59 @@ format:
 
 # the Python package's suite (ADR 0014): every golden case in testdata/golden/, and the OpenD client with fakes
 # TZ=UTC, as `cases` is: the corpus is generated under it, so it must be read under it
-# and then the Python backend's (ADR 0021), pinned the same way before it has a clock to read
+# and then the Python backend's (ADR 0021), pinned the same way before it has a clock to read —
+# all of it but its three lines, which are `check-py-backend`'s (in `lint`). `--durations=20` so a
+# slow test is named in every run's log rather than found by bisecting the suite.
 test:
-	TZ=UTC uv run --directory python pytest
-	TZ=UTC uv run --directory python-backend pytest
+	TZ=UTC uv run --directory python pytest --durations=20
+	TZ=UTC uv run --directory python-backend pytest --durations=20 $(addprefix --ignore=,$(PY_BACKEND_LINES))
 
-# EVERYTHING a commit must pass, fastest first. Each target below guards one thing, and running a
-# subset is how a commit could pass while the canonical TypeScript broke — `make test` alone is only
-# the Python. check-ui comes last because it rebuilds the bundle.
-check: lint check-workspace-links typecheck check-api check-cases check-scenarios test test-tools test-lib test-api test-ui check-ui check-opend
-	@echo "all checks passed"
+# EVERYTHING a commit must pass. Each target below guards one thing, and running a subset is how a
+# commit could pass while the canonical TypeScript broke — `make test` alone is only the Python.
+#
+# `lint` first and alone, then TWO LANES side by side: the Python suites (`make test`, one core,
+# about a minute and a half) and the JavaScript lane (`check-js`, in its own order). The Python
+# reads nothing the JavaScript lane writes, and the vitest suites keep their own cap of two workers,
+# so this is one busy core more than a serial run, never more.
+# Each lane's output goes to its own place, so neither is interleaved with the other: the JavaScript
+# lane's is the terminal, the Python's a log printed when the lane ends — whole when it fails, its
+# summary lines when it passes (pytest writes `in 70.13s (0:01:10)` past a minute). The log is one
+# fixed path per checkout under $TMPDIR, overwritten each run, so only the latest is kept. Either
+# lane failing fails the check, after both have ended.
+# ^C, TERM or HUP stops both, at once. Each lane is a background job in a process group of its own
+# (`set -m`), and the shell only WAITS: bash runs a trap only between commands, so a lane run in the
+# foreground held a TERM sent to make (which make 3.81 passes to this shell alone) until that lane
+# had finished — measured, eight minutes on. A `wait` returns as soon as a trapped signal arrives,
+# and the trap terminates both groups — make, uv, pytest, vitest — whose ends `lane` then waits for.
+check: lint
+	@dir="$${TMPDIR:-/tmp}"; dir="$${dir%/}/optionality-check-$$(printf %s "$(CURDIR)" | shasum | cut -c1-12)"; \
+	mkdir -p "$$dir"; rm -f "$$dir"/*.end; log="$$dir/python.log"; start=$$(date +%s); \
+	echo "python lane: make test, in the background; its log: $$log"; \
+	set -m; \
+	( $(MAKE) --no-print-directory test; s=$$?; date +%s >"$$dir/python.end"; exit $$s ) >"$$log" 2>&1 </dev/null & py=$$!; \
+	( $(MAKE) --no-print-directory check-js; s=$$?; date +%s >"$$dir/js.end"; exit $$s ) </dev/null & js=$$!; \
+	set +m; \
+	trap 'stopped=1; kill -TERM -$$py -$$js 2>/dev/null' INT TERM HUP; \
+	lane() { wait $$1; r=$$?; while kill -0 $$1 2>/dev/null; do wait $$1; r=$$?; done; return $$r; }; \
+	lane $$js; js_rc=$$?; lane $$py; py_rc=$$?; trap - INT TERM HUP; \
+	if [ -n "$$stopped" ]; then echo "--- make check stopped: both lanes terminated"; exit 130; fi; \
+	js_secs=$$(( $$(cat "$$dir/js.end" 2>/dev/null || date +%s) - start )); \
+	py_secs=$$(( $$(cat "$$dir/python.end" 2>/dev/null || date +%s) - start )); \
+	if [ $$py_rc -eq 0 ]; then \
+		echo "--- python lane passed in $${py_secs}s:"; \
+		grep -E '^door scenarios|^=+ .* in [0-9.]+s( \([0-9:]+\))? =+$$' "$$log"; \
+	else \
+		echo "--- python lane FAILED (exit $$py_rc) after $${py_secs}s; its log, $$log:"; cat "$$log"; \
+	fi; \
+	echo "--- javascript lane $$( [ $$js_rc -eq 0 ] && echo passed || echo "FAILED (exit $$js_rc)" ) in $${js_secs}s"; \
+	[ $$js_rc -eq 0 ] && [ $$py_rc -eq 0 ] || exit 1; \
+	echo "all checks passed"
+
+# The JavaScript lane of `make check`, in order: the installs' link check, the types, that every
+# module loads, the generated corpora, then the suites — test-tools (after `playwright-chromium`, its
+# prerequisite), the library's, the API's, both UI suites — and check-ui last, because it rebuilds
+# the bundle.
+check-js: check-workspace-links typecheck check-api check-cases check-scenarios test-tools test-lib test-api test-ui check-ui check-opend
 
 # The TypeScript API, which is what "the API" has meant since phase 9 (ADR 0009) — this ran uvicorn,
 # so the documented way to "run the API locally" started the retired implementation instead.

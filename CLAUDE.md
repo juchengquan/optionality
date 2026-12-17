@@ -44,21 +44,30 @@ through `typescript/package.json`'s `exports`. The library imports nothing from 
 - **`make check` before every commit** — everything, in one target, and it passes in any timezone, and on
   a capped machine: every vitest run uses at most two workers (the browser suite one tab per instance, two
   in all), `VITEST_MAX_WORKERS` overriding, because uncapped suites side by side took the load to 43
-  on 2026-12-17 — which makes it about 8 minutes where it was 5½. And it passes in any timezone:
+  on 2026-12-17 — which made it about 10 minutes where it was 5½. And it passes in any timezone:
   every suite that reads a clock is pinned to `TZ=UTC` (the library's, the backend's and the
   frontend's vitest configs, the Python suite, and the case generator), because the frontend's was
   not and the gate was green only at +08. The browser
   suite is checked zone-independent instead — `env` would not reach its Chromium. Targets, in the
-  order they run: lint, `check-workspace-links`, typecheck, `check-api`, `check-cases`, `check-scenarios`, the Python suites
-  (the library's, then the Python backend's), `test-tools` (the repo-wide `tools/`, which no
+  order they run: lint first and alone, then TWO LANES side by side. The Python lane is `make test`,
+  the Python suites (the library's, then the Python backend's), started in the background — one
+  core, about a minute and a half, reading nothing the other lane writes — so it costs the wall clock
+  nothing and the machine one busy core, the vitest cap untouched. The JavaScript lane is
+  `check-js`, in front, in order: `check-workspace-links`, typecheck, `check-api`, `check-cases`,
+  `check-scenarios`, `test-tools` (the repo-wide `tools/`, which no
   workspace's suite covers; since #483 it needs Playwright's Chromium, which its prerequisite
   `playwright-chromium` installs, and caddy, on PATH or as `CADDY_BIN`), the library suite (`test-lib`), the API suite, both UI suites,
-  `check-ui` and `check-opend`. This list went stale twice without a gate noticing, and it is
-  worth knowing why:
+  `check-ui` and `check-opend`. The Python lane writes to its own log — one fixed path per checkout
+  under `$TMPDIR`, overwritten each run and printed first — shown whole when it fails and its summary
+  lines when it passes; either lane failing fails the check once both have ended, and ^C, or a TERM
+  to make alone, stops both at once (the `check` rule says how). This list went stale twice
+  without a gate noticing, and it is worth knowing why:
   `check-make-targets` checks that every backticked invocation names a rule that EXISTS, never that a
-  documented SET is complete, so a target added to the `check` rule is nobody's job to write down
-  here. Running a subset is how a commit passes while something it touched is broken: `make test`
-  alone is only the Python (every golden case, reproduced exactly, then `python-backend/`'s suite).
+  documented SET is complete, so a target added to the `check` or `check-js` rule is nobody's job to
+  write down here. Running a subset is how a commit passes while something it touched is broken: `make test`
+  alone is only the Python (every golden case, reproduced exactly, then `python-backend/`'s suite
+  but its three lines, which only `check-py-backend` runs, so `make check` runs each once), each
+  run listing its 20 slowest tests (`--durations=20`).
   `make lint` is ruff over both Python packages (`check`, and `format --check`: `make format` is
   what fixes it) plus the scripts its rule names — `check-boundaries`, `check-test-support`,
   `check-seams` (the seams in its `SEAMS` table: the backend's `vendors/` and the library's,
@@ -763,7 +772,8 @@ through `typescript/package.json`'s `exports`. The library imports nothing from 
   module since 2026-11-10):
   **read its README's "Porting a module" before porting one** — the path, the docstring, which
   JavaScript behaviours go through `optionality.js`, async on one loop, names, and how the tests
-  are ported. Its suite also holds the three lines `check-py-backend` runs —
+  are ported. Its `tests/` also holds the three lines `check-py-backend` runs, and only it (`make
+  test` leaves them out, so `make check` runs each once) —
   `tests/test_library_boundary.py` (no `optionality._*`, no `optionality.research`, no reach into the library's source by path), `tests/test_seams.py`
   (`check-seams`' table, `SEAMS`, for the Python: the vendors' one door and the library clients
   behind it, which only the descriptors may open; the engine's door, reached by `__main__` alone;

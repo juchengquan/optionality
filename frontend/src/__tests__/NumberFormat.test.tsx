@@ -58,7 +58,7 @@ afterEach(() => { cleanup(); window.fetch = inner; });
 /** Each case below draws the whole book — the desk's and the phone's opening every inspector or
  *  sheet in it as well: about 2 s with a second suite running beside this one, and past vitest's
  *  default 5 s under a heavier load, where all three timed out together (#496). Sized for what they
- *  do, as the whole-page walks are (`NumberFormatPage.test.tsx`), and on these tests alone. */
+ *  do, as the whole-page walks are (`PageWalk.test.tsx`), and on these tests alone. */
 const DRAWS_THE_BOOK = 60_000;
 
 /** Turns the event loop until the payoff and the history have answered and drawn. */

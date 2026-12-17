@@ -1,6 +1,6 @@
 /** One way to write a date (the owner's standard of 2026-11-17, ADR 0023): YYYYMMDD wherever the
  *  page writes one — the desk and the phone alike, the saved picture and its text — with its weekday
- *  only beside a time (`Mon 20261116 20:15 ET`). Each place below by name; `WordsPage.test.tsx` holds
+ *  only beside a time (`Mon 20261116 20:15 ET`). Each place below by name; `PageWalk.test.tsx` holds
  *  the whole page to no other form.
  */
 import { cleanup, render } from "@testing-library/react";

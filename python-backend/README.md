@@ -34,7 +34,8 @@ engine is reached through one door:
   out what its `__all__` lists, so a port that adds a door writes one. A seam's own tests live at
   the mirrored path under `tests/` (`tests/engine/` for `engine/`), and only they may reach past it.
 
-All three run in `make lint` and in `make test`, which is part of `make check`.
+All three run in `make lint` (`check-py-backend`), which is part of `make check`; `make test` leaves
+them out, so the check runs each once. Run them alone with `make check-py-backend`.
 
 It is held to the TypeScript at the service's three doors (ADR 0021, Decision 4):
 `tests/test_scenarios.py` replays every scenario in `testdata/scenarios/` through
