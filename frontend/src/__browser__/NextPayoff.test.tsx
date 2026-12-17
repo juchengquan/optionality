@@ -78,7 +78,9 @@ describe("in the desk's inspector", () => {
         expect(chartFaults(payoff).join(" | ")).toBe("");
         // a real mouse over the breakeven's dot lands on the breakeven: nothing made, nothing lost
         await pointAt(payoff, payoff.querySelector(`[data-breakeven='${be}'] circle`)!);
-        expect(shown(payoff)).toMatch(new RegExp(`^SPX ${Number(be).toFixed(2).replace(".", "\\.")} \\| .* \\| 0\\.00 pts`));
+        // polled: the readout is drawn by the render the mouse move starts, which a busy machine (or a
+        // suite on two workers) has not always finished when the hover resolves — 2 runs in 5 read ""
+        await expect.poll(() => shown(payoff)).toMatch(new RegExp(`^SPX ${Number(be).toFixed(2).replace(".", "\\.")} \\| .* \\| 0\\.00 pts`));
         expect(tipFaults(payoff, insp)).toEqual([]);
         // at either end of the drawing the tooltip still stays inside it
         for (const k of [...payoff.querySelectorAll<SVGLineElement>("[data-strike]")]) {

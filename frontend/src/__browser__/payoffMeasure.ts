@@ -69,10 +69,6 @@ export async function pointAt(payoff: HTMLElement, mark: Element): Promise<void>
   const svg = payoff.querySelector<SVGSVGElement>(".nx-payoff-chart svg")!;
   const [m, s] = [mark.getBoundingClientRect(), svg.getBoundingClientRect()];
   const x = Math.min(Math.max(1, m.left + m.width / 2 - s.left), s.width - 1);
-  // off the chart first: a pointer already standing on that spot (left there by an earlier test,
-  // which happens when the suite runs on two workers) moves nowhere, so no event reaches the chart
-  // and its readout stays empty
-  await userEvent.unhover(svg);
   await userEvent.hover(svg, { position: { x, y: s.height / 2 } } as never);
 }
 
