@@ -181,8 +181,15 @@ export function oklab(value: string): { L: number; a: number; b: number } {
   return { L, a: C * Math.cos(h), b: C * Math.sin(h) };
 }
 
-/** An oklch() colour as linear sRGB, through OKLab. */
+/** An oklch() colour as linear sRGB, through OKLab — or a `#rrggbb` one, as the ground's tokens
+ *  are written (flock's palette). */
 function linear(value: string): [number, number, number] {
+  const decode = (x: number) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
+  const hex = /^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(value);
+  if (hex) return [1, 2, 3].map((i) => decode(parseInt(hex[i]!, 16) / 255)) as [number, number, number];
+  // and as the browser computes a hex colour: opaque rgb()
+  const rgb = /^rgb\(\s*(\d+),\s*(\d+),\s*(\d+)\s*\)$/.exec(value);
+  if (rgb) return [1, 2, 3].map((i) => decode(Number(rgb[i]) / 255)) as [number, number, number];
   const { L, a, b } = oklab(value);
   const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
   const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;

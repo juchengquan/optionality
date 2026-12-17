@@ -10,6 +10,22 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
+/* Geist, the sans face (`--sans` below), from @fontsource-variable/geist: the variable weight in
+   the LATIN and LATIN-EXT subsets only — the package's own CSS would declare its Cyrillic and
+   Vietnamese too. A browser fetches a subset only when the page draws a character in its range,
+   so latin-ext is fetched by nearly nobody. `swap`: the text is drawn at once in the system face
+   and redrawn in Geist when it arrives, never held back for it. Ranges as the package states them. */
+@font-face {
+  font-family: "Geist Variable"; font-style: normal; font-display: swap; font-weight: 100 900;
+  src: url("@fontsource-variable/geist/files/geist-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face {
+  font-family: "Geist Variable"; font-style: normal; font-display: swap; font-weight: 100 900;
+  src: url("@fontsource-variable/geist/files/geist-latin-ext-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+
 
 /* Tailwind's preflight flattens headings to body text, which suits a component library and
    not a page with two table titles on it. Sized here rather than reverted to the browser's
@@ -30,8 +46,16 @@ h3 { font-size: 1.125rem; font-weight: 600; margin-bottom: 0.3rem; }
      built for a card on open space; this is a dense grid of numbers where the lines are what
      let the eye track along a row. */
   --grid: #aaa;
+  /* THE sans face, named once: every place that writes in a sans face says var(--sans). Geist,
+     as flock writes (the owner, 2026-12-17), then the system's while it arrives (font-display:
+     swap, above). The monospace places keep their own stacks. */
+  --sans: "Geist Variable", -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
 
-  --background: oklch(1 0 0); --foreground: oklch(0.145 0 0); --card: oklch(1 0 0); --card-foreground: oklch(0.145 0 0); --popover: oklch(1 0 0); --popover-foreground: oklch(0.145 0 0); --primary: oklch(0.205 0 0); --primary-foreground: oklch(0.985 0 0); --secondary: oklch(0.97 0 0); --secondary-foreground: oklch(0.205 0 0); --muted: oklch(0.97 0 0); --muted-foreground: oklch(0.556 0 0); --accent: oklch(0.97 0 0); --accent-foreground: oklch(0.205 0 0); --destructive: oklch(0.577 0.245 27.325); --border: oklch(0.922 0 0); --input: oklch(0.922 0 0); --ring: oklch(0.708 0 0); --chart-1: oklch(0.87 0 0); --chart-2: oklch(0.556 0 0); --chart-3: oklch(0.439 0 0); --chart-4: oklch(0.371 0 0); --chart-5: oklch(0.269 0 0); --radius: 0.625rem; --sidebar: oklch(0.985 0 0); --sidebar-foreground: oklch(0.145 0 0); --sidebar-primary: oklch(0.205 0 0); --sidebar-primary-foreground: oklch(0.985 0 0); --sidebar-accent: oklch(0.97 0 0); --sidebar-accent-foreground: oklch(0.205 0 0); --sidebar-border: oklch(0.922 0 0); --sidebar-ring: oklch(0.708 0 0);
+  /* The light ground is flock's warm palette (the owner, 2026-12-17): a cream page, white cards and
+     popovers, warm greys for borders and the muted surfaces — the rest is shadcn's neutral. The
+     muted text is flock's oklch(0.5 0 0), not shadcn's 0.556, which is 4.49:1 on the cream page and
+     4.34:1 on the warm grey, under the 4.5:1 small text needs. */
+  --background: #faf9f5; --foreground: oklch(0.145 0 0); --card: #ffffff; --card-foreground: oklch(0.145 0 0); --popover: #ffffff; --popover-foreground: oklch(0.145 0 0); --primary: oklch(0.205 0 0); --primary-foreground: oklch(0.985 0 0); --secondary: #f0eee6; --secondary-foreground: oklch(0.205 0 0); --muted: #f0eee6; --muted-foreground: oklch(0.5 0 0); --accent: #f0eee6; --accent-foreground: oklch(0.205 0 0); --destructive: oklch(0.577 0.245 27.325); --border: #e6e3d8; --input: #e6e3d8; --ring: oklch(0.708 0 0); --chart-1: oklch(0.87 0 0); --chart-2: oklch(0.556 0 0); --chart-3: oklch(0.439 0 0); --chart-4: oklch(0.371 0 0); --chart-5: oklch(0.269 0 0); --radius: 0.625rem; --sidebar: oklch(0.985 0 0); --sidebar-foreground: oklch(0.145 0 0); --sidebar-primary: oklch(0.205 0 0); --sidebar-primary-foreground: oklch(0.985 0 0); --sidebar-accent: oklch(0.97 0 0); --sidebar-accent-foreground: oklch(0.205 0 0); --sidebar-border: oklch(0.922 0 0); --sidebar-ring: oklch(0.708 0 0);
 }
 /* the US session runs 21:30-04:00 in DISPLAY_TZ=Asia/Singapore — read at night */
 @media (prefers-color-scheme: dark) {
@@ -48,7 +72,7 @@ h3 { font-size: 1.125rem; font-weight: 600; margin-bottom: 0.3rem; }
    dashboard has an opinion about */
 /* margin shrinks on a phone: 1.5rem each side is 48px of a 390px screen, which is an
    eighth of the width given to nothing */
-body { font-family: -apple-system, "Helvetica Neue", sans-serif; margin: 1.5rem; }
+body { font-family: var(--sans); margin: 1.5rem; }
 @media (max-width: 40rem) { body { margin: 0.75rem; } }
 .meta { color: var(--muted-foreground); font-size: 0.875rem; margin: 0 0 1rem; }
 table { border-collapse: collapse; margin-bottom: 1.5rem; }
@@ -94,7 +118,7 @@ th:first-child, td:first-child {
    strike box 22px wide). State layout where the component is used. */
 button { cursor: pointer; }
 
-@theme inline { --font-heading: var(--font-sans); --font-sans: -apple-system, "Helvetica Neue", sans-serif; --color-sidebar-ring: var(--sidebar-ring); --color-sidebar-border: var(--sidebar-border); --color-sidebar-accent-foreground: var(--sidebar-accent-foreground); --color-sidebar-accent: var(--sidebar-accent); --color-sidebar-primary-foreground: var(--sidebar-primary-foreground); --color-sidebar-primary: var(--sidebar-primary); --color-sidebar-foreground: var(--sidebar-foreground); --color-sidebar: var(--sidebar); --color-chart-5: var(--chart-5); --color-chart-4: var(--chart-4); --color-chart-3: var(--chart-3); --color-chart-2: var(--chart-2); --color-chart-1: var(--chart-1); --color-ring: var(--ring); --color-input: var(--input); --color-border: var(--border); --color-destructive: var(--destructive); --color-accent-foreground: var(--accent-foreground); --color-accent: var(--accent); --color-muted-foreground: var(--muted-foreground); --color-muted: var(--muted); --color-secondary-foreground: var(--secondary-foreground); --color-secondary: var(--secondary); --color-primary-foreground: var(--primary-foreground); --color-primary: var(--primary); --color-popover-foreground: var(--popover-foreground); --color-popover: var(--popover); --color-card-foreground: var(--card-foreground); --color-card: var(--card); --color-foreground: var(--foreground); --color-background: var(--background); --radius-sm: calc(var(--radius) * 0.6); --radius-md: calc(var(--radius) * 0.8); --radius-lg: var(--radius); --radius-xl: calc(var(--radius) * 1.4); --radius-2xl: calc(var(--radius) * 1.8); --radius-3xl: calc(var(--radius) * 2.2); --radius-4xl: calc(var(--radius) * 2.6); }
+@theme inline { --font-heading: var(--font-sans); --font-sans: var(--sans); --color-sidebar-ring: var(--sidebar-ring); --color-sidebar-border: var(--sidebar-border); --color-sidebar-accent-foreground: var(--sidebar-accent-foreground); --color-sidebar-accent: var(--sidebar-accent); --color-sidebar-primary-foreground: var(--sidebar-primary-foreground); --color-sidebar-primary: var(--sidebar-primary); --color-sidebar-foreground: var(--sidebar-foreground); --color-sidebar: var(--sidebar); --color-chart-5: var(--chart-5); --color-chart-4: var(--chart-4); --color-chart-3: var(--chart-3); --color-chart-2: var(--chart-2); --color-chart-1: var(--chart-1); --color-ring: var(--ring); --color-input: var(--input); --color-border: var(--border); --color-destructive: var(--destructive); --color-accent-foreground: var(--accent-foreground); --color-accent: var(--accent); --color-muted-foreground: var(--muted-foreground); --color-muted: var(--muted); --color-secondary-foreground: var(--secondary-foreground); --color-secondary: var(--secondary); --color-primary-foreground: var(--primary-foreground); --color-primary: var(--primary); --color-popover-foreground: var(--popover-foreground); --color-popover: var(--popover); --color-card-foreground: var(--card-foreground); --color-card: var(--card); --color-foreground: var(--foreground); --color-background: var(--background); --radius-sm: calc(var(--radius) * 0.6); --radius-md: calc(var(--radius) * 0.8); --radius-lg: var(--radius); --radius-xl: calc(var(--radius) * 1.4); --radius-2xl: calc(var(--radius) * 1.8); --radius-3xl: calc(var(--radius) * 2.2); --radius-4xl: calc(var(--radius) * 2.6); }
 
 
 @layer base {

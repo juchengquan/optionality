@@ -128,7 +128,7 @@ describe("saving the desk as an image", () => {
     const { root, file, release } = await take();
     expect(measurePlain(root)).toEqual({ grounds: [], inks: [], drawn: [], hidden: [], small: [], clipped: [] });
     expect(readPicture(root).sections).toEqual(bookTable());
-    // and the file is painted on that ground: its corner is white, and a cell's words are not
+    // and the file is painted on that ground: its corner is the cream, and a cell's words are not
     const png = await decode(file);
     expect(png.at(2, 2)).toBe(PLAIN_GROUND);
     // and words are painted on it: a holding's name, a rule's sentence, the header block

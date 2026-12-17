@@ -271,6 +271,61 @@ describe("the colour families", () => {
   });
 });
 
+/** The light ground is flock's warm palette (the owner, 2026-12-17): its cream page, white cards and
+ *  its two warm greys, in the page's own token layer — and the dark scheme as it was. */
+describe("the ground, in flock's warm palette", () => {
+  const FLOCK = {
+    "--background": "#faf9f5", "--card": "#ffffff", "--popover": "#ffffff",
+    "--border": "#e6e3d8", "--input": "#e6e3d8",
+    "--muted": "#f0eee6", "--secondary": "#f0eee6", "--accent": "#f0eee6",
+  };
+
+  it("is flock's in the light scheme", async () => {
+    await show();
+    expect(Object.fromEntries(Object.keys(FLOCK).map((n) => [n, token(root(), n)]))).toEqual(FLOCK);
+  });
+
+  it("is the dark scheme's own at night, none of flock's", async () => {
+    await commands.colorScheme("dark");
+    await show();
+    expect(token(root(), "--background")).toBe("oklch(0.145 0 0)");
+    for (const n of Object.keys(FLOCK)) expect(token(root(), n), n).not.toMatch(/^#/);
+  });
+
+  /** Text at the 4.5:1 small text needs (WCAG 2.2 AA) on the cream page and on the warm grey that
+   *  hover, the secondary buttons and an opened journal row are drawn on. */
+  it("keeps every text colour readable on the cream page, and the greys on the warm grey", async () => {
+    await show();
+    const weak: string[] = [];
+    const on = (ground: string, names: string[]) => {
+      for (const n of names) {
+        const c = contrast(token(root(), n), token(root(), ground));
+        if (c < 4.5) weak.push(`${n} on ${ground}: ${c.toFixed(2)}:1`);
+      }
+    };
+    // --green is not here: at oklch(0.55 0.15 150) it is 4.31:1 on the cream page, a semantic
+    // colour whose change is the owner's to make (the PR's open question)
+    on("--background", ["--foreground", "--muted-foreground", "--red", "--call", "--put",
+      "--alarm", "--warn", "--fault", "--entry"]);
+    on("--muted", ["--foreground", "--muted-foreground"]);
+    expect(weak).toEqual([]);
+  });
+
+  it("writes the page in Geist, and the desk's figures still in a monospace face", async () => {
+    await page.viewport(1280, 900);
+    await show();
+    await document.fonts.ready;
+    expect(getComputedStyle(root()).fontFamily).toMatch(/^"Geist Variable",/);
+    expect(document.fonts.check('16px "Geist Variable"', "optionality")).toBe(true);
+    const geist = [...document.fonts].filter((f) => f.family.replace(/"/g, "") === "Geist Variable");
+    expect(geist.some((f) => f.status === "loaded")).toBe(true);
+    // the text drawn at once in the system face and redrawn in Geist, never held back for it
+    expect(geist.map((f) => f.display)).toEqual(["swap", "swap"]);
+    const cell = document.querySelector(".nxd-row [data-col]")!;
+    expect(getComputedStyle(cell).fontFamily).toMatch(/monospace$/);
+  });
+});
+
 describe("privacy, in a real browser", () => {
   it("leaves no money anywhere on the page, and keeps the share captured", async () => {
     document.cookie = "ui_privacy=on;path=/";

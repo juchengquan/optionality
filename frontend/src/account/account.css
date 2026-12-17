@@ -84,7 +84,7 @@
 }
 .nx-acct-table thead th {
   color: var(--muted-foreground); font-size: 0.75rem; font-weight: 500;
-  font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+  font-family: var(--sans);
   border-bottom: 1px solid var(--border);
 }
 .nx-acct-table :is(th, td):first-child { text-align: left; }
