@@ -30,7 +30,8 @@ export function freePort() {
   });
 }
 
-/** One GET, offering `encoding` (none at all when null): the status, the encoding answered, the body. */
+/** One GET, offering `encoding` (none at all when null): the status, the encoding answered, its
+ *  Cache-Control and Content-Type, the body. */
 export function get(port, path, encoding) {
   return new Promise((resolve, reject) => {
     const headers = encoding === null ? {} : { "Accept-Encoding": encoding };
@@ -39,7 +40,7 @@ export function get(port, path, encoding) {
       res.on("data", (b) => parts.push(b));
       res.on("end", () => resolve({
         status: res.statusCode, encoding: res.headers["content-encoding"] ?? null,
-        cache: res.headers["cache-control"] ?? null, body: Buffer.concat(parts),
+        cache: res.headers["cache-control"] ?? null, type: res.headers["content-type"] ?? null, body: Buffer.concat(parts),
       }));
     }).on("error", reject).end();
   });

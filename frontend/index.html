@@ -5,6 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="dark light" />
     <title>optionality</title>
+    <!-- From public/, copied to the base untouched: absolute, so Vite prefixes the base (UI_BASE),
+         and /opt resolves them as /opt/ does. The manifest's URLs are relative to its own. -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="apple-mobile-web-app-title" content="optionality" />
+    <!-- Opened from the home screen it runs standalone (the manifest): "default" keeps the status
+         bar in its own space, so the sticky header never sits under it. -->
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   </head>
   <body>
     <div id="root"></div>
