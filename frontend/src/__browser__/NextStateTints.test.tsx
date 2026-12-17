@@ -124,8 +124,6 @@ describe("a hovered or selected row, and the inspector, lifted to the card (ligh
   });
 });
 
-/** j and k's cursor is a bar at the row's left (`palette.css`); an alert's bar is drawn over the
- *  row's own left edge, so the cursor must still change what a reader sees there (review of #506). */
 /** Q28 (a), the owner's decision of 2026-12-17: an alert row selected keeps its wash and bar, and
  *  the selection is said by a line in the ink above and below it. */
 describe("an alert row selected (light scheme)", () => {
@@ -142,6 +140,8 @@ describe("an alert row selected (light scheme)", () => {
   });
 });
 
+/** j and k's cursor is a bar at the row's left (`palette.css`); an alert's bar is drawn over the
+ *  row's own left edge, so the cursor must still change what a reader sees there (review of #506). */
 describe("the keyboard cursor, seen on an alert row and a calm one", () => {
   for (const scheme of ["light", "dark"] as const) {
     it(`changes the row's left edge in the ${scheme} scheme`, async () => {
