@@ -18,4 +18,18 @@ const IN_SESSION = new Date("2026-11-12T17:00:00Z");
 // read this instant instead), and `setSystemTime` before any fake timers makes a later
 // `useFakeTimers` throw.
 beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"], now: IN_SESSION }); });
+
+// Every test starts with no viewer preferences: no cookie and nothing in storage. A browser tab runs
+// several files one after another, and a preference one leaves behind reaches the next — measured on
+// 2026-12-17: a test that opened the price map left `ui_price_map=open`, and a later file's payoff
+// chart was pushed below the 900px viewport, where its mouse readout never came (#508). Each file
+// that sets a cookie still clears its own; this makes the start clean whoever forgot.
+beforeEach(() => {
+  for (const c of document.cookie.split(";")) {
+    const name = c.split("=")[0]!.trim();
+    if (name) document.cookie = `${name}=;path=/;max-age=0`;
+  }
+  localStorage.clear();
+  sessionStorage.clear();
+});
 afterEach(() => { vi.useRealTimers(); });
