@@ -9,6 +9,8 @@ import { Next } from "../Next";
 import { COMBOS } from "../testing/account";
 import { openCombos, showAccount } from "../testing/accountPage";
 import { closedBookService } from "../testing/closedBook";
+import { holdingService } from "../testing/holdingService";
+import { HOLDINGS } from "../testing/ownerBook";
 import { settle } from "./nextBook";
 import { computedGround, weakOutcomes } from "./outcomes";
 
@@ -39,6 +41,24 @@ describe("P&L's red and green on the desk, on every ground they are drawn on", (
       fireEvent.click(row.querySelector(".nxd-name")!);
       await settle();
       weak.push(...weakOutcomes(`${row.dataset.ref} selected`));
+    }
+    expect(weak).toEqual([]);
+  });
+
+  /** Red on a hovered row must read (the owner, Q26 on #505): every holding at a loss, so each calm
+   *  row hovered carries a red P&L, and only green is let off the hover's shade. */
+  it("in red on each calm row hovered", async () => {
+    await desk(() => {
+      window.fetch = holdingService({ holdings: HOLDINGS.map((h) => ({ ...h, pnl: h.pnl === null ? null : -Math.abs(h.pnl) || -1 })) }).fetch;
+    });
+    const calm = [...document.querySelectorAll<HTMLElement>('.nxd-row[data-state="calm"]')]
+      .filter((r) => r.querySelector('[data-outcome="loss"]'));
+    expect(calm.length, "calm rows with a red P&L").toBeGreaterThan(0);
+    const weak: string[] = [];
+    for (const row of calm) {
+      await userEvent.hover(row);
+      expect(row.matches(":hover"), `${row.dataset.ref} hovered`).toBe(true);
+      weak.push(...weakOutcomes(`hovering ${row.dataset.ref}`));
     }
     expect(weak).toEqual([]);
   });

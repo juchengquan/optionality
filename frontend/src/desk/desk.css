@@ -94,7 +94,12 @@
   border-bottom: 1px solid var(--nxd-line);
   cursor: default;
 }
-.nxd-row:hover { background: color-mix(in oklch, var(--foreground) 4%, transparent); }
+/* 3% of the ink in the light scheme, 4% in the dark (the owner, Q26 on #505, 2026-12-17): at 4% on
+   the cream a hovered row's red P&L was 4.47:1, under the 4.5:1 small text needs */
+.nxd-row:hover { background: color-mix(in oklch, var(--foreground) 3%, transparent); }
+@media (prefers-color-scheme: dark) {
+  .nxd-row:hover { background: color-mix(in oklch, var(--foreground) 4%, transparent); }
+}
 .nxd-row[data-selected] {
   background: color-mix(in oklch, var(--foreground) 8%, transparent);
   box-shadow: inset 2px 0 0 var(--foreground);

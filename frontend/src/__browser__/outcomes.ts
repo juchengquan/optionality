@@ -5,26 +5,28 @@
 import { contrastInSitu } from "./nextBook";
 
 /** The two outcome colours as this page computes them, read off a probe inside its token scope. */
-function outcomeColours(): Set<string> {
+function outcomeColours(): Map<string, "--green" | "--red"> {
   const scope = document.querySelector(".nx, .nx-tokens") ?? document.body;
-  return new Set(["--green", "--red"].map((name) => {
+  return new Map((["--green", "--red"] as const).map((name) => {
     const probe = document.createElement("span");
     probe.style.color = `var(${name})`;
     scope.append(probe);
     const c = getComputedStyle(probe).color;
     probe.remove();
-    return c;
+    return [c, name] as const;
   }));
 }
 
 /** The grounds the rule does not hold yet, by name (the owner, Q25 on #505, 2026-12-17): the desk's
  *  STATE tints, each darkening the cream under a figure. They stay as they are; each selector is the
  *  stylesheet's own for the tint, so a figure is let off only while that tint is under it. */
-export const STATE_TINTS: readonly { selector: string; reason: string }[] = [
+export const STATE_TINTS: readonly { selector: string; reason: string; only?: readonly ("--green" | "--red")[] }[] = [
   { selector: '.nxd-row:not([data-state="calm"])',
     reason: "an alert-tinted row: a state tint; the shortfall predates the palette; a readability pass may follow" },
-  { selector: ".nxd-row:hover",
-    reason: "a hovered row: a state tint; the shortfall predates the palette; a readability pass may follow" },
+  // green only (the owner, Q26 on #505): the hover's shade was lightened so red reads on it; green,
+  // at 4.57:1 on the bare cream, cannot clear any darkening shade without the hover vanishing
+  { selector: ".nxd-row:hover", only: ["--green"],
+    reason: "green on a hovered row: a state tint; green is 4.57:1 on the bare cream, so any visible shade takes it under 4.5:1; a readability pass may follow" },
   { selector: ".nxd-row[data-selected]",
     reason: "the selected row: a state tint; the shortfall predates the palette; a readability pass may follow" },
   { selector: ".nxd-inspector",
@@ -40,8 +42,9 @@ export function weakOutcomes(where: string): string[] {
   const colours = outcomeColours();
   const out: string[] = [];
   for (const el of document.querySelectorAll<HTMLElement>("body *")) {
-    if (!hasText(el) || !colours.has(getComputedStyle(el).color)) continue;
-    if (STATE_TINTS.some(({ selector }) => el.closest(selector))) continue;
+    const colour = colours.get(getComputedStyle(el).color);
+    if (!hasText(el) || !colour) continue;
+    if (STATE_TINTS.some(({ selector, only }) => el.closest(selector) && (!only || only.includes(colour)))) continue;
     const r = el.getBoundingClientRect();
     if (r.width === 0 || r.height === 0) continue;
     const c = contrastInSitu(el);
