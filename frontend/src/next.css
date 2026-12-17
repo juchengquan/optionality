@@ -189,7 +189,9 @@ html[data-nx-arrangement="desk"] { scroll-padding-top: calc(var(--nx-head-h, 0px
 }
 .nx-pill-short { display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.4rem; font-variant-numeric: tabular-nums; }
 .nx-pill-name { font-weight: 650; color: var(--foreground); }
-.nx-pill-reading { display: inline-flex; align-items: baseline; gap: 0.3rem; white-space: nowrap; }
+/* a reading's parts wrap at 320px, a freshness mark onto its own line, each part kept whole */
+.nx-pill-reading { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.3rem; max-width: 100%; }
+.nx-pill-reading > * { white-space: nowrap; }
 .nx-pill-fig { font-weight: 600; color: var(--foreground); }
 .nx-pill-sep { opacity: 0.7; }
 .nx-pill-words { font-size: 0.75rem; color: var(--muted-foreground); padding-left: 0.6rem; }
