@@ -314,7 +314,7 @@ through `typescript/package.json`'s `exports`. The library imports nothing from 
   built from `schema.sql` is STAMPED, not migrated (ADR 0011). `make deploy` backs the file up
   before it restarts, so the backup predates the migration. **Never edit a migration that has
   run.**
-- uv only, never pip. Python ≥ 3.12. TDD: write the failing test first; the whole codebase was built that way.
+- uv only, never pip. Python ≥ 3.12, and `.python-version` pins 3.12 — the live service's — so a fresh `uv sync` never builds a venv on a newer one: on 3.14 `test_refuses_a_time_that_never_existed` fails (it reads `24:00:00` as the next midnight), which is the interpreter, not the code. TDD: write the failing test first; the whole codebase was built that way.
 
 ## Layout
 
