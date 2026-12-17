@@ -3,9 +3,10 @@
  *  the table or the cards, every inspector and sheet with its payoff's crosshair moved along, the
  *  References' pills, the price map, the closed trades each opened, a holding's edit form (its
  *  quantity changed, so its payoff comparison draws) and its close form, a rule's total Entry split,
- *  and Settings. Each place is handed to `read` with where it is, and each guard decides what it
- *  checks there: `NumberFormatPage.test.tsx` the sign of every figure, `WordsPage.test.tsx` the
- *  page's words — "rule", never "Monitor"; a zone on every clock; no ISO date; no raw error.
+ *  and Settings. Each place is handed to `read` with where it is, and `PageWalk.test.tsx` applies
+ *  every guard there, in one walk per state: the sign of every figure (`hyphens.ts`), the page's
+ *  words — "rule", never "Monitor"; a zone on every clock; no ISO date; no raw error (`words.ts`) —
+ *  and each thing said once (`saidOnce.ts`).
  *
  *  Copy as text is NOT walked: it writes a figure's minus as the hyphen on purpose (the owner,
  *  2026-11-16, `MARKDOWN_FIGURE_MINUS`), and `NextPlainView.test.tsx` holds it to that.
@@ -26,6 +27,15 @@ export const MONDAY = new Date("2026-11-16T15:00:00Z");
 /** Sunday 15 November, 10:00 in Singapore: outside every session, so the page says when each thing
  *  was valued and read. */
 export const SUNDAY = new Date("2026-11-15T02:00:00Z");
+
+/** SPX's price, not current, with the reason the service gives (#416): every holding and row. */
+export const STALE_SPX_REASON = "index not computed overnight — the last close's level";
+/** A world for `openPage`'s `shape`: SPX the last close's level, on every holding and row. */
+export const stale = (path: string, body: unknown): unknown => {
+  if (path === "/positions/values") return (body as Holding[]).map((h) => ({ ...h, spx_reason: STALE_SPX_REASON }));
+  if (path === "/quotes") return (body as Entry[]).map((e) => ({ ...e, spx_reason: STALE_SPX_REASON }));
+  return body;
+};
 
 /** A Reference down on the day, and one its source could not price. */
 const REFERENCES = [

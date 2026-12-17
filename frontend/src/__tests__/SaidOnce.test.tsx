@@ -2,25 +2,21 @@
  *  currently there are still duplicate about them and their titles"; ADR 0023, amended). On the desk
  *  and the phone alike:
  *
- *  - over the whole page walk (`testing/pageWalk.tsx`), in session and out: no sentence drawn twice
- *    in one place — an inspector, a sheet, a form, the page — and no bar toward a rule's threshold,
- *    which said again what the rule's arrowed distance says (`↑1.31`, #388);
+ *  - over the whole page walk, in session and out: no sentence drawn twice in one place — an
+ *    inspector, a sheet, a form, the page — and no bar toward a rule's threshold, which said again
+ *    what the rule's arrowed distance says (`↑1.31`, #388). The reader is `testing/saidOnce.ts`,
+ *    held here by its self-tests; `PageWalk.test.tsx` walks the page and applies it, with the page's
+ *    other guards, in one walk per state;
  *  - and each repeat that was removed, by name, with the fact it carried that is still said.
- *
- *  What is compared is what a sighted viewer reads: an element's whole text with what a reader alone
- *  hears (`.sr-only`) left out — a drawn short form hidden from a reader (`aria-hidden`) included, so
- *  the rule line drawn twice is caught — each text counted at the innermost element that draws all of
- *  it, at least 16 characters with a word in it. And a PHRASE: seven words in a row said in two
- *  places of one screen. A book is read one row or card at a time, and around them: a rule drawn
- *  under each holding it covers is drawn in two cards, not twice in one.
  */
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { Entry, Holding } from "../shared/api";
-import { MONDAY, openPage, settle, SUNDAY, walkDesk, walkPhone, type Read } from "../testing/pageWalk";
+import type { Holding } from "../shared/api";
+import { MONDAY, openPage, settle, stale, STALE_SPX_REASON as REASON } from "../testing/pageWalk";
 import { heldOrNot } from "../testing/held";
 import { bareName } from "../testing/held";
+import { twice } from "../testing/saidOnce";
 
 afterEach(() => {
   cleanup();
@@ -28,99 +24,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
   for (const n of ["ui_arrangement", "ui_price_map", "ui_privacy"]) document.cookie = `${n}=;path=/;max-age=0`;
 });
-
-/** `el`'s text as a sighted viewer reads it: a reader's copies left out. */
-function visible(el: Element): string {
-  const copy = el.cloneNode(true) as Element;
-  for (const x of copy.querySelectorAll(".sr-only, svg, script, style")) x.remove();
-  return (copy.textContent ?? "").replace(/\s+/g, " ").trim();
-}
-
-/** Words that are a figure's unit, not prose: a text of figures and units says nothing twice when
- *  two figures happen to agree — a payoff's maximum and its P&L at the axis' end. */
-const UNITS = new Set(["pts", "per", "contract", "contracts", "dte", "unchanged"]);
-const isProse = (text: string) =>
-  text.toLowerCase().split(/[^a-z']+/).some((w) => w.length >= 3 && !UNITS.has(w));
-
-interface Said { el: Element; text: string }
-
-/** Every text drawn in `root`, each at the innermost element that draws all of it. */
-export function sentencesOf(root: Element): Said[] {
-  const out: Said[] = [];
-  for (const el of [root, ...root.querySelectorAll("*")]) {
-    if (el.closest(".sr-only, svg, script, style")) continue;
-    const text = visible(el);
-    if (text.length < 16 || !isProse(text)) continue;
-    // an element whose one child draws the same text is that child, counted once
-    if ([...el.children].some((c) => visible(c) === text)) continue;
-    // a row of buttons, or the labels of a form's boxes: controls are named for what they act on,
-    // and a rule's "edit · mute · delete…" under each rule is one set of words per rule
-    if (onlyIn(el, "button, label, legend")) continue;
-    out.push({ el, text });
-  }
-  return out;
-}
-
-/** Whether every visible word of `el` is inside one of `selector`'s elements. */
-function onlyIn(el: Element, selector: string): boolean {
-  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-  let any = false;
-  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-    if (!n.textContent!.trim() || n.parentElement!.closest(".sr-only")) continue;
-    any = true;
-    const holder = n.parentElement!.closest(selector);
-    if (!holder || !el.contains(holder) && holder !== el) return false;
-  }
-  return any;
-}
-
-/** Six words in a row, lower-cased and bare of punctuation, of a text. */
-function phrasesOf(text: string): Set<string> {
-  const words = text.toLowerCase().split(/\s+/).map((w) => w.replace(/^[^\p{L}\p{N}|]+|[^\p{L}\p{N}|]+$/gu, ""))
-    .filter((w) => /[a-z]/.test(w));
-  const out = new Set<string>();
-  for (let k = 0; k + 6 <= words.length; k++) out.add(words.slice(k, k + 6).join(" "));
-  return out;
-}
-
-/** The units a place is read in: each row of the desk's book and each card of the phone's apart,
- *  and the rest of it around them. */
-const UNIT = ".nxd-row, .nxp-card, .nx-book > section";
-function units(root: Element): Element[] {
-  // each list of the book — Holdings, Watchlist — is read apart: each has its expiries' headings
-  const parts = [...root.querySelectorAll(UNIT)];
-  if (parts.length === 0) return [root];
-  const out: Element[] = [];
-  for (const p of parts) {
-    const own = p.cloneNode(true) as Element;
-    for (const x of own.querySelectorAll(UNIT)) x.remove();
-    out.push(own);
-  }
-  const rest = root.cloneNode(true) as Element;
-  for (const x of rest.querySelectorAll(UNIT)) x.remove();
-  return [...parts.filter((p) => p.matches(".nxd-row, .nxp-card")), ...out.filter((_, i) => !parts[i]!.matches(".nxd-row, .nxp-card")), rest];
-}
-
-const related = (a: Element, b: Element) => a.contains(b) || b.contains(a);
-
-/** What is said more than once in one unit of `root`: a whole text in two places, or six words in a
- *  row in two texts — never counting a text and the element around it, which is one saying. */
-export function twice(root: Element): string[] {
-  const found = new Set<string>();
-  for (const unit of units(root)) {
-    const said = sentencesOf(unit);
-    const phrases = said.map((s) => phrasesOf(s.text));
-    for (let a = 0; a < said.length; a++) {
-      for (let b = a + 1; b < said.length; b++) {
-        if (related(said[a]!.el, said[b]!.el)) continue;
-        if (said[a]!.text === said[b]!.text) { found.add(`twice: ${said[a]!.text}`); continue; }
-        const shared = [...phrases[a]!].find((p) => phrases[b]!.has(p));
-        if (shared) found.add(`phrase "${shared}" in: ${said[a]!.text} | ${said[b]!.text}`);
-      }
-    }
-  }
-  return [...found];
-}
 
 describe("the check sees what is said twice (each fails on a planted fault)", () => {
   it("a sentence twice in one place, across markup", () => {
@@ -154,35 +57,6 @@ describe("the check sees what is said twice (each fails on a planted fault)", ()
     expect(twice(root)).toEqual([]);
   });
 });
-
-/** A bar toward a rule's threshold, however drawn: the desk's meter or the phone's progress bar. */
-const BARS = "[role=progressbar], [role=meter], .nxp-progress, .nxd-fill, [data-fill]";
-
-describe("no sentence said twice in one place, nor a bar beside a rule's distance, anywhere the page draws words", () => {
-  for (const [when, now, shape] of [["in session", MONDAY, undefined], ["outside the session", SUNDAY, undefined],
-    ["outside the session, SPX the last close's level", SUNDAY, (p: string, b: unknown) => stale(p, b)]] as const) {
-    for (const [arrangement, walk] of [["desk", walkDesk], ["phone", walkPhone]] as const) {
-      it(`on the ${arrangement}, ${when}`, async () => {
-        const said: string[] = [];
-        const read: Read = (where, root) => {
-          said.push(...twice(root).map((s) => `${where}: ${s}`));
-          // no bar toward a threshold: the rule's arrowed distance says how close (the owner, 2026-11-17)
-          if (root.querySelector(BARS)) said.push(`${where}: a bar toward a threshold`);
-        };
-        await walk(read, now, shape);
-        expect(said).toEqual([]);
-      }, 60_000);
-    }
-  }
-});
-
-/** SPX's price, not current, with the reason the service gives (#416): every holding and row. */
-const REASON = "index not computed overnight — the last close's level";
-const stale = (path: string, body: unknown): unknown => {
-  if (path === "/positions/values") return (body as Holding[]).map((h) => ({ ...h, spx_reason: REASON }));
-  if (path === "/quotes") return (body as Entry[]).map((e) => ({ ...e, spx_reason: REASON }));
-  return body;
-};
 
 /** A holding's or a watched spread's detail: the desk's inspector or the phone's sheet. */
 async function detail(arrangement: "desk" | "phone", name: string): Promise<HTMLElement> {

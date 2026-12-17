@@ -10,35 +10,12 @@
  *  - no raw error (part N): never "Failed to fetch" or "ECONNREFUSED" on screen.
  *
  *  Each check is a function of the text, held by its own self-test below so a guard that has gone
- *  blind fails rather than passes.
+ *  blind fails rather than passes. `PageWalk.test.tsx` walks the page and applies them, with the
+ *  page's other guards, in one walk per state.
  */
-import { cleanup } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import { saidBy } from "../testing/hyphens";
-import { MONDAY, SUNDAY, walkDesk, walkPhone, type Read } from "../testing/pageWalk";
-import { CHECKS, DATE_CHECKS, textsOf, wordsOf } from "../testing/words";
-
-afterEach(() => {
-  cleanup();
-  vi.useRealTimers();
-  vi.unstubAllGlobals();
-  for (const n of ["ui_arrangement", "ui_price_map", "ui_privacy"]) document.cookie = `${n}=;path=/;max-age=0`;
-});
-
-function reading(): { said: string[]; read: Read } {
-  const said: string[] = [];
-  const read: Read = (where, root) => {
-    const text = wordsOf(root, saidBy);
-    for (const [name, check] of Object.entries(CHECKS)) said.push(...check(text).map((s) => `${where} — ${name}: ${s}`));
-    // a date's checks read the whole and each node apart, where text run together hides six digits
-    const nodes = textsOf(root);
-    for (const [name, check] of Object.entries(DATE_CHECKS)) {
-      said.push(...[...new Set([...check(text), ...check(nodes)])].map((s) => `${where} — ${name}: ${s}`));
-    }
-  };
-  return { said, read };
-}
+import { CHECKS, DATE_CHECKS, textsOf } from "../testing/words";
 
 describe("the checks see what they look for (each fails on a planted fault)", () => {
   it("a clock with no zone, and none with one", () => {
@@ -81,20 +58,4 @@ describe("the checks see what they look for (each fails on a planted fault)", ()
     expect(DATE_CHECKS["a six-digit date"]!(root.textContent ?? "")).toEqual([]);
     expect(DATE_CHECKS["a six-digit date"]!(textsOf(root))).toHaveLength(1);
   });
-});
-
-describe("the page's words, everywhere it draws them", () => {
-  for (const [when, now] of [["in session", MONDAY], ["outside the session", SUNDAY]] as const) {
-    it(`on the desk, ${when}`, async () => {
-      const { said, read } = reading();
-      await walkDesk(read, now);
-      expect(said).toEqual([]);
-    }, 60_000);
-
-    it(`on the phone, ${when}`, async () => {
-      const { said, read } = reading();
-      await walkPhone(read, now);
-      expect(said).toEqual([]);
-    }, 60_000);
-  }
 });

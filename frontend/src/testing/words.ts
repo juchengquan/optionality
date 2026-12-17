@@ -1,7 +1,7 @@
 /** The page's words, as the guards read them (the owner's standard of 2026-11-16, parts F, G and N):
  *  each check a function of what a place SAYS (`hyphens.saidBy`), returning every offending bit
- *  with what is around it. `WordsPage.test.tsx` runs them over the whole page and holds each to a
- *  planted fault; `PlainErrors.test.tsx` reads a failing page with one. */
+ *  with what is around it. `PageWalk.test.tsx` runs them over the whole page, `WordsPage.test.tsx`
+ *  holds each to a planted fault; `PlainErrors.test.tsx` reads a failing page with one. */
 
 /** The zones the page may mark a clock with, in the walk's world: New York's, as `ET`, and the
  *  viewer's DISPLAY_TZ by its name — Asia/Singapore's `SGT` (review of #420: any two to five capitals
