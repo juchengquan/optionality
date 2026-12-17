@@ -1316,17 +1316,16 @@ of which darkened the cream under its figures. In the light scheme, red on a rin
   page. The name's cell ends where the next column begins, so this holds at every width, as the
   desk drops columns (#423) and as the inspector opens beside the table; where the rule's column
   has dropped, the name's cell takes the slack and draws the rule's distance, in the page's ink,
-  over the faded end of the wash. Alert rows are still told apart by glyph and hue: each chip keeps
+  over the faded end of the wash, which the owner kept (Q36). Alert rows are still told apart by glyph and hue: each chip keeps
   its glyph, and the wash and bar are drawn in its state's colour (stop as ringing, target as an
   entry signal).
 - **A hovered or selected row is lifted to the card's white** (`--card`), not darkened: a hover with
-  a 2px bar in the border's colour, the selection with a 3px bar in the ink and a hairline above and
-  below. **The inspector is the card** too.
+  a 2px bar in the border's colour, kept subtle by the owner's decision (Q37), the selection with a
+  3px bar in the ink and a hairline above and below. **The inspector is the card** too.
 - **The keyboard cursor** (j and k) stays visible on an alert row: its 2px bar in the muted ink
   is drawn just inside the alert's bar, since the alert's would otherwise cover it.
 - **An alert row selected** keeps its wash and bar, and the selection is said by a line in the ink
-  above and below it. *(Held for the owner: whether the selection should win instead — one rule in
-  `desk/desk.css` says how to switch.)*
+  above and below it (the owner's decision, Q28 (a)): the selection does not win over the alert.
 - **The dark scheme is unchanged:** an alert row tinted whole at 10% with a 3px bar, a hover 4% of
   the ink, the selection 8% with a 2px bar, the inspector 2%. P&L already read on all of them.
 - **Not changed:** the colours themselves, the attention family's lightness gap, the phone's cards

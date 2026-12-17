@@ -126,6 +126,20 @@ describe("a hovered or selected row, and the inspector, lifted to the card (ligh
 
 /** j and k's cursor is a bar at the row's left (`palette.css`); an alert's bar is drawn over the
  *  row's own left edge, so the cursor must still change what a reader sees there (review of #506). */
+/** Q28 (a), the owner's decision of 2026-12-17: an alert row selected keeps its wash and bar, and
+ *  the selection is said by a line in the ink above and below it. */
+describe("an alert row selected (light scheme)", () => {
+  it("keeps its wash and bar, the selection a line above and below", async () => {
+    await desk(1440);
+    fireEvent.click(rowOf("h-stop").querySelector(".nxd-name")!);
+    await settle();
+    await userEvent.hover(document.querySelector(".nxd-head")!);
+    expect(rowOf("h-stop").hasAttribute("data-selected")).toBe(true);
+    expect(washWrongs(rowOf("h-stop")).filter((w) => !w.includes("the row is filled"))).toEqual([]);
+    expect(getComputedStyle(rowOf("h-stop")).boxShadow).toMatch(/0px 1px 0px 0px inset, .* 0px -1px 0px 0px inset$/);
+  });
+});
+
 describe("the keyboard cursor, seen on an alert row and a calm one", () => {
   for (const scheme of ["light", "dark"] as const) {
     it(`changes the row's left edge in the ${scheme} scheme`, async () => {

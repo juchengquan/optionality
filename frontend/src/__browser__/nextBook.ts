@@ -416,7 +416,13 @@ export function backgroundFills(image: string): Fill[][] {
   return splitTop(image).map((layer) => {
     const m = /^(?:repeating-)?(?:linear|radial|conic)-gradient\((.*)\)$/s.exec(layer);
     if (!m) throw new Error(`cannot measure the ground under an image: "${layer}"`);
-    const stops = splitTop(m[1]!).map(stopColour).filter((c): c is Fill => c !== null);
+    const args = splitTop(m[1]!);
+    // the spaces `between` samples in; any other (a polar one with its hue path, srgb-linear, …)
+    // could paint colours neither holds, so it is refused rather than measured short
+    for (const space of args.flatMap((arg) => stopColour(arg) ? [] : [...arg.matchAll(/(?:^|\s)in\s+([a-z0-9-]+)/gi)].map((x) => x[1]!))) {
+      if (space !== "srgb" && space !== "oklab") throw new Error(`cannot measure a gradient's interpolation in ${space}: "${layer}"`);
+    }
+    const stops = args.map(stopColour).filter((c): c is Fill => c !== null);
     if (stops.length === 0) throw new Error(`cannot measure a gradient with no colour read: "${layer}"`);
     return stops.length === 1 ? stops : stops.slice(1).flatMap((b, i) => between(stops[i]!, b));
   });

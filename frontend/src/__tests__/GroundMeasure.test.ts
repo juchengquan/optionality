@@ -57,6 +57,23 @@ describe("a background-image as the fills it may paint", () => {
     });
   }
 
+  for (const image of [
+    "linear-gradient(in oklch longer hue 90deg, rgb(255, 0, 0), rgb(0, 0, 255))",
+    "linear-gradient(90deg in hsl, rgb(255, 0, 0), rgb(0, 0, 255))",
+    "linear-gradient(in srgb-linear, rgb(255, 0, 0), rgb(0, 0, 255))",
+    "radial-gradient(circle in display-p3, rgb(255, 0, 0), rgb(0, 0, 255))",
+  ]) {
+    it(`refuses a space it does not sample in: ${image.slice(16, 44)}`, () => {
+      expect(() => backgroundFills(image)).toThrow(/interpolation/);
+    });
+  }
+
+  it("reads a gradient in srgb or oklab, the two spaces it samples in", () => {
+    for (const space of ["in srgb", "in oklab", "90deg in oklab"]) {
+      expect(backgroundFills(`linear-gradient(${space}, rgb(255, 0, 0), rgb(0, 0, 255))`)[0]!.length).toBeGreaterThan(2);
+    }
+  });
+
   it("refuses an image that is no gradient", () => {
     expect(() => backgroundFills('url("a.png")')).toThrow(/cannot measure/);
   });
