@@ -1,0 +1,89 @@
+/** P&L's red and green on every ground they are drawn on at the desk (owner's decision (a) on #505,
+ *  2026-12-17): the rows at rest, hovered and selected, the inspector, an opened closed trade, and
+ *  the account page. The phone's half is `NextOutcomeGrounds.iphone.test.tsx`. */
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { commands, page, userEvent } from "@vitest/browser/context";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { Next } from "../Next";
+import { COMBOS } from "../testing/account";
+import { openCombos, showAccount } from "../testing/accountPage";
+import { closedBookService } from "../testing/closedBook";
+import { settle } from "./nextBook";
+import { computedGround, weakOutcomes } from "./outcomes";
+
+afterEach(async () => {
+  cleanup();
+  await commands.colorScheme("light");
+  document.cookie = "ui_arrangement=;path=/;max-age=0";
+  await page.viewport(1280, 900);
+});
+
+async function desk(serve: () => void) {
+  await page.viewport(1440, 900);
+  serve();
+  document.cookie = "ui_arrangement=desk;path=/";
+  render(<Next />);
+  await settle();
+}
+
+describe("P&L's red and green on the desk, on every ground they are drawn on", () => {
+  it("in the rows at rest, each hovered, and each selected with its inspector", async () => {
+    await desk(() => { window.fetch = closedBookService().fetch; });
+    const weak = weakOutcomes("at rest");
+    const rows = [...document.querySelectorAll<HTMLElement>(".nxd-row")].filter((r) => r.querySelector("[data-outcome]"));
+    expect(rows.length, "rows with a P&L").toBeGreaterThan(1);
+    for (const row of rows) {
+      await userEvent.hover(row);
+      weak.push(...weakOutcomes(`hovering ${row.dataset.ref}`));
+      fireEvent.click(row.querySelector(".nxd-name")!);
+      await settle();
+      weak.push(...weakOutcomes(`${row.dataset.ref} selected`));
+    }
+    expect(weak).toEqual([]);
+  });
+
+  it("in the closed trades, each opened", async () => {
+    await desk(() => { window.fetch = closedBookService().fetch; });
+    const journal = screen.getByRole("region", { name: "closed trades" });
+    fireEvent.click(within(journal).getByRole("button", { name: "Closed trades" }));
+    await waitFor(() => expect(journal.querySelectorAll("[data-closed]")).toHaveLength(3));
+    await settle();
+    const weak = weakOutcomes("the fold opened");
+    for (const id of [...journal.querySelectorAll<HTMLElement>("[data-closed]")].map((r) => r.dataset.closed!)) {
+      await act(async () => { fireEvent.click(journal.querySelector(`[data-closed="${id}"] th button`)!); });
+      await settle();
+      expect(journal.querySelector(`[data-closed="${id}"]`)!.hasAttribute("data-open")).toBe(true);
+      weak.push(...weakOutcomes(`${id} opened`));
+      await userEvent.hover(journal.querySelector(`[data-closed="${id}"] [data-fig="made"]`)!);
+      weak.push(...weakOutcomes(`${id} opened, hovered`));
+    }
+    expect(weak).toEqual([]);
+  });
+
+  for (const [scheme, ground] of [["light", "var(--card)"], ["dark", "var(--muted)"]] as const) {
+    it(`draws an opened closed trade on ${ground} in the ${scheme} scheme (Q24)`, async () => {
+      await commands.colorScheme(scheme);
+      await desk(() => { window.fetch = closedBookService().fetch; });
+      const journal = screen.getByRole("region", { name: "closed trades" });
+      fireEvent.click(within(journal).getByRole("button", { name: "Closed trades" }));
+      await waitFor(() => expect(journal.querySelectorAll("[data-closed]")).toHaveLength(3));
+      await act(async () => { fireEvent.click(journal.querySelector("[data-closed] th button")!); });
+      const row = journal.querySelector<HTMLElement>("tr[data-open]")!;
+      expect(getComputedStyle(row).backgroundColor).toBe(computedGround(ground));
+    });
+  }
+
+  it("on the account page, its combined rows opened and hovered", async () => {
+    await page.viewport(1440, 900);
+    await showAccount(COMBOS);
+    const weak = weakOutcomes("account");
+    await openCombos();
+    weak.push(...weakOutcomes("account, combined rows opened"));
+    for (const b of document.querySelectorAll<HTMLElement>(".nx-acct-fold, .nx-acct-combo-toggle")) {
+      await userEvent.hover(b);
+      weak.push(...weakOutcomes(`account, hovering ${b.textContent!.slice(0, 16)}`));
+    }
+    expect(weak).toEqual([]);
+  });
+});

@@ -28,7 +28,10 @@
 .nxj-table [data-align="end"] { text-align: right; }
 .nxj-table tbody th { font-weight: 600; }
 .nxj-table tbody th button { text-decoration: underline; text-underline-offset: 2px; }
-.nxj-table tr[data-open] { background: var(--muted); }
+/* the opened trade on a card's white in the light scheme (the owner, Q24 on #505, 2026-12-17): P&L's
+   red and green are under 4.5:1 on the warm grey; the dark scheme keeps its grey, where they read */
+.nxj-table tr[data-open] { background: var(--card); }
+@media (prefers-color-scheme: dark) { .nxj-table tr[data-open] { background: var(--muted); } }
 
 /* ---- one trade ---- */
 .nx-trade {
