@@ -20,6 +20,11 @@ export default defineConfig({
   // (`NextDesk.test.tsx` opens the column picker's real `Popover` and finds its content through the
   // portal with `screen.findByRole`.)
   test: {
+    // At most two test workers (VITEST_MAX_WORKERS overrides): vitest's default is one per core
+    // but one, 11 here, and two suites run side by side beside another project's check took this
+    // machine's load to 43 on 2026-12-17. The owner's cap; the suite is slower and the machine usable.
+    maxWorkers: Number(process.env.VITEST_MAX_WORKERS) || 2,
+    minWorkers: 1,
     environment: "jsdom",
     globals: true,
     // and `testing/zone.setup.ts`, which clears the page's DISPLAY_TZ after each test (part F): module
