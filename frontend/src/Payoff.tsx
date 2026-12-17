@@ -257,8 +257,9 @@ function PayoffFigure({ state, unit, legs, spx, spxReason, spxSaid = false, blan
 
 /** The plot's height, and the margins: above it for SPX's label, below it a row for each line of
  *  labels — the legs, then the breakevens — so a drawing with more of them grows rather than
- *  crowding them. */
-const PLOT = 146, T = 18, L = 8, R = 8, ROW = 12;
+ *  crowding them. A row is 13px: Geist's 11px labels are 14px tall to the 13 of the system face
+ *  before it (2026-12-17), and two rows may touch by a pixel, never more. */
+const PLOT = 146, T = 18, L = 8, R = 8, ROW = 13;
 /** Room inside the plot above the highest P&L and below the lowest, for their labels. */
 const ROOM = 14;
 /** The tooltip's width, or the chart's where that is narrower. */

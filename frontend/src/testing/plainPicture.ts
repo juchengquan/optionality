@@ -5,8 +5,8 @@ import { plainView } from "../snapshot/plain";
 import { HOLDINGS, MONITORS, QUOTES } from "./ownerBook";
 import type { ReadView } from "./plainRead";
 
-/** The picture's ground in the decoded PNG: white, opaque. */
-export const PLAIN_GROUND = "255,255,255,255";
+/** The picture's ground in the decoded PNG: the page's cream (flock's #faf9f5), opaque. */
+export const PLAIN_GROUND = "250,249,245,255";
 
 /** The smallest type the picture may set, in CSS pixels: legible at its width. */
 const SMALLEST_PX = 12;
@@ -28,9 +28,9 @@ export function measurePlain(root: HTMLElement) {
   const ink = getComputedStyle(root).color;
   const box = root.getBoundingClientRect();
   return {
-    // one ground: the picture's own, white, and nothing painted over it
+    // one ground: the picture's own, the page's cream, and nothing painted over it
     grounds: [
-      ...(ground === "rgb(255, 255, 255)" ? [] : [`the picture's ground is ${ground}`]),
+      ...(ground === "rgb(250, 249, 245)" ? [] : [`the picture's ground is ${ground}`]),
       ...all.slice(1).filter((el) => {
         const bg = getComputedStyle(el).backgroundColor;
         return bg !== "rgba(0, 0, 0, 0)" && bg !== "transparent" && bg !== ground;

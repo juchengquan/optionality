@@ -11,6 +11,8 @@
 .nx-still-stage { position: fixed; top: 0; left: -10000px; pointer-events: none; }
 
 /* An explicit ground and ink, or the PNG is transparent wherever the page's own shows through.
+   The ground is the light page's cream (flock's #faf9f5, the owner 2026-12-17), written literally
+   like the rest: the picture is the light page's colours, whichever scheme it was pressed in.
    `max-content`: the picture is as wide as its widest row, whatever the screen it was pressed on,
    so the desk and the phone give one picture of one book and nothing is cut short */
 .nx-still {
@@ -18,7 +20,7 @@
   min-width: 640px;
   box-sizing: border-box;
   padding: 16px;
-  background: #ffffff;
+  background: #faf9f5;
   color: #111111;
   color-scheme: light;
   font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;

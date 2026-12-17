@@ -297,9 +297,10 @@ function IvChart({ served, holding, gutters, cross, before }: {
     return last ? [{ leg, drawn, split, last, labelY: y(last.v) }] : [];
   });
   // two legs ending at nearly the same IV would print their names over each other: each is pushed
-  // down below the one above it, then the whole column back up if it ran off the bottom
+  // down below the one above it — 13px, a pixel short of the height of an 11px label in Geist —
+  // then the whole column back up if it ran off the bottom
   const byY = [...lines].sort((a, b) => a.labelY - b.labelY);
-  for (let i = 1; i < byY.length; i++) byY[i]!.labelY = Math.max(byY[i]!.labelY, byY[i - 1]!.labelY + 12);
+  for (let i = 1; i < byY.length; i++) byY[i]!.labelY = Math.max(byY[i]!.labelY, byY[i - 1]!.labelY + 13);
   const over = (byY.at(-1)?.labelY ?? 0) - (IV_H - B);
   if (over > 0) for (const l of byY) l.labelY = Math.max(T, l.labelY - over);
 

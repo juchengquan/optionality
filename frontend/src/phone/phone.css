@@ -90,7 +90,12 @@
 .nxp-condor {
   display: flex; flex-direction: column; gap: 0.5rem;
   padding: 0.5rem; border-radius: 1.25rem;
-  border: 1px solid var(--border); background: color-mix(in oklch, var(--muted) 50%, transparent);
+  border: 1px solid var(--border); background: var(--card);
+}
+/* white in the light scheme (the owner, Q24 on #505, 2026-12-17): its summed P&L's green was 4.35:1
+   on the half-grey; the dark scheme keeps it, where it reads */
+@media (prefers-color-scheme: dark) {
+  .nxp-condor { background: color-mix(in oklch, var(--muted) 50%, transparent); }
 }
 .nxp-condor-head {
   display: flex; justify-content: space-between; align-items: baseline;

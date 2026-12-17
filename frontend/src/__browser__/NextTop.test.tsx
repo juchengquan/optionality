@@ -7,6 +7,7 @@ import { page } from "@vitest/browser/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Next } from "../Next";
+import { inkHeight } from "./ink";
 import { overflowsSideways, serveBook, settle } from "./nextBook";
 
 async function show(width: number) {
@@ -69,6 +70,25 @@ describe("the top of the desk", () => {
     // quieter: smaller than the clock
     expect(parseFloat(getComputedStyle(rest).fontSize)).toBeLessThan(parseFloat(getComputedStyle(clock).fontSize));
     expect(rest.textContent).toMatch(/^screen \d+s ago · page \d+s · service \d+s$/);
+  });
+
+  /** Its small capitals are the font's own in the system face, and SYNTHESIZED in Geist, which has
+   *  none: the same 0.75rem drew 6.25px of ink where it had drawn 7.75 (measured at 4×, 2026-12-17).
+   *  Held against the words as they were drawn before — the system face at 0.75rem, beside them on
+   *  the same page — rather than a number of pixels, which is the machine's. The words alone, not
+   *  the count beside them. */
+  it("draws the needs-you label's words as tall as they were before Geist", async () => {
+    await show(1440);
+    await document.fonts.ready;
+    const label = screen.getByRole("status", { name: "needs you" }).querySelector(".nx-needs-label")!;
+    const words = document.createElement("span");
+    words.textContent = label.firstChild!.textContent;
+    label.replaceChild(words, label.firstChild!);
+    const before = words.cloneNode(true) as HTMLElement;
+    Object.assign(before.style, { fontFamily: '-apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif', fontSize: "0.75rem" });
+    label.append(before);
+    const [now, then] = [await inkHeight(words), await inkHeight(before)];
+    expect(now, `${now}px of ink, where the system face drew ${then}px`).toBeGreaterThanOrEqual(then - 0.5);
   });
 
   it("draws needs-you as a line with a thin bar, no filled box, its count in a chip", async () => {

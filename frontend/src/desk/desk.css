@@ -72,21 +72,21 @@
 .nxd-part-head {
   padding: 0.5rem 0.75ch 0.125rem; margin: 0;
   font-size: 0.875rem; font-weight: 650;
-  font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+  font-family: var(--sans);
 }
 .nxd-group {
   padding: 0.5rem 0.75ch 0.125rem;
   color: var(--muted-foreground);
   font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.06em;
 }
-.nxd-note { padding: 0.25rem 0.75ch; font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif; }
+.nxd-note { padding: 0.25rem 0.75ch; font-family: var(--sans); }
 /* a rule met again under a second place: where its row is, indented as a rule under a row */
 .nxd-also {
   margin: 0; padding: 0.1rem 0.75ch 0.3rem 2.75ch; border-bottom: 1px solid var(--nxd-line);
-  font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif; overflow-wrap: anywhere;
+  font-family: var(--sans); overflow-wrap: anywhere;
 }
 /* the desk's chips are a size down, the held one with them (next.css: .nx-held) */
-.nxd-row .nx-held { font-size: 0.6875rem; font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif; }
+.nxd-row .nx-held { font-size: 0.6875rem; font-family: var(--sans); }
 
 
 .nxd-row {
@@ -94,7 +94,12 @@
   border-bottom: 1px solid var(--nxd-line);
   cursor: default;
 }
-.nxd-row:hover { background: color-mix(in oklch, var(--foreground) 4%, transparent); }
+/* 3% of the ink in the light scheme, 4% in the dark (the owner, Q26 on #505, 2026-12-17): at 4% on
+   the cream a hovered row's red P&L was 4.47:1, under the 4.5:1 small text needs */
+.nxd-row:hover { background: color-mix(in oklch, var(--foreground) 3%, transparent); }
+@media (prefers-color-scheme: dark) {
+  .nxd-row:hover { background: color-mix(in oklch, var(--foreground) 4%, transparent); }
+}
 .nxd-row[data-selected] {
   background: color-mix(in oklch, var(--foreground) 8%, transparent);
   box-shadow: inset 2px 0 0 var(--foreground);
@@ -125,7 +130,7 @@
   border-left: 1px solid var(--nxd-line); border-bottom: 1px solid var(--nxd-line);
 }
 .nxd-row[data-nested] .nxd-name { font-weight: 400; }
-.nxd-row .nx-chip { font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif; font-size: 0.6875rem; flex: none; }
+.nxd-row .nx-chip { font-family: var(--sans); font-size: 0.6875rem; flex: none; }
 .nxd-row [data-col="alarm"] { display: flex; align-items: center; gap: 1ch; }
 .nxd-row [data-col="alarm"] .nxd-v { overflow: hidden; text-overflow: ellipsis; white-space: pre; }
 
@@ -141,7 +146,7 @@
 .nxd-bracket[data-part="bottom"] { top: -1px; bottom: 50%; border-bottom: 2px solid var(--nxd-bracket); border-bottom-left-radius: 3px; }
 [data-bracket] .nxd-row[data-kind="holding"] [data-col="name"] { padding-left: 1.5ch; }
 
-.nxd-muted { margin-top: 1rem; font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif; font-size: 0.8125rem; }
+.nxd-muted { margin-top: 1rem; font-family: var(--sans); font-size: 0.8125rem; }
 .nxd-muted summary { cursor: pointer; padding: 0.25rem 0.75ch; color: var(--muted-foreground); }
 .nxd-muted li {
   display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; padding: 0.25rem 0.75ch 0.25rem 2.75ch;
@@ -232,4 +237,4 @@
 .nxd-stale { margin: 0 0 0.5rem; color: var(--foreground); font-weight: 600; }
 .nxd-inspector[data-stale] .nxd-kv, .nxd-inspector[data-stale] .nx-chip { opacity: 0.55; }
 /* a folded expiry's chips (the owner, 2026-11-21), a size down as the rows' are */
-.nxd-group .nx-chip { font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif; font-size: 0.6875rem; }
+.nxd-group .nx-chip { font-family: var(--sans); font-size: 0.6875rem; }

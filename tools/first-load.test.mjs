@@ -71,6 +71,10 @@ describe("the encoding Caddy answers with (#483)", () => {
   it("keeps an asset for a year and the page for no time at all, as it did before (#483)", async () => {
     expect((await get(port, file(), "zstd")).cache).toBe("public, max-age=31536000, immutable");
     for (const page of ["/opt/", "/opt/account"]) expect((await get(port, page, "zstd")).cache, page).toBe("no-store");
+    // the font with them, under its hashed name (2026-12-17)
+    for (const font of assets().filter((f) => f.endsWith(".woff2"))) {
+      expect((await get(port, `/opt/assets/${font}`, "zstd")).cache, font).toBe("public, max-age=31536000, immutable");
+    }
   });
 
   it("is the file as it is to one that offers neither", async () => {
@@ -140,9 +144,21 @@ describe("the files each page asks for (#483)", () => {
     }
   });
 
-  it("every file the build wrote is asked for by one page or the other", () => {
+  /** Geist's subsets are the exception (2026-12-17): a browser fetches a subset only when the page
+   *  draws a character in its range, so the latin-ext file is written and, on these pages, asked for
+   *  by neither — that is the point of a subset. Every other file is asked for. */
+  const SUBSET_ON_DEMAND = /^geist-latin-ext-wght-normal-[\w-]+\.woff2$/;
+
+  it("every file the build wrote is asked for by one page or the other, but a font subset neither draws", () => {
     const either = new Set([...asked.book, ...asked.account]);
-    expect(assets().filter((f) => !either.has(f))).toEqual([]);
+    expect(assets().filter((f) => !either.has(f) && !SUBSET_ON_DEMAND.test(f))).toEqual([]);
+    expect(assets().filter((f) => SUBSET_ON_DEMAND.test(f)), "the latin-ext subset is built").toHaveLength(1);
+  });
+
+  it("each page asks for Geist's latin subset once, and only it", () => {
+    for (const page of ["book", "account"]) {
+      expect(asked[page].filter((f) => f.endsWith(".woff2")), page).toEqual([expect.stringMatching(/^geist-latin-wght-normal-[\w-]+\.woff2$/)]);
+    }
   });
 });
 
