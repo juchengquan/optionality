@@ -32,7 +32,10 @@ body { margin: 0; }
 /* `.nx-tokens` is a surface drawn in a portal outside the page — the desk's Settings panel — and
    carries the same tokens, so its glyphs are in their kinds' colours too */
 :is(.nx, .nx-tokens) {
-  --green: oklch(0.55 0.15 150);
+  /* 0.535, not 0.55 (the owner, 2026-12-17, #505): on flock's cream page 0.55 was 4.31:1, under
+     the 4.5:1 small text needs; this is 4.57:1 there, 4.82:1 on a white card, and still 0.085
+     lighter than alarm and entry */
+  --green: oklch(0.535 0.15 150);
   --red: oklch(0.56 0.19 27);
   --up: var(--green);
   --down: var(--red);

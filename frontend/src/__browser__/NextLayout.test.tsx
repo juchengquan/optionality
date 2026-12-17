@@ -303,9 +303,7 @@ describe("the ground, in flock's warm palette", () => {
         if (c < 4.5) weak.push(`${n} on ${ground}: ${c.toFixed(2)}:1`);
       }
     };
-    // --green is not here: at oklch(0.55 0.15 150) it is 4.31:1 on the cream page, a semantic
-    // colour whose change is the owner's to make (the PR's open question)
-    on("--background", ["--foreground", "--muted-foreground", "--red", "--call", "--put",
+    on("--background", ["--foreground", "--muted-foreground", "--green", "--red", "--call", "--put",
       "--alarm", "--warn", "--fault", "--entry"]);
     on("--muted", ["--foreground", "--muted-foreground"]);
     expect(weak).toEqual([]);
