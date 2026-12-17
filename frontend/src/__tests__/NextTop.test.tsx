@@ -108,6 +108,8 @@ describe("the status line", () => {
   });
 
   it("keeps the old line's whole sentence on hover, the screen's own time included", () => {
+    // the same day as the stamps: read against the real clock, the line dated them from 2026-12-18 on
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-17T03:20:22Z") });
     draw();
     expect(document.querySelector(".nx-status")!.getAttribute("title"))
       .toContain("fetched at 11:19:58 SGT · 22:19:58 ET · screen updated 11:20:10 SGT · refreshes every 15s · service sweeps every 15s");
