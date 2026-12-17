@@ -468,7 +468,8 @@ looked odd.
   palette's selected option and an unchosen type button's words on their own tint.
   - **Readable where drawn.** The browser suite holds every type letter and every type button at
     4.5:1 against the ground it is actually composited onto, in both schemes: a calm row, a
-    selected row and a row tinted for attention, the inspector, the palette's selected option, a
+    selected row and a row tinted for attention (since 2026-12-17, its name's wash in the light
+    scheme), the inspector, the palette's selected option, a
     phone card in any state, and the add form's tints and solid fills over the panel or the sheet.
     At these values the narrowest is the palette's selected option on the light ground, 4.69:1.
   - **Apart from the other families**, held as the attention family's ≥ 0.15 is, by OKLab distance
@@ -1300,3 +1301,47 @@ colours and the fonts.
 
 Held by `__tests__/NextTop.test.tsx`, `__browser__/NextTop.test.tsx` (the desk at 900, 1440 and
 2560px) and `__browser__/NextTop.iphone.test.tsx` (320 and 390px, every pill and row a 44pt target).
+
+## Amended 2026-12-17: alerts tint the name, rows lift to white, so P&L reads on every row
+
+The owner chose variant 3 of a mock (`mock/state-tints`, never merged) after viewing it live. P&L's
+red and green are held at 4.5:1 on every ground they are drawn on (#505), but four of the desk's
+grounds were let off: an alert-tinted row, a hovered row, the selected row and the inspector, each
+of which darkened the cream under its figures. In the light scheme, red on a ringing row read at
+4.11:1 and green at 3.87:1; green on a selected row at 3.85:1. The four exceptions are gone.
+
+- **An alert's tint is a wash behind the row's NAME and its chip only**, in the light scheme: the
+  state's colour at 14%, fading out over the name's cell so it is gone before the first figure,
+  with a 4px bar in that colour at the row's left. Every figure, P&L included, sits on the plain
+  page. The name's cell ends where the next column begins, so this holds at every width, as the
+  desk drops columns (#423) and as the inspector opens beside the table; where the rule's column
+  has dropped, the name's cell takes the slack and draws the rule's distance, in the page's ink,
+  over the faded end of the wash. Alert rows are still told apart by glyph and hue: each chip keeps
+  its glyph, and the wash and bar are drawn in its state's colour (stop as ringing, target as an
+  entry signal).
+- **A hovered or selected row is lifted to the card's white** (`--card`), not darkened: a hover with
+  a 2px bar in the border's colour, the selection with a 3px bar in the ink and a hairline above and
+  below. **The inspector is the card** too.
+- **An alert row selected** keeps its wash and bar, and the selection is said by a line in the ink
+  above and below it. *(Held for the owner: whether the selection should win instead — one rule in
+  `desk/desk.css` says how to switch.)*
+- **The dark scheme is unchanged:** an alert row tinted whole at 10% with a 3px bar, a hover 4% of
+  the ink, the selection 8% with a 2px bar, the inspector 2%. P&L already read on all of them.
+- **Not changed:** the colours themselves, the attention family's lightness gap, the phone's cards
+  and sheets, the needs-you line.
+
+| ground (light) | red before | red after | green before | green after |
+|---|---|---|---|---|
+| an alert-tinted row (each state) | 4.09–4.16 | 4.86 | 3.85–3.92 | 4.57 |
+| a calm row at rest | 4.86 | 4.86 | 4.57 | 4.57 |
+| a hovered row | 4.56 | 5.12 | 4.29 | 4.82 |
+| the selected row | 4.10 | 5.12 | 3.85 | 4.82 |
+| the inspector | 4.62 | 5.12 | 4.34 | 4.82 |
+
+Held by `__browser__/NextOutcomeGrounds.test.tsx` (a book with a row in every tinted state, each
+holding with a red and a green figure, at rest, hovered and selected, with no ground let off; the
+measure counts a gradient's every stop as a ground), `__browser__/NextStateTints.test.tsx` (the
+wash behind the name only and ended before the first figure at 900, 1280, 1440 and 1920px with the
+inspector shut and open, the lift to the card, glyph and hue apart, and the dark scheme as it was),
+and `__browser__/NextDesk.test.tsx` (an entry signal set to look like risk drawn exactly as a
+ringing row).

@@ -11,6 +11,7 @@ import { openCombos, showAccount } from "../testing/accountPage";
 import { closedBookService } from "../testing/closedBook";
 import { holdingService } from "../testing/holdingService";
 import { HOLDINGS } from "../testing/ownerBook";
+import { TINTED_STATES, tintedBookService } from "../testing/tintedBook";
 import { settle } from "./nextBook";
 import { computedGround, weakOutcomes } from "./outcomes";
 
@@ -41,6 +42,34 @@ describe("P&L's red and green on the desk, on every ground they are drawn on", (
       fireEvent.click(row.querySelector(".nxd-name")!);
       await settle();
       weak.push(...weakOutcomes(`${row.dataset.ref} selected`));
+    }
+    expect(weak).toEqual([]);
+  });
+
+  /** Every state a row is tinted for, each holding's row drawing a red and a green figure
+   *  (2026-12-17): at rest, hovered, and selected with its inspector beside the table. The entry
+   *  signal's row is a watched rule's, which has no P&L in any book (`tintedBook.ts`). */
+  it("on every tinted row, at rest, each hovered and each selected", async () => {
+    await desk(() => { window.fetch = tintedBookService().fetch; });
+    const rows = [...document.querySelectorAll<HTMLElement>(".nxd-row")];
+    expect(Object.fromEntries(rows.map((r) => [r.dataset.ref, r.dataset.state]))).toEqual(TINTED_STATES);
+    for (const row of rows.filter((r) => r.dataset.kind === "holding")) {
+      expect(row.querySelector('[data-outcome="gain"]'), `${row.dataset.ref}'s green`).not.toBeNull();
+      expect(row.querySelector('[data-outcome="loss"]'), `${row.dataset.ref}'s red`).not.toBeNull();
+    }
+    const weak = weakOutcomes("at rest");
+    for (const ref of rows.map((r) => r.dataset.ref!)) {
+      const row = () => document.querySelector<HTMLElement>(`.nxd-row[data-ref="${ref}"]`)!;
+      await userEvent.hover(row());
+      expect(row().matches(":hover"), `${ref} hovered`).toBe(true);
+      weak.push(...weakOutcomes(`hovering ${ref}`));
+      fireEvent.click(row().querySelector(".nxd-name")!);
+      await settle();
+      expect(row().hasAttribute("data-selected"), `${ref} selected`).toBe(true);
+      if (row().dataset.kind === "holding") {
+        expect(document.querySelector(".nxd-inspector [data-outcome]"), `${ref}'s inspector draws a P&L`).not.toBeNull();
+      }
+      weak.push(...weakOutcomes(`${ref} selected`));
     }
     expect(weak).toEqual([]);
   });

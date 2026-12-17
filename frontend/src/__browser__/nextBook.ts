@@ -336,31 +336,53 @@ function srgbOf(computed: string): { rgb: [number, number, number]; alpha: numbe
   throw new Error(`not a colour this reads: "${computed}"`);
 }
 
-/** The ground `el` is drawn on, as the browser composites it: every background from the page up
- *  to `el` itself, each over the ones beneath it (gamma-encoded sRGB, as a translucent fill is). */
-function groundOf(el: Element): [number, number, number] {
-  const layers: { rgb: [number, number, number]; alpha: number }[] = [];
+type Fill = { rgb: [number, number, number]; alpha: number };
+
+/** The colour stops of a computed `background-image`'s gradients, or none for `none` or an image. */
+function gradientStops(image: string): Fill[] {
+  if (!image.includes("gradient(")) return [];
+  return [...image.matchAll(/(oklch\([^)]*\)|rgba?\([^)]*\)|color\(srgb[^)]*\))/g)].map((m) => srgbOf(m[1]!));
+}
+
+/** The grounds `el` may be drawn on, as the browser composites them: every background from the page
+ *  up to `el` itself, each over the ones beneath it (gamma-encoded sRGB, as a translucent fill is).
+ *  A gradient is painted over its element's colour, and the text over it may sit at any of its
+ *  stops, so each stop is a ground of its own (2026-12-17: an alert row's wash is one). */
+function groundsOf(el: Element): [number, number, number][] {
+  const layers: { fills: Fill[]; gradient: boolean }[] = [];
   for (let e: Element | null = el; e; e = e.parentElement) {
-    const bg = getComputedStyle(e).backgroundColor;
-    const c = srgbOf(bg);
-    if (c.alpha > 0) layers.push(c);
+    const s = getComputedStyle(e);
+    const stops = gradientStops(s.backgroundImage).filter((c) => c.alpha > 0);
+    if (stops.length > 0) layers.push({ fills: stops, gradient: true });
+    const c = srgbOf(s.backgroundColor);
+    if (c.alpha > 0) layers.push({ fills: [c], gradient: false });
     if (c.alpha >= 1) break;
   }
-  let ground: [number, number, number] = [1, 1, 1];
-  for (const { rgb, alpha } of layers.reverse()) ground = ground.map((g, i) => alpha * rgb[i]! + (1 - alpha) * g) as typeof ground;
-  return ground;
+  const over = (g: [number, number, number], { rgb, alpha }: Fill) =>
+    g.map((x, i) => alpha * rgb[i]! + (1 - alpha) * x) as [number, number, number];
+  let grounds: [number, number, number][] = [[1, 1, 1]];
+  // pushed image before colour, so reversed each element's colour lies under its gradient; a plain
+  // fill covers what is under it, a gradient's stops are each a ground, and so is where it has faded
+  for (const { fills, gradient } of layers.reverse()) {
+    grounds = !gradient
+      ? grounds.map((g) => over(g, fills[0]!))
+      : grounds.flatMap((g) => [g, ...fills.map((f) => over(g, f))]);
+  }
+  return grounds;
 }
 
 const decodedLuminance = (rgb: [number, number, number]) =>
   toLuminance(rgb.map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)) as [number, number, number]);
 
-/** The contrast of `el`'s text against the ground it is actually drawn on (WCAG). */
+/** The contrast of `el`'s text against the ground it is actually drawn on (WCAG): the least, where a
+ *  gradient under it gives it more than one. */
 export function contrastInSitu(el: Element): number {
   const text = srgbOf(getComputedStyle(el).color);
-  const ground = groundOf(el);
-  const ink = ground.map((g, i) => text.alpha * text.rgb[i]! + (1 - text.alpha) * g) as [number, number, number];
-  const [hi, lo] = [decodedLuminance(ink), decodedLuminance(ground)].sort((p, q) => q - p);
-  return (hi! + 0.05) / (lo! + 0.05);
+  return Math.min(...groundsOf(el).map((ground) => {
+    const ink = ground.map((g, i) => text.alpha * text.rgb[i]! + (1 - text.alpha) * g) as [number, number, number];
+    const [hi, lo] = [decodedLuminance(ink), decodedLuminance(ground)].sort((p, q) => q - p);
+    return (hi! + 0.05) / (lo! + 0.05);
+  }));
 }
 
 /** Why `el` is not drawn as a chip — a filled pill whose ink reads on its fill — or null where it is.

@@ -637,7 +637,9 @@ describe("the bracket and the attention colours, as drawn", () => {
     const paint = () => Object.fromEntries(["w-dec04", "h-calls", "q-unknown", "w-dec18"].map((id) => {
       const row = rowOf(id);
       const chip = row.querySelector(".nx-chip");
-      return [id, `${getComputedStyle(row).backgroundColor} ${chip ? getComputedStyle(chip).backgroundColor : "-"}`];
+      // the light scheme's wash and bar are the name cell's (2026-12-17), the dark's the row's
+      const name = getComputedStyle(row.querySelector('[data-col="name"]')!);
+      return [id, `${getComputedStyle(row).backgroundColor} ${name.backgroundImage} ${name.boxShadow} ${chip ? getComputedStyle(chip).backgroundColor : "-"}`];
     }));
     await show(1280);
     const opportunity = paint();
