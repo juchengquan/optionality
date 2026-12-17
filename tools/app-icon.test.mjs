@@ -77,6 +77,13 @@ describe("each file the pages link", () => {
     }
   });
 
+  it("both icons are drawn on #1f6b43, exactly: a shade off would pass the PNG's pixel comparison", () => {
+    for (const svg of ["frontend/public/favicon.svg", "frontend/icon/touch.svg"]) {
+      const rects = [...readFileSync(join(ROOT, svg), "utf8").matchAll(/<rect\b[^>]*>/g)].map(([tag]) => attr(tag, "fill"));
+      expect(rects, svg).toEqual(["#1f6b43"]);
+    }
+  });
+
   it("the tab's icon carries lucide's licence", () => {
     expect(readFileSync(join(DIST, "favicon.svg"), "utf8")).toMatch(/Lucide.*ISC License/);
   });

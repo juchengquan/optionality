@@ -152,12 +152,16 @@ describe("the files each page asks for (#483)", () => {
     }
   });
 
-  /** The icons and the manifest cost a first load nothing here: this Chromium, headless, asks for
-   *  neither (measured 2026-12-17). A browser with a tab bar asks for `favicon.svg` (454 bytes,
-   *  no-store) beside the page; iOS reads the manifest and `apple-touch-icon.png` only when the page
-   *  is added to the home screen. */
-  it("each page asks for nothing outside /assets/ but itself and the API: not the icons, not the manifest", () => {
-    expect(besides).toEqual({ book: ["/opt/"], account: ["/opt/account"] });
+  /** The icons and the manifest, public/'s files at the base, are the browser's to ask for or not:
+   *  this Chromium, headless, asked for none of them when measured (2026-12-17), a browser with a tab
+   *  bar asks for `favicon.svg` (454 bytes, no-store) beside the page, and iOS reads the manifest and
+   *  `apple-touch-icon.png` only when the page is added to the home screen. So they are left out, and
+   *  anything else outside /assets/ is still a file the first load did not ask for before. */
+  const PUBLIC = ["/opt/favicon.svg", "/opt/apple-touch-icon.png", "/opt/manifest.webmanifest"];
+
+  it("each page asks for nothing outside /assets/ but itself, the API and, as the browser likes, public/'s icons", () => {
+    const beyond = (paths) => paths.filter((p) => !PUBLIC.includes(p));
+    expect({ book: beyond(besides.book), account: beyond(besides.account) }).toEqual({ book: ["/opt/"], account: ["/opt/account"] });
   });
 
   /** Geist's subsets are the exception (2026-12-17): a browser fetches a subset only when the page
