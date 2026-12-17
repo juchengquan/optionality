@@ -55,6 +55,9 @@ export function ReferencePills({ references, timeOf, spxNotes = [] }: {
                     onClick={() => setOpen(shown ? null : name)}>
               <span className="nx-pill-short" aria-hidden="true">
                 <span className="nx-pill-name">{name}{marks.length > 0 ? <span data-spx-mark="">*</span> : null}</span>
+                {/* the readings together: one flow with the name on the desk, a column beside it on
+                    the phone (next.css) */}
+                <span className="nx-pill-readings">
                 {readings.map(({ reference }, i) => {
                   const change = i === 0 ? changeText(reference.change) : null;
                   const said = freshness(reference);
@@ -68,6 +71,7 @@ export function ReferencePills({ references, timeOf, spxNotes = [] }: {
                     </span>
                   );
                 })}
+                </span>
               </span>
               <span className="sr-only">{words.join("; ")}</span>
             </button>

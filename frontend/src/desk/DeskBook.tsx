@@ -314,9 +314,9 @@ const ALARM_COLUMN = COLUMNS.find((c) => c.key === "alarm")!;
 // ---- the sections
 
 /** The book in two sections (the owner, 2026-11-17): Spreads, then Contracts, each by expiry, its
- *  held rows first. What the book says before its rows — the session line, SPX's reason, a
- *  valuation's failure or that it is under way, and that there is nothing at all — is said once,
- *  above them. */
+ *  held rows first. What the book says before its rows — a valuation's failure or that it is under
+ *  way, and that there is nothing at all — is said once, above them. The session line and SPX's
+ *  reason are the page's status line's since 2026-12-17 (`StatusLine`, `ReferencePills`). */
 function OneBook({ placed, holdings, holdingsError, ctx, folds, foldGroup }: BookProps & {
   placed: BookModel; ctx: Ctx; folds: ReturnType<typeof useFolds>;
   foldGroup: (kind: SectionKind, expiry: string, button: HTMLButtonElement) => void;

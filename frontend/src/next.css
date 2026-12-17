@@ -183,9 +183,8 @@ html[data-nx-arrangement="desk"] { scroll-padding-top: calc(var(--nx-head-h, 0px
 .nx[data-arrangement="phone"] .nx-pills { flex-direction: column; align-items: flex-start; gap: 0.75rem; }
 /* on the phone a pill's readings are a line each, the second and later under the first rather than
    under the name, and no separator is drawn, so no line starts with one (the owner, 2026-12-17) */
-.nx[data-arrangement="phone"] .nx-pill-short { display: grid; grid-template-columns: auto minmax(0, 1fr); }
-.nx[data-arrangement="phone"] .nx-pill-name { grid-row: 1 / span 9; }
-.nx[data-arrangement="phone"] .nx-pill-reading { grid-column: 2; }
+.nx[data-arrangement="phone"] .nx-pill-short { flex-wrap: nowrap; }
+.nx[data-arrangement="phone"] .nx-pill-readings { display: flex; flex-direction: column; min-width: 0; }
 .nx[data-arrangement="phone"] .nx-pill-sep { display: none; }
 .nx-pill-place { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; max-width: 100%; }
 .nx-pill {
@@ -194,6 +193,8 @@ html[data-nx-arrangement="desk"] { scroll-padding-top: calc(var(--nx-head-h, 0px
   font: inherit; font-size: 0.75rem; color: var(--muted-foreground); cursor: pointer; text-align: left;
 }
 .nx-pill-short { display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.4rem; font-variant-numeric: tabular-nums; }
+/* on the desk the readings flow with the name as if unwrapped */
+.nx-pill-readings { display: contents; }
 .nx-pill-name { font-weight: 650; color: var(--foreground); }
 /* a reading's parts wrap at 320px, a freshness mark onto its own line, each part kept whole */
 .nx-pill-reading { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.3rem; max-width: 100%; }

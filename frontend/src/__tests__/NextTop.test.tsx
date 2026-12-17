@@ -191,6 +191,16 @@ describe("the References as pills", () => {
     expect(screen.getByRole("button").getAttribute("title")).toBe("SPX (yahoo, last known) — tried at 11:19 SGT (no quote)");
   });
 
+  it("draws no read-at time on the pill outside the session: it is the reading's words alone", () => {
+    render(<ReferencePills references={[ref(), ibkr]} timeOf={() => "11:19 SGT"} />);
+    const pill = screen.getByRole("button");
+    expect(pill.querySelector(".nx-pill-short")!.getAttribute("aria-hidden")).toBe("true");
+    expect(pill.querySelector(".nx-pill-short")!.textContent).not.toMatch(/read at|tried at|11:19/);
+    // and still said on hover and to a reader
+    expect(pill.title).toContain("read at 11:19 SGT");
+    expect(pill.querySelector(".sr-only")!.textContent).toContain("read at 11:19 SGT");
+  });
+
   it("shows the whole words when tapped, and hides them again", () => {
     render(<ReferencePills references={[ref(), ibkr]} />);
     const pill = screen.getByRole("button");
