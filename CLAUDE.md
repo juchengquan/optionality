@@ -41,7 +41,10 @@ through `typescript/package.json`'s `exports`. The library imports nothing from 
 
 ## Commands
 
-- **`make check` before every commit** — everything, in one target, and it passes in any timezone:
+- **`make check` before every commit** — everything, in one target, and it passes in any timezone, and on
+  a capped machine: every vitest run uses at most two workers (the browser suite one tab per instance, two
+  in all), `VITEST_MAX_WORKERS` overriding, because uncapped suites side by side took the load to 43
+  on 2026-12-17 — which makes it about 8 minutes where it was 5½. And it passes in any timezone:
   every suite that reads a clock is pinned to `TZ=UTC` (the library's, the backend's and the
   frontend's vitest configs, the Python suite, and the case generator), because the frontend's was
   not and the gate was green only at +08. The browser

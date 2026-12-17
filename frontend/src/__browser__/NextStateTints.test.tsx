@@ -70,11 +70,16 @@ describe("an alert's wash, behind its name and chip only (light scheme)", () => 
   for (const width of [900, 1280, 1440, 1920]) {
     it(`ends before the first figure at ${width}px, the inspector shut and open`, async () => {
       await desk(width);
+      // the pointer off the rows: wherever an earlier test left it, a row under it is hovered and
+      // lifts to white, which is hover's look, not the alert's (found when the suite ran on two
+      // workers, which leaves the pointer where another file put it)
+      await userEvent.hover(document.querySelector(".nxd-head")!);
       const wrongs = alertRows().flatMap(washWrongs);
       expect(alertRows().length).toBe(6);
       // the inspector opened beside the table, which narrows it and drops columns (useDeskFit)
       fireEvent.click(rowOf("h-calm").querySelector(".nxd-name")!);
       await settle();
+      await userEvent.hover(document.querySelector(".nxd-head")!);
       expect(document.querySelector(".nxd-inspector")).not.toBeNull();
       wrongs.push(...alertRows().flatMap((r) => washWrongs(r).map((w) => `inspecting: ${w}`)));
       expect(wrongs).toEqual([]);
