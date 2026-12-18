@@ -250,7 +250,8 @@ export function valueAxis(served: Samples, holding: Valued, also: number[] = [])
     // never below: a Stop is a credit's, above its Entry, and the scale always holds 0
     : { value: levels.stop, off: levels.stop > top ? "above" as const : null };
   // without the "pts" a tick has no room for, and to no more places than the tick needs
-  const labels = ticks.map(tick);
+  // — `tick`'s second parameter is its places, so never `.map(tick)`, which passes the index there
+  const labels = ticks.map((v) => tick(v));
   const L = Math.ceil(Math.max(...labels.map(textWidth), 16)) + 10;
   return { lo: bottom, hi: top, ticks, labels, stop, now, L };
 }

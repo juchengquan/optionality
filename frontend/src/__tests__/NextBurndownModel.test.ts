@@ -121,6 +121,17 @@ describe("the value axis", () => {
     expect(labels).toContain("0.5");
     expect(labels.join(" ")).not.toMatch(/\$/);
   });
+
+  it("writes each tick to the places its value needs, whatever its place on the axis", () => {
+    // a cost below zero puts a fraction FIRST: `ticks.map(tick)` handed `tick` each tick's index as
+    // its places, so −0.5 at index 0 was written "−1"
+    const debit = served([-0.4, 0.6, 1.1], null);
+    debit.plan = [{ dte: 45, on_pace: 0.6 }, { dte: 0, on_pace: 0 }];
+    const axis = valueAxis(debit, held);
+    expect(axis.ticks).toEqual([-0.5, 0, 0.5, 1, 1.5]);
+    expect(axis.labels).toEqual(["−0.5", "0", "0.5", "1", "1.5"]);
+    expect(axis.L).toBe(Math.ceil(4 * 6.6) + 10);
+  });
 });
 
 describe("where the tooltip goes", () => {
