@@ -3,12 +3,11 @@
  *  every figure of every row drawn whole, inside its row: folded, and with its combined rows opened. */
 import { act, fireEvent, render, waitFor } from "@testing-library/react";
 
+import { settle } from "../__browser__/settle";
 import { Page } from "../Page";
 import type { Account } from "../shared/api";
 import { ACCOUNT, COMBOS, EMPTY, NO_RATE, NOT_LIVE, PAPER, REFUSALS, serveAccount, TWO_CURRENCIES } from "./account";
 
-/** as the book's layout suites wait (`__browser__/nextBook.ts`): long enough for the read to land */
-const settle = () => new Promise((r) => setTimeout(r, 250));
 
 /** TWO_CURRENCIES a thousand times over, for wide figures. */
 const scaled = (n: number | null) => (n === null ? null : n * 1_000);

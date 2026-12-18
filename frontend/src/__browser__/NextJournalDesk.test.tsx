@@ -136,7 +136,7 @@ describe("the closed trades' fold on the desk", () => {
     fireEvent.click(within(journal).getByRole("button", { name: "Closed trades" }));
     // the reader goes back up before the rows come
     window.scrollTo(0, 0);
-    await settle();
+    await settle({ except: /\/positions$/ });
     release();
     await waitFor(() => expect(journal.querySelectorAll("[data-closed]")).toHaveLength(3));
     await settle();

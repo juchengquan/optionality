@@ -128,7 +128,8 @@ export function serveBook(extra: object[] = []): void {
   }) as unknown as typeof fetch;
 }
 
-export const settle = () => new Promise((r) => setTimeout(r, 250));
+/** Until the page is ready, not for a fixed time (`settle.ts`). */
+export { settle } from "./settle";
 
 /** Anything that pushes the page sideways: a phone page that scrolls horizontally is broken. */
 export function overflowsSideways(): boolean {
