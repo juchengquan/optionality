@@ -56,7 +56,9 @@ export default defineConfig({
     // duplicate-key guard (#368): the same page, drawn from this suite's own books.
     // And Geist loaded before each test (`fonts.setup.ts`), so nothing measures the face `swap`
     // draws while it arrives.
-    setupFiles: ["src/__browser__/session.setup.ts", "src/__browser__/fonts.setup.ts", "src/testing/keys.setup.ts", "src/testing/zone.setup.ts"],
+    // And `settle.setup.ts` first: the instruments `settle()` reads (every fake fetch and every
+    // timer the page sets), installed before anything a test file runs.
+    setupFiles: ["src/__browser__/settle.setup.ts", "src/__browser__/session.setup.ts", "src/__browser__/fonts.setup.ts", "src/testing/keys.setup.ts", "src/testing/zone.setup.ts"],
     browser: {
       enabled: true,
       provider: "playwright",

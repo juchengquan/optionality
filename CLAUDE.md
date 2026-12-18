@@ -325,6 +325,11 @@ through `typescript/package.json`'s `exports`. The library imports nothing from 
   replacing it, so anything there runs in both. And because Vite finds the files to pre-bundle
   dependencies from through that same list, `optimizeDeps.entries` names the test files instead —
   without it nothing was pre-bundled, and the mid-run reload failed ten files on every cold cache.
+  A test waits for the page with `settle()` (`src/__browser__/settle.ts`, instrumented by
+  `settle.setup.ts`): until it is QUIET — no fake fetch unanswered, no timer due within 250 ms, no
+  finite animation, no scroll and no DOM change for two frames — not for a fixed time; it was a
+  250 ms pause, and the suite took 233 s where it now takes 114 s. A page still busy after 5 s
+  FAILS the test, naming what was busy; a read a test holds on purpose is named with `except`.
 - **Schema change:** add a `.sql` file to
   `schema/migrations/` AND put the same shape in `schema/schema.sql`, then update
   `COLUMNS`, `NULLABLE`, the row interface and `SchemaChecks` in `backend/src/db/rows.ts` — the
