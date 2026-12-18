@@ -133,7 +133,7 @@ test:
 # had finished — measured, eight minutes on. A `wait` returns as soon as a trapped signal arrives,
 # and the trap terminates both groups — make, uv, pytest, vitest — whose ends `lane` then waits for.
 check: lint
-	@dir="$${TMPDIR:-/tmp}"; dir="$${dir%/}/optionality-check-$$(printf %s "$(CURDIR)" | shasum | cut -c1-12)"; \
+	@stopped=; dir="$${TMPDIR:-/tmp}"; dir="$${dir%/}/optionality-check-$$(printf %s "$(CURDIR)" | shasum | cut -c1-12)"; \
 	mkdir -p "$$dir"; rm -f "$$dir"/*.end; log="$$dir/python.log"; start=$$(date +%s); \
 	echo "python lane: make test, in the background; its log: $$log"; \
 	set -m; \
