@@ -3,6 +3,18 @@
  *  columns dropped by measuring the room and the text rather than by any breakpoint; and the
  *  entry-style setting recolouring the fired entry row and nothing else. The behaviour is the
  *  jsdom suite's (`__tests__/NextDesk.test.tsx`).
+ *
+ *  Most of what is measured here is the owner's book at a width, in session or out of it, shut and
+ *  then with one row inspected — and nothing about it changes between one measurement and the next.
+ *  So that page is drawn ONCE, by "the owner's book, drawn once" below, and every measurement of it
+ *  is a soft expectation named by the width, the session, the row inspected and what it measured,
+ *  rather than a test of its own that drew the same page again: 48 drawings became 23. The one
+ *  click that opens the row's inspector is part of the drawing, and so is the one that opens its
+ *  history in session, made after everything measured without it. One `it` per drawing, not a
+ *  `beforeAll` and an `it` per measurement: the suite's setup puts the real clock back after every
+ *  test, so a page drawn in a `beforeAll` outside the session would be redrawn by its next poll
+ *  inside it. A test that types, hovers, scrolls, resizes, sets a preference or serves another book
+ *  keeps a drawing of its own.
  */
 import { cleanup, fireEvent, render, within } from "@testing-library/react";
 import { page, userEvent } from "@vitest/browser/context";
@@ -71,6 +83,9 @@ async function inspect(id: string) {
   expect(document.querySelector(".nxd-inspector")).toBeTruthy();
 }
 
+/** A Sunday, 12:00 ET: outside the session, at an hour that would be in it on a weekday. */
+const SUNDAY = new Date("2026-11-15T17:00:00Z");
+
 /** Any cell drawn past the table's right edge, or any figure cut short by its own cell: either one
  *  is a column that was kept without the room to draw it. The flexible column (the rule's sentence,
  *  or the name once that has dropped) gives up what it must, with an ellipsis, by design. */
@@ -94,6 +109,106 @@ function misfits(): string[] {
   return out;
 }
 
+/** Anything matching `selector` in the inspector drawn past the inspector's own box. */
+function outsideOf(insp: HTMLElement, selector: string, skip = ""): string[] {
+  const box = insp.getBoundingClientRect();
+  return [...insp.querySelectorAll<Element>(selector)]
+    .filter((el) => el.getClientRects().length > 0 && !(skip && el.classList.contains(skip)))
+    .filter((el) => {
+      const r = el.getBoundingClientRect();
+      return r.left < box.left - 0.5 || r.right > box.right + 0.5;
+    })
+    .map((el) => `${el.tagName.toLowerCase()} ${el.getAttribute("class") ?? ""} ${el.textContent?.slice(0, 20)}`);
+}
+
+/** Every label drawn past a chart's own edge, where the SVG clips it: inside the inspector and still
+ *  cut, which a box test cannot see. */
+function clippedLabels(svg: SVGSVGElement): string[] {
+  const box = svg.getBoundingClientRect();
+  return [...svg.querySelectorAll("text")]
+    .filter((t) => {
+      const r = t.getBoundingClientRect();
+      return r.left < box.left - 0.5 || r.right > box.right + 0.5 || r.top < box.top - 0.5 || r.bottom > box.bottom + 0.5;
+    })
+    .map((t) => t.textContent ?? "");
+}
+
+/** Labels drawn over one another, which a box test cannot see either. */
+function overlapping(svg: SVGSVGElement): string[] {
+  const boxes = [...svg.querySelectorAll("text")].filter((t) => t.textContent)
+    .map((t) => [t.textContent!, t.getBoundingClientRect()] as const);
+  const out: string[] = [];
+  boxes.forEach(([a, r], i) => boxes.slice(i + 1).forEach(([b, q]) => {
+    if (r.left < q.right - 1 && q.left < r.right - 1 && r.top < q.bottom - 1 && q.top < r.bottom - 1) out.push(`${a} / ${b}`);
+  }));
+  return out;
+}
+
+/** The one set (#372), in the order drawn, and the order it survives narrowing in. */
+const ONE_SET = ["name", "legs", "value", "pnl", "captured", "delta", "strip", "dte", "manage", "alarm"];
+const SURVIVAL = ["value", "pnl", "delta", "dte", "manage", "strip", "captured", "legs", "alarm"];
+
+/** Each drawn column's measured width, for a failure to say. */
+const widths = () => [...document.querySelectorAll<HTMLElement>(".nxd-head [data-col]")]
+  .map((c) => `${c.dataset.col} ${Math.round(c.getBoundingClientRect().width)}px`).join(", ");
+
+// what each width draws, measured in this engine with the owner's book, in session: one set at
+// every hour (#372)
+const DRAWN: Record<number, { shut: string[]; open: string[] }> = {
+  // the pace gap drawn in the value column (2026-11-16), where it had a column of its own: one
+  // field of 91px where the two took 50 and 75, which leaves manage-by room at 900 open
+  // where the rule's column drops, the name cell draws each rule's arrowed distance (the owner,
+  // 2026-11-17), and makes room for it: the strip gives way at 900 shut and 1280 open, and
+  // manage-by at 900 open
+  900: {
+    shut: ["name", "value", "pnl", "delta", "dte", "manage"],
+    open: ["name", "value", "pnl", "delta", "dte"],
+  },
+  1280: {
+    shut: ["name", "legs", "value", "pnl", "captured", "delta", "strip", "dte", "manage"],
+    open: ["name", "value", "pnl", "delta", "dte", "manage"],
+  },
+  // the owner's desk (review of #415)
+  1440: { shut: ["name", "legs", "value", "pnl", "captured", "delta", "strip", "dte", "manage"],
+    open: ["name", "value", "pnl", "captured", "delta", "strip", "dte", "manage"] },
+  2560: { shut: ONE_SET, open: ONE_SET },
+};
+
+/** Every rule row's arrowed distance in its name cell, and anything wrong with how it is drawn. */
+function distances(): { refs: string[]; faults: string[] } {
+  const refs: string[] = [], faults: string[] = [];
+  for (const row of document.querySelectorAll<HTMLElement>(".nxd-row[data-kind='rule']")) {
+    const d = row.querySelector<HTMLElement>('[data-col="name"] [data-distance]');
+    if (!d) continue;
+    refs.push(row.dataset.ref!);
+    const shownText = d.querySelector("[aria-hidden='true']")!.textContent!;
+    if (!/^(↑|↓)\d|^(▲|▼) (at|past \d)/.test(shownText)) faults.push(`${row.dataset.ref} draws "${shownText}"`);
+    if (!/^ rule .+ — /.test(d.querySelector(".sr-only")!.textContent!)) faults.push(`${row.dataset.ref} says no rule to a reader`);
+    // drawn whole: inside its cell, and the cell inside the table
+    const cell = d.closest<HTMLElement>("[data-col]")!.getBoundingClientRect(), r = d.getBoundingClientRect();
+    if (r.right > cell.right + 0.5 || r.left < cell.left - 0.5) faults.push(`${row.dataset.ref} distance past its cell`);
+    if (r.width < 4) faults.push(`${row.dataset.ref} distance squeezed to ${r.width}px`);
+  }
+  return { refs, faults };
+}
+
+/** Where the condor's bracket falls short of joining exactly its two holding rows, as one unbroken
+ *  line whatever rows lie between. */
+function bracketFaults(): string[] {
+  const parts = [...document.querySelectorAll<HTMLElement>(".nxd-bracket")]
+    .map((b) => b.getBoundingClientRect()).sort((a, b) => a.top - b.top);
+  if (parts.length === 0) return ["no bracket drawn"];
+  const mid = (id: string) => { const r = rowOf(id).getBoundingClientRect(); return r.top + r.height / 2; };
+  const out: string[] = [];
+  if (Math.abs(parts[0]!.top - mid("h-calls")) >= 2) out.push(`starts at ${parts[0]!.top}, h-calls' middle at ${mid("h-calls")}`);
+  const end = parts[parts.length - 1]!.bottom;
+  if (Math.abs(end - mid("h-puts")) >= 2) out.push(`ends at ${end}, h-puts' middle at ${mid("h-puts")}`);
+  for (let i = 1; i < parts.length; i++) {
+    if (parts[i]!.top > parts[i - 1]!.bottom + 1) out.push(`broken between ${parts[i - 1]!.bottom} and ${parts[i]!.top}`);
+  }
+  return out;
+}
+
 afterEach(async () => {
   cleanup();
   document.documentElement.style.fontSize = "";
@@ -101,36 +216,200 @@ afterEach(async () => {
   await page.viewport(1280, 900);
 });
 
-describe("nothing is pushed sideways, from a 900px desk to a 2560px one", () => {
-  for (const when of ["in session", "outside the session"] as const) {
-    for (const width of [900, 1280, 2560]) {
-      it(`at ${width}px ${when}, with the inspector shut and open`, async () => {
-        if (when === "outside the session") vi.setSystemTime(SUNDAY);
-        await show(width);
-        expect(document.querySelector<HTMLElement>(".nx")!.dataset.arrangement).toBe("desk");
-        expect(overflowsSideways()).toBe(false);
-        expect(table().scrollWidth).toBeLessThanOrEqual(table().clientWidth);
-        expect(misfits()).toEqual([]);
+type When = "in session" | "outside the session";
+type Inspected = "h-calls" | "h-puts" | "h-ic" | "w-dec18";
 
-        await inspect("h-calls");
-        const insp = document.querySelector<HTMLElement>(".nxd-inspector")!.getBoundingClientRect();
-        // beside the table, not over it
-        expect(insp.left).toBeGreaterThanOrEqual(table().getBoundingClientRect().right);
-        expect(insp.right).toBeLessThanOrEqual(document.documentElement.clientWidth);
-        expect(overflowsSideways()).toBe(false);
-        expect(table().scrollWidth).toBeLessThanOrEqual(table().clientWidth);
-        expect(misfits()).toEqual([]);
-      });
+/** Each measurement below, and the widths and session it was made at before the page was drawn once
+ *  for all of them (each was a test of its own, and each drew the book again). */
+const SIDEWAYS = [900, 1280, 2560];                  // nothing pushed sideways, shut and open on h-calls
+const COLUMNS = [900, 1280, 1440, 2560];             // columns dropped as measured, in session
+const DISTANCE_WHERE_DROPPED = [900, 1024, 1280, 1440]; // the distance in the name, in session
+const PACE: Inspected[] = ["h-calls", "h-puts"];     // the pace explained, at SIDEWAYS, both sessions
+const PAYOFF: Inspected[] = ["h-ic", "w-dec18"];     // the payoff, at SIDEWAYS, in session
+// the burndown and IV chart, at SIDEWAYS, both sessions: the call spread's week, with a day missing
+// its IV; and the 4-leg condor's two days, whose calls end half a point of IV apart, which put their
+// names on top of each other
+const HISTORY: Partial<Record<Inspected, number>> = { "h-calls": 7, "h-ic": 2 };
+
+/** The drawings: per width and session, the book shut (on the first) and then each row inspected
+ *  that any measurement above asks for there. */
+function drawings(): { width: number; when: When; id: Inspected | null; shut: boolean }[] {
+  const out: { width: number; when: When; id: Inspected | null; shut: boolean }[] = [];
+  for (const when of ["in session", "outside the session"] as const) {
+    for (const width of [900, 1024, 1280, 1440, 2560]) {
+      const inSession = when === "in session";
+      const ids = new Set<Inspected>();
+      if (SIDEWAYS.includes(width)) {
+        ids.add("h-calls");
+        for (const id of PACE) ids.add(id);
+        for (const id of Object.keys(HISTORY) as Inspected[]) ids.add(id);
+        if (inSession) for (const id of PAYOFF) ids.add(id);
+      }
+      if (inSession && COLUMNS.includes(width)) ids.add("h-calls");
+      const shutToo = SIDEWAYS.includes(width) || (inSession && DISTANCE_WHERE_DROPPED.includes(width));
+      if (ids.size === 0 && !shutToo) continue;
+      if (ids.size === 0) out.push({ width, when, id: null, shut: true });
+      [...ids].forEach((id, i) => out.push({ width, when, id, shut: i === 0 && shutToo }));
     }
   }
+  return out;
+}
+
+describe("the owner's book, drawn once per width, session and row inspected", () => {
+  for (const { width, when, id, shut } of drawings()) {
+    const inSession = when === "in session";
+    const name = `at ${width}px ${when}, ${shut ? "shut" : ""}${shut && id ? ", then " : ""}${id ? `${id} inspected` : ""}`;
+    it(name, async () => {
+      if (!inSession) vi.setSystemTime(SUNDAY);
+      await show(width);
+      const at = (state: string) => (what: string) => `${width}px ${when}, ${state}: ${what}`;
+
+      if (shut) {
+        const say = at("shut");
+        if (SIDEWAYS.includes(width)) {
+          expect.soft(document.querySelector<HTMLElement>(".nx")!.dataset.arrangement, say("arrangement")).toBe("desk");
+          expect.soft(overflowsSideways(), say("page overflows sideways")).toBe(false);
+          expect.soft(table().scrollWidth, say("table scrolls sideways")).toBeLessThanOrEqual(table().clientWidth);
+          expect.soft(misfits(), say("misfits")).toEqual([]);
+        }
+        if (inSession && COLUMNS.includes(width)) columnsDropped(width, "shut", say);
+        if (inSession && width === 2560) {
+          // every column on a wide desk; the rule's column drawn, so the name cell says no distance:
+          // it is the rule line's
+          expect.soft(shown(), say("every column on a wide desk")).toEqual(ONE_SET);
+          expect.soft(shown(), say("the rule's column")).toContain("alarm");
+          expect.soft(distances().refs, say("distances in the name")).toEqual([]);
+          expect.soft(cellOf("w-dec18", "alarm"), say("w-dec18's rule line")).toMatch(/↑3\.60$/);
+        }
+        if (inSession && DISTANCE_WHERE_DROPPED.includes(width)) {
+          // with the column fitting alone, wherever the rule's column drops the distance is in the name
+          const { refs, faults } = distances();
+          expect.soft(faults, say("distance faults")).toEqual([]);
+          if (shown().includes("alarm")) expect.soft(refs, say("distances where the rule's column is drawn")).toEqual([]);
+          else expect.soft(refs.length, say("rows with a distance in the name")).toBeGreaterThan(2);
+          expect.soft(misfits(), say("misfits")).toEqual([]);
+        }
+        if (inSession && width === 1280) {
+          // the condor's bracket, with the fixture's rules
+          expect.soft(bracketFaults(), say("the condor's bracket")).toEqual([]);
+        }
+      }
+      if (!id) return;
+
+      await inspect(id);
+      // the pace split and the samples are read when a holding is opened: waited for where the pace
+      // or an open history is measured, as the tests these were waited
+      if ((PACE.includes(id) && SIDEWAYS.includes(width)) || (!inSession && HISTORY[id] !== undefined)) await settle();
+      const say = at(`${id} inspected`);
+      const insp = document.querySelector<HTMLElement>(".nxd-inspector")!;
+
+      if (id === "h-calls" && SIDEWAYS.includes(width)) {
+        const box = insp.getBoundingClientRect();
+        // beside the table, not over it
+        expect.soft(box.left, say("inspector's left against the table's right")).toBeGreaterThanOrEqual(table().getBoundingClientRect().right);
+        expect.soft(box.right, say("inspector's right against the window")).toBeLessThanOrEqual(document.documentElement.clientWidth);
+        expect.soft(overflowsSideways(), say("page overflows sideways")).toBe(false);
+        expect.soft(table().scrollWidth, say("table scrolls sideways")).toBeLessThanOrEqual(table().clientWidth);
+        expect.soft(misfits(), say("misfits")).toEqual([]);
+      }
+      if (id === "h-calls" && inSession && COLUMNS.includes(width)) columnsDropped(width, "open", say);
+      if (id === "h-calls" && inSession && width === 900) {
+        expect.soft(shown().length, say("fewer columns on a narrow desk")).toBeLessThan(9);
+        expect.soft(shown()[0], say("the first column")).toBe("name");
+      }
+
+      if (PACE.includes(id) && SIDEWAYS.includes(width)) {
+        // the call spread's split declined with the route's reason and what would cover the gap; the
+        // put spread's split whole — in session and out of it, since the inspector explains the pace
+        // in both (#333)
+        const pace = within(insp).getByRole("region", { name: "the pace explained" });
+        expect.soft(pace.querySelector("[data-split]"), say("the pace's split")).toBeTruthy();
+        expect.soft(pace.getBoundingClientRect().width, say("the pace's width")).toBeGreaterThan(200);
+        expect.soft(outsideOf(insp, ".nx-pace, .nx-pace *"), say("the pace past the inspector")).toEqual([]);
+        expect.soft(insp.scrollWidth, say("inspector scrolls sideways")).toBeLessThanOrEqual(insp.clientWidth);
+        expect.soft(overflowsSideways(), say("page overflows sideways")).toBe(false);
+        expect.soft(misfits(), say("misfits")).toEqual([]);
+      }
+
+      if (PAYOFF.includes(id) && inSession && SIDEWAYS.includes(width)) {
+        // its chart is drawn at the inspector's measured width: every piece of it inside the
+        // inspector's own box, and the inspector scrolling nothing sideways (#291)
+        const svg = insp.querySelector<SVGSVGElement>(".nx-payoff svg");
+        // worth nothing unless the chart is there to be measured, at a usable size
+        expect(svg, say("the payoff chart")).toBeTruthy();
+        expect.soft(svg!.getBoundingClientRect().width, say("the payoff's width")).toBeGreaterThan(200);
+        expect.soft(insp.querySelector("[data-marker='spx']"), say("the payoff's SPX marker")).toBeTruthy();
+        expect.soft(outsideOf(insp, ".nx-payoff, .nx-payoff *"), say("the payoff past the inspector")).toEqual([]);
+        expect.soft(clippedLabels(svg!), say("the payoff's labels clipped")).toEqual([]);
+        expect.soft(insp.scrollWidth, say("inspector scrolls sideways")).toBeLessThanOrEqual(insp.clientWidth);
+        expect.soft(overflowsSideways(), say("page overflows sideways")).toBe(false);
+        expect.soft(misfits(), say("misfits")).toEqual([]);
+        if (width === 900 && id === "h-ic") {
+          // its text its own size in the narrowest inspector, rather than shrunk to fit
+          const label = insp.querySelector<SVGTextElement>("[data-breakeven-label]")!;
+          expect.soft(label.getBoundingClientRect().height, say("the breakeven label's height")).toBeGreaterThanOrEqual(10);
+        }
+      }
+
+      // LAST, because in session it opens the history, which every measurement above was made without
+      const days = HISTORY[id];
+      if (days !== undefined && SIDEWAYS.includes(width)) {
+        // the session decides whether the section starts open (#372)
+        const toggle = within(insp).getByRole("button", { name: "History" });
+        expect.soft(toggle.getAttribute("aria-expanded"), say("history starts")).toBe(inSession ? "false" : "true");
+        if (inSession) {
+          await userEvent.click(toggle);
+          await settle();
+        }
+        const charts = [...insp.querySelectorAll<SVGSVGElement>(".nx-hist svg")];
+        // worth nothing unless every chart is there to be measured, at a usable size: the burndown and
+        // the IV chart
+        expect(charts, say("the history's charts")).toHaveLength(2);
+        charts.forEach((svg, i) => {
+          expect.soft(svg.getBoundingClientRect().width, say(`history chart ${i}'s width`)).toBeGreaterThan(200);
+          expect.soft(clippedLabels(svg), say(`history chart ${i}'s labels clipped`)).toEqual([]);
+          expect.soft(overlapping(svg), say(`history chart ${i}'s labels overlapping`)).toEqual([]);
+        });
+        expect.soft(insp.querySelectorAll("[data-sample]"), say("days drawn")).toHaveLength(days);
+        expect.soft(outsideOf(insp, ".nx-hist, .nx-hist *", "nx-hist-hit"), say("the history past the inspector")).toEqual([]);
+        expect.soft(insp.scrollWidth, say("inspector scrolls sideways, history open")).toBeLessThanOrEqual(insp.clientWidth);
+        expect.soft(overflowsSideways(), say("page overflows sideways, history open")).toBe(false);
+        expect.soft(misfits(), say("misfits, history open")).toEqual([]);
+        // beside the table, never over it, its history open
+        const box = insp.getBoundingClientRect();
+        expect.soft(box.left, say("inspector's left against the table's right, history open")).toBeGreaterThanOrEqual(table().getBoundingClientRect().right);
+        expect.soft(box.right, say("inspector's right against the window, history open")).toBeLessThanOrEqual(document.documentElement.clientWidth);
+      }
+    });
+  }
 });
+
+/** Columns dropped as measured (ADR 0008): the survival order's first n, drawn in the one set's
+ *  order, exactly what this width draws, and the h-calls value cell whole. */
+function columnsDropped(width: number, state: "shut" | "open", say: (what: string) => string): void {
+  const drawn = shown();
+  // the survival order's first n, drawn in the one set's order: nothing skipped for a narrower one
+  const kept = SURVIVAL.slice(0, drawn.length - 1);
+  expect.soft(drawn, say(`columns in the survival order: ${widths()}`)).toEqual(ONE_SET.filter((k) => k === "name" || kept.includes(k)));
+  expect.soft(drawn, say(`columns drawn: ${widths()}`)).toEqual(DRAWN[width]![state]);
+  expect.soft(misfits(), say(`misfits: ${widths()}`)).toEqual([]);
+  expect.soft(overflowsSideways(), say("page overflows sideways")).toBe(false);
+  // the gap signed beside the cost, both in words to a pointer and, in place of the sign, to a
+  // reader (#379, 2026-11-16) — and none of it clipped
+  const value = rowOf("h-calls").querySelector<HTMLElement>('[data-col="value"]')!;
+  const drawnValue = value.querySelector<HTMLElement>(".nxd-v")!;
+  expect.soft(drawnValue.textContent, say("h-calls' value")).toBe("4.40 +0.47");
+  expect.soft(drawnValue.title, say("h-calls' value to a pointer")).toBe("cost to close 4.40, pace gap behind by 0.47");
+  expect.soft(value.querySelector(".sr-only")!.textContent, say("h-calls' value to a reader")).toBe("cost to close 4.40, pace gap behind by 0.47");
+  expect.soft(drawnValue.scrollWidth, say("h-calls' value cut")).toBeLessThanOrEqual(drawnValue.clientWidth + 0.5);
+  expect.soft(drawnValue.getBoundingClientRect().right, say("h-calls' value past its cell")).toBeLessThanOrEqual(value.getBoundingClientRect().right + 0.5);
+  expect.soft(rowOf("h-calls").querySelector('[data-col="pace_gap"]'), say("a pace gap column")).toBeNull();
+  expect.soft(table().scrollWidth, say("table scrolls sideways")).toBeLessThanOrEqual(table().clientWidth);
+}
 
 /** A holding's Level chip says, outside the session, when the holding was valued (#354), so it is
  *  longer there: every holding at a Level — the longest, "manage-by · as valued at 00:59 SGT", among them —
  *  and the table still fits, the chip drawn whole inside its cell, and in the inspector too. */
-/** A Sunday, 12:00 ET: outside the session, at an hour that would be in it on a weekday. */
-const SUNDAY = new Date("2026-11-15T17:00:00Z");
-
 describe("a Level's chip outside the session, with its valuation's time, fits", () => {
   const levelled = scheduled.map((h) => ({
     ...h, fetched_at: "2026-11-16 00:59:05+08:00",
@@ -224,165 +503,7 @@ describe("the market-closed line fits", () => {
   });
 });
 
-describe("the pace explained fits in the inspector (#333)", () => {
-  /** Anything in the section drawn past the inspector's own box. */
-  function outside(insp: HTMLElement): string[] {
-    const box = insp.getBoundingClientRect();
-    return [...insp.querySelectorAll<Element>(".nx-pace, .nx-pace *")]
-      .filter((el) => el.getClientRects().length > 0)
-      .filter((el) => {
-        const r = el.getBoundingClientRect();
-        return r.left < box.left - 0.5 || r.right > box.right + 0.5;
-      })
-      .map((el) => `${el.tagName.toLowerCase()} ${el.getAttribute("class") ?? ""} ${el.textContent?.slice(0, 20)}`);
-  }
-
-  // the call spread's split declined with the route's reason and what would cover the gap; the put
-  // spread's split whole — in session and out of it, since the inspector explains the pace in both
-  for (const when of ["in session", "outside the session"] as const) for (const width of [900, 1280, 2560]) {
-    for (const id of ["h-calls", "h-puts"]) {
-      it(`${id}'s at ${width}px ${when}`, async () => {
-        if (when === "outside the session") vi.setSystemTime(SUNDAY);
-        await show(width);
-        await inspect(id);
-        const insp = document.querySelector<HTMLElement>(".nxd-inspector")!;
-        const pace = within(insp).getByRole("region", { name: "the pace explained" });
-        await settle();
-        expect(pace.querySelector("[data-split]")).toBeTruthy();
-        expect(pace.getBoundingClientRect().width).toBeGreaterThan(200);
-        expect(outside(insp)).toEqual([]);
-        expect(insp.scrollWidth).toBeLessThanOrEqual(insp.clientWidth);
-        expect(overflowsSideways()).toBe(false);
-        expect(misfits()).toEqual([]);
-      });
-    }
-  }
-});
-
-describe("the payoff at expiry fits in the inspector (#291)", () => {
-  /** Its chart is drawn at the inspector's measured width: every piece of it inside the inspector's
-   *  own box, and the inspector scrolling nothing sideways, from the narrowest desk to a wide one. */
-  function outside(insp: HTMLElement): string[] {
-    const box = insp.getBoundingClientRect();
-    return [...insp.querySelectorAll<Element>(".nx-payoff, .nx-payoff *")]
-      .filter((el) => el.getClientRects().length > 0)
-      .filter((el) => {
-        const r = el.getBoundingClientRect();
-        return r.left < box.left - 0.5 || r.right > box.right + 0.5;
-      })
-      .map((el) => `${el.tagName.toLowerCase()} ${el.getAttribute("class") ?? ""} ${el.textContent?.slice(0, 20)}`);
-  }
-
-  /** Every label drawn past the chart's own edge, where the SVG clips it: inside the inspector
-   *  and still cut, which the box test above cannot see. */
-  function clipped(svg: SVGSVGElement): string[] {
-    const box = svg.getBoundingClientRect();
-    return [...svg.querySelectorAll("text")]
-      .filter((t) => {
-        const r = t.getBoundingClientRect();
-        return r.left < box.left - 0.5 || r.right > box.right + 0.5 || r.top < box.top - 0.5 || r.bottom > box.bottom + 0.5;
-      })
-      .map((t) => t.textContent ?? "");
-  }
-
-  for (const width of [900, 1280, 2560]) {
-    for (const [id, what] of [["h-ic", "a held condor"], ["w-dec18", "a watched spread"]] as const) {
-      it(`${what}'s, at ${width}px`, async () => {
-        await show(width);
-        await inspect(id);
-        const insp = document.querySelector<HTMLElement>(".nxd-inspector")!;
-        const svg = insp.querySelector<SVGSVGElement>(".nx-payoff svg");
-        // worth nothing unless the chart is there to be measured, at a usable size
-        expect(svg).toBeTruthy();
-        expect(svg!.getBoundingClientRect().width).toBeGreaterThan(200);
-        expect(insp.querySelector("[data-marker='spx']")).toBeTruthy();
-        expect(outside(insp)).toEqual([]);
-        expect(clipped(svg!)).toEqual([]);
-        expect(insp.scrollWidth).toBeLessThanOrEqual(insp.clientWidth);
-        expect(overflowsSideways()).toBe(false);
-        expect(misfits()).toEqual([]);
-      });
-    }
-  }
-
-  it("keeps its text its own size in the narrowest inspector, rather than shrinking it to fit", async () => {
-    await show(900);
-    await inspect("h-ic");
-    const label = document.querySelector<SVGTextElement>(".nxd-inspector [data-breakeven-label]")!;
-    expect(label.getBoundingClientRect().height).toBeGreaterThanOrEqual(10);
-  });
-});
-
-describe("the burndown and the IV chart fit in the inspector: open outside the session, opened in it (#372)", () => {
-  /** Each chart drawn at the inspector's measured width: every piece inside the inspector's box,
-   *  no label cut by its own SVG, nothing scrolling sideways — and the line under the burndown
-   *  saying why a day is not the close when the pointer rests on it. */
-  function outside(insp: HTMLElement): string[] {
-    const box = insp.getBoundingClientRect();
-    return [...insp.querySelectorAll<Element>(".nx-hist, .nx-hist *")]
-      .filter((el) => el.getClientRects().length > 0 && !el.classList.contains("nx-hist-hit"))
-      .filter((el) => {
-        const r = el.getBoundingClientRect();
-        return r.left < box.left - 0.5 || r.right > box.right + 0.5;
-      })
-      .map((el) => `${el.tagName.toLowerCase()} ${el.getAttribute("class") ?? ""} ${el.textContent?.slice(0, 20)}`);
-  }
-  function clipped(svg: SVGSVGElement): string[] {
-    const box = svg.getBoundingClientRect();
-    return [...svg.querySelectorAll("text")]
-      .filter((t) => {
-        const r = t.getBoundingClientRect();
-        return r.left < box.left - 0.5 || r.right > box.right + 0.5 || r.top < box.top - 0.5 || r.bottom > box.bottom + 0.5;
-      })
-      .map((t) => t.textContent ?? "");
-  }
-  /** Labels drawn over one another, which a box test cannot see either. */
-  function overlapping(svg: SVGSVGElement): string[] {
-    const boxes = [...svg.querySelectorAll("text")].filter((t) => t.textContent)
-      .map((t) => [t.textContent!, t.getBoundingClientRect()] as const);
-    const out: string[] = [];
-    boxes.forEach(([a, r], i) => boxes.slice(i + 1).forEach(([b, q]) => {
-      if (r.left < q.right - 1 && q.left < r.right - 1 && r.top < q.bottom - 1 && q.top < r.bottom - 1) out.push(`${a} / ${b}`);
-    }));
-    return out;
-  }
-
-  // the call spread's week, with a day missing its IV; and the 4-leg condor's two days, whose
-  // calls end half a point of IV apart, which put their names on top of each other
-  // the session decides whether the section starts open (#372)
-  const cases = [["h-calls", 7], ["h-ic", 2]] as const;
-  const whens = ["outside the session", "in session"] as const;
-  for (const when of whens) for (const width of [900, 1280, 2560]) for (const [id, days] of cases) {
-    it(`${id}'s at ${width}px ${when}`, async () => {
-      if (when === "outside the session") vi.setSystemTime(SUNDAY);
-      await show(width);
-      await inspect(id);
-      const insp = document.querySelector<HTMLElement>(".nxd-inspector")!;
-      const toggle = within(insp).getByRole("button", { name: "History" });
-      expect(toggle.getAttribute("aria-expanded")).toBe(when === "in session" ? "false" : "true");
-      if (when === "in session") await userEvent.click(toggle);
-      await settle();
-      const charts = [...insp.querySelectorAll<SVGSVGElement>(".nx-hist svg")];
-      // worth nothing unless every chart is there to be measured, at a usable size: the burndown and
-      // the IV chart
-      expect(charts).toHaveLength(2);
-      for (const svg of charts) {
-        expect(svg.getBoundingClientRect().width).toBeGreaterThan(200);
-        expect(clipped(svg)).toEqual([]);
-        expect(overlapping(svg)).toEqual([]);
-      }
-      expect(insp.querySelectorAll("[data-sample]")).toHaveLength(days);
-      expect(outside(insp)).toEqual([]);
-      expect(insp.scrollWidth).toBeLessThanOrEqual(insp.clientWidth);
-      expect(overflowsSideways()).toBe(false);
-      expect(misfits()).toEqual([]);
-      // beside the table, never over it, its history open
-      const box = insp.getBoundingClientRect();
-      expect(box.left).toBeGreaterThanOrEqual(table().getBoundingClientRect().right);
-      expect(box.right).toBeLessThanOrEqual(document.documentElement.clientWidth);
-    });
-  }
-
+describe("the burndown and the IV chart in the inspector (#372)", () => {
   it("says why a day is not the close when the pointer rests on it", async () => {
     vi.setSystemTime(SUNDAY);
     await show(1280);
@@ -438,72 +559,6 @@ describe("the burndown and the IV chart fit in the inspector: open outside the s
 });
 
 describe("columns are dropped as measured (ADR 0008)", () => {
-  /** The one set (#372), in the order drawn, and the order it survives narrowing in. */
-  const ONE_SET = ["name", "legs", "value", "pnl", "captured", "delta", "strip", "dte", "manage", "alarm"];
-  const SURVIVAL = ["value", "pnl", "delta", "dte", "manage", "strip", "captured", "legs", "alarm"];
-
-  /** Each drawn column's measured width, for a failure to say. */
-  const widths = () => [...document.querySelectorAll<HTMLElement>(".nxd-head [data-col]")]
-    .map((c) => `${c.dataset.col} ${Math.round(c.getBoundingClientRect().width)}px`).join(", ");
-
-  // what each width draws, measured in this engine with the owner's book, in session: one set at
-  // every hour (#372)
-  const DRAWN: Record<number, { shut: string[]; open: string[] }> = {
-    // the pace gap drawn in the value column (2026-11-16), where it had a column of its own: one
-    // field of 91px where the two took 50 and 75, which leaves manage-by room at 900 open
-    // where the rule's column drops, the name cell draws each rule's arrowed distance (the owner,
-    // 2026-11-17), and makes room for it: the strip gives way at 900 shut and 1280 open, and
-    // manage-by at 900 open
-    900: {
-      shut: ["name", "value", "pnl", "delta", "dte", "manage"],
-      open: ["name", "value", "pnl", "delta", "dte"],
-    },
-    1280: {
-      shut: ["name", "legs", "value", "pnl", "captured", "delta", "strip", "dte", "manage"],
-      open: ["name", "value", "pnl", "delta", "dte", "manage"],
-    },
-    // the owner's desk (review of #415)
-    1440: { shut: ["name", "legs", "value", "pnl", "captured", "delta", "strip", "dte", "manage"],
-      open: ["name", "value", "pnl", "captured", "delta", "strip", "dte", "manage"] },
-    2560: { shut: ONE_SET, open: ONE_SET },
-  };
-  for (const width of [900, 1280, 1440, 2560]) {
-    it(`at ${width}px, drops in the survival order, with the inspector shut and open`, async () => {
-      await show(width);
-      for (const state of ["shut", "open"] as const) {
-        if (state === "open") await inspect("h-calls");
-        const drawn = shown();
-        // the survival order's first n, drawn in the one set's order: nothing skipped for a narrower one
-        const kept = SURVIVAL.slice(0, drawn.length - 1);
-        expect(drawn, `${state}: ${widths()}`).toEqual(ONE_SET.filter((k) => k === "name" || kept.includes(k)));
-        expect(drawn, `${state}: ${widths()}`).toEqual(DRAWN[width]![state]);
-        expect(misfits(), `${state}: ${widths()}`).toEqual([]);
-        expect(overflowsSideways()).toBe(false);
-        // the gap signed beside the cost, both in words to a pointer and, in place of the sign, to a
-        // reader (#379, 2026-11-16) — and none of it clipped
-        const value = rowOf("h-calls").querySelector<HTMLElement>('[data-col="value"]')!;
-        const drawnValue = value.querySelector<HTMLElement>(".nxd-v")!;
-        expect(drawnValue.textContent).toBe("4.40 +0.47");
-        expect(drawnValue.title).toBe("cost to close 4.40, pace gap behind by 0.47");
-        expect(value.querySelector(".sr-only")!.textContent).toBe("cost to close 4.40, pace gap behind by 0.47");
-        expect(drawnValue.scrollWidth).toBeLessThanOrEqual(drawnValue.clientWidth + 0.5);
-        expect(drawnValue.getBoundingClientRect().right).toBeLessThanOrEqual(value.getBoundingClientRect().right + 0.5);
-        expect(rowOf("h-calls").querySelector('[data-col="pace_gap"]')).toBeNull();
-        expect(table().scrollWidth).toBeLessThanOrEqual(table().clientWidth);
-      }
-    });
-  }
-
-  it("draws every column on a wide desk and fewer on a narrow one", async () => {
-    await show(2560);
-    expect(shown()).toEqual(ONE_SET);
-    cleanup();
-    await show(900);
-    await inspect("h-calls");
-    expect(shown().length).toBeLessThan(9);
-    expect(shown()[0]).toBe("name");
-  });
-
   it("only ever gains columns as the window widens, never trades one for another", async () => {
     await show(900);
     await inspect("w-dec18");
@@ -530,24 +585,6 @@ describe("columns are dropped as measured (ADR 0008)", () => {
     expect(misfits()).toEqual([]);
   });
 
-  /** Every rule row's arrowed distance in its name cell, and anything wrong with how it is drawn. */
-  function distances(): { refs: string[]; faults: string[] } {
-    const refs: string[] = [], faults: string[] = [];
-    for (const row of document.querySelectorAll<HTMLElement>(".nxd-row[data-kind='rule']")) {
-      const d = row.querySelector<HTMLElement>('[data-col="name"] [data-distance]');
-      if (!d) continue;
-      refs.push(row.dataset.ref!);
-      const shownText = d.querySelector("[aria-hidden='true']")!.textContent!;
-      if (!/^(↑|↓)\d|^(▲|▼) (at|past \d)/.test(shownText)) faults.push(`${row.dataset.ref} draws "${shownText}"`);
-      if (!/^ rule .+ — /.test(d.querySelector(".sr-only")!.textContent!)) faults.push(`${row.dataset.ref} says no rule to a reader`);
-      // drawn whole: inside its cell, and the cell inside the table
-      const cell = d.closest<HTMLElement>("[data-col]")!.getBoundingClientRect(), r = d.getBoundingClientRect();
-      if (r.right > cell.right + 0.5 || r.left < cell.left - 0.5) faults.push(`${row.dataset.ref} distance past its cell`);
-      if (r.width < 4) faults.push(`${row.dataset.ref} distance squeezed to ${r.width}px`);
-    }
-    return { refs, faults };
-  }
-
   // the owner, 2026-11-17: where the rule's column drops, the row says its distance — the short text
   // its rule line draws — in the name cell, where a fill bar fell back before; no bar anywhere
   for (const width of [900, 1024, 1280, 1440]) {
@@ -567,26 +604,6 @@ describe("columns are dropped as measured (ADR 0008)", () => {
       });
     }
   }
-
-  it("at 2560px, where the rule's column is drawn, the name cell says no distance: it is the rule line's", async () => {
-    await show(2560);
-    expect(shown()).toContain("alarm");
-    expect(distances().refs).toEqual([]);
-    expect(cellOf("w-dec18", "alarm")).toMatch(/↑3\.60$/);
-  });
-
-  it("at 900px with the column fitting alone, wherever the rule's column drops the distance is in the name", async () => {
-    for (const width of [900, 1024, 1280, 1440]) {
-      await page.viewport(width, 900);
-      cleanup();
-      await show(width);
-      const { refs, faults } = distances();
-      expect(faults, `${width}px`).toEqual([]);
-      if (shown().includes("alarm")) expect(refs, `${width}px`).toEqual([]);
-      else expect(refs.length, `${width}px`).toBeGreaterThan(2);
-      expect(misfits(), `${width}px`).toEqual([]);
-    }
-  });
 });
 
 describe("the header row", () => {
@@ -618,19 +635,11 @@ describe("the bracket and the attention colours, as drawn", () => {
     legRule("r-put-leg", "h-puts", "US.SPXW261218P6400000", "PUT"),
   ];
 
-  for (const [what, extra] of [["with the fixture's rules", []], ["with rules under both spreads", underBoth]] as const) {
-    it(`joins exactly the condor's two holding rows, ${what}`, async () => {
-      await show(1280, [...extra]);
-      const parts = [...document.querySelectorAll<HTMLElement>(".nxd-bracket")]
-        .map((b) => b.getBoundingClientRect()).sort((a, b) => a.top - b.top);
-      expect(parts.length).toBeGreaterThan(0);
-      const mid = (id: string) => { const r = rowOf(id).getBoundingClientRect(); return r.top + r.height / 2; };
-      expect(Math.abs(parts[0]!.top - mid("h-calls"))).toBeLessThan(2);
-      expect(Math.abs(parts[parts.length - 1]!.bottom - mid("h-puts"))).toBeLessThan(2);
-      // one unbroken line, whatever rows lie between
-      for (let i = 1; i < parts.length; i++) expect(parts[i]!.top).toBeLessThanOrEqual(parts[i - 1]!.bottom + 1);
-    });
-  }
+  // with the fixture's rules, measured on the owner's book drawn once at 1280px in session, above
+  it("joins exactly the condor's two holding rows, with rules under both spreads", async () => {
+    await show(1280, underBoth);
+    expect(bracketFaults()).toEqual([]);
+  });
 
   it("recolours only the fired entry row when entries are set to look like risk", async () => {
     // r-calls rings on its holding's row, which draws it (2026-11-17)
