@@ -7,10 +7,11 @@
  *  asks the live API and never reads the live tree's backups.
  *
  *  Four runs: the fixture as it is, where every check passes, and three broken fixtures, where
- *  exactly the checks that guard what was broken fail and the tool exits non-zero. Each broken one
- *  carries every fault of a kind at once — what the server says, what the page does in itself, and
- *  a write the page sends, kept apart because it makes console errors of its own — so each check is
- *  shown failing, though no longer with no other fault beside it: a run opens Chromium for five
+ *  exactly the checks that guard what was broken fail and the tool exits non-zero. One carries the
+ *  three server faults (a failed last sweep, a wrong golden stamp, an asset without immutable), one
+ *  the page's console error and overflow, and one a write the page sends, kept apart because it
+ *  makes console errors of its own. So each check is shown failing, though no longer with no other
+ *  fault beside it: a run opens Chromium for five
  *  pages and waits six seconds on each account page, and seven of them were most of `test-tools`.
  *  Run three at a time. */
 import { spawn } from "node:child_process";

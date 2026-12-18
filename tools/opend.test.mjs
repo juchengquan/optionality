@@ -223,6 +223,8 @@ describe.skipIf(!darwin)("opend.sh ensure, against a fake OpenD", () => {
     const tick = () => run("ensure", { OPEND_RESTART_AFTER: "0", FAKE_OPEND_MODE: "prompt", FAKE_OPEND_PORTS: "", ...PROMPT_START });
     expect(tick().out).toMatch(/restarting it, once/);
     expect(starts()).toBe(2);
+    // the restarted fake ready and visible, so the ticks below cannot miss it between its execs
+    await settle(() => readied().length === 2 && fakes().length === 1);
     const later = [tick(), tick(), tick()];
     expect(starts()).toBe(2);
     expect(later.map((r) => r.status)).toEqual([2, 2, 2]);

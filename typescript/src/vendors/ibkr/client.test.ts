@@ -413,7 +413,8 @@ describe("the conid, resolved once", () => {
 
 describe("a gateway that will not answer", () => {
   // Each of these waits out the deadline on a contract nobody answers, so the deadline is short:
-  // still above the quiet window (250ms) by enough that a contract that DOES answer settles first.
+  // long enough for the fake's lookup and figures to arrive over localhost for a contract that DOES
+  // answer (these tests hold at 100ms), and no longer.
   const SILENCE_MS = 600;
 
   it("throws when it cannot be reached at all", async () => {
