@@ -4,7 +4,7 @@
 	launchd-ui-install launchd-ui-restart launchd-ui-uninstall ui-logs \
 	backup restore launchd-backup-install launchd-backup-uninstall backup-logs rotate-logs \
 	launchd-opend-install launchd-opend-uninstall opend-logs check-opend opend-sync \
-	test-tools playwright-chromium py-cut py-tag ibkr-fake-gateway check-py-backend check-workspace-links check-js
+	test-tools playwright-chromium py-cut py-tag ibkr-fake-gateway check-py-backend check-workspace-links check-js test-ui-layout-if-page-changed
 
 API_LABEL = com.optionality.api
 API_PLIST = $(HOME)/Library/LaunchAgents/$(API_LABEL).plist
@@ -159,8 +159,9 @@ check: lint
 # The JavaScript lane of `make check`, in order: the installs' link check, the types, that every
 # module loads, the generated corpora, then the suites — test-tools (after `playwright-chromium`, its
 # prerequisite), the library's, the API's, both UI suites — and check-ui last, because it rebuilds
-# the bundle.
-check-js: check-workspace-links typecheck check-api check-cases check-scenarios test-tools test-lib test-api test-ui check-ui check-opend
+# the bundle. The browser suite runs only where the page could have changed
+# (`test-ui-layout-if-page-changed`, below); the jsdom suite always.
+check-js: check-workspace-links typecheck check-api check-cases check-scenarios test-tools test-lib test-api test-ui-fast test-ui-layout-if-page-changed check-ui check-opend
 
 # The TypeScript API, which is what "the API" has meant since phase 9 (ADR 0009) — this ran uvicorn,
 # so the documented way to "run the API locally" started the retired implementation instead.
@@ -205,6 +206,22 @@ test-ui-fast:
 # Nothing here touches the deploy path — ADR 0006 keeps node off that entirely.
 test-ui-layout: playwright-chromium
 	bun run --cwd frontend test:browser
+
+# The browser suite, in `make check`, only when the branch could have moved the page (the owner's
+# rule, 2026-12-18): a backend, Python, tools or docs change cannot move its layout, and the suite is
+# the check's slowest. tools/page-changed.mjs decides, from the branch's difference with its
+# merge-base on origin/main plus the working tree: anything under frontend/, the installs, the
+# vitest/Vite/Playwright configs, ANY change to this Makefile (no line reliably scopes the
+# suite's target), and the three files outside frontend/ the page reaches. It runs in full on main
+# itself — so the check after every merge runs it — with FULL=1, and on any doubt (no origin/main, a
+# shallow clone, a detached HEAD); and on anything the script prints but `skip:`, a crash included.
+# A skip says so in one line. `make test-ui-layout` and `make test-ui` always run it.
+test-ui-layout-if-page-changed:
+	@verdict=$$(FULL="$(FULL)" node tools/page-changed.mjs) || verdict="run: tools/page-changed.mjs failed"; \
+	case "$$verdict" in \
+		skip:*) echo "skipped the browser suite (test-ui-layout): $${verdict#skip: } — FULL=1 runs it";; \
+		*) echo "browser suite: $${verdict#run: }"; $(MAKE) --no-print-directory test-ui-layout;; \
+	esac
 
 # Playwright's Chromium, for every suite that opens one: the layout suite above and
 # tools/first-load.test.mjs (#483), which `test-tools` runs BEFORE test-ui — so after a Playwright
