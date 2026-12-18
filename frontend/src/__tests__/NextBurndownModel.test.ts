@@ -130,7 +130,8 @@ describe("the value axis", () => {
     const axis = valueAxis(debit, held);
     expect(axis.ticks).toEqual([-0.5, 0, 0.5, 1, 1.5]);
     expect(axis.labels).toEqual(["−0.5", "0", "0.5", "1", "1.5"]);
-    expect(axis.L).toBe(Math.ceil(4 * 6.6) + 10);
+    // the gutter fits "−0.5", the widest label: 4 characters at 6.6px, ceiled, plus 10
+    expect(axis.L).toBe(37);
   });
 });
 
