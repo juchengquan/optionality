@@ -204,8 +204,9 @@ test-ui-fast:
 
 # NOTE: the first run downloads a headless Chromium (~95MB) into ~/Library/Caches.
 # Nothing here touches the deploy path — ADR 0006 keeps node off that entirely.
+UI_LAYOUT = bun run --cwd frontend test:browser
 test-ui-layout: playwright-chromium
-	bun run --cwd frontend test:browser
+	$(UI_LAYOUT)
 
 # The browser suite, in `make check`, only when the branch could have moved the page (the owner's
 # rule, 2026-12-18): a backend, Python, tools or docs change cannot move its layout, and the suite is
@@ -215,12 +216,14 @@ test-ui-layout: playwright-chromium
 # suite's target), and the three files outside frontend/ the page reaches. It runs in full on main
 # itself — so the check after every merge runs it — with FULL=1, and on any doubt (no origin/main, a
 # shallow clone, a detached HEAD); and on anything the script prints but `skip:`, a crash included.
-# A skip says so in one line. `make test-ui-layout` and `make test-ui` always run it.
-test-ui-layout-if-page-changed:
+# A skip says so in one line. `make test-ui-layout` and `make test-ui` always run it. Its recipe is
+# `test-ui-layout`'s own (`UI_LAYOUT`), with Chromium a prerequisite here, so in `make check` it is
+# installed once, by whichever target asks first, rather than again by a second make.
+test-ui-layout-if-page-changed: playwright-chromium
 	@verdict=$$(FULL="$(FULL)" node tools/page-changed.mjs) || verdict="run: tools/page-changed.mjs failed"; \
 	case "$$verdict" in \
 		skip:*) echo "skipped the browser suite (test-ui-layout): $${verdict#skip: } — FULL=1 runs it";; \
-		*) echo "browser suite: $${verdict#run: }"; $(MAKE) --no-print-directory test-ui-layout;; \
+		*) echo "browser suite: $${verdict#run: }"; $(UI_LAYOUT);; \
 	esac
 
 # Playwright's Chromium, for every suite that opens one: the layout suite above and

@@ -126,8 +126,13 @@ describe("the working tree counts", () => {
 });
 
 describe("runs in full on doubt or when asked", () => {
-  it("on main itself: HEAD is origin/main", () => {
+  it("on main itself", () => {
     git(["checkout", "-q", "main"]);
+    expect(decide()).toEqual({ run: true, reason: "on main" });
+  });
+
+  it("on any branch whose HEAD is origin/main", () => {
+    write("backend/src/main.ts", "dirty\n");
     expect(decide()).toEqual({ run: true, reason: "on origin/main" });
   });
 
@@ -135,6 +140,12 @@ describe("runs in full on doubt or when asked", () => {
     git(["checkout", "-q", "main"]);
     write("backend/src/main.ts", "dirty\n");
     expect(decide().run).toBe(true);
+  });
+
+  it("on a local main ahead of origin/main, with a backend-only commit not yet pushed", () => {
+    git(["checkout", "-q", "main"]);
+    commit("backend/src/main.ts", "unpushed\n");
+    expect(decide()).toEqual({ run: true, reason: "on main" });
   });
 
   it("with no commits beyond the merge-base (a branch behind main)", () => {

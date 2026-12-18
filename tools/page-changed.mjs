@@ -3,7 +3,8 @@
  *  The browser suite measures the page's layout in Chromium, and is the slowest thing in the check.
  *  A branch that changed only the backends, the Python, the tools or the docs cannot move that
  *  layout, so it is skipped there — and runs on everything that can: the frontend, the installs, the
- *  suite's own configs and the Makefile. Every doubt comes out as RUN: on main itself (so the check
+ *  suite's own configs and the Makefile. Every doubt comes out as RUN: on main itself — the branch
+ *  named main, even ahead of origin/main, or HEAD at origin/main — (so the check
  *  after each merge runs it in full), with FULL set, and wherever the difference cannot be computed —
  *  no origin/main, a shallow clone, a detached HEAD, not a repository at all.
  *
@@ -50,7 +51,10 @@ export function pageChanged({ cwd = process.cwd(), env = process.env } = {}) {
   if (line("rev-parse", "--is-shallow-repository") !== "false") return run("a shallow clone");
   const head = line("rev-parse", "--verify", "--quiet", "HEAD^{commit}");
   if (!head) return run("no HEAD");
-  if (line("symbolic-ref", "--quiet", "HEAD") === null) return run("a detached HEAD");
+  const branch = line("symbolic-ref", "--quiet", "--short", "HEAD");
+  if (branch === null) return run("a detached HEAD");
+  // main itself, whatever origin/main says: a local main ahead of it is still main
+  if (branch === "main") return run("on main");
   const main = line("rev-parse", "--verify", "--quiet", "refs/remotes/origin/main^{commit}");
   if (!main) return run("no origin/main to compare with");
   if (head === main) return run("on origin/main");
