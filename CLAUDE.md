@@ -68,6 +68,23 @@ through `typescript/package.json`'s `exports`. The library imports nothing from 
   alone is only the Python (every golden case, reproduced exactly, then `python-backend/`'s suite
   but its three lines, which only `check-py-backend` runs, so `make check` runs each once), each
   run listing its 20 slowest tests (`--durations=20`).
+  **The one written exception: the browser suite runs only where the page could have changed**
+  (the owner, 2026-12-18). In `check-js` "both UI suites" is the jsdom suite always and
+  `test-ui-layout-if-page-changed`, which runs `test-ui-layout` when `tools/page-changed.mjs` finds
+  a page file in the branch's difference from its merge-base with `origin/main`, the working tree
+  included (staged, unstaged, untracked): anything under `frontend/`, the root `package.json`,
+  `bun.lock`, `bunfig.toml`, any vitest, Vite or Playwright config, ANY change to the `Makefile` (no
+  line reliably scopes the suite's target), and the three files outside `frontend/` the page reaches:
+  `backend/src/schemas/sources.ts` (its one runtime import from the backend), `backend/package.json`
+  (whose `exports` resolve it) and `tsconfig.base.json`. A backend, Python, tools or docs change
+  cannot move the page's layout, and this suite is the check's slowest. It still runs in full on
+  every frontend change, on main itself (HEAD at `origin/main`, or no commits beyond it — so the
+  check after each merge runs it), with `FULL=1` (`make check FULL=1`), and on any doubt: no
+  `origin/main`, a shallow clone, a detached HEAD, the script failing. A skip prints one line saying
+  so and since which merge-base; `make test-ui-layout` and `make test-ui` always run it. Nothing
+  else relies on the check running it: `make deploy` and `deploy-verify` run no `make check`,
+  `py-release.mjs`' `make check` runs it in full at `py-tag` (on main), and the merge check runs at a
+  detached merge commit.
   `make lint` is ruff over both Python packages (`check`, and `format --check`: `make format` is
   what fixes it) plus the scripts its rule names — `check-boundaries`, `check-test-support`,
   `check-seams` (the seams in its `SEAMS` table: the backend's `vendors/` and the library's,
