@@ -3,8 +3,8 @@
  *  session, out of it, and out of it with SPX the last close's level — each state walked ONCE, and
  *  every guard applied to every place the walk reads:
  *
- *  - no figure signed with a hyphen-minus (`testing/hyphens.ts`): text and every title and
- *    aria-label alike (`saidBy`). Copy as text is NOT walked: it writes a figure's minus as the
+ *  - no figure signed with a hyphen-minus (`testing/hyphens.ts`): each text node, title and
+ *    aria-label on its own (#510). Copy as text is NOT walked: it writes a figure's minus as the
  *    hyphen on purpose (the owner, 2026-11-16, `MARKDOWN_FIGURE_MINUS`), and
  *    `NextPlainView.test.tsx` holds it to that;
  *  - the page's words (`testing/words.ts`, self-tested in `WordsPage.test.tsx`): "rule", never
@@ -37,7 +37,7 @@ interface Findings { hyphens: string[]; words: string[]; saidTwice: string[] }
 function reading(): { found: Findings; read: Read } {
   const found: Findings = { hyphens: [], words: [], saidTwice: [] };
   const read: Read = (where, root) => {
-    found.hyphens.push(...hyphenSigns(saidBy(root)).map((s) => `${where}: ${s}`));
+    found.hyphens.push(...hyphenSigns(root).map((s) => `${where}: ${s}`));
     const text = wordsOf(root, saidBy);
     for (const [name, check] of Object.entries(CHECKS)) found.words.push(...check(text).map((s) => `${where} — ${name}: ${s}`));
     // a date's checks read the whole and each node apart, where text run together hides six digits

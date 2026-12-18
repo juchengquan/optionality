@@ -15,7 +15,7 @@ import type { BookProps } from "../Book";
 import { DeskBook } from "../desk/DeskBook";
 import { PhoneBook } from "../phone/PhoneBook";
 import { Still } from "../snapshot/Still";
-import { hyphenSigns, saidBy } from "../testing/hyphens";
+import { hyphenSigns } from "../testing/hyphens";
 import { HOLDINGS, MONITORS, payoffAnswer, QUOTES, samplesAnswer, volAnswer, watchSamplesAnswer } from "../testing/ownerBook";
 import { heldOrNot } from "../testing/held";
 import { bareName } from "../testing/held";
@@ -73,9 +73,48 @@ describe("no figure signed with a hyphen-minus (the owner, 2026-11-16)", () => {
     expect(hyphenSigns("1231_-C8050+C8100 · Δ-0.020 · (-0.5)")).toEqual(["1231_-C8050+C8100 · Δ-0.020 · (-0", "8050+C8100 · Δ-0.020 · (-0.5)"]);
   });
 
+  // #510: textContent runs a label into the figure after it, `made-4.50`, and a hyphen after a
+  // letter is a word's; where an ELEMENT begins, its text is judged as if a space stood before it
+  it("finds a figure that starts its own element, right after a label or a figure", () => {
+    const signsIn = (html: string) => {
+      const at = document.createElement("div");
+      at.innerHTML = html;
+      return hyphenSigns(at);
+    };
+    expect(signsIn(`<dl><dt>made</dt><dd><strong>-4.50 pts</strong></dd></dl>`)).toEqual(["-4.50 pts"]);
+    expect(signsIn(`<svg><text>0</text><text>-2</text><text>2</text></svg>`)).toEqual(["-22"]);
+    expect(signsIn(`<b>1218</b><b>-6800 named</b>`)).toEqual(["-6800 named"]);
+    // a sign drawn apart from its figure, the next element's text read on as far as it takes
+    expect(signsIn(`<b>x</b><b>-</b><b>4</b>`)).toEqual(["-4"]);
+    // a leg as `Legs.tsx` draws it: its sign, its letter in an element of its own, its strike
+    expect(signsIn(`<span>-</span><span>C</span><span>8050</span>`)).toEqual(["-C8050"]);
+    expect(signsIn(`<span class="nx-leg">-<span>C</span>8050</span>`)).toEqual(["-C8050"]);
+    // in a label, each on its own
+    expect(signsIn(`<i aria-label="loss -45.28">x</i><i title="-$4">x</i>`)).toEqual(["loss -45.28", "-$4"]);
+  });
+
+  it("leaves a hyphen inside one element's run alone, however React splits its text", () => {
+    const signsIn = (build: (p: HTMLElement) => void) => {
+      const at = document.createElement("div");
+      const p = document.createElement("p");
+      build(p);
+      at.append(p);
+      return hyphenSigns(at);
+    };
+    const nodes = (...texts: string[]) => (p: HTMLElement) => p.append(...texts.map((t) => document.createTextNode(t)));
+    for (const text of ["2026-12-31", "1218-6800", "1231_-C8050+C8100", "named 1218-6800 on 2026-12-31"]) {
+      expect(signsIn((p) => { p.textContent = text; }), text).toEqual([]);
+      expect(signsIn((p) => p.setAttribute("aria-label", text)), text).toEqual([]);
+    }
+    // `<p>{"1218"}-{"6800"}</p>` and `<p>{"2026"}-{"12"}-{"31"}</p>`: one element, one run
+    expect(signsIn(nodes("1218", "-", "6800"))).toEqual([]);
+    expect(signsIn(nodes("2026", "-", "12", "-", "31"))).toEqual([]);
+    expect(signsIn(nodes("1231_", "-C8050", "+C8100"))).toEqual([]);
+  });
+
   it.each([true, false])("on the desk: the table and every inspector, in session %s (its history open outside it)", async (session) => {
     render(<DeskBook {...props({ session })} />);
-    const said: string[] = hyphenSigns(saidBy(document.body));
+    const said: string[] = hyphenSigns(document.body);
     const names = [...document.querySelectorAll<HTMLButtonElement>(".nxd-row .nxd-name")].map(bareName);
     let charts = 0;
     for (const name of names) {
@@ -83,7 +122,7 @@ describe("no figure signed with a hyphen-minus (the owner, 2026-11-16)", () => {
       await settle();
       const insp = screen.getByRole("complementary", { name: `inspector: ${name}` });
       charts += insp.querySelectorAll(".nx-hist-chart, .nx-payoff svg").length;
-      said.push(...hyphenSigns(saidBy(insp)).map((s) => `${name}: ${s}`));
+      said.push(...hyphenSigns(insp).map((s) => `${name}: ${s}`));
     }
     expect(names.length).toBeGreaterThan(8);
     // worth nothing unless the payoffs, and outside the session the histories, were drawn and read
@@ -93,13 +132,13 @@ describe("no figure signed with a hyphen-minus (the owner, 2026-11-16)", () => {
 
   it.each([true, false])("on the phone: the cards and every sheet, in session %s", async (session) => {
     render(<div className="nx"><PhoneBook {...props({ session })} /></div>);
-    const said: string[] = hyphenSigns(saidBy(document.body));
+    const said: string[] = hyphenSigns(document.body);
     const opens = [...document.querySelectorAll<HTMLButtonElement>(".nxp-open")].map((b) => b.getAttribute("aria-label")!);
     for (const label of opens) {
       fireEvent.click(screen.getByRole("button", { name: label }));
       await settle();
       const sheet = screen.getByRole("dialog");
-      said.push(...hyphenSigns(saidBy(sheet)).map((s) => `${label}: ${s}`));
+      said.push(...hyphenSigns(sheet).map((s) => `${label}: ${s}`));
       fireEvent.click(within(sheet).getAllByRole("button").find((b) => /close/i.test(b.getAttribute("aria-label") ?? b.textContent ?? ""))!);
       await settle();
     }
@@ -112,8 +151,8 @@ describe("no figure signed with a hyphen-minus (the owner, 2026-11-16)", () => {
   it("in the saved picture", () => {
     render(<Still {...props()} needs={[]} health={null} polledAt={null} error={null} references={[]}
                   hidden={new Set()} takenAt={new Date("2026-11-16T15:00:00Z")} />);
-    const text = document.querySelector(".nx-still")!.textContent!;
-    expect(text).toMatch(/\u2212/);
-    expect(hyphenSigns(text)).toEqual([]);
+    const still = document.querySelector(".nx-still")!;
+    expect(still.textContent).toMatch(/\u2212/);
+    expect(hyphenSigns(still)).toEqual([]);
   }, DRAWS_THE_BOOK);
 });
