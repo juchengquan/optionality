@@ -15,7 +15,7 @@ import type { BookProps } from "../Book";
 import { DeskBook } from "../desk/DeskBook";
 import { PhoneBook } from "../phone/PhoneBook";
 import { Still } from "../snapshot/Still";
-import { hyphenSigns, saidBy } from "../testing/hyphens";
+import { hyphenSigns } from "../testing/hyphens";
 import { HOLDINGS, MONITORS, payoffAnswer, QUOTES, samplesAnswer, volAnswer, watchSamplesAnswer } from "../testing/ownerBook";
 import { heldOrNot } from "../testing/held";
 import { bareName } from "../testing/held";
@@ -73,9 +73,23 @@ describe("no figure signed with a hyphen-minus (the owner, 2026-11-16)", () => {
     expect(hyphenSigns("1231_-C8050+C8100 · Δ-0.020 · (-0.5)")).toEqual(["1231_-C8050+C8100 · Δ-0.020 · (-0", "8050+C8100 · Δ-0.020 · (-0.5)"]);
   });
 
+  // #510: textContent runs a label into the figure after it, `made-4.50`, and a hyphen after a
+  // letter is a word's; each text node, and each label, is judged as if a space stood before it
+  it("finds a figure that starts its own element, right after a label or a figure", () => {
+    const at = document.createElement("div");
+    at.innerHTML = `<dl><dt>made</dt><dd><strong>-4.50 pts</strong></dd></dl>`
+      + `<svg><text>0</text><text>-2</text><text>-</text><text>4</text></svg>`
+      + `<span title="made">x</span><p>2026-12-31 · 1218-6800 · 1231_-C8050+C8100</p><b>1218</b><b>-6800 named</b>`;
+    expect(hyphenSigns(at)).toEqual(["-4.50 pts", "-2", "-4", "-6800 named"]);
+    at.innerHTML = `<p>2026-12-31</p><p>1218-6800</p><p>1231_-C8050+C8100</p><i aria-label="named 1218-6800 on 2026-12-31">x</i>`;
+    expect(hyphenSigns(at)).toEqual([]);
+    at.innerHTML = `<i aria-label="loss -45.28">x</i><i title="-$4">x</i>`;
+    expect(hyphenSigns(at)).toEqual(["loss -45.28", "-$4"]);
+  });
+
   it.each([true, false])("on the desk: the table and every inspector, in session %s (its history open outside it)", async (session) => {
     render(<DeskBook {...props({ session })} />);
-    const said: string[] = hyphenSigns(saidBy(document.body));
+    const said: string[] = hyphenSigns(document.body);
     const names = [...document.querySelectorAll<HTMLButtonElement>(".nxd-row .nxd-name")].map(bareName);
     let charts = 0;
     for (const name of names) {
@@ -83,7 +97,7 @@ describe("no figure signed with a hyphen-minus (the owner, 2026-11-16)", () => {
       await settle();
       const insp = screen.getByRole("complementary", { name: `inspector: ${name}` });
       charts += insp.querySelectorAll(".nx-hist-chart, .nx-payoff svg").length;
-      said.push(...hyphenSigns(saidBy(insp)).map((s) => `${name}: ${s}`));
+      said.push(...hyphenSigns(insp).map((s) => `${name}: ${s}`));
     }
     expect(names.length).toBeGreaterThan(8);
     // worth nothing unless the payoffs, and outside the session the histories, were drawn and read
@@ -93,13 +107,13 @@ describe("no figure signed with a hyphen-minus (the owner, 2026-11-16)", () => {
 
   it.each([true, false])("on the phone: the cards and every sheet, in session %s", async (session) => {
     render(<div className="nx"><PhoneBook {...props({ session })} /></div>);
-    const said: string[] = hyphenSigns(saidBy(document.body));
+    const said: string[] = hyphenSigns(document.body);
     const opens = [...document.querySelectorAll<HTMLButtonElement>(".nxp-open")].map((b) => b.getAttribute("aria-label")!);
     for (const label of opens) {
       fireEvent.click(screen.getByRole("button", { name: label }));
       await settle();
       const sheet = screen.getByRole("dialog");
-      said.push(...hyphenSigns(saidBy(sheet)).map((s) => `${label}: ${s}`));
+      said.push(...hyphenSigns(sheet).map((s) => `${label}: ${s}`));
       fireEvent.click(within(sheet).getAllByRole("button").find((b) => /close/i.test(b.getAttribute("aria-label") ?? b.textContent ?? ""))!);
       await settle();
     }
@@ -112,8 +126,8 @@ describe("no figure signed with a hyphen-minus (the owner, 2026-11-16)", () => {
   it("in the saved picture", () => {
     render(<Still {...props()} needs={[]} health={null} polledAt={null} error={null} references={[]}
                   hidden={new Set()} takenAt={new Date("2026-11-16T15:00:00Z")} />);
-    const text = document.querySelector(".nx-still")!.textContent!;
-    expect(text).toMatch(/\u2212/);
-    expect(hyphenSigns(text)).toEqual([]);
+    const still = document.querySelector(".nx-still")!;
+    expect(still.textContent).toMatch(/\u2212/);
+    expect(hyphenSigns(still)).toEqual([]);
   }, DRAWS_THE_BOOK);
 });
