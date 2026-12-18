@@ -6,9 +6,13 @@
  *  `API_PORT` and `DATA_DIR` pointing at the fixture, so it never reads the tailnet's name, never
  *  asks the live API and never reads the live tree's backups.
  *
- *  Seven runs: the fixture as it is, where every check passes, and six fixtures each broken in one
- *  way, where exactly the check that guards it fails and the tool exits non-zero. Run three at a
- *  time, since each opens Chromium for five pages and waits six seconds on each account page. */
+ *  Four runs: the fixture as it is, where every check passes, and three broken fixtures, where
+ *  exactly the checks that guard what was broken fail and the tool exits non-zero. Each broken one
+ *  carries every fault of a kind at once — what the server says, what the page does in itself, and
+ *  a write the page sends, kept apart because it makes console errors of its own — so each check is
+ *  shown failing, though no longer with no other fault beside it: a run opens Chromium for five
+ *  pages and waits six seconds on each account page, and seven of them were most of `test-tools`.
+ *  Run three at a time. */
 import { spawn } from "node:child_process";
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -111,13 +115,14 @@ async function cli(env) {
 
 const FIXTURES = {
   passing: {},
-  "a /health whose last sweep failed": { health: (h) => ({ ...h, monitor: { ...h.monitor, last_sweep_ok: false } }) },
-  "a wrong golden stamp": { health: (h) => ({ ...h, golden_cases: "000000000000" }) },
-  "an asset served without immutable": {
+  "a server whose last sweep failed, with a wrong golden stamp and an asset served without immutable": {
+    health: (h) => ({ ...h, monitor: { ...h.monitor, last_sweep_ok: false }, golden_cases: "000000000000" }),
     front: "\theader /opt/assets/main-* {\n\t\tCache-Control \"public, max-age=60\"\n\t\tdefer\n\t}\n",
   },
-  "a page that logs a console error": { html: "<script>console.error(\"planted by the test\")</script>" },
-  "a page wider than its viewport": { html: "<style>body::after { content: \"\"; display: block; width: 3000px; height: 1px; }</style>" },
+  "a page that logs a console error and is wider than its viewport": {
+    html: "<script>console.error(\"planted by the test\")</script>"
+      + "<style>body::after { content: \"\"; display: block; width: 3000px; height: 1px; }</style>",
+  },
   // what the tool must never let through: a write, and a beacon, which a page sends on its own
   "a page that sends a non-GET": {
     html: "<script>fetch(\"/opt/api/monitors\", { method: \"POST\", body: \"{}\" }).catch(() => {});"
@@ -202,13 +207,11 @@ describe("the passing fixture", () => {
   });
 });
 
-describe("each fixture broken one way fails its check, and the tool exits non-zero", () => {
+describe("each broken fixture fails exactly the checks that guard what was broken, and the tool exits non-zero", () => {
   const cases = {
-    "a /health whose last sweep failed": ["health last sweep"],
-    "a wrong golden stamp": ["health golden_cases"],
-    "an asset served without immutable": ["assets immutable"],
-    "a page that logs a console error": RUNS.map((r) => `${r} · console errors`),
-    "a page wider than its viewport": RUNS.map((r) => `${r} · overflow`),
+    "a server whose last sweep failed, with a wrong golden stamp and an asset served without immutable":
+      ["health last sweep", "health golden_cases", "assets immutable"],
+    "a page that logs a console error and is wider than its viewport": RUNS.flatMap((r) => [`${r} · console errors`, `${r} · overflow`]),
     // the aborted write is logged by the page as a failed load: a console error, never a failed request
     "a page that sends a non-GET": RUNS.flatMap((r) => [`${r} · console errors`, `${r} · non-GET aborted`]),
   };

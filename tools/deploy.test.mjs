@@ -187,11 +187,11 @@ function landB(makefile) {
 const makeArgs = (target, vars = []) =>
   ["--no-print-directory", "-C", live, target, "JS_INSTALL=step js", "UV_SYNC=step uv", ...vars];
 
-function make(target, { failAt = "", vars = [] } = {}) {
+function make(target, { failAt = "", vars = [], env = {} } = {}) {
   const r = spawnSync("make", makeArgs(target, vars), {
     encoding: "utf8",
     timeout: 50_000,
-    env: makeEnv(failAt),
+    env: makeEnv(failAt, env),
   });
   return { status: r.status, all: `${r.stdout}${r.stderr}` };
 }
@@ -349,11 +349,15 @@ describe.skipIf(!darwin)("make deploy", () => {
     expect(steps()).toEqual([]);
   });
 
+  // The two below wait out the whole health wait, so it is one second rather than three: two looks,
+  // a second apart, and still the wait running out is what fails the deploy.
+  const SHORT_WAIT = { API_HEALTH_WAIT: "1" };
+
   it("fails loudly, saying where to look, when the API does not answer 200 after the restart", () => {
     landB();
-    const r = make("deploy", { failAt: "health" });
+    const r = make("deploy", { failAt: "health", env: SHORT_WAIT });
     expect(r.status, r.all).not.toBe(0);
-    expect(r.all).toMatch(/no 200 from .*\/health/);
+    expect(r.all).toMatch(/no 200 from .*\/health after 1s/);
     expect(r.all).toMatch(/optionality-api\.log/);
     expect(r.all).not.toMatch(/both services restarted/);
     expect(nextLines(r.all)).toEqual([]);
@@ -361,9 +365,9 @@ describe.skipIf(!darwin)("make deploy", () => {
 
   it("does not take the old process's 200 for the new one's", () => {
     landB();
-    const r = make("deploy", { failAt: "kickstart-noop" });
+    const r = make("deploy", { failAt: "kickstart-noop", env: SHORT_WAIT });
     expect(r.status, r.all).not.toBe(0);
-    expect(r.all).toMatch(/anything but the process it replaced/);
+    expect(r.all).toMatch(/after 1s from anything but the process it replaced/);
     expect(nextLines(r.all)).toEqual([]);
   });
 });
