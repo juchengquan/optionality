@@ -147,11 +147,22 @@ async function byHand(mode, ports = mode === "serve" ? `${api},${ws}` : "") {
   return pid;
 }
 
+/** A start that will find its OpenD at a login prompt waits out the whole startup timeout for a
+ *  port that never opens, so those are given one second rather than three: the timeout running out
+ *  is what leaves the fake at its prompt with the PID file written, whatever its length. A start
+ *  that serves keeps three, since the fake must bind its ports inside it. */
+const PROMPT_START = { OPEND_STARTUP_TIMEOUT: "1" };
+
 /** An OpenD this script started: its pid in the PID file. */
 async function byScript(mode) {
-  const r = run("start", { FAKE_OPEND_MODE: mode, FAKE_OPEND_PORTS: mode === "serve" ? `${api},${ws}` : "" });
+  const r = run("start", {
+    FAKE_OPEND_MODE: mode, FAKE_OPEND_PORTS: mode === "serve" ? `${api},${ws}` : "", ...(mode === "prompt" ? PROMPT_START : {}),
+  });
   const pid = Number(readFileSync(join(dir, "OpenD", "opend.pid"), "utf8"));
   expect(alive(pid), r.all).toBe(true);
+  // ready and visible, as `byHand` waits: a one-second start no longer leaves the fake three
+  // seconds to get past its execs before the next `ensure` looks for it
+  await settle(() => readied().includes(pid) && fakes().includes(pid));
   return pid;
 }
 
@@ -209,9 +220,11 @@ describe.skipIf(!darwin)("opend.sh ensure, against a fake OpenD", () => {
     // a rejected credential: the restarted OpenD sits at the same prompt, and a per-pid timer gave it
     // a fresh 15 minutes and another restart, for ever
     await byScript("prompt");
-    const tick = () => run("ensure", { OPEND_RESTART_AFTER: "0", FAKE_OPEND_MODE: "prompt", FAKE_OPEND_PORTS: "" });
+    const tick = () => run("ensure", { OPEND_RESTART_AFTER: "0", FAKE_OPEND_MODE: "prompt", FAKE_OPEND_PORTS: "", ...PROMPT_START });
     expect(tick().out).toMatch(/restarting it, once/);
     expect(starts()).toBe(2);
+    // the restarted fake ready and visible, so the ticks below cannot miss it between its execs
+    await settle(() => readied().length === 2 && fakes().length === 1);
     const later = [tick(), tick(), tick()];
     expect(starts()).toBe(2);
     expect(later.map((r) => r.status)).toEqual([2, 2, 2]);

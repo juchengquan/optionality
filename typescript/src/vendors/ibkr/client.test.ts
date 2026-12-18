@@ -412,6 +412,11 @@ describe("the conid, resolved once", () => {
 });
 
 describe("a gateway that will not answer", () => {
+  // Each of these waits out the deadline on a contract nobody answers, so the deadline is short:
+  // long enough for the fake's lookup and figures to arrive over localhost for a contract that DOES
+  // answer (these tests hold at 100ms), and no longer.
+  const SILENCE_MS = 600;
+
   it("throws when it cannot be reached at all", async () => {
     const c = new IbkrClient({ host: "127.0.0.1", port: 1, clientId: 31419 });
     client = c;
@@ -422,7 +427,7 @@ describe("a gateway that will not answer", () => {
     // "not subscribed" is a figure that did not arrive, and the sweep quarantines after N of
     // them. An unknown code is a typo. Those are different answers (ADR 0015). INDU resolves and
     // its data request is refused with 354, recorded 2026-11-09.
-    const c = await connected({ conversation: "not-subscribed" });
+    const c = await connected({ conversation: "not-subscribed" }, SILENCE_MS);
     const batch = await c.fetchQuotes([OPTION, "INDU"]);
     expect(batch.unknown).toEqual([]);
     expect(batch.records.map((r) => r.code)).toEqual([OPTION, "INDU"]);
@@ -436,7 +441,7 @@ describe("a gateway that will not answer", () => {
   // names two more silences of the same shape, and each has its own conversation.
   for (const conversation of ["link-down", "unentitled-account", "feed-held-elsewhere"]) {
     it(`THROWS when it accepts every request and answers none (${conversation})`, async () => {
-      const c = await connected({ conversation });
+      const c = await connected({ conversation }, SILENCE_MS);
       await expect(c.fetchQuotes([OPTION])).rejects.toThrow(/answered none of them/);
     });
   }
@@ -446,7 +451,7 @@ describe("a gateway that will not answer", () => {
     // on a later ask, behind a conid it already has, with no lookup asked to go unanswered. The
     // first version of the rule counted a cached conid as an answer, and returned an EMPTY batch
     // here; as the Provider, that is every watched figure missing, quarantined one rule at a time.
-    const c = await connected({ conversation: "link-down-between-asks" });
+    const c = await connected({ conversation: "link-down-between-asks" }, SILENCE_MS);
     expect((await c.fetchQuotes([OPTION])).records.map((r) => r.code)).toEqual([OPTION]);
     const lookups = gateway!.lookups;
     await expect(c.fetchQuotes([OPTION])).rejects.toThrow(/answered none of them/);
@@ -457,7 +462,7 @@ describe("a gateway that will not answer", () => {
   it("leaves the contracts that DID answer standing beside the silent ones", async () => {
     // silence from every contract is a Provider failure; silence from some is not, and a batch
     // that throws because one contract is slow would lose the figures the others sent
-    const c = await connected({ conversation: "never-answers" });
+    const c = await connected({ conversation: "never-answers" }, SILENCE_MS);
     const batch = await c.fetchQuotes([OPTION, "US.SPXW261218C8200000"]);
     expect(batch.records.map((r) => r.code)).toEqual([OPTION]);
     // and the silent one is not reported unknown: it may exist, and saying otherwise quarantines
@@ -465,7 +470,7 @@ describe("a gateway that will not answer", () => {
   });
 
   it("tears the connection down on a failure, so the next ask reconnects", async () => {
-    const c = await connected();
+    const c = await connected({}, SILENCE_MS);
     await c.fetchQuotes([OPTION]);
     await gateway!.close();
     gateway = null;
