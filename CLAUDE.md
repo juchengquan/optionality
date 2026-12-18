@@ -1239,6 +1239,13 @@ procedure is the skills'.
   > No requests to 127.0.0.1:31415 (at most GET, and prefer none); the live database only through
   > `sqlite3 -readonly`. Never `pgrep -f`/`pkill` — wait on your own jobs by PID or file. Never
   > `make deploy`, `make use` or `launchctl`. Never merge or push to main. Never echo `.env`.
+- **Max parallel builds:** 3. A build holds its slot until its gate is green on its own head, or it
+  stops, fails or merges.
+- **Heavy checks:** one heavy run on the machine at a time, whoever starts it (the owner's rule,
+  2026-12-17: uncapped suites side by side took the load to 43). Every `make check`, and every run
+  of more than one test file, takes the shared lock in the same shell and releases it on exit:
+  `until mkdir /tmp/optionality-gate.lock 2>/dev/null; do sleep 15; done; trap 'rmdir /tmp/optionality-gate.lock' EXIT`.
+  A lock left behind by a run that died is removed only after checking no run holds it.
 - **Review extras:** when the PR adds a migration, run it on an online backup of the live database
   (`node backend/tools/backup/backup.ts <live db> <scratch copy>`, never `cp`; the one exception to
   reading the live database only through `sqlite3 -readonly`) in BOTH backends, and compare every
