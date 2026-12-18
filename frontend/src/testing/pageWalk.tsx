@@ -14,9 +14,10 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, vi } from "vitest";
 
-import type { Entry, Holding } from "../shared/api";
+import type { Entry, Holding, WatchSamples } from "../shared/api";
 import { Next } from "../Next";
 import { closedBookService } from "./closedBook";
+import { watchSamplesAnswer } from "./ownerBook";
 import { CONDOR } from "./ruleEdits";
 import { bareName } from "../testing/held";
 
@@ -43,9 +44,17 @@ const REFERENCES = [
     name: "S&P 500", error: null, last_known: false, delayed: null, delayed_by_minutes: null, fetched_at: "2026-11-16 23:00:05+08:00" },
 ];
 
-/** The served book with a negative in every figure a holding has, and the split's condor added. */
+/** The served book with a negative in every figure a holding has, and the split's condor added. A
+ *  watched spread's days are drawn under a SIGNED price rule, so its history's figures and its value
+ *  axis' ticks are negative too (#510: an axis tick written with a hyphen went unseen, because no
+ *  chart in the walk had a tick below 0). */
 function negative(path: string, body: unknown): unknown {
   if (path === "/references") return REFERENCES;
+  if (/^\/monitors\/[^/]+\/samples$/.test(path)) {
+    const served = body as WatchSamples;
+    return served.price_rule === null ? served
+      : { ...served, price_rule: { ...served.price_rule, compare: "signed", threshold: -6 } };
+  }
   if (path === "/quotes") return [...(body as Entry[]), CONDOR];
   if (path === "/positions/values") {
     return (body as Holding[]).map((h) => ({
@@ -66,6 +75,9 @@ export async function openPage(arrangement: "desk" | "phone", now: Date = MONDAY
   document.cookie = `ui_arrangement=${arrangement};path=/`;
   vi.stubGlobal("fetch", (async (url: string, init?: RequestInit) => {
     const path = String(url).replace(/^.*\/api/, "").replace(/\?.*$/, "");
+    // a watched rule's days, which the book's service does not keep (#402)
+    const watched = (init?.method ?? "GET") === "GET" ? watchSamplesAnswer(path) : null;
+    if (watched) return { ok: true, status: 200, json: () => Promise.resolve(shape(path, negative(path, watched))) } as Response;
     const answer = await s.fetch(url, init);
     if ((init?.method ?? "GET") !== "GET" || !answer.ok) return answer;
     const body: unknown = await answer.json().catch(() => null);
