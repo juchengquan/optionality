@@ -17,11 +17,14 @@ const IN_A_WORD = /[\w.]$/;
 
 /** Every place `said` uses a hyphen-minus as a sign, with what is around it. Given text, the text
  *  as one run. Given an element (#510), what it and its descendants SAY, as `saidBy` reads it — but
- *  each text node judged as if a space stood before it, where `textContent` runs a label into the
- *  figure after it (`made` `-4.50` as `made-4.50`, one axis tick into the next) and a hyphen after
- *  a letter or a digit reads as a word's. What FOLLOWS a hyphen is still read across nodes, so a
- *  sign drawn apart from its figure is found. A hyphen inside one text node (`2026-12-31`,
- *  `1218-6800`, `1231_-C8050+C8100`) is judged as before; each title and label on its own. */
+ *  where an ELEMENT begins, its text is judged as if a space stood before it: `textContent` runs a
+ *  label into the figure after it (`made` `-4.50` as `made-4.50`, one axis tick into the next), and
+ *  a hyphen after a letter or a digit reads as a word's. An element begins before a text node that
+ *  is the first thing in its parent or that follows an element; text nodes side by side in ONE
+ *  element are one run, however React split them (`{"1218"}-{"6800"}`), so a hyphen inside a run
+ *  (`2026-12-31`, `1218-6800`, `1231_-C8050+C8100`) is judged as before. What FOLLOWS a hyphen is
+ *  read on across every node after it, so a sign drawn apart from its figure (`-`, then a leg's
+ *  letter in an element of its own, then its strike) is found. Each title and label on its own. */
 export function hyphenSigns(said: string | Element): string[] {
   if (typeof said === "string") {
     const out: string[] = [];
@@ -30,19 +33,24 @@ export function hyphenSigns(said: string | Element): string[] {
     }
     return out;
   }
+  // the text, all of it, and where in it each element's text begins
+  let text = "";
+  const starts: number[] = [];
   const walker = said.ownerDocument.createTreeWalker(said, 4 /* NodeFilter.SHOW_TEXT */);
-  const nodes: string[] = [];
-  for (let n = walker.nextNode(); n; n = walker.nextNode()) if (n.textContent) nodes.push(n.textContent);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (!n.textContent) continue;
+    if (n.previousSibling === null || n.previousSibling.nodeType === 1 /* ELEMENT_NODE */) starts.push(text.length);
+    text += n.textContent;
+  }
   const out: string[] = [];
-  nodes.forEach((text, i) => {
-    for (let at = text.indexOf("-"); at >= 0; at = text.indexOf("-", at + 1)) {
-      if (IN_A_WORD.test(text.slice(0, at))) continue;
-      // the rest of this node, and the next one's text where the sign ends its own
-      const rest = text.slice(at, at + 12);
-      const read = rest.length > 1 ? rest : rest + (nodes[i + 1] ?? "").slice(0, 11);
-      if (SIGNED.test(read)) out.push(text.slice(Math.max(0, at - 24), at) + read);
-    }
-  });
+  let next = 0, run = 0;
+  for (let at = text.indexOf("-"); at >= 0; at = text.indexOf("-", at + 1)) {
+    // the element whose text this hyphen is in began at `run`
+    while (next < starts.length && starts[next]! <= at) run = starts[next++]!;
+    const before = text.slice(Math.max(run, at - 24), at);
+    const read = text.slice(at, at + 12);
+    if (!IN_A_WORD.test(before) && SIGNED.test(read)) out.push(before + read);
+  }
   for (const el of [said, ...said.querySelectorAll("*")]) {
     for (const a of LABELS) { const v = el.getAttribute(a); if (v) out.push(...hyphenSigns(v)); }
   }
