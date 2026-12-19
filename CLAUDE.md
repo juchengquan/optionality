@@ -7,7 +7,8 @@ rules (ADR 0028), and `MCP_WRITES_POSITIONS` beside it lets them record a holdin
 **Two launchd agents** serve it, and a third watches what it depends on, on the owner's
 always-on machine, behind one tailnet hostname (ADR 0006):
 the API on 127.0.0.1:31415 (`/opt/api`) and `com.optionality.ui` (Caddy serving `frontend/dist`, `/opt`).
-Same origin, so no CORS. `~/recovery.sh` rebuilds the whole tailscale serve table and both agents.
+Same origin, so no CORS. The machine's bootstrap, reveille (the owner's own repo, run as `rv`; it
+replaced `~/recovery.sh`), restores the tailscale serve routes and restarts both agents and the watchers.
 
 **The service is TypeScript (ADR 0009):** `com.optionality.api` runs `backend/src/main.ts` under node,
 on `data/optionality-ts.db` — and only it, until the owner switches it: since 2026-11-10 every door
@@ -486,7 +487,7 @@ through `typescript/package.json`'s `exports`. The library imports nothing from 
   the token like every route; not in `/openapi.json` (one JSON-RPC endpoint), so `hc.types.ts`
   is untouched. **Connect**: the tailnet already maps `/opt/api` to the API with the prefix
   stripped, so it is `https://<tailnet-host>/opt/api/mcp` with NO change
-  to the Tailscale serve table or `~/recovery.sh`:
+  to the Tailscale serve table or reveille's route list:
   `claude mcp add --transport http optionality https://<tailnet-host>/opt/api/mcp`
   (add `--header "Authorization: Bearer <API_TOKEN>"` once a token is set)), **`engine/`** (the alarm engine behind ONE DOOR, `engine/index.ts`: `sweeper.ts` (the sweep),
   `health.ts` (its account of itself — the WHOLE of `ports.ts`'s `SweeperPort`) and `scheduler.ts`
