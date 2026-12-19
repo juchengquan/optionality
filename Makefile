@@ -3,15 +3,12 @@
 	serve build-ui check-ui check-served-root resolve-ui deploy deploy-verify deploy-after-pull deploy-backup deploy-check use \
 	launchd-ui-install launchd-ui-restart launchd-ui-uninstall ui-logs \
 	backup restore launchd-backup-install launchd-backup-uninstall backup-logs rotate-logs \
-	launchd-opend-install launchd-opend-uninstall opend-logs check-opend opend-sync \
 	test-tools playwright-chromium py-cut py-tag ibkr-fake-gateway check-py-backend check-workspace-links check-js test-ui-layout-if-page-changed
 
 API_LABEL = com.optionality.api
 API_PLIST = $(HOME)/Library/LaunchAgents/$(API_LABEL).plist
 UI_LABEL = com.optionality.ui
 UI_PLIST = $(HOME)/Library/LaunchAgents/$(UI_LABEL).plist
-OPEND_LABEL = com.optionality.opend
-OPEND_PLIST = $(HOME)/Library/LaunchAgents/$(OPEND_LABEL).plist
 
 BACKUP_LABEL = com.optionality.backup
 BACKUP_PLIST = $(HOME)/Library/LaunchAgents/$(BACKUP_LABEL).plist
@@ -161,7 +158,7 @@ check: lint
 # prerequisite), the library's, the API's, both UI suites — and check-ui last, because it rebuilds
 # the bundle. The browser suite runs only where the page could have changed
 # (`test-ui-layout-if-page-changed`, below); the jsdom suite always.
-check-js: check-workspace-links typecheck check-api check-cases check-scenarios test-tools test-lib test-api test-ui-fast test-ui-layout-if-page-changed check-ui check-opend
+check-js: check-workspace-links typecheck check-api check-cases check-scenarios test-tools test-lib test-api test-ui-fast test-ui-layout-if-page-changed check-ui
 
 # The TypeScript API, which is what "the API" has meant since phase 9 (ADR 0009) — this ran uvicorn,
 # so the documented way to "run the API locally" started the retired implementation instead.
@@ -559,68 +556,6 @@ launchd-backup-install:
 launchd-backup-uninstall:
 	-launchctl bootout gui/$$(id -u)/$(BACKUP_LABEL)
 	rm -f $(BACKUP_PLIST)
-
-# Watches OpenD, the one process everything else depends on and the only one nothing was watching
-# — it exited unattended on 2026-11-08 and the sweep failed 646 times over 2h42m. A TIMER rather
-# than KeepAlive: `~/openD.sh` backgrounds OpenD and returns, so KeepAlive would see the script
-# finish and restart it for ever; and KeepAlive can only see whether a process exists, where the
-# failure that matters is an OpenD that is up with its websocket port shut. The script's `ensure`
-# tells those apart. It calls ~/openD.sh, which is NOT in this repository: it is the owner's and
-# predates this agent, and pointing at it beats moving it.
-# The account comes from .env and is stamped into the GENERATED plist, which lives outside this
-# repository — so it is on disk only where git does not look. `-f2-` keeps everything after the
-# first `=`: `-f2` truncates at a second one, which is the careless extraction that wrote the
-# literal string `$$ {OPEND_LOGIN_ACCOUNT:-...}` into a config file and sent OpenD into a
-# restart loop on 2026-11-08.
-OPEND_ACCOUNT = $(shell grep -E '^OPEND_LOGIN_ACCOUNT=' .env 2>/dev/null | head -1 | cut -d= -f2-)
-
-launchd-opend-install:
-	@test -x deploy/macos/opend.sh || { echo "deploy/macos/opend.sh missing or not executable"; exit 1; }
-	@test -n "$(OPEND_ACCOUNT)" || { echo "OPEND_LOGIN_ACCOUNT is not set in .env — refusing to install an agent that would restart a failing login every 60s"; exit 1; }
-	mkdir -p $(HOME)/Library/LaunchAgents $(HOME)/Library/Logs
-	-launchctl bootout gui/$$(id -u)/$(OPEND_LABEL) 2>/dev/null
-	sed -e 's|__HOME__|$(HOME)|g' -e 's|__REPO__|$(CURDIR)|g' \
-		-e 's|__OPEND_ACCOUNT__|$(OPEND_ACCOUNT)|g' \
-		deploy/macos/optionality-opend.launchd.plist.template > $(OPEND_PLIST)
-	chmod 600 $(OPEND_PLIST)
-	plutil -lint $(OPEND_PLIST)
-	launchctl bootstrap gui/$$(id -u) $(OPEND_PLIST)
-	@echo "watching OpenD every 60s; logs: $(HOME)/Library/Logs/optionality-opend.log"
-
-# Two copies of the control script exist on purpose: this one is committed, and ~/openD.sh must
-# keep working with no repository cloned. Two copies of anything drift, and the only question is
-# whether you find out — so this is the same arrangement `check-ui` uses for the committed bundle.
-# The account line is normalised away because it is the one difference BY DESIGN.
-check-opend:
-	@a=$$(mktemp); b=$$(mktemp); \
-	if [ ! -f $(HOME)/openD.sh ]; then \
-		rm -f "$$a" "$$b"; \
-		echo "~/openD.sh absent — nothing to compare (this check is for the owner's machine)"; \
-	else \
-		sed -E 's|^LOGIN_ACCOUNT=.*|LOGIN_ACCOUNT=X|' $(HOME)/openD.sh > "$$a"; \
-		sed -E 's|^LOGIN_ACCOUNT=.*|LOGIN_ACCOUNT=X|' deploy/macos/opend.sh > "$$b"; \
-		if diff -u "$$a" "$$b" > /dev/null; then \
-			rm -f "$$a" "$$b"; echo "~/openD.sh matches deploy/macos/opend.sh"; \
-		else \
-			echo "~/openD.sh and deploy/macos/opend.sh have DRIFTED — 'make opend-sync', or reconcile by hand:"; \
-			diff -u "$$a" "$$b" || true; rm -f "$$a" "$$b"; exit 1; \
-		fi; \
-	fi
-
-opend-sync:
-	@test -f $(HOME)/openD.sh || { echo "~/openD.sh absent; copy deploy/macos/opend.sh there and set its account"; exit 1; }
-	@acct=$$(grep -E '^LOGIN_ACCOUNT=' $(HOME)/openD.sh); \
-		awk -v a="$$acct" '/^LOGIN_ACCOUNT=/ { print a; next } { print }' deploy/macos/opend.sh > $(HOME)/openD.sh.new && \
-		chmod 755 $(HOME)/openD.sh.new && zsh -n $(HOME)/openD.sh.new && \
-		mv $(HOME)/openD.sh.new $(HOME)/openD.sh && \
-		echo "~/openD.sh synced from deploy/macos/opend.sh, account kept"
-
-launchd-opend-uninstall:
-	-launchctl bootout gui/$$(id -u)/$(OPEND_LABEL)
-	rm -f $(OPEND_PLIST)
-
-opend-logs:
-	tail -f $(HOME)/Library/Logs/optionality-opend.log
 
 backup-logs:
 	tail -f $(HOME)/Library/Logs/optionality-backup.log

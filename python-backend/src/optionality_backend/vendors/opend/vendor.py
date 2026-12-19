@@ -16,8 +16,9 @@ evaluable.
   on OpenD's API port; the TypeScript's npm client speaks the websocket one, because that package
   speaks nothing else. Phase 0 of ADR 0009 compared the two field by field and found 0 of 56
   differing. So `MOOMOO_WS_PORT` and `MOOMOO_WS_KEY` are not read here — the TCP API takes no key —
-  and the port is the library's `DEFAULT_PORT`, 11111: OpenD's own default, the one
-  `deploy/macos/opend.sh` watches, and set by no variable in either backend. A blank key is
+  and the port is the library's `DEFAULT_PORT`, 11111: OpenD's own default, the one the
+  machine's OpenD watchdog (reveille's `local.opend`) watches, and set by no variable in either
+  backend. A blank key is
   therefore a login the TypeScript refuses and this does not need.
 - **The probe** asks the port this client speaks, as the TypeScript's does: the API port here, the
   websocket port there. `typescript/src/vendors/opend/probe.ts` is the library's in the TypeScript;

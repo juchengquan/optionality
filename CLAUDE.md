@@ -4,7 +4,7 @@ SPX options monitoring service: a JSON API, an alarm engine, a Telegram bot, a R
 an MCP server for agents (ADR 0026) — read-only unless `MCP_WRITES` lets agents add and edit alarm
 rules (ADR 0028), and `MCP_WRITES_POSITIONS` beside it lets them record a holding and correct a close
 (ADR 0029).
-**Two launchd agents** serve it, and a third watches what it depends on, on the owner's
+**Two launchd agents** serve it, and a third takes its nightly backup, on the owner's
 always-on machine, behind one tailnet hostname (ADR 0006):
 the API on 127.0.0.1:31415 (`/opt/api`) and `com.optionality.ui` (Caddy serving `frontend/dist`, `/opt`).
 Same origin, so no CORS. The machine's bootstrap, reveille (the owner's own repo, run as `rv`; it
@@ -58,7 +58,7 @@ through `typescript/package.json`'s `exports`. The library imports nothing from 
   `check-scenarios`, `test-tools` (the repo-wide `tools/`, which no
   workspace's suite covers; since #483 it needs Playwright's Chromium, which its prerequisite
   `playwright-chromium` installs, and caddy, on PATH or as `CADDY_BIN`), the library suite (`test-lib`), the API suite, both UI suites,
-  `check-ui` and `check-opend`. The Python lane writes to its own log — one fixed path per checkout
+  and `check-ui`. The Python lane writes to its own log — one fixed path per checkout
   under `$TMPDIR`, overwritten each run and printed first — shown whole when it fails and its summary
   lines when it passes; either lane failing fails the check once both have ended, and ^C, or a TERM
   to make alone, stops both at once (the `check` rule says how). This list went stale twice
@@ -1123,6 +1123,20 @@ through `typescript/package.json`'s `exports`. The library imports nothing from 
   dangerous.
   - `make deploy` takes one before every restart and migration, in `data/`, and keeps the last 3
     plus any renamed `optionality-ts.db.bak-pre-<what>-<stamp>` — rename one to keep it for good.
+  - `com.optionality.backup` (`make launchd-backup-install`) takes a checked, gzipped one at 06:00
+    into `BACKUP_DIR`, keeping 14 nights and the first of each of 12 months. `BACKUP_DIR` is a
+    folder in iCloud Drive (`~/Library/Mobile Documents/com~apple~CloudDocs/optionality-backups`),
+    which is what takes them off this machine; the Python-era archive is in its `archive/`.
+    The same agent then rotates the agents' logs (`make rotate-logs`, `tools/rotate-logs.mjs`):
+    each `~/Library/Logs/optionality-*.log` over 10 MB is copied aside gzipped and emptied IN
+    PLACE, three copies kept — never renamed, because launchd holds each log open for as long as
+    its agent runs. No sudo. Caddy's had reached 54 MB on 2026-11-16.
+  - Restore only with `make restore FROM=<file>` (`tools/restore.mjs`): it checks the backup
+    (`restore.ts --check`) BEFORE it stops the API, so a bad FROM never costs the service, and
+    starts the API again and waits for `/health` whatever happens after the stop. `DRY_RUN=1`
+    prints it. A ^C, hang-up or kill between the stop and the start is held, and launchctl and
+  `restore.ts` run in a session of their own so the terminal's signals never reach them. Copying a backup over the live file leaves its
+    `-wal` beside it, and SQLite replays that old log onto the restored data.
 - **`com.optionality.api` runs ONE backend under one label** (ADR 0021, Decision 3), so exactly one
   is ever loaded: one port (each backend takes it FIRST, and it is the lock), one database, one
   `getUpdates` consumer. `make use BACKEND=ts|python` switches it: `tools/use-backend.mjs` renders
@@ -1160,54 +1174,13 @@ through `typescript/package.json`'s `exports`. The library imports nothing from 
   file, which comments out the websocket and the telnet console: on 2026-11-11 the sweep then failed
   for an hour with "OpenD login timed out" while OpenD said "Login successful". After any OpenD
   upgrade, check that something listens on 33333.
-- **`com.optionality.opend`** (`make launchd-opend-install`) watches OpenD, which everything else
-  depends on and nothing was watching: it exited cleanly after 23 days up on 2026-11-08 and the
-  sweep failed 646 times over 2h42m. A TIMER every 60s calling `~/openD.sh ensure`, not KeepAlive,
-  for two reasons: that script backgrounds OpenD and returns, so KeepAlive would see the job end
-  and restart it for ever; and KeepAlive can only see whether a process EXISTS, where the failure
-  that matters is an OpenD up with its websocket port shut — which looks healthy to the operating
-  system while the dashboard shows dashes. `ensure` starts a dead OpenD and otherwise mostly
-  REPORTS, because a restart a minute against an expired credential is a watchdog flapping a
-  provider: one up without a confirmed session; one whose websocket is shut, or OFF in
-  `OpenD.xml` (the 2026-11-11 failure above); and one whose API port is shut, which usually means
-  it is waiting at a login prompt. It restarts only an OpenD IT started (`opend.pid`), alone, whose
-  API port has been shut for 15 minutes (`OPEND_RESTART_AFTER`) — ONCE per shut episode, which
-  lasts until the port opens, because a rejected credential leaves the new OpenD at the same
-  prompt — and NEVER stops one it did not start: on 2026-11-12 it read a shut port as a husk, restarted every minute, and killed the OpenD
-  the owner had started by hand to log in. A report is said once and then every 30 minutes while
-  it stands (`OPEND_REPORT_EVERY`). `opend.sh stop`, run by hand, stops EVERY OpenD.
-  `tools/opend.test.mjs` holds all of it against a fake OpenD and a stub `pgrep`.
-  **`AbandonProcessGroup` is not optional here.** `opend.sh start` backgrounds OpenD and returns,
-  and launchd tears down the rest of a job's process group when the job's own process exits —
-  taking OpenD with it. Without that key the watchdog killed what it started, 27 seconds after
-  every tick: 39 starts in an hour, each one looking successful in its log, and `/quotes` 502ing
-  in the gaps. It survived three kill-and-recover demonstrations because every check came seconds
-  after the restart. A process-supervision change is verified by watching it STAY up.
-  **Two copies of that script exist on purpose.** `deploy/macos/opend.sh` is committed and is the one
-  the agent runs — so the version-controlled copy is the one whose behaviour you see. `~/openD.sh`
-  is the owner's and must keep working with NO repository cloned, which is why it is a copy rather
-  than a symlink. `make check-opend` fails when they differ and is part of `make check`, the same
-  arrangement `check-ui` uses for the committed bundle; `make opend-sync` copies the committed one
-  over the other, keeping its account line. The ONE difference by design is that account:
-  `deploy/macos/opend.sh` has none, `~/openD.sh` keeps a literal default, and
-  `make launchd-opend-install` stamps `OPEND_LOGIN_ACCOUNT` from `.env` into the generated agent —
-  which lives outside the repo, so the account is only ever where git does not look. That target
-  refuses to install when it is unset, because an agent that restarts a failing login every 60
-  seconds is a measured failure mode rather than a hypothetical. `make opend-logs` follows it.
-  - `com.optionality.backup` (`make launchd-backup-install`) takes a checked, gzipped one at 06:00
-    into `BACKUP_DIR`, keeping 14 nights and the first of each of 12 months. `BACKUP_DIR` is a
-    folder in iCloud Drive (`~/Library/Mobile Documents/com~apple~CloudDocs/optionality-backups`),
-    which is what takes them off this machine; the Python-era archive is in its `archive/`.
-    The same agent then rotates the agents' logs (`make rotate-logs`, `tools/rotate-logs.mjs`):
-    each `~/Library/Logs/optionality-*.log` over 10 MB is copied aside gzipped and emptied IN
-    PLACE, three copies kept — never renamed, because launchd holds each log open for as long as
-    its agent runs. No sudo. Caddy's had reached 54 MB on 2026-11-16.
-  - Restore only with `make restore FROM=<file>` (`tools/restore.mjs`): it checks the backup
-    (`restore.ts --check`) BEFORE it stops the API, so a bad FROM never costs the service, and
-    starts the API again and waits for `/health` whatever happens after the stop. `DRY_RUN=1`
-    prints it. A ^C, hang-up or kill between the stop and the start is held, and launchctl and
-  `restore.ts` run in a session of their own so the terminal's signals never reach them. Copying a backup over the live file leaves its
-    `-wal` beside it, and SQLite replays that old log onto the restored data.
+- **OpenD's watchdog is not this repository's** (#519). OpenD is the machine's service — this
+  service, spx-analyzer and the moomoo_api tools all read through it — so since 2026-12-19 the
+  owner's machine bootstrap, reveille, watches it as the launchd agent `local.opend` (every 60s,
+  the login account in `~/.config/opend/account`, mode 600). Until then this repository carried it
+  as `com.optionality.opend`, with its script, test and make targets; ADR history and
+  `docs/cutover.md` still describe that arrangement. The service keeps only its OpenD CLIENT and
+  connection settings, and whether OpenD answers is `/health`'s provider check, not a launchd one.
 - The Telegram bot token allows ONE `getUpdates` consumer: never run two service instances against it, and
   avoid external `getUpdates` curls while the service runs.
 
