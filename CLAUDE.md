@@ -1123,6 +1123,20 @@ through `typescript/package.json`'s `exports`. The library imports nothing from 
   dangerous.
   - `make deploy` takes one before every restart and migration, in `data/`, and keeps the last 3
     plus any renamed `optionality-ts.db.bak-pre-<what>-<stamp>` — rename one to keep it for good.
+  - `com.optionality.backup` (`make launchd-backup-install`) takes a checked, gzipped one at 06:00
+    into `BACKUP_DIR`, keeping 14 nights and the first of each of 12 months. `BACKUP_DIR` is a
+    folder in iCloud Drive (`~/Library/Mobile Documents/com~apple~CloudDocs/optionality-backups`),
+    which is what takes them off this machine; the Python-era archive is in its `archive/`.
+    The same agent then rotates the agents' logs (`make rotate-logs`, `tools/rotate-logs.mjs`):
+    each `~/Library/Logs/optionality-*.log` over 10 MB is copied aside gzipped and emptied IN
+    PLACE, three copies kept — never renamed, because launchd holds each log open for as long as
+    its agent runs. No sudo. Caddy's had reached 54 MB on 2026-11-16.
+  - Restore only with `make restore FROM=<file>` (`tools/restore.mjs`): it checks the backup
+    (`restore.ts --check`) BEFORE it stops the API, so a bad FROM never costs the service, and
+    starts the API again and waits for `/health` whatever happens after the stop. `DRY_RUN=1`
+    prints it. A ^C, hang-up or kill between the stop and the start is held, and launchctl and
+  `restore.ts` run in a session of their own so the terminal's signals never reach them. Copying a backup over the live file leaves its
+    `-wal` beside it, and SQLite replays that old log onto the restored data.
 - **`com.optionality.api` runs ONE backend under one label** (ADR 0021, Decision 3), so exactly one
   is ever loaded: one port (each backend takes it FIRST, and it is the lock), one database, one
   `getUpdates` consumer. `make use BACKEND=ts|python` switches it: `tools/use-backend.mjs` renders
@@ -1167,20 +1181,6 @@ through `typescript/package.json`'s `exports`. The library imports nothing from 
   as `com.optionality.opend`, with its script, test and make targets; ADR history and
   `docs/cutover.md` still describe that arrangement. The service keeps only its OpenD CLIENT and
   connection settings, and whether OpenD answers is `/health`'s provider check, not a launchd one.
-  - `com.optionality.backup` (`make launchd-backup-install`) takes a checked, gzipped one at 06:00
-    into `BACKUP_DIR`, keeping 14 nights and the first of each of 12 months. `BACKUP_DIR` is a
-    folder in iCloud Drive (`~/Library/Mobile Documents/com~apple~CloudDocs/optionality-backups`),
-    which is what takes them off this machine; the Python-era archive is in its `archive/`.
-    The same agent then rotates the agents' logs (`make rotate-logs`, `tools/rotate-logs.mjs`):
-    each `~/Library/Logs/optionality-*.log` over 10 MB is copied aside gzipped and emptied IN
-    PLACE, three copies kept — never renamed, because launchd holds each log open for as long as
-    its agent runs. No sudo. Caddy's had reached 54 MB on 2026-11-16.
-  - Restore only with `make restore FROM=<file>` (`tools/restore.mjs`): it checks the backup
-    (`restore.ts --check`) BEFORE it stops the API, so a bad FROM never costs the service, and
-    starts the API again and waits for `/health` whatever happens after the stop. `DRY_RUN=1`
-    prints it. A ^C, hang-up or kill between the stop and the start is held, and launchctl and
-  `restore.ts` run in a session of their own so the terminal's signals never reach them. Copying a backup over the live file leaves its
-    `-wal` beside it, and SQLite replays that old log onto the restored data.
 - The Telegram bot token allows ONE `getUpdates` consumer: never run two service instances against it, and
   avoid external `getUpdates` curls while the service runs.
 
