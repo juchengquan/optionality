@@ -2213,6 +2213,205 @@
       "expect": "🤖 agent corrected the close of dec-condor: unchanged"
     },
     {
+      "fn": "agentHoldingNotice",
+      "name": "a holding's contracts corrected",
+      "args": [
+        {
+          "name": "dec-condor",
+          "strike_date": "2026-12-18",
+          "legs": [
+            {
+              "side": "long",
+              "option_type": "PUT",
+              "strike": 6750
+            },
+            {
+              "side": "short",
+              "option_type": "PUT",
+              "strike": 6800
+            }
+          ],
+          "entry": 1.25,
+          "contracts": 2,
+          "opened_at": "2026-11-19",
+          "exit": null,
+          "closed_on": null
+        },
+        {
+          "name": "dec-condor",
+          "strike_date": "2026-12-18",
+          "legs": [
+            {
+              "side": "long",
+              "option_type": "PUT",
+              "strike": 6750
+            },
+            {
+              "side": "short",
+              "option_type": "PUT",
+              "strike": 6800
+            }
+          ],
+          "entry": 1.25,
+          "contracts": 3,
+          "opened_at": "2026-11-19",
+          "exit": null,
+          "closed_on": null
+        }
+      ],
+      "expect": "🤖 agent corrected dec-condor: contracts 2 → 3"
+    },
+    {
+      "fn": "agentHoldingNotice",
+      "name": "a leg's quantity corrected",
+      "args": [
+        {
+          "name": "dec-condor",
+          "strike_date": "2026-12-18",
+          "legs": [
+            {
+              "side": "long",
+              "option_type": "PUT",
+              "strike": 6750
+            },
+            {
+              "side": "short",
+              "option_type": "PUT",
+              "strike": 6800
+            }
+          ],
+          "entry": 1.25,
+          "contracts": 2,
+          "opened_at": "2026-11-19",
+          "exit": null,
+          "closed_on": null
+        },
+        {
+          "name": "dec-condor",
+          "strike_date": "2026-12-18",
+          "legs": [
+            {
+              "side": "long",
+              "option_type": "PUT",
+              "strike": 6750,
+              "qty": 3
+            },
+            {
+              "side": "short",
+              "option_type": "PUT",
+              "strike": 6800
+            }
+          ],
+          "entry": 1.25,
+          "contracts": 2,
+          "opened_at": "2026-11-19",
+          "exit": null,
+          "closed_on": null
+        }
+      ],
+      "expect": "🤖 agent corrected dec-condor: +P6750 qty 1 → 3"
+    },
+    {
+      "fn": "agentHoldingNotice",
+      "name": "a leg's quantity corrected down, its short leg named with a real minus",
+      "args": [
+        {
+          "name": "dec-condor",
+          "strike_date": "2026-12-18",
+          "legs": [
+            {
+              "side": "long",
+              "option_type": "PUT",
+              "strike": 6750
+            },
+            {
+              "side": "short",
+              "option_type": "PUT",
+              "strike": 6800,
+              "qty": 2
+            }
+          ],
+          "entry": 1.25,
+          "contracts": 2,
+          "opened_at": "2026-11-19",
+          "exit": null,
+          "closed_on": null
+        },
+        {
+          "name": "dec-condor",
+          "strike_date": "2026-12-18",
+          "legs": [
+            {
+              "side": "long",
+              "option_type": "PUT",
+              "strike": 6750
+            },
+            {
+              "side": "short",
+              "option_type": "PUT",
+              "strike": 6800
+            }
+          ],
+          "entry": 1.25,
+          "contracts": 2,
+          "opened_at": "2026-11-19",
+          "exit": null,
+          "closed_on": null
+        }
+      ],
+      "expect": "🤖 agent corrected dec-condor: −P6800 qty 2 → 1"
+    },
+    {
+      "fn": "agentHoldingNotice",
+      "name": "a count and a leg corrected together, in one line",
+      "args": [
+        {
+          "name": "dec-condor",
+          "strike_date": "2026-12-18",
+          "legs": [
+            {
+              "side": "long",
+              "option_type": "PUT",
+              "strike": 6750
+            },
+            {
+              "side": "short",
+              "option_type": "PUT",
+              "strike": 6800
+            }
+          ],
+          "entry": 1.25,
+          "contracts": 2,
+          "opened_at": "2026-11-19",
+          "exit": null,
+          "closed_on": null
+        },
+        {
+          "name": "dec-condor",
+          "strike_date": "2026-12-18",
+          "legs": [
+            {
+              "side": "long",
+              "option_type": "PUT",
+              "strike": 6750,
+              "qty": 2
+            },
+            {
+              "side": "short",
+              "option_type": "PUT",
+              "strike": 6800
+            }
+          ],
+          "entry": 1.25,
+          "contracts": 4,
+          "opened_at": "2026-11-19",
+          "exit": null,
+          "closed_on": null
+        }
+      ],
+      "expect": "🤖 agent corrected dec-condor: contracts 2 → 4, +P6750 qty 1 → 2"
+    },
+    {
       "fn": "alarmTransition",
       "name": "a breach past a finely typed threshold says by how much",
       "args": [

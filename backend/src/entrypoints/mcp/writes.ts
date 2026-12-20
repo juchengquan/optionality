@@ -1,6 +1,7 @@
 /** The MCP door's writes (ADR 0028, #456; ADR 0029, #458): `add_rule` and `edit_rule`, behind
- *  `MCP_WRITES`, and `record_holding` and `correct_close`, behind `MCP_WRITES_POSITIONS` beside it — all
- *  four capped together by `MCP_WRITES_PER_10_MIN`, each one said to the owner's phone and in the log.
+ *  `MCP_WRITES`, and `record_holding`, `correct_close` and `correct_quantity`, behind `MCP_WRITES_POSITIONS`
+ *  beside it — all five capped together by `MCP_WRITES_PER_10_MIN`, each one said to the owner's phone and
+ *  in the log.
  *
  *  **What this module can write is four routes, and nothing else.** It is handed a `Write` of the app's
  *  own (`app.ts`) and wraps it at once in `allowedWrite`, which lets through only the method and path
@@ -17,7 +18,8 @@
  *  one contract; an edit of nothing; and unmuting a rule the service switched off — only a rule muted
  *  by hand (`manual`) may be unmuted here. Of the book's: a holding with no entry, contracts or open day,
  *  or one opened after today's New York market day or more than `OPENED_WITHIN_DAYS` before it; and a
- *  correction of anything but a close's exit and day, or of nothing. Everything else is the route's to refuse, and is said in its
+ *  correction of anything but a close's exit and day or a held holding's quantities, a quantity on a
+ *  closed holding, or a correction of nothing. Everything else is the route's to refuse, and is said in its
  *  words, and counted: a refused probe still asked the Provider.
  *
  *  **The notice** is the domain's `agentNotice`, from the rule before (the `GET /monitors` row the
@@ -53,7 +55,7 @@ const PAIRS = WRITES.map(({ method, path }) => ({
  *  `{id}` one of the service's ids — and refusing any other before the app is asked anything. The
  *  only write the rest of this door is given. */
 export function allowedWrite(write: Write): Write {
-  const pairs = WRITES.map((w) => `${w.method} ${w.path}`);
+  const pairs = [...new Set(WRITES.map((w) => `${w.method} ${w.path}`))];
   const listed = `${pairs.slice(0, -1).join(", ")} and ${pairs[pairs.length - 1]}`;
   return async (method, path, body, authorization) => {
     if (!PAIRS.some((p) => p.method === method && p.path.test(path))) {
@@ -70,7 +72,7 @@ export const WRITES_OFF =
   "writes are off on this service: add_rule and edit_rule need MCP_WRITES=1 in its .env, which only its owner sets";
 
 /** What a write to the book answers while it is off (ADR 0029): its switch named, and the one it needs. */
-export const BOOK_OFF = "writes to the book are off on this service: record_holding and correct_close need "
+export const BOOK_OFF = "writes to the book are off on this service: record_holding, correct_close and correct_quantity need "
   + "MCP_WRITES_POSITIONS=1, beside MCP_WRITES=1, in its .env, which only its owner sets";
 
 /** How far back `record_holding`'s `opened_at` may be, in calendar days before today's New York market
@@ -230,6 +232,45 @@ function closeBody(args: Record<string, unknown>): Checked<Record<string, unknow
   return change;
 }
 
+/** `PATCH /positions/{id}`'s body for `correct_quantity`'s arguments, or why there is none (#523):
+ *  the holding's count and/or its legs with corrected quantities, and nothing else of a holding.
+ *  Only the shape and the types; the route holds a quantity to its range and the legs to the same
+ *  structure, and refuses a closed holding's legs in its own words. */
+function quantityBody(args: Record<string, unknown>): Checked<Record<string, unknown>> {
+  const body: Record<string, unknown> = {};
+  if (given(args.contracts)) {
+    const count = args.contracts;
+    if (typeof count !== "number" || !Number.isFinite(count)) return { fault: '"contracts" must be a number' };
+    if (!Number.isInteger(count) || count < 1) {
+      return { fault: '"contracts" must be a whole number of 1 or more' };
+    }
+    body.contracts = count;
+  }
+  if (given(args.legs)) {
+    const legs = args.legs;
+    if (!Array.isArray(legs) || legs.length === 0) return { fault: '"legs" must hold one leg or more' };
+    const out: Record<string, unknown>[] = [];
+    for (const [i, leg] of legs.entries()) {
+      const where = `legs[${i}]`;
+      if (!isObject(leg)) return { fault: `${where} must be an object` };
+      const fault = keysFault(leg, where, "leg", ["side", "option_type", "strike", "qty"], ["side", "option_type", "strike"]);
+      if (fault !== null) return { fault };
+      const { side, option_type: type, strike, qty } = leg;
+      if (side !== "short" && side !== "long") return { fault: `${where}.side must be "short" or "long"` };
+      if (type !== "CALL" && type !== "PUT") return { fault: `${where}.option_type must be "CALL" or "PUT"` };
+      if (typeof strike !== "number" || !Number.isFinite(strike)) return { fault: `${where}.strike must be a number` };
+      if (given(qty) && (typeof qty !== "number" || !Number.isFinite(qty))) return { fault: `${where}.qty must be a number` };
+      // the quantity as given — the route holds it to 1–10 — and none where none was given
+      out.push({ side, option_type: type, strike, ...(given(qty) ? { qty } : {}) });
+    }
+    body.legs = out;
+  }
+  if (Object.keys(body).length === 0) {
+    return { fault: "correct_quantity needs at least one change: contracts or legs" };
+  }
+  return body;
+}
+
 /** A holding as the route serves it, as `agentHoldingNotice` reads it. */
 const agentHolding = (row: Record<string, unknown>): AgentHolding => ({
   name: String(row.name), strike_date: String(row.strike_date),
@@ -378,6 +419,34 @@ export function writer(options: WriterOptions) {
         }
         // only the RESOLVED id is put in the path; the route refuses an exit or a close day on a holding
         // still open, so this can never close one
+        return send(tool, args, tool.path.replace("{id}", encodeURIComponent(row.id)), change, authorization,
+          async (data) => ({ notice: agentHoldingNotice(agentHolding(row), agentHolding(data)) }));
+      }
+      if (name === "correct_quantity") {
+        const change = quantityBody(asked);
+        if (isFault(change)) return refuse(change.fault);
+        // found exactly as holding_history finds it, through the same GET
+        const row = await resolveRow(read, LOOKUPS.holding_history!, (asked.id as string).trim(), authorization);
+        if (!isRow(row)) return refuse(row.content[0]!.text);
+        // a closed holding's count and legs are the record it closed with (the owner's decision, #523):
+        // the route would take a count, so the door is where this is refused
+        if (row.closed_on !== null && row.closed_on !== undefined) {
+          return refuse(`position '${String(row.name)}' is closed: a quantity is corrected only while it is held`);
+        }
+        // a correction must correct something: each value given already what the holding says is none
+        const qtyOf = (leg: { qty?: unknown }) => (typeof leg.qty === "number" ? leg.qty : 1);
+        const stored = (Array.isArray(row.legs) ? row.legs : []) as { side: string; option_type: string; strike: number; qty?: unknown }[];
+        const same: string[] = [];
+        if ("contracts" in change && change.contracts === row.contracts) same.push(`contracts ${String(row.contracts)}`);
+        for (const leg of (change.legs ?? []) as { side: string; option_type: string; strike: number; qty?: number }[]) {
+          const was = stored.find((l) => l.side === leg.side && l.option_type === leg.option_type && l.strike === leg.strike);
+          if (was !== undefined && qtyOf(was) === (leg.qty ?? 1)) same.push(`${leg.option_type === "CALL" ? "C" : "P"}${leg.strike} qty ${qtyOf(was)}`);
+        }
+        const givenCount = ("contracts" in change ? 1 : 0) + ((change.legs as unknown[] | undefined)?.length ?? 0);
+        if (same.length === givenCount) {
+          return refuse(`${String(row.name)} already says ${same.join(" and ")}: correct_quantity needs a change`);
+        }
+        // only the RESOLVED id is put in the path; the route corrects the quantities in place
         return send(tool, args, tool.path.replace("{id}", encodeURIComponent(row.id)), change, authorization,
           async (data) => ({ notice: agentHoldingNotice(agentHolding(row), agentHolding(data)) }));
       }

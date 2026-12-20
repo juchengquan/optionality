@@ -470,18 +470,22 @@ through `typescript/package.json`'s `exports`. The library imports nothing from 
   included, the door's not; the page and the bot uncounted), each success sends ONE Telegram line
   worded by the domain's `agentNotice` (`🤖 agent added 1218-6750 |value| ≥ 3.00`) through the
   service's `delivery` — Telegram unconfigured or refusing is logged and the write stands — and
-  every write attempted is one log line. **Two writes to the BOOK** (ADR 0029, #458), each with
-  `"tier": "positions"` in the table, OFF unless `MCP_WRITES_POSITIONS=1` AND `MCP_WRITES=1` (the
-  first alone is said once in the log at boot and treated as off; off, they are unlisted and
+  every write attempted is one log line. **Three writes to the BOOK** (ADR 0029, #458; #523), each
+  with `"tier": "positions"` in the table, OFF unless `MCP_WRITES_POSITIONS=1` AND `MCP_WRITES=1`
+  (the first alone is said once in the log at boot and treated as off; off, they are unlisted and
   refused as the rule writes are, naming the switch): `record_holding` (`POST /positions`;
   `price_spreads`' structure, quantities included, with `entry`, `contracts` and `opened_at`
   REQUIRED, the last no later than New York's market day by the injected clock and no more than
   `OPENED_WITHIN_DAYS` (5) before it; its notice, the domain's `agentHoldingNotice`, names the rules
-  the route linked to it, read back from `GET /monitors`) and `correct_close` (`PATCH
+  the route linked to it, read back from `GET /monitors`), `correct_close` (`PATCH
   /positions/{id}`: a closed holding's `exit` and `closed_on` and nothing else — the body is built
   from those two keys alone; found as `holding_history` finds it; a change to nothing refused; an
-  open holding is the route's own 422, counted). Both share the one cap. No tool closes, deletes or
-  re-shapes a holding. Every tool carries its MCP `annotations` from the
+  open holding is the route's own 422, counted) and `correct_quantity` (the same `PATCH`, the same
+  lookup: a HELD holding's `contracts` and/or its `legs` with corrected quantities, each leg the
+  same contract on the same side, the range and the structure the route's; a CLOSED holding
+  refused by the door, the route taking a count on one; a change to nothing refused; the notice
+  says which changed, `contracts 20 → 21`, `−P6800 qty 2 → 1`). All three share the one cap. No
+  tool closes or deletes a holding, and none changes its structure. Every tool carries its MCP `annotations` from the
   table. The table — names, descriptions, input schemas, which are live, how each rounds, which
   write which route — is shared ground, `schema/mcp/server.json`. Behind
   the token like every route; not in `/openapi.json` (one JSON-RPC endpoint), so `hc.types.ts`

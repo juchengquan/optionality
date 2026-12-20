@@ -314,5 +314,20 @@ export function agentHoldingNotice(before: AgentHolding | null, after: AgentHold
   if (dayText(before.closed_on) !== dayText(after.closed_on)) {
     changed.push(`closed ${dayText(before.closed_on)} → ${dayText(after.closed_on)}`);
   }
+  // a quantity corrected (#523): the count, then each leg whose quantity changed, in the order the
+  // holding writes its legs, named by its sign, type and strike (the structure is the same before and
+  // after: the route corrects a quantity in place, never a different leg)
+  const qtyOf = (leg: Leg) => leg.qty ?? 1;
+  const sameLeg = (a: Leg, b: Leg) => a.side === b.side && a.option_type === b.option_type && a.strike === b.strike;
+  const legName = (leg: Leg) => `${leg.side === "short" ? "\u2212" : "+"}${leg.option_type === "CALL" ? "C" : "P"}${leg.strike}`;
+  const quantities: string[] = [];
+  if (before.contracts !== after.contracts) quantities.push(`contracts ${before.contracts} → ${after.contracts}`);
+  for (const was of before.legs) {
+    const now = after.legs.find((leg) => sameLeg(was, leg));
+    if (now !== undefined && qtyOf(was) !== qtyOf(now)) quantities.push(`${legName(was)} qty ${qtyOf(was)} → ${qtyOf(now)}`);
+  }
+  if (quantities.length > 0) {
+    return `🤖 agent corrected ${after.name}: ${[...changed, ...quantities].join(", ")}`;
+  }
   return `🤖 agent corrected the close of ${after.name}: ${changed.length > 0 ? changed.join(", ") : "unchanged"}`;
 }

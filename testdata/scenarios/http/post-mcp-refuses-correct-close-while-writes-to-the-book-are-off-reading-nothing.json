@@ -103,7 +103,7 @@
           "content": [
             {
               "type": "text",
-              "text": "writes to the book are off on this service: record_holding and correct_close need MCP_WRITES_POSITIONS=1, beside MCP_WRITES=1, in its .env, which only its owner sets"
+              "text": "writes to the book are off on this service: record_holding, correct_close and correct_quantity need MCP_WRITES_POSITIONS=1, beside MCP_WRITES=1, in its .env, which only its owner sets"
             }
           ],
           "isError": true

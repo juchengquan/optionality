@@ -12,6 +12,15 @@ Accepted and built (#458). Decided by the owner on 2026-11-19. Both backends car
 "no close, no delete, and of a holding only these two". Everything else in ADRs 0026, 0027 and 0028
 stands: the same `Write`, the same `allowedWrite`, the same cap, the same notice path and the same log.
 
+**Amended 2026-12-20 (#523)**: decision 2's "correcting a leg quantity" is no longer never, and a
+holding's count goes with it. A THIRD book write, `correct_quantity`, corrects a HELD holding's
+`contracts` or a leg's `qty` (the same contracts on the same sides) through the same `PATCH
+/positions/{id}`, the holding found as `correct_close` finds it. A CLOSED holding is refused by the
+door itself, uncounted, because the route takes a count on one; a correction that changes nothing is
+refused as `correct_close`'s is. The allow-list holds five pairs (the same `PATCH /positions/{id}`
+twice), the one cap counts it with the rest, and its notice is `agentHoldingNotice`'s: `🤖 agent
+corrected dec-condor: contracts 20 → 21`, `…: −P6800 qty 2 → 1`. The route is unchanged.
+
 ## Context
 
 Agents add and edit watch rules over MCP (ADR 0028). The second tier lets them write to the BOOK

@@ -879,13 +879,14 @@ class TestAnAgentsWritesTheSwitch:
 
 
 class TestTheDoorsReachForAWrite:
-    async def test_lists_exactly_four_writes_two_of_rules_and_two_of_the_book_each_documented(self, mcp):
+    async def test_lists_exactly_five_writes_two_of_rules_and_three_of_the_book_each_documented(self, mcp):
         # ADR 0029
         m = mcp()
         assert [f"{w['tier']} {w['method']} {w['path']}" for w in WRITES] == [
             "rules POST /monitors",
             "rules PATCH /monitors/{id}",
             "positions POST /positions",
+            "positions PATCH /positions/{id}",
             "positions PATCH /positions/{id}",
         ]
         spec = (await m.h.call("/openapi.json")).json()
@@ -1325,7 +1326,7 @@ class TestTheNoticeAndTheLog:
 
 # --- the second tier: writes to the book (#458, ADR 0029) ----------------------------------------------
 BOOK_OFF = (
-    "writes to the book are off on this service: record_holding and correct_close need "
+    "writes to the book are off on this service: record_holding, correct_close and correct_quantity need "
     "MCP_WRITES_POSITIONS=1, beside MCP_WRITES=1, in its .env, which only its owner sets"
 )
 SERVER_LOG = "optionality_backend.entrypoints.mcp.server"
@@ -1377,7 +1378,11 @@ class TestTheBooksSwitch:
         tools = (await w.result(await w.rpc("tools/list")))["tools"]
         assert [t["name"] for t in tools] == [*READS, "add_rule", "edit_rule"]
         before = await _holdings(w)
-        for name, args in [("record_holding", PUT_HOLDING), ("correct_close", {"id": "1016_IC", "exit": 0.35})]:
+        for name, args in [
+            ("record_holding", PUT_HOLDING),
+            ("correct_close", {"id": "1016_IC", "exit": 0.35}),
+            ("correct_quantity", {"id": "1016_IC", "contracts": 2}),
+        ]:
             assert await w.call(name, args) == {"isError": True, "text": BOOK_OFF}, name
         assert await w.call("correct_close", {"nonsense": True}) == {"isError": True, "text": BOOK_OFF}
         assert w.asked == []
@@ -1406,20 +1411,28 @@ class TestTheBooksSwitch:
         assert (await m.h.call("/positions")).json() == []
         assert m.h.sent == []
 
-    async def test_with_both_on_lists_all_four_writes_annotated_and_the_instructions_say_the_book_s_are_on(
+    async def test_with_both_on_lists_all_five_writes_annotated_and_the_instructions_say_the_book_s_are_on(
         self, booking, caplog
     ):
         with caplog.at_level(logging.INFO, logger=SERVER_LOG):
             w = booking()
         assert [r for r in caplog.records if r.name == SERVER_LOG] == []
         tools = (await w.result(await w.rpc("tools/list")))["tools"]
-        assert [t["name"] for t in tools] == [*READS, "add_rule", "edit_rule", "record_holding", "correct_close"]
+        assert [t["name"] for t in tools] == [
+            *READS,
+            "add_rule",
+            "edit_rule",
+            "record_holding",
+            "correct_close",
+            "correct_quantity",
+        ]
         annotations = {t["name"]: t["annotations"] for t in tools}
         assert annotations["record_holding"] == WRITE
         assert annotations["correct_close"] == CORRECT
+        assert annotations["correct_quantity"] == CORRECT
         instructions = (await w.result(await w.rpc("initialize", {"protocolVersion": "2025-11-25"})))["instructions"]
         assert "WRITES ARE ON, for alarm rules" in instructions
-        assert "Writes to the BOOK are ON, for two things only" in instructions
+        assert "Writes to the BOOK are ON, for three things only" in instructions
 
     def test_states_the_5_days_of_record_holding_s_window_in_its_description_as_the_door_holds_it(self):
         assert OPENED_WITHIN_DAYS == 5
@@ -1700,6 +1713,168 @@ class TestCorrectClose:
         ]
 
 
+class TestCorrectQuantity:
+    """#523: a held holding's count or a leg's quantity, through PATCH /positions/{id}."""
+
+    async def test_corrects_a_held_holding_s_count_by_its_name_and_tells_the_owner_what_changed(self, booking):
+        w = booking()
+        id_ = await w.created(await w.h.call("/positions", **json_body(CONDOR)))
+        w.asked.clear()
+        answer = await w.call("correct_quantity", {"id": "1016_IC", "contracts": 2})
+        assert answer["isError"] is False, answer["text"]
+        assert answer["source"] == f"PATCH /positions/{id_}"
+        assert {k: answer["data"][k] for k in ("id", "contracts", "closed_on")} == {
+            "id": id_,
+            "contracts": 2,
+            "closed_on": None,
+        }
+        [held] = await _holdings(w)
+        assert held["contracts"] == 2
+        assert w.h.sent == ["🤖 agent corrected 1016_IC: contracts 1 → 2"]
+        assert w.asked == []
+
+    async def test_corrects_a_leg_s_quantity_naming_the_leg_and_answers_what_it_did_to_the_rules(self, booking):
+        w = booking()
+        id_ = await w.created(await w.h.call("/positions", **json_body(CONDOR)))
+        w.asked.clear()
+        legs = [
+            {**leg, **({"qty": 2} if leg["side"] == "short" and leg["option_type"] == "CALL" else {})}
+            for leg in CONDOR["legs"]
+        ]
+        answer = await w.call("correct_quantity", {"id": id_, "legs": legs})
+        assert answer["isError"] is False, answer["text"]
+        assert answer["source"] == f"PATCH /positions/{id_}"
+        assert (answer["data"]["followed_monitors"], answer["data"]["rescoped_monitors"]) == ([], [])
+        [held] = await _holdings(w)
+        assert {"side": "short", "option_type": "CALL", "strike": 8050, "qty": 2} in held["legs"]
+        assert w.h.sent == ["🤖 agent corrected 1016_IC: −C8050 qty 1 → 2"]
+        assert w.asked == []
+
+    async def test_corrects_both_at_once_saying_both(self, booking):
+        w = booking()
+        await w.created(await w.h.call("/positions", **json_body(CONDOR)))
+        legs = [
+            {**leg, **({"qty": 4} if leg["side"] == "long" and leg["option_type"] == "PUT" else {})}
+            for leg in CONDOR["legs"]
+        ]
+        answer = await w.call("correct_quantity", {"id": "1016_IC", "contracts": 3, "legs": legs})
+        assert answer["isError"] is False, answer["text"]
+        assert w.h.sent == ["🤖 agent corrected 1016_IC: contracts 1 → 3, +P7075 qty 1 → 4"]
+
+    async def test_refuses_a_closed_holding_writing_nothing_and_counts_nothing(self, booking):
+        w = booking({"mcp_writes_per_10_min": 1})
+        await _closed_condor(w)
+        assert await w.call("correct_quantity", {"id": "1016_IC", "contracts": 2}) == {
+            "isError": True,
+            "text": "position '1016_IC' is closed: a quantity is corrected only while it is held",
+        }
+        [held] = await _holdings(w)
+        assert held["contracts"] == 1
+        assert w.h.sent == []
+        # nothing counted: the cap of one still has its one
+        assert (await w.call("add_rule", PUT_SPREAD))["isError"] is False
+
+    async def test_refuses_any_other_field_no_change_an_unknown_holding_and_a_wrong_type_counting_nothing(
+        self, booking
+    ):
+        w = booking({"mcp_writes_per_10_min": 1})
+        id_ = await w.created(await w.h.call("/positions", **json_body(CONDOR)))
+        takes = 'correct_quantity takes only "id", "contracts", "legs"'
+
+        def one_leg(**leg: Any) -> list[dict[str, Any]]:
+            return [{"side": "short", "option_type": "CALL", "strike": 8050, **leg}]
+
+        for args, words in [
+            ({"id": id_, "entry": 2}, f'unexpected argument "entry": {takes}'),
+            ({"id": id_}, "correct_quantity needs at least one change: contracts or legs"),
+            ({"id": id_, "contracts": 1}, "1016_IC already says contracts 1: correct_quantity needs a change"),
+            ({"id": id_, "legs": one_leg()}, "1016_IC already says C8050 qty 1: correct_quantity needs a change"),
+            ({"id": id_, "contracts": 0}, '"contracts" must be a whole number of 1 or more'),
+            ({"id": id_, "contracts": 1.5}, '"contracts" must be a whole number of 1 or more'),
+            ({"id": id_, "contracts": "2"}, '"contracts" must be a number'),
+            ({"id": id_, "legs": []}, '"legs" must hold one leg or more'),
+            (
+                {"id": id_, "legs": [{"side": "neither", "option_type": "CALL", "strike": 8050}]},
+                'legs[0].side must be "short" or "long"',
+            ),
+            (
+                {"id": id_, "legs": [{"side": "short", "option_type": "C", "strike": 8050}]},
+                'legs[0].option_type must be "CALL" or "PUT"',
+            ),
+            ({"id": id_, "legs": [{"side": "short", "option_type": "CALL"}]}, 'legs[0] is missing "strike"'),
+            (
+                {"id": id_, "legs": one_leg(entry=2)},
+                'legs[0] has an unexpected "entry": a leg takes only "side", "option_type", "strike", "qty"',
+            ),
+            (
+                {"id": "nobody", "contracts": 2},
+                "no holding is \"nobody\": tried it as a holding's id and as its name. positions lists every holding's id",
+            ),
+        ]:
+            assert await w.call("correct_quantity", args) == {"isError": True, "text": words}, args
+        [held] = await _holdings(w)
+        assert held["contracts"] == 1
+        assert w.h.sent == []
+        assert (await w.call("correct_quantity", {"id": id_, "contracts": 2}))["isError"] is False
+
+    async def test_writes_the_route_a_body_of_contracts_and_or_legs_alone_to_the_resolved_id_s_path(self):
+        writes: list[dict[str, Any]] = []
+        row = {
+            "id": "pos-1",
+            "name": "1016_IC",
+            "strike_date": EXPIRY,
+            "entry": 3,
+            "contracts": 1,
+            "opened_at": "2026-09-28",
+            "legs": CONDOR["legs"],
+            "exit": None,
+            "closed_on": None,
+        }
+
+        async def read(path, authorization):
+            return 200, json.dumps([row])
+
+        async def write(method, path, body, authorization):
+            writes.append({"method": method, "path": path, "body": body})
+            return 200, json.dumps({**row, **body})
+
+        async def notify(text):
+            return "sent"
+
+        serve = mcp_server(
+            McpOptions(
+                read=read,
+                write=write,
+                notify=notify,
+                now=lambda: datetime(2026, 10, 2, 5, 26, 6, tzinfo=UTC),
+                display_tz="UTC",
+                writes=True,
+                writes_positions=True,
+                writes_per_10_min=10,
+            )
+        )
+        app = Starlette(routes=[Route("/mcp", serve, methods=["POST"])])
+        leg = {"side": "short", "option_type": "CALL", "strike": 8050, "qty": 2}
+        async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), base_url="http://x") as client:
+            for args in (
+                {"id": "1016_IC", "contracts": 2},
+                {"id": "1016_IC", "legs": [leg]},
+                {"id": "1016_IC", "contracts": 2, "legs": [leg]},
+            ):
+                message = {
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "tools/call",
+                    "params": {"name": "correct_quantity", "arguments": args},
+                }
+                await client.post("/mcp", content=json.dumps(message))
+        assert writes == [
+            {"method": "PATCH", "path": "/positions/pos-1", "body": {"contracts": 2}},
+            {"method": "PATCH", "path": "/positions/pos-1", "body": {"legs": [leg]}},
+            {"method": "PATCH", "path": "/positions/pos-1", "body": {"contracts": 2, "legs": [leg]}},
+        ]
+
+
 class TestANumberTooLargeForADouble:
     """Review of #459: 400 digits are no number, a tool error in the door's words, as the TypeScript says it."""
 
@@ -1732,6 +1907,12 @@ class TestANumberTooLargeForADouble:
                 '"threshold" must be a number',
             ),
             ("correct_close", f'{{"id":"x","exit":{huge}}}', '"exit" must be a number'),
+            ("correct_quantity", f'{{"id":"x","contracts":{huge}}}', '"contracts" must be a number'),
+            (
+                "correct_quantity",
+                f'{{"id":"x","legs":[{{"side":"short","option_type":"CALL","strike":8050,"qty":{huge}}}]}}',
+                "legs[0].qty must be a number",
+            ),
         ]:
             text = f'{{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{"name":"{name}","arguments":{args}}}}}'
             resp = await w.h.call("/mcp", method="POST", content=text, headers={"Content-Type": "application/json"})
@@ -1849,8 +2030,9 @@ class TestTheBooksLog:
             await w.call("record_holding", PUT_HOLDING)
             await w.call("record_holding", {**PUT_HOLDING, "opened_at": "20261003"})
             await w.call("correct_close", {"id": "oct-puts", "exit": 0.1})
+            await w.call("correct_quantity", {"id": "oct-puts", "contracts": 3})
         lines = [r.getMessage() for r in caplog.records if r.name == WRITES_LOG]
-        assert len(lines) == 3
+        assert len(lines) == 4
         assert re.fullmatch(
             r'mcp record_holding \{.*"name":"oct-puts".*\}: POST /positions answered 201: holding [0-9a-f]{32}, '
             r"notice sent",
@@ -1863,6 +2045,11 @@ class TestTheBooksLog:
             r'mcp correct_close \{"exit":0.1,"id":"oct-puts"\}: PATCH /positions/[0-9a-f]{32} answered 422: '
             r"position 'oct-puts' is not closed",
             lines[2],
+        )
+        assert re.fullmatch(
+            r'mcp correct_quantity \{"contracts":3,"id":"oct-puts"\}: PATCH /positions/[0-9a-f]{32} answered 200: '
+            r"holding [0-9a-f]{32}, notice sent",
+            lines[3],
         )
 
 

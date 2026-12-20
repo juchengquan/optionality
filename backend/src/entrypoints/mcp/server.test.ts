@@ -831,10 +831,11 @@ describe("an agent's writes: add_rule and edit_rule, behind MCP_WRITES (#456, AD
   });
 
   describe("the door's reach for a write", () => {
-    it("lists exactly four writes in server.json, two of rules and two of the book, each a route the API documents (ADR 0029)", async () => {
+    it("lists exactly five writes in server.json, two of rules and three of the book, each a route the API documents (ADR 0029)", async () => {
       start();
       expect(WRITES.map((w) => `${w.tier} ${w.method} ${w.path}`)).toEqual([
         "rules POST /monitors", "rules PATCH /monitors/{id}", "positions POST /positions", "positions PATCH /positions/{id}",
+        "positions PATCH /positions/{id}",
       ]);
       const spec = await body(await h.call("/openapi.json"));
       for (const { method, path } of WRITES) {
@@ -1183,7 +1184,7 @@ describe("an agent's writes: add_rule and edit_rule, behind MCP_WRITES (#456, AD
   });
   // --- the second tier: writes to the book (#458, ADR 0029) ------------------------------------
   describe("record_holding and correct_close, behind MCP_WRITES_POSITIONS (#458, ADR 0029)", () => {
-    const BOOK_OFF = "writes to the book are off on this service: record_holding and correct_close need "
+    const BOOK_OFF = "writes to the book are off on this service: record_holding, correct_close and correct_quantity need "
       + "MCP_WRITES_POSITIONS=1, beside MCP_WRITES=1, in its .env, which only its owner sets";
     /** today's New York market day on the harness's clock, 2026-10-02 */
     const TODAY = "20261002";
@@ -1210,7 +1211,8 @@ describe("an agent's writes: add_rule and edit_rule, behind MCP_WRITES (#456, AD
         const { tools } = await result(await rpc("tools/list"));
         expect(tools.map((t: { name: string }) => t.name)).toEqual([...READS, "add_rule", "edit_rule"]);
         const before = await holdings();
-        for (const [name, args] of [["record_holding", PUT_HOLDING], ["correct_close", { id: "1016_IC", exit: 0.35 }]] as const) {
+        for (const [name, args] of [["record_holding", PUT_HOLDING], ["correct_close", { id: "1016_IC", exit: 0.35 }],
+          ["correct_quantity", { id: "1016_IC", contracts: 2 }]] as const) {
           expect(await call(name, args), name).toMatchObject({ isError: true, text: BOOK_OFF });
         }
         expect(await call("correct_close", { nonsense: true })).toMatchObject({ isError: true, text: BOOK_OFF });
@@ -1240,17 +1242,18 @@ describe("an agent's writes: add_rule and edit_rule, behind MCP_WRITES (#456, AD
         expect(h.sent).toEqual([]);
       });
 
-      it("with both on, lists all four writes after the reads, annotated, and the instructions say the book's are on", async () => {
+      it("with both on, lists all five writes after the reads, annotated, and the instructions say the book's are on", async () => {
         const said = await logged(async () => { booking(); });
         expect(said.filter((line) => line.includes("MCP_WRITES_POSITIONS"))).toEqual([]);
         const { tools } = await result(await rpc("tools/list"));
-        expect(tools.map((t: { name: string }) => t.name)).toEqual([...READS, "add_rule", "edit_rule", "record_holding", "correct_close"]);
+        expect(tools.map((t: { name: string }) => t.name)).toEqual([...READS, "add_rule", "edit_rule", "record_holding", "correct_close", "correct_quantity"]);
         const annotations = Object.fromEntries(tools.map((t: { name: string; annotations: unknown }) => [t.name, t.annotations]));
         expect(annotations.record_holding).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false });
         expect(annotations.correct_close).toEqual({ readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false });
+        expect(annotations.correct_quantity).toEqual(annotations.correct_close);
         const { instructions } = await result(await rpc("initialize", { protocolVersion: "2025-11-25" }));
         expect(instructions).toContain("WRITES ARE ON, for alarm rules");
-        expect(instructions).toContain("Writes to the BOOK are ON, for two things only");
+        expect(instructions).toContain("Writes to the BOOK are ON, for three things only");
       });
 
       it("states the 5 days of record_holding's window in its description, as the door holds it", () => {
@@ -1457,6 +1460,117 @@ describe("an agent's writes: add_rule and edit_rule, behind MCP_WRITES (#456, AD
       });
     });
 
+    describe("correct_quantity", () => {
+      it("corrects a held holding's count by its name, and tells the owner what changed", async () => {
+        booking();
+        const id = await created(await h.call("/positions", json(CONDOR)));
+        asked = [];
+        const answer = await call("correct_quantity", { id: "1016_IC", contracts: 2 });
+        expect(answer.isError, answer.text).toBe(false);
+        expect(answer.source).toBe(`PATCH /positions/${id}`);
+        expect(answer.data).toMatchObject({ id, contracts: 2, closed_on: null });
+        expect((await holdings())[0]).toMatchObject({ contracts: 2 });
+        expect(h.sent).toEqual(["🤖 agent corrected 1016_IC: contracts 1 → 2"]);
+        expect(asked).toEqual([]);
+      });
+
+      it("corrects a leg's quantity, naming the leg, and answers what it did to the rules", async () => {
+        booking();
+        const id = await created(await h.call("/positions", json(CONDOR)));
+        asked = [];
+        const legs = CONDOR.legs.map((leg) =>
+          ({ ...leg, ...(leg.side === "short" && leg.option_type === "CALL" ? { qty: 2 } : {}) }));
+        const answer = await call("correct_quantity", { id, legs });
+        expect(answer.isError, answer.text).toBe(false);
+        expect(answer.source).toBe(`PATCH /positions/${id}`);
+        expect(answer.data).toMatchObject({ id, followed_monitors: [], rescoped_monitors: [] });
+        expect((await holdings())[0]).toMatchObject({
+          legs: expect.arrayContaining([{ side: "short", option_type: "CALL", strike: 8050, qty: 2 }]),
+        });
+        expect(h.sent).toEqual(["🤖 agent corrected 1016_IC: −C8050 qty 1 → 2"]);
+        expect(asked).toEqual([]);
+      });
+
+      it("corrects both at once, saying both", async () => {
+        booking();
+        await created(await h.call("/positions", json(CONDOR)));
+        const answer = await call("correct_quantity", {
+          id: "1016_IC", contracts: 3,
+          legs: CONDOR.legs.map((leg) =>
+            ({ ...leg, ...(leg.side === "long" && leg.option_type === "PUT" ? { qty: 4 } : {}) })),
+        });
+        expect(answer.isError, answer.text).toBe(false);
+        expect(h.sent).toEqual(["🤖 agent corrected 1016_IC: contracts 1 → 3, +P7075 qty 1 → 4"]);
+      });
+
+      it("refuses a closed holding, writing nothing, and counts nothing", async () => {
+        booking({ mcpWritesPer10Min: 1 });
+        await closedCondor();
+        expect(await call("correct_quantity", { id: "1016_IC", contracts: 2 })).toMatchObject({
+          isError: true, text: "position '1016_IC' is closed: a quantity is corrected only while it is held",
+        });
+        expect((await holdings())[0]).toMatchObject({ contracts: 1 });
+        expect(h.sent).toEqual([]);
+        // nothing counted: the cap of one still has its one
+        expect((await call("add_rule", PUT_SPREAD)).isError).toBe(false);
+      });
+
+      it("refuses any other field, no change, an unknown holding and a wrong type before writing, counting nothing", async () => {
+        booking({ mcpWritesPer10Min: 1 });
+        const id = await created(await h.call("/positions", json(CONDOR)));
+        const oneLeg = (leg: Record<string, unknown>) => [{ side: "short", option_type: "CALL", strike: 8050, ...leg }];
+        for (const [args, words] of [
+          [{ id, entry: 2 }, 'unexpected argument "entry": correct_quantity takes only "id", "contracts", "legs"'],
+          [{ id }, "correct_quantity needs at least one change: contracts or legs"],
+          [{ id, contracts: 1 }, "1016_IC already says contracts 1: correct_quantity needs a change"],
+          [{ id, legs: oneLeg({}) }, "1016_IC already says C8050 qty 1: correct_quantity needs a change"],
+          [{ id, contracts: 0 }, '"contracts" must be a whole number of 1 or more'],
+          [{ id, contracts: 1.5 }, '"contracts" must be a whole number of 1 or more'],
+          [{ id, contracts: "2" }, '"contracts" must be a number'],
+          [{ id, legs: [] }, '"legs" must hold one leg or more'],
+          [{ id, legs: [{ side: "neither", option_type: "CALL", strike: 8050 }] }, 'legs[0].side must be "short" or "long"'],
+          [{ id, legs: [{ side: "short", option_type: "C", strike: 8050 }] }, 'legs[0].option_type must be "CALL" or "PUT"'],
+          [{ id, legs: [{ side: "short", option_type: "CALL" }] }, 'legs[0] is missing "strike"'],
+          [{ id, legs: oneLeg({ entry: 2 }) }, 'legs[0] has an unexpected "entry": a leg takes only "side", "option_type", "strike", "qty"'],
+          [{ id: "nobody", contracts: 2 }, 'no holding is "nobody": tried it as a holding\'s id and as its name. positions lists every holding\'s id'],
+        ] as const) {
+          expect(await call("correct_quantity", args), JSON.stringify(args)).toMatchObject({ isError: true, text: words });
+        }
+        expect((await holdings())[0]).toMatchObject({ contracts: 1 });
+        expect(h.sent).toEqual([]);
+        expect((await call("correct_quantity", { id, contracts: 2 })).isError).toBe(false);
+      });
+
+      it("writes the route a body of contracts and/or legs alone, to the resolved id's path", async () => {
+        const writes: { method: string; path: string; body: unknown }[] = [];
+        const row = {
+          id: "pos-1", name: "1016_IC", strike_date: EXPIRY, entry: 3, contracts: 1, opened_at: "2026-09-28",
+          legs: CONDOR.legs, exit: null, closed_on: null,
+        };
+        const serve = mcpServer({
+          read: async () => ({ status: 200, body: JSON.stringify([row]) }),
+          write: async (method, path, payload) => {
+            writes.push({ method, path, body: payload });
+            return { status: 200, body: JSON.stringify({ ...row, ...(payload as object) }) };
+          },
+          notify: async () => "sent", now: () => new Date("2026-10-02T05:26:06Z"), displayTz: "UTC",
+          writes: true, writesPositions: true, writesPer10Min: 10,
+        });
+        const ask = (args: unknown) => serve(new Request("http://x/mcp", {
+          method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "correct_quantity", arguments: args } }),
+        }));
+        const leg = { side: "short", option_type: "CALL", strike: 8050, qty: 2 };
+        await ask({ id: "1016_IC", contracts: 2 });
+        await ask({ id: "1016_IC", legs: [leg] });
+        await ask({ id: "1016_IC", contracts: 2, legs: [leg] });
+        expect(writes).toEqual([
+          { method: "PATCH", path: "/positions/pos-1", body: { contracts: 2 } },
+          { method: "PATCH", path: "/positions/pos-1", body: { legs: [leg] } },
+          { method: "PATCH", path: "/positions/pos-1", body: { contracts: 2, legs: [leg] } },
+        ]);
+      });
+    });
+
     describe("a number too large for a double (review of #459)", () => {
       it("is no number: a tool error in the door's words, as the Python says it, writing nothing", async () => {
         booking();
@@ -1477,6 +1591,8 @@ describe("an agent's writes: add_rule and edit_rule, behind MCP_WRITES (#456, AD
             "legs[0].qty must be a number"],
           ["add_rule", JSON.stringify(PUT_SPREAD).replace('"threshold":3', `"threshold":${HUGE}`), '"threshold" must be a number'],
           ["correct_close", `{"id":"x","exit":${HUGE}}`, '"exit" must be a number'],
+          ["correct_quantity", `{"id":"x","contracts":${HUGE}}`, '"contracts" must be a number'],
+          ["correct_quantity", `{"id":"x","legs":[{"side":"short","option_type":"CALL","strike":8050,"qty":${HUGE}}]}`, "legs[0].qty must be a number"],
         ] as const) {
           expect(await raw(name, args), `${name} ${words}`).toEqual({ isError: true, text: words });
         }
@@ -1554,12 +1670,14 @@ describe("an agent's writes: add_rule and edit_rule, behind MCP_WRITES (#456, AD
           await call("record_holding", PUT_HOLDING);
           await call("record_holding", { ...PUT_HOLDING, opened_at: "20261003" });
           await call("correct_close", { id: "oct-puts", exit: 0.1 });
+          await call("correct_quantity", { id: "oct-puts", contracts: 3 });
         });
         const mcp = said.filter((line) => line.startsWith("mcp "));
-        expect(mcp).toHaveLength(3);
+        expect(mcp).toHaveLength(4);
         expect(mcp[0]).toMatch(/^mcp record_holding \{.*"name":"oct-puts".*\}: POST \/positions answered 201: holding [0-9a-f]{32}, notice sent$/);
         expect(mcp[1]).toMatch(/^mcp record_holding \{.*\}: refused by the door: opened_at 2026-10-03 is after today's/);
         expect(mcp[2]).toMatch(/^mcp correct_close \{"exit":0.1,"id":"oct-puts"\}: PATCH \/positions\/[0-9a-f]{32} answered 422: position 'oct-puts' is not closed/);
+        expect(mcp[3]).toMatch(/^mcp correct_quantity \{"contracts":3,"id":"oct-puts"\}: PATCH \/positions\/[0-9a-f]{32} answered 200: holding [0-9a-f]{32}, notice sent$/);
       });
     });
   });
