@@ -1,4 +1,4 @@
-/** `GET /account/ibkr/ibkr`: the IBKR account, through the app (ADR 0031, #477). What a start comes to and how
+/** `GET /account/ibkr`: the IBKR account, through the app (ADR 0031, #477). What a start comes to and how
  *  the hold is kept are `account.test.ts`'s; this holds the door — the token, the shape, the
  *  statuses, and one hold per app. */
 import { afterEach, describe, expect, it, vi } from "vitest";

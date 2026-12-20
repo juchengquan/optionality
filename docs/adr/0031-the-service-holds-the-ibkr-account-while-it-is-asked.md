@@ -5,14 +5,14 @@ Date: 2026-11-24
 ## Status
 
 Accepted. Decided with the owner in the design session of 2026-11-24 (#476). Issue 1 of 3: the
-library watch, built in both IB Gateway clients (#476). Holding it behind `GET /account` (#477) and
+library watch, built in both IB Gateway clients (#476). Holding it behind `GET /account/ibkr` (#477) and
 the page follow, and say what they add.
 
 **Amends ADR 0019's "every call for market data is a single bounded one"** and **ADR 0030's one
 bounded account read**, for the ACCOUNT ALONE: the account may now be HELD — its updates and its P&L
 subscribed and kept — while something asks for it. Every other call stays bounded, and ADR 0019's "no
 order message" stands, as do ADR 0030's masking, its constructed recordings and "nothing stored".
-The path this record calls `GET /account` is now `GET /account/ibkr` (ADR 0030, amended 2026-12-20,
+The path this record calls `GET /account/ibkr` is now `GET /account/ibkr` (ADR 0030, amended 2026-12-20,
 #521); nothing else of it changes.
 
 ## Context
@@ -120,9 +120,9 @@ download end, so a P&L that arrives before the download ends is in the corpus to
 
 ## The service's hold (#477)
 
-Added by #477, which puts the watch behind `GET /account`. The owner's decisions of 2026-11-24:
+Added by #477, which puts the watch behind `GET /account/ibkr`. The owner's decisions of 2026-11-24:
 
-- **Held only while asked.** The first `GET /account` starts the watch and waits for its first
+- **Held only while asked.** The first `GET /account/ibkr` starts the watch and waits for its first
   picture, and readers arriving meanwhile join that wait. Every read renews the hold and is answered
   from the picture in memory, with no IB call. The hold is released `ACCOUNT_HELD_FOR_MS` (90 s) after
   the LAST read: the watch is stopped and nothing is kept. It is sized for the page's refresh options

@@ -1,6 +1,6 @@
 /** `make deploy-check` (#488), run against a LOCAL fixture and nothing else: the committed bundle
  *  served by the real `deploy/Caddyfile` on free ports (`testing/dashboard.mjs`, as
- *  `first-load.test.mjs` serves it), a stub API answering `/health`, `/account` and the book's GETs
+ *  `first-load.test.mjs` serves it), a stub API answering `/health`, `/account/ibkr` and the book's GETs
  *  with the door scenarios' own bodies, and a data directory holding one deploy backup. The tool is
  *  run as the owner runs it — `node tools/deploy-check.mjs`, its exit status read — with `HOST`,
  *  `API_PORT` and `DATA_DIR` pointing at the fixture, so it never reads the tailnet's name, never

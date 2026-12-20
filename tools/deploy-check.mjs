@@ -61,7 +61,7 @@ const SIZES = {
 const RUNS = [["book", "desk 1440"], ["book", "iPhone 13"], ["account", "desk 1440"], ["account", "iPhone 13"], ["account", "desk 900"]];
 /** The account page's sections, in the order it draws them (#487). */
 const SECTIONS = ["options", "stocks", "other"];
-/** How long the account page is watched, and how many reads of `/account` the default cadence (1 s,
+/** How long the account page is watched, and how many reads of `/account/ibkr` the default cadence (1 s,
  *  #478) owes it in that time — four, not six, for a slow read or a slow tick. */
 const CADENCE_MS = 6000;
 const CADENCE_READS = 4;
