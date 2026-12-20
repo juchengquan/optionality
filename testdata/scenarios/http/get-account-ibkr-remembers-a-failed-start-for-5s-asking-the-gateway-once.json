@@ -1,5 +1,5 @@
 {
-  "name": "GET /account refuses a login with several accounts while IBKR_ACCOUNT is unset",
+  "name": "GET /account/ibkr remembers a failed start for 5s, asking the gateway once",
   "world": {
     "clock": "2026-11-09T15:00:00.000Z",
     "settings": {
@@ -26,8 +26,8 @@
     },
     "sources": {},
     "ibkr_account": {
-      "down": null,
-      "refused": "several accounts on this login; set IBKR_ACCOUNT to one of U•••••000, U•••••001",
+      "down": "could not reach IB Gateway at 127.0.0.1:4001: connect ECONNREFUSED 127.0.0.1:4001",
+      "refused": null,
       "fails": null,
       "account": null,
       "lost": null
@@ -44,9 +44,22 @@
       "sweep_interval": []
     }
   },
+  "earlier": [
+    {
+      "at": "2026-11-09T14:59:56.000Z",
+      "request": {
+        "method": "GET",
+        "path": "/account/ibkr",
+        "headers": {
+          "Authorization": "Bearer tok"
+        },
+        "body": null
+      }
+    }
+  ],
   "request": {
     "method": "GET",
-    "path": "/account",
+    "path": "/account/ibkr",
     "headers": {
       "Authorization": "Bearer tok"
     },
@@ -54,16 +67,12 @@
   },
   "expect": {
     "response": {
-      "status": 422,
+      "status": 502,
       "body": {
-        "detail": "several accounts on this login; set IBKR_ACCOUNT to one of U•••••000, U•••••001"
+        "detail": "IB Gateway did not answer — is it running and logged in?"
       }
     },
     "rows": {},
-    "calls": {
-      "ibkr account": [
-        []
-      ]
-    }
+    "calls": {}
   }
 }

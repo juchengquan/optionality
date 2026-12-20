@@ -12,6 +12,11 @@ say what they add.
 while asked — a watch that keeps the account updates subscribed and adds the account's and each
 holding's P&L streams. The bounded read is unchanged.
 
+**Amended 2026-12-20 (#521):** the endpoint is `GET /account/ibkr`, not `GET /account` — the broker
+is in the path, so a second one would simply add `/account/<broker>` beside it. The old path is
+gone, with no alias. The page stays at `/opt/account`, and when more than one broker exists it
+becomes the aggregation of their accounts; nothing else of this record changes.
+
 **Supersedes ADR 0019's "nothing account-shaped"**: the IB Gateway client ADR 0019 built asked for
 prices and nothing else, and the documents built on it said so in those words — the corpus README,
 `messages.ts`, the Python port's docstring and its gateway test: "a quote fetch has nothing

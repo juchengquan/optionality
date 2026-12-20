@@ -1,5 +1,5 @@
 {
-  "name": "GET /account says the connection to IB Gateway was lost, and watches again",
+  "name": "GET /account/ibkr says the read did not finish by its deadline",
   "world": {
     "clock": "2026-11-09T15:00:00.000Z",
     "settings": {
@@ -28,7 +28,7 @@
     "ibkr_account": {
       "down": null,
       "refused": null,
-      "fails": null,
+      "fails": "IB Gateway did not finish sending the account within 8000ms — its link to IBKR may be down while its own socket is still open",
       "account": {
         "account": "U•••••000",
         "paper": false,
@@ -165,11 +165,7 @@
           }
         ]
       },
-      "lost": {
-        "at": "2026-11-09T14:59:50.000Z",
-        "words": "IB Gateway's connection closed",
-        "down": null
-      }
+      "lost": null
     },
     "telegram": "up",
     "sweeps": [],
@@ -183,22 +179,9 @@
       "sweep_interval": []
     }
   },
-  "earlier": [
-    {
-      "at": "2026-11-09T14:59:45.000Z",
-      "request": {
-        "method": "GET",
-        "path": "/account",
-        "headers": {
-          "Authorization": "Bearer tok"
-        },
-        "body": null
-      }
-    }
-  ],
   "request": {
     "method": "GET",
-    "path": "/account",
+    "path": "/account/ibkr",
     "headers": {
       "Authorization": "Bearer tok"
     },
@@ -208,7 +191,7 @@
     "response": {
       "status": 502,
       "body": {
-        "detail": "The connection to IB Gateway was lost"
+        "detail": "IB Gateway did not finish sending the account within 8000ms — its link to IBKR may be down while its own socket is still open"
       }
     },
     "rows": {},

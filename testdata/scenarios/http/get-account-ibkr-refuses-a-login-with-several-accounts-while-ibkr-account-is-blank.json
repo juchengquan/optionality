@@ -1,10 +1,12 @@
 {
-  "name": "GET /account says IB Gateway is not configured",
+  "name": "GET /account/ibkr refuses a login with several accounts while IBKR_ACCOUNT is blank",
   "world": {
     "clock": "2026-11-09T15:00:00.000Z",
     "settings": {
       "API_TOKEN": "tok",
       "DISPLAY_TZ": "Asia/Singapore",
+      "IBKR_ACCOUNT": "  ",
+      "IBKR_HOST": "127.0.0.1",
       "MONITOR_INTERVAL_SECONDS": "15",
       "TELEGRAM_BOT_TOKEN": "t",
       "TELEGRAM_CHAT_ID": "42"
@@ -24,6 +26,13 @@
       "quotes": {}
     },
     "sources": {},
+    "ibkr_account": {
+      "down": null,
+      "refused": "several accounts on this login; set IBKR_ACCOUNT to one of U•••••000, U•••••001",
+      "fails": null,
+      "account": null,
+      "lost": null
+    },
     "telegram": "up",
     "sweeps": [],
     "tables": {
@@ -38,7 +47,7 @@
   },
   "request": {
     "method": "GET",
-    "path": "/account",
+    "path": "/account/ibkr",
     "headers": {
       "Authorization": "Bearer tok"
     },
@@ -46,12 +55,16 @@
   },
   "expect": {
     "response": {
-      "status": 503,
+      "status": 422,
       "body": {
-        "detail": "IB Gateway is not configured"
+        "detail": "several accounts on this login; set IBKR_ACCOUNT to one of U•••••000, U•••••001"
       }
     },
     "rows": {},
-    "calls": {}
+    "calls": {
+      "ibkr account": [
+        []
+      ]
+    }
   }
 }

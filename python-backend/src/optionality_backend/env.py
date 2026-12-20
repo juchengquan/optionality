@@ -51,7 +51,7 @@ class Settings:
     #: the first in silence. The ids are the owning process's port so a refusal names the culprit:
     #: 31415 the service, 31417 `make serve`, 31419 a harness.
     ibkr_client_id: int
-    #: Which of the login's IBKR accounts `GET /account` reads (ADR 0030, #470), in full; blank is
+    #: Which of the login's IBKR accounts `GET /account/ibkr` reads (ADR 0030, #470), in full; blank is
     #: unset, which reads the login's only account and refuses where it has several. Never written
     #: anywhere but here: every answer, error and log line carries it masked.
     ibkr_account: str

@@ -75,7 +75,7 @@ def test_opening_connects_nothing():
 # recordings the TypeScript's real-client tests replay (`client-id-in-use`, `watch-never-ends`,
 # `watch-several`); and the real client is driven against a port nothing listens on.
 # The route's answer to a refused session is held identically in both backends by the door scenario
-# "GET /account says the gateway refused the session, in its words".
+# "GET /account/ibkr says the gateway refused the session, in its words".
 
 #: the library's words for its `client-id-in-use` recording
 REFUSED = (

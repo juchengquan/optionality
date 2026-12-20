@@ -1,5 +1,5 @@
 {
-  "name": "GET /account says the read did not finish by its deadline",
+  "name": "GET /account/ibkr wants the API's token",
   "world": {
     "clock": "2026-11-09T15:00:00.000Z",
     "settings": {
@@ -28,7 +28,7 @@
     "ibkr_account": {
       "down": null,
       "refused": null,
-      "fails": "IB Gateway did not finish sending the account within 8000ms — its link to IBKR may be down while its own socket is still open",
+      "fails": null,
       "account": {
         "account": "U•••••000",
         "paper": false,
@@ -181,24 +181,18 @@
   },
   "request": {
     "method": "GET",
-    "path": "/account",
-    "headers": {
-      "Authorization": "Bearer tok"
-    },
+    "path": "/account/ibkr",
+    "headers": {},
     "body": null
   },
   "expect": {
     "response": {
-      "status": 502,
+      "status": 401,
       "body": {
-        "detail": "IB Gateway did not finish sending the account within 8000ms — its link to IBKR may be down while its own socket is still open"
+        "detail": "unauthorized"
       }
     },
     "rows": {},
-    "calls": {
-      "ibkr account": [
-        []
-      ]
-    }
+    "calls": {}
   }
 }

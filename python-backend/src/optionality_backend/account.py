@@ -1,4 +1,4 @@
-"""The IBKR account, held while it is asked (ADR 0031, #477): the service behind `GET /account`, paired
+"""The IBKR account, held while it is asked (ADR 0031, #477): the service behind `GET /account/ibkr`, paired
 with `routes/account.py`. Port of backend/src/account.ts.
 
 The watch itself is the library's (`IbkrClient.watch_account`), reached through the IB vendor's

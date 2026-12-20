@@ -1,11 +1,11 @@
 {
-  "name": "GET /account refuses a login with several accounts while IBKR_ACCOUNT is blank",
+  "name": "GET /account/ibkr asks for an IBKR_ACCOUNT of a control character as written, not as blank",
   "world": {
     "clock": "2026-11-09T15:00:00.000Z",
     "settings": {
       "API_TOKEN": "tok",
       "DISPLAY_TZ": "Asia/Singapore",
-      "IBKR_ACCOUNT": "  ",
+      "IBKR_ACCOUNT": "\u001f",
       "IBKR_HOST": "127.0.0.1",
       "MONITOR_INTERVAL_SECONDS": "15",
       "TELEGRAM_BOT_TOKEN": "t",
@@ -28,7 +28,7 @@
     "sources": {},
     "ibkr_account": {
       "down": null,
-      "refused": "several accounts on this login; set IBKR_ACCOUNT to one of U•••••000, U•••••001",
+      "refused": "IBKR_ACCOUNT (•••••) names no account on this login, which has U•••••000",
       "fails": null,
       "account": null,
       "lost": null
@@ -47,7 +47,7 @@
   },
   "request": {
     "method": "GET",
-    "path": "/account",
+    "path": "/account/ibkr",
     "headers": {
       "Authorization": "Bearer tok"
     },
@@ -57,13 +57,15 @@
     "response": {
       "status": 422,
       "body": {
-        "detail": "several accounts on this login; set IBKR_ACCOUNT to one of U•••••000, U•••••001"
+        "detail": "IBKR_ACCOUNT (•••••) names no account on this login, which has U•••••000"
       }
     },
     "rows": {},
     "calls": {
       "ibkr account": [
-        []
+        [
+          "\u001f"
+        ]
       ]
     }
   }

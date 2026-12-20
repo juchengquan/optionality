@@ -1,4 +1,4 @@
-/** One answer of `GET /account` drawn (#471): the PAPER banner where it is one, the totals with the
+/** One answer of `GET /account/ibkr` drawn (#471): the PAPER banner where it is one, the totals with the
  *  account as served and when IBKR marked it, then the options, the stocks and anything else (the
  *  owner, 2026-11-25: options first) — a table per kind on the desk, a card per holding on the
  *  phone, from the same cells.

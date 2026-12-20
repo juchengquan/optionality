@@ -1,11 +1,10 @@
 {
-  "name": "GET /account says the gateway refused the session, in its words",
+  "name": "GET /account/ibkr says IB Gateway is not configured",
   "world": {
     "clock": "2026-11-09T15:00:00.000Z",
     "settings": {
       "API_TOKEN": "tok",
       "DISPLAY_TZ": "Asia/Singapore",
-      "IBKR_HOST": "127.0.0.1",
       "MONITOR_INTERVAL_SECONDS": "15",
       "TELEGRAM_BOT_TOKEN": "t",
       "TELEGRAM_CHAT_ID": "42"
@@ -25,13 +24,6 @@
       "quotes": {}
     },
     "sources": {},
-    "ibkr_account": {
-      "down": "IB Gateway refused the session: 326 Unable to connect as the client id is already in use. Retry with a unique client id.",
-      "refused": null,
-      "fails": null,
-      "account": null,
-      "lost": null
-    },
     "telegram": "up",
     "sweeps": [],
     "tables": {
@@ -46,7 +38,7 @@
   },
   "request": {
     "method": "GET",
-    "path": "/account",
+    "path": "/account/ibkr",
     "headers": {
       "Authorization": "Bearer tok"
     },
@@ -54,16 +46,12 @@
   },
   "expect": {
     "response": {
-      "status": 502,
+      "status": 503,
       "body": {
-        "detail": "IB Gateway refused the session: 326 Unable to connect as the client id is already in use. Retry with a unique client id."
+        "detail": "IB Gateway is not configured"
       }
     },
     "rows": {},
-    "calls": {
-      "ibkr account": [
-        []
-      ]
-    }
+    "calls": {}
   }
 }

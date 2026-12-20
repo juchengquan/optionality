@@ -1,5 +1,5 @@
 {
-  "name": "GET /account names a paper account as such",
+  "name": "GET /account/ibkr lets the account go 90s after the last read, and starts afresh",
   "world": {
     "clock": "2026-11-09T15:00:00.000Z",
     "settings": {
@@ -30,8 +30,8 @@
       "refused": null,
       "fails": null,
       "account": {
-        "account": "DU•••••000",
-        "paper": true,
+        "account": "U•••••000",
+        "paper": false,
         "base_currency": "USD",
         "updated_at": "11:47",
         "totals": {
@@ -61,9 +61,22 @@
       "sweep_interval": []
     }
   },
+  "earlier": [
+    {
+      "at": "2026-11-09T14:58:30.000Z",
+      "request": {
+        "method": "GET",
+        "path": "/account/ibkr",
+        "headers": {
+          "Authorization": "Bearer tok"
+        },
+        "body": null
+      }
+    }
+  ],
   "request": {
     "method": "GET",
-    "path": "/account",
+    "path": "/account/ibkr",
     "headers": {
       "Authorization": "Bearer tok"
     },
@@ -73,8 +86,8 @@
     "response": {
       "status": 200,
       "body": {
-        "account": "DU•••••000",
-        "paper": true,
+        "account": "U•••••000",
+        "paper": false,
         "base_currency": "USD",
         "updated_at": "11:47",
         "read_at": "2026-11-09 23:00:00+08:00",
@@ -97,6 +110,9 @@
     "rows": {},
     "calls": {
       "ibkr account": [
+        []
+      ],
+      "ibkr account stop": [
         []
       ]
     }

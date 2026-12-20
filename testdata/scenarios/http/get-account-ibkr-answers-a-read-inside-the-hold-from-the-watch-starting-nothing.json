@@ -1,5 +1,5 @@
 {
-  "name": "GET /account answers the account, stocks and options apart and the rest under other",
+  "name": "GET /account/ibkr answers a read inside the hold from the watch, starting nothing",
   "world": {
     "clock": "2026-11-09T15:00:00.000Z",
     "settings": {
@@ -179,9 +179,22 @@
       "sweep_interval": []
     }
   },
+  "earlier": [
+    {
+      "at": "2026-11-09T14:58:31.000Z",
+      "request": {
+        "method": "GET",
+        "path": "/account/ibkr",
+        "headers": {
+          "Authorization": "Bearer tok"
+        },
+        "body": null
+      }
+    }
+  ],
   "request": {
     "method": "GET",
-    "path": "/account",
+    "path": "/account/ibkr",
     "headers": {
       "Authorization": "Bearer tok"
     },
@@ -304,10 +317,6 @@
       }
     },
     "rows": {},
-    "calls": {
-      "ibkr account": [
-        []
-      ]
-    }
+    "calls": {}
   }
 }

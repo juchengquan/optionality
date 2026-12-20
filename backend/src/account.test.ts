@@ -1,4 +1,4 @@
-/** The IBKR account behind `GET /account` (ADR 0031, #477): what a start comes to, the answer from
+/** The IBKR account behind `GET /account/ibkr` (ADR 0031, #477): what a start comes to, the answer from
  *  the watch's picture, and the hold — started by the first read, renewed by every read, released
  *  `ACCOUNT_HELD_FOR_MS` (90 s) after the last, and watched again after its connection is lost. */
 import { afterEach, describe, expect, it, vi } from "vitest";

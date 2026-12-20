@@ -1,11 +1,10 @@
 {
-  "name": "GET /account asks for an IBKR_ACCOUNT of a control character as written, not as blank",
+  "name": "GET /account/ibkr names a paper account as such",
   "world": {
     "clock": "2026-11-09T15:00:00.000Z",
     "settings": {
       "API_TOKEN": "tok",
       "DISPLAY_TZ": "Asia/Singapore",
-      "IBKR_ACCOUNT": "\u001f",
       "IBKR_HOST": "127.0.0.1",
       "MONITOR_INTERVAL_SECONDS": "15",
       "TELEGRAM_BOT_TOKEN": "t",
@@ -28,9 +27,26 @@
     "sources": {},
     "ibkr_account": {
       "down": null,
-      "refused": "IBKR_ACCOUNT (•••••) names no account on this login, which has U•••••000",
+      "refused": null,
       "fails": null,
-      "account": null,
+      "account": {
+        "account": "DU•••••000",
+        "paper": true,
+        "base_currency": "USD",
+        "updated_at": "11:47",
+        "totals": {
+          "net_liquidation": 25010,
+          "total_cash": 25010,
+          "unrealized_pnl": 0,
+          "realized_pnl": 0
+        },
+        "exchange_rates": {
+          "USD": 1
+        },
+        "holdings": [],
+        "pnl": null,
+        "pnl_at": null
+      },
       "lost": null
     },
     "telegram": "up",
@@ -47,7 +63,7 @@
   },
   "request": {
     "method": "GET",
-    "path": "/account",
+    "path": "/account/ibkr",
     "headers": {
       "Authorization": "Bearer tok"
     },
@@ -55,17 +71,33 @@
   },
   "expect": {
     "response": {
-      "status": 422,
+      "status": 200,
       "body": {
-        "detail": "IBKR_ACCOUNT (•••••) names no account on this login, which has U•••••000"
+        "account": "DU•••••000",
+        "paper": true,
+        "base_currency": "USD",
+        "updated_at": "11:47",
+        "read_at": "2026-11-09 23:00:00+08:00",
+        "totals": {
+          "net_liquidation": 25010,
+          "total_cash": 25010,
+          "unrealized_pnl": 0,
+          "realized_pnl": 0,
+          "daily_pnl": null
+        },
+        "exchange_rates": {
+          "USD": 1
+        },
+        "stocks": [],
+        "options": [],
+        "other": [],
+        "live": null
       }
     },
     "rows": {},
     "calls": {
       "ibkr account": [
-        [
-          "\u001f"
-        ]
+        []
       ]
     }
   }

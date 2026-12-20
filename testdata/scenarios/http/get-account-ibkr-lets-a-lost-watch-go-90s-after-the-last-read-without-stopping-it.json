@@ -1,5 +1,5 @@
 {
-  "name": "GET /account lets a lost watch go 90s after the last read without stopping it",
+  "name": "GET /account/ibkr lets a lost watch go 90s after the last read without stopping it",
   "world": {
     "clock": "2026-11-09T15:00:00.000Z",
     "settings": {
@@ -70,7 +70,7 @@
       "at": "2026-11-09T14:58:20.000Z",
       "request": {
         "method": "GET",
-        "path": "/account",
+        "path": "/account/ibkr",
         "headers": {
           "Authorization": "Bearer tok"
         },
@@ -80,7 +80,7 @@
   ],
   "request": {
     "method": "GET",
-    "path": "/account",
+    "path": "/account/ibkr",
     "headers": {
       "Authorization": "Bearer tok"
     },

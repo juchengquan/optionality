@@ -1,4 +1,4 @@
-/** The account page's reads of `GET /account` (#471): on opening, on the refresh button, and at the
+/** The account page's reads of `GET /account/ibkr` (#471): on opening, on the refresh button, and at the
  *  page's own cadence while it is in view — never by New York's session, which decides nothing here.
  *
  *  - Off (`null`) reads on opening and on the button, and nothing by itself. Every read goes through

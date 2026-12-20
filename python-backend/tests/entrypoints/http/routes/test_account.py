@@ -1,4 +1,4 @@
-"""`GET /account`: the IBKR account, through the app (ADR 0031, #477). Port of
+"""`GET /account/ibkr`: the IBKR account, through the app (ADR 0031, #477). Port of
 backend/src/entrypoints/http/routes/account.test.ts.
 
 What a start comes to and how the hold is kept are `test_account.py`'s; this holds the door — the token,
@@ -81,14 +81,14 @@ class TestGetAccount:
     async def test_is_behind_the_token_and_starts_nothing_for_a_caller_without_one(self, start):
         w = Watching()
         h = start(account=w)
-        resp = await h.call("/account", anonymous=True)
+        resp = await h.call("/account/ibkr", anonymous=True)
         assert resp.status_code == 401
         assert w.asked == []
 
     async def test_answers_the_account_in_the_routes_shape_ibkr_account_handed_to_the_watch(self, start):
         w = Watching()
         h = start(account=w, settings={"ibkr_account": "DU0000000"})
-        resp = await h.call("/account")
+        resp = await h.call("/account/ibkr")
         assert resp.status_code == 200
         assert resp.json() == {
             "account": "masked-by-the-library",
@@ -115,18 +115,18 @@ class TestGetAccount:
     async def test_holds_one_watch_for_two_requests_to_the_same_app(self, start):
         w = Watching()
         h = start(account=w)
-        await h.call("/account")
-        await h.call("/account")
+        await h.call("/account/ibkr")
+        await h.call("/account/ibkr")
         assert len(w.asked) == 1
 
     async def test_is_a_503_where_ib_gateway_is_not_configured(self, start):
-        resp = await start().call("/account")
+        resp = await start().call("/account/ibkr")
         assert resp.status_code == 503
         assert resp.json() == {"detail": "IB Gateway is not configured"}
 
     async def test_is_a_502_where_the_gateway_does_not_answer_and_a_422_where_the_account_is_refused(self, start):
         down = AccountUnreachable(DOWN)
-        assert (await start(account=Watching(down)).call("/account")).status_code == 502
-        resp = await start(account=Watching(AccountRefused("several accounts on this login"))).call("/account")
+        assert (await start(account=Watching(down)).call("/account/ibkr")).status_code == 502
+        resp = await start(account=Watching(AccountRefused("several accounts on this login"))).call("/account/ibkr")
         assert resp.status_code == 422
         assert resp.json() == {"detail": "several accounts on this login"}

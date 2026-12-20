@@ -1,4 +1,4 @@
-/** The IBKR account, held while it is asked (ADR 0031, #477): the service behind `GET /account`,
+/** The IBKR account, held while it is asked (ADR 0031, #477): the service behind `GET /account/ibkr`,
  *  paired with `routes/account.ts`.
  *
  *  The watch itself is the library's (`IbkrClient.watchAccount`), reached through the IB vendor's
@@ -67,7 +67,7 @@ export interface OtherHolding {
   currency: string;
 }
 
-/** What `GET /account` answers. */
+/** What `GET /account/ibkr` answers. */
 export interface AccountAnswer {
   account: string;
   paper: boolean;
