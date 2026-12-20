@@ -63,8 +63,8 @@ what decides the switch it answers to.
 `0`, `false` or nothing off, anything else fatal at boot). It is in force only while `MCP_WRITES` is on
 as well; on while `MCP_WRITES` is off, the MCP door says so in the log once, when it is built at boot,
 and treats it as off. In force or not, the door then behaves as the rule tier does while `MCP_WRITES`
-is off: `tools/list` omits `record_holding` and `correct_close`, and a `tools/call` to either is a tool
-error naming the switch, made before anything else — no read, no write, nothing counted. `initialize`'s
+is off: `tools/list` omits `record_holding`, `correct_close` and `correct_quantity` (amended #523), and a
+`tools/call` to any of them is a tool error naming the switch, made before anything else — no read, no write, nothing counted. `initialize`'s
 `instructions` say which writes are on: `server.json`'s `instructions`, then `writes_off`, or
 `writes_on` followed by `positions_on` or `positions_off`.
 
