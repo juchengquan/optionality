@@ -686,23 +686,32 @@ class Writer:
         if "contracts" in change and change["contracts"] == row.get("contracts"):
             same.append(f"contracts {js_string(float(row['contracts']))}")
         given_legs = change.get("legs") or []
+        # each given leg matched to a stored one it has not used: a list that is not the holding's own
+        # structure is the route's to refuse, in its words, and counted
+        used: set[int] = set()
         for leg in given_legs:
-            was = next(
+            at = next(
                 (
-                    stored_leg
-                    for stored_leg in stored_legs
-                    if stored_leg.get("side") == leg["side"]
+                    i
+                    for i, stored_leg in enumerate(stored_legs)
+                    if i not in used
+                    and stored_leg.get("side") == leg["side"]
                     and stored_leg.get("option_type") == leg["option_type"]
                     and stored_leg.get("strike") == leg["strike"]
                 ),
                 None,
             )
-            if was is not None and qty_of(was) == (leg.get("qty") if _given(leg.get("qty")) else 1):
+            if at is None:
+                continue
+            used.add(at)
+            was = stored_legs[at]
+            if qty_of(was) == (leg.get("qty") if _given(leg.get("qty")) else 1):
                 same.append(
                     f"{'C' if leg['option_type'] == 'CALL' else 'P'}{js_string(float(leg['strike']))} qty {qty_of(was)}"
                 )
+        structure = "legs" not in change or (len(given_legs) == len(stored_legs) and len(used) == len(stored_legs))
         given_count = (1 if "contracts" in change else 0) + len(given_legs)
-        if len(same) == given_count:
+        if structure and len(same) == given_count:
             return self._refuse(
                 name,
                 args,

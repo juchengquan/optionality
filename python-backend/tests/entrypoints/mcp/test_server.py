@@ -1370,7 +1370,7 @@ def booking(writing):
 
 
 class TestTheBooksSwitch:
-    """#458, ADR 0029: record_holding and correct_close, behind MCP_WRITES_POSITIONS beside MCP_WRITES."""
+    """#458, ADR 0029: record_holding, correct_close and correct_quantity, behind MCP_WRITES_POSITIONS beside MCP_WRITES."""
 
     async def test_with_rule_writes_on_and_this_one_unset_lists_the_rule_tools_only_and_refuses_either(self, writing):
         w = writing({"mcp_writes_per_10_min": 1})
@@ -1788,7 +1788,10 @@ class TestCorrectQuantity:
             ({"id": id_, "entry": 2}, f'unexpected argument "entry": {takes}'),
             ({"id": id_}, "correct_quantity needs at least one change: contracts or legs"),
             ({"id": id_, "contracts": 1}, "1016_IC already says contracts 1: correct_quantity needs a change"),
-            ({"id": id_, "legs": one_leg()}, "1016_IC already says C8050 qty 1: correct_quantity needs a change"),
+            (
+                {"id": id_, "legs": CONDOR["legs"]},
+                "1016_IC already says C8050 qty 1 and C8075 qty 1 and P7100 qty 1 and P7075 qty 1: correct_quantity needs a change",
+            ),
             ({"id": id_, "contracts": 0}, '"contracts" must be a whole number of 1 or more'),
             ({"id": id_, "contracts": 1.5}, '"contracts" must be a whole number of 1 or more'),
             ({"id": id_, "contracts": "2"}, '"contracts" must be a number'),
@@ -1816,6 +1819,30 @@ class TestCorrectQuantity:
         assert held["contracts"] == 1
         assert w.h.sent == []
         assert (await w.call("correct_quantity", {"id": id_, "contracts": 2}))["isError"] is False
+
+    async def test_counts_a_successful_correction_under_the_one_cap_shared_with_every_other_write(self, booking):
+        w = booking({"mcp_writes_per_10_min": 1})
+        await w.created(await w.h.call("/positions", **json_body(CONDOR)))
+        assert (await w.call("correct_quantity", {"id": "1016_IC", "contracts": 2}))["isError"] is False
+        assert await w.call("correct_quantity", {"id": "1016_IC", "contracts": 3}) == {
+            "isError": True,
+            "text": "agent writes are capped at 1 in ten minutes: the next is allowed in 600s",
+        }
+
+    async def test_leaves_a_legs_list_that_is_not_the_holding_s_structure_to_the_route_whose_refusal_counts(
+        self, booking
+    ):
+        w = booking({"mcp_writes_per_10_min": 1})
+        await w.created(await w.h.call("/positions", **json_body(CONDOR)))
+        refused = await w.call(
+            "correct_quantity", {"id": "1016_IC", "legs": [{"side": "short", "option_type": "CALL", "strike": 8050}]}
+        )
+        assert refused["isError"] is True
+        assert re.match(r"PATCH /positions/[0-9a-f]{32} answered 422: '1016_IC' has 4 legs, not 1", refused["text"])
+        assert await w.call("correct_quantity", {"id": "1016_IC", "contracts": 2}) == {
+            "isError": True,
+            "text": "agent writes are capped at 1 in ten minutes: the next is allowed in 600s",
+        }
 
     async def test_writes_the_route_a_body_of_contracts_and_or_legs_alone_to_the_resolved_id_s_path(self):
         writes: list[dict[str, Any]] = []

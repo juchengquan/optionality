@@ -2,8 +2,8 @@
 
 SPX options monitoring service: a JSON API, an alarm engine, a Telegram bot, a React dashboard and
 an MCP server for agents (ADR 0026) — read-only unless `MCP_WRITES` lets agents add and edit alarm
-rules (ADR 0028), and `MCP_WRITES_POSITIONS` beside it lets them record a holding and correct a close
-(ADR 0029).
+rules (ADR 0028), and `MCP_WRITES_POSITIONS` beside it lets them record a holding, correct a close
+and correct a holding's quantity (ADR 0029).
 **Two launchd agents** serve it, and a third takes its nightly backup, on the owner's
 always-on machine, behind one tailnet hostname (ADR 0006):
 the API on 127.0.0.1:31415 (`/opt/api`) and `com.optionality.ui` (Caddy serving `frontend/dist`, `/opt`).
@@ -877,9 +877,10 @@ through `typescript/package.json`'s `exports`. The library imports nothing from 
   tools ARE `/quotes`, `/positions/values` and `/references`, read through the app itself
   behind a 5-second cache shared by every agent, so however many agents loop, each of those three
   is made at most once per 5s on their behalf. An agent's `add_rule` (ADR 0028, off unless
-  `MCP_WRITES`) is `POST /monitors`' own creation probe, and its `record_holding` (ADR 0029, off
-  unless `MCP_WRITES_POSITIONS` too) `POST /positions`', at most `MCP_WRITES_PER_10_MIN` (10) writes
-  of either kind in any ten minutes. The payoff at expiry (`GET /positions/{id}/payoff`,
+  `MCP_WRITES`) is `POST /monitors`' own creation probe, and the book writes (ADR 0029, off unless
+  `MCP_WRITES_POSITIONS` too) are the routes they share: `record_holding`'s `POST /positions`, and
+  `correct_close`'s and `correct_quantity`'s `PATCH /positions/{id}`; at most `MCP_WRITES_PER_10_MIN`
+  (10) writes of any kind in any ten minutes. The payoff at expiry (`GET /positions/{id}/payoff`,
   `POST /positions/payoff`, #291) is not on that list because it asks for NO market data: legs,
   an Entry and a count, and its door scenarios run with the Provider down. Nor are a holding's daily
   samples (`GET /positions/{id}/samples`, #295): stored history, read once when a holding's history

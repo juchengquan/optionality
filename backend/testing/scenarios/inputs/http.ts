@@ -3580,16 +3580,24 @@ export const HTTP: readonly HttpInput[] = [
     request: request("POST", "/mcp", tool("correct_quantity", { id: "dec-condor", contracts: 2 })),
   },
   {
-    name: "POST /mcp corrects a leg's quantity, and names the leg to the owner",
-    world: world({ settings: BOOKING, tables: { positions: [position({ id: "pos-1" })] } }),
+    // #359: a 1×2 typed where a 1×1 was meant is corrected through the door, and the route does what it
+    // does on the page: the value rule follows to the new quantity, and a 1×1 rule on it becomes all of
+    // it. The notice names the leg, with its sign.
+    name: "POST /mcp corrects a held 1×2 to a 1×1, and answers the rules that followed and re-scoped",
+    world: world({
+      settings: BOOKING,
+      tables: {
+        ...ratioHeld,
+        monitors: [...ratioHeld.monitors, combo({
+          id: "mon-w11", code: "w11", scope: "leg", triggered: 1,
+          legs: [{ sign: 1, option_type: "PUT", strike: 6400 }, { sign: -1, option_type: "PUT", strike: 6350 }],
+        })],
+        monitor_positions: [...ratioHeld.monitor_positions, link("mon-w11", "pos-ratio")],
+      },
+    }),
     request: request("POST", "/mcp", tool("correct_quantity", {
-      id: "pos-1",
-      legs: [
-        { side: "short", option_type: "CALL", strike: 7300, qty: 2 },
-        { side: "long", option_type: "CALL", strike: 7350 },
-        { side: "short", option_type: "PUT", strike: 6400 },
-        { side: "long", option_type: "PUT", strike: 6350 },
-      ],
+      id: "pos-ratio",
+      legs: [{ side: "long", option_type: "PUT", strike: 6400 }, { side: "short", option_type: "PUT", strike: 6350 }],
     })),
   },
   {

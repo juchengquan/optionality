@@ -1183,7 +1183,7 @@ describe("an agent's writes: add_rule and edit_rule, behind MCP_WRITES (#456, AD
     });
   });
   // --- the second tier: writes to the book (#458, ADR 0029) ------------------------------------
-  describe("record_holding and correct_close, behind MCP_WRITES_POSITIONS (#458, ADR 0029)", () => {
+  describe("record_holding, correct_close and correct_quantity, behind MCP_WRITES_POSITIONS (#458, ADR 0029)", () => {
     const BOOK_OFF = "writes to the book are off on this service: record_holding, correct_close and correct_quantity need "
       + "MCP_WRITES_POSITIONS=1, beside MCP_WRITES=1, in its .env, which only its owner sets";
     /** today's New York market day on the harness's clock, 2026-10-02 */
@@ -1523,7 +1523,7 @@ describe("an agent's writes: add_rule and edit_rule, behind MCP_WRITES (#456, AD
           [{ id, entry: 2 }, 'unexpected argument "entry": correct_quantity takes only "id", "contracts", "legs"'],
           [{ id }, "correct_quantity needs at least one change: contracts or legs"],
           [{ id, contracts: 1 }, "1016_IC already says contracts 1: correct_quantity needs a change"],
-          [{ id, legs: oneLeg({}) }, "1016_IC already says C8050 qty 1: correct_quantity needs a change"],
+          [{ id, legs: CONDOR.legs }, "1016_IC already says C8050 qty 1 and C8075 qty 1 and P7100 qty 1 and P7075 qty 1: correct_quantity needs a change"],
           [{ id, contracts: 0 }, '"contracts" must be a whole number of 1 or more'],
           [{ id, contracts: 1.5 }, '"contracts" must be a whole number of 1 or more'],
           [{ id, contracts: "2" }, '"contracts" must be a number'],
@@ -1539,6 +1539,28 @@ describe("an agent's writes: add_rule and edit_rule, behind MCP_WRITES (#456, AD
         expect((await holdings())[0]).toMatchObject({ contracts: 1 });
         expect(h.sent).toEqual([]);
         expect((await call("correct_quantity", { id, contracts: 2 })).isError).toBe(false);
+      });
+
+      it("counts a successful correction under the one cap, shared with every other write", async () => {
+        booking({ mcpWritesPer10Min: 1 });
+        await created(await h.call("/positions", json(CONDOR)));
+        expect((await call("correct_quantity", { id: "1016_IC", contracts: 2 })).isError).toBe(false);
+        expect(await call("correct_quantity", { id: "1016_IC", contracts: 3 })).toMatchObject({
+          isError: true, text: "agent writes are capped at 1 in ten minutes: the next is allowed in 600s",
+        });
+      });
+
+      it("leaves a legs list that is not the holding's structure to the route, whose refusal counts", async () => {
+        booking({ mcpWritesPer10Min: 1 });
+        await created(await h.call("/positions", json(CONDOR)));
+        expect(await call("correct_quantity", { id: "1016_IC", legs: [{ side: "short", option_type: "CALL", strike: 8050 }] }))
+          .toMatchObject({
+            isError: true,
+            text: expect.stringMatching(/^PATCH \/positions\/[0-9a-f]{32} answered 422: '1016_IC' has 4 legs, not 1/),
+          });
+        expect(await call("correct_quantity", { id: "1016_IC", contracts: 2 })).toMatchObject({
+          isError: true, text: "agent writes are capped at 1 in ten minutes: the next is allowed in 600s",
+        });
       });
 
       it("writes the route a body of contracts and/or legs alone, to the resolved id's path", async () => {

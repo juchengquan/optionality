@@ -436,14 +436,25 @@ export function writer(options: WriterOptions) {
         // a correction must correct something: each value given already what the holding says is none
         const qtyOf = (leg: { qty?: unknown }) => (typeof leg.qty === "number" ? leg.qty : 1);
         const stored = (Array.isArray(row.legs) ? row.legs : []) as { side: string; option_type: string; strike: number; qty?: unknown }[];
+        const given = (change.legs ?? []) as { side: string; option_type: string; strike: number; qty?: number }[];
         const same: string[] = [];
         if ("contracts" in change && change.contracts === row.contracts) same.push(`contracts ${String(row.contracts)}`);
-        for (const leg of (change.legs ?? []) as { side: string; option_type: string; strike: number; qty?: number }[]) {
-          const was = stored.find((l) => l.side === leg.side && l.option_type === leg.option_type && l.strike === leg.strike);
-          if (was !== undefined && qtyOf(was) === (leg.qty ?? 1)) same.push(`${leg.option_type === "CALL" ? "C" : "P"}${leg.strike} qty ${qtyOf(was)}`);
+        // each given leg matched to a stored one it has not used: a list that is not the holding's own
+        // structure is the route's to refuse, in its words, and counted
+        const matched = new Set<number>();
+        for (const leg of given) {
+          const at = stored.findIndex((l, i) => !matched.has(i)
+            && l.side === leg.side && l.option_type === leg.option_type && l.strike === leg.strike);
+          if (at === -1) continue;
+          matched.add(at);
+          if (qtyOf(stored[at]!) === (leg.qty ?? 1)) {
+            same.push(`${leg.option_type === "CALL" ? "C" : "P"}${leg.strike} qty ${qtyOf(stored[at]!)}`);
+          }
         }
-        const givenCount = ("contracts" in change ? 1 : 0) + ((change.legs as unknown[] | undefined)?.length ?? 0);
-        if (same.length === givenCount) {
+        const structure = change.legs === undefined
+          || (given.length === stored.length && matched.size === stored.length);
+        const givenCount = ("contracts" in change ? 1 : 0) + given.length;
+        if (structure && same.length === givenCount) {
           return refuse(`${String(row.name)} already says ${same.join(" and ")}: correct_quantity needs a change`);
         }
         // only the RESOLVED id is put in the path; the route corrects the quantities in place

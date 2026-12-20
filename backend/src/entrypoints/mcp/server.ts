@@ -33,8 +33,8 @@ export interface McpOptions {
   notify: Notify;
   /** `MCP_WRITES`: whether `add_rule` and `edit_rule` are listed and answered */
   writes: boolean;
-  /** `MCP_WRITES_POSITIONS` as `.env` says it (ADR 0029): whether `record_holding` and `correct_close`
-   *  are listed and answered — in force only while `writes` is on too */
+  /** `MCP_WRITES_POSITIONS` as `.env` says it (ADR 0029): whether `record_holding`, `correct_close`
+   *  and `correct_quantity` are listed and answered — in force only while `writes` is on too */
   writesPositions: boolean;
   /** `MCP_WRITES_PER_10_MIN` */
   writesPer10Min: number;
