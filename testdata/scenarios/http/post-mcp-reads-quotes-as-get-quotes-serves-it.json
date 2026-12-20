@@ -1,5 +1,5 @@
 {
-  "name": "POST /mcp reads the watchlist as GET /quotes serves it",
+  "name": "POST /mcp reads quotes as GET /quotes serves it",
   "world": {
     "clock": "2026-11-09T15:00:00.000Z",
     "settings": {

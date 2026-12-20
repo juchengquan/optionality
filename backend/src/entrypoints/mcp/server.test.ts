@@ -713,7 +713,7 @@ describe("figures are rounded by key, per tool (#454)", () => {
   });
 
   it("round a quote's figure as a rule watching that field is rounded, and every figure of moomoo's record", () => {
-    // the quotes's `quote` is moomoo's whole record (review of #455, the owner's decision 1): every
+    // the `quotes` tool's `quote` is moomoo's whole record (review of #455, the owner's decision 1): every
     // number in it is a watchable field, so the by-field table places each, in every tool alike
     const numbers = opendFields.RECORD_FIELDS.filter((f) => WATCHABLE_FIELDS.includes(f));
     expect(numbers.length).toBeGreaterThan(25);

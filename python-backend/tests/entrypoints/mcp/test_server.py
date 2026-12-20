@@ -460,7 +460,7 @@ def _box(read):
     return Toolbox(read, lambda: __import__("harness").NOW, "UTC")
 
 
-class TestPriceSpreadsPricesAnyStructureThroughGetSpreadsQuote:
+class TestSpreadQuotePricesAnyStructureThroughGetSpreadsQuote:
     """#452, ADR 0027."""
 
     D = EXPIRY.replace("-", "")
@@ -947,7 +947,7 @@ class TestTheDoorsReachForAWrite:
         ]
 
 
-class TestAddRule:
+class TestAddMonitor:
     async def test_adds_a_put_spread_s_rule_through_post_monitors_answers_the_rule_and_tells_the_owner_once(
         self, writing
     ):
@@ -1105,7 +1105,7 @@ async def _set_up(writing, settings=None):
     return w, combo, delta
 
 
-class TestEditRule:
+class TestEditMonitor:
     async def test_finds_a_rule_by_its_combo_name_changes_its_threshold_and_tells_the_owner(self, writing):
         w, combo, _ = await _set_up(writing)
         answer = await w.call("edit_monitor", {"id": "1218-6800", "threshold": 4.8})
@@ -1477,7 +1477,7 @@ class TestRecordHolding:
         assert answer["data"]["legs"][0] == {"side": "long", "option_type": "PUT", "strike": 7075, "qty": 2}
         assert w.h.sent == ["🤖 agent recorded oct-puts 20261218 −P7100 +2P7075 ×1 @ −0.50, opened 20261002"]
 
-    async def test_names_the_watch_rule_the_new_holding_took_over_which_edit_rule_then_refuses(self, booking):
+    async def test_names_the_watch_rule_the_new_holding_took_over_which_edit_monitor_then_refuses(self, booking):
         w = booking()
         combo = {
             "name": "1218-7100",
@@ -2034,7 +2034,7 @@ class TestTheReadAfterARecord:
 
 
 class TestTheCapShared:
-    async def test_counts_rule_and_book_writes_together_6_add_rule_and_4_record_holding_then_the_11th_is_refused(
+    async def test_counts_rule_and_book_writes_together_6_add_monitor_and_4_record_holding_then_the_11th_is_refused(
         self, booking
     ):
         w = booking()
@@ -2217,7 +2217,7 @@ class TestFiguresAreRoundedByKeyPerTool:
             assert table[field] in (2, 4, 6, None), field
 
     def test_round_a_quote_s_figure_as_a_rule_watching_that_field_is_rounded_and_every_figure_of_moomoo_s_record(self):
-        # the quotes's `quote` is moomoo's whole record (review of #455, the owner's decision 1). Its
+        # the `quotes` tool's `quote` is moomoo's whole record (review of #455, the owner's decision 1). Its
         # fields read from the vendor corpus, which records `RECORD_FIELDS`: `optionality.opend` is a
         # client, behind the vendors' door (test_seams.py)
         corpus = json.loads((_REPO / "testdata" / "vendors" / "opend-fields.json").read_text("utf-8"))

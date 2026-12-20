@@ -2940,13 +2940,13 @@ export const HTTP: readonly HttpInput[] = [
     request: request("POST", "/mcp", tool("holdings")),
   },
   {
-    name: "POST /mcp reads the watchlist as GET /quotes serves it",
+    name: "POST /mcp reads quotes as GET /quotes serves it",
     world: world({ tables: held, provider: { quotes: BOOK } }),
     request: request("POST", "/mcp", tool("quotes")),
   },
   {
     // a Provider that is down is a tool error in the service's own words, not a protocol error
-    name: "POST /mcp says the watchlist cannot be read while the Provider is down",
+    name: "POST /mcp says quotes cannot be read while the Provider is down",
     world: world({ tables: held, provider: { down: DOWN } }),
     request: request("POST", "/mcp", tool("quotes")),
   },
