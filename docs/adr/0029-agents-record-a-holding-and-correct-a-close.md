@@ -12,6 +12,15 @@ Accepted and built (#458). Decided by the owner on 2026-11-19. Both backends car
 "no close, no delete, and of a holding only these two". Everything else in ADRs 0026, 0027 and 0028
 stands: the same `Write`, the same `allowedWrite`, the same cap, the same notice path and the same log.
 
+**Amended 2026-12-20 (#523)**: decision 2's "correcting a leg quantity" is no longer never, and a
+holding's count goes with it. A THIRD book write, `correct_quantity`, corrects a HELD holding's
+`contracts` or a leg's `qty` (the same contracts on the same sides) through the same `PATCH
+/positions/{id}`, the holding found as `correct_close` finds it. A CLOSED holding is refused by the
+door itself, uncounted, because the route takes a count on one; a correction that changes nothing is
+refused as `correct_close`'s is. The allow-list holds five pairs (the same `PATCH /positions/{id}`
+twice), the one cap counts it with the rest, and its notice is `agentHoldingNotice`'s: `🤖 agent
+corrected dec-condor: contracts 20 → 21`, `…: −P6800 qty 2 → 1`. The route is unchanged.
+
 ## Context
 
 Agents add and edit watch rules over MCP (ADR 0028). The second tier lets them write to the BOOK
@@ -54,8 +63,8 @@ what decides the switch it answers to.
 `0`, `false` or nothing off, anything else fatal at boot). It is in force only while `MCP_WRITES` is on
 as well; on while `MCP_WRITES` is off, the MCP door says so in the log once, when it is built at boot,
 and treats it as off. In force or not, the door then behaves as the rule tier does while `MCP_WRITES`
-is off: `tools/list` omits `record_holding` and `correct_close`, and a `tools/call` to either is a tool
-error naming the switch, made before anything else — no read, no write, nothing counted. `initialize`'s
+is off: `tools/list` omits `record_holding`, `correct_close` and `correct_quantity` (amended #523), and a
+`tools/call` to any of them is a tool error naming the switch, made before anything else — no read, no write, nothing counted. `initialize`'s
 `instructions` say which writes are on: `server.json`'s `instructions`, then `writes_off`, or
 `writes_on` followed by `positions_on` or `positions_off`.
 

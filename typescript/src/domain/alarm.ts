@@ -285,18 +285,20 @@ function listed(items: string[]): string {
   return items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 }
 
-/** The one line the owner's phone gets for a write an agent made to the BOOK over MCP (#458, ADR 0029):
- *  `before` null for a holding recorded, else the holding as it was and as the write left it, whose close
- *  was corrected. Prefixed `🤖 agent`, as `agentNotice`'s are:
+/** The one line the owner's phone gets for a write an agent made to the BOOK over MCP (#458, ADR 0029;
+ *  #523): `before` null for a holding recorded, else the holding as it was and as the write left it,
+ *  whose close or quantity was corrected. Prefixed `🤖 agent`, as `agentNotice`'s are:
  *
  *    🤖 agent recorded dec-condor 20261218 −P6800 +P6750 ×2 @ 1.25, opened 20261119
  *    🤖 agent corrected the close of dec-condor: exit 0.40 → 0.35, closed 20261118 → 20261119
+ *    🤖 agent corrected dec-condor: contracts 20 → 21, −P6800 qty 2 → 1
  *
  *  A record writes the legs short first, each as every place writes a leg, `×` the contracts, `@` the
  *  entry and the day it was opened, each left out where it is null; and where the route linked
  *  existing rules to the new holding (`taken`), it names them in the alarms' short form, sorted (in
  *  UTF-16 code units, as `sort` orders strings): `…, taking over 1218-6800 |value| ≥ 4.51`. A
- *  correction says only what changed — a blank exit is `—` — and `unchanged` where nothing did. */
+ *  correction says only what changed — a blank exit is `—` — and `unchanged` where nothing did; a
+ *  quantity correction names each changed leg by its sign and contract, `−P6800 qty 2 → 1`. */
 export function agentHoldingNotice(before: AgentHolding | null, after: AgentHolding, taken: AgentRule[] = []): string {
   if (before === null) {
     const legs = [...after.legs.filter((l) => l.side === "short"), ...after.legs.filter((l) => l.side !== "short")];
@@ -313,6 +315,21 @@ export function agentHoldingNotice(before: AgentHolding | null, after: AgentHold
   if (before.exit !== after.exit) changed.push(`exit ${exitText(before.exit)} → ${exitText(after.exit)}`);
   if (dayText(before.closed_on) !== dayText(after.closed_on)) {
     changed.push(`closed ${dayText(before.closed_on)} → ${dayText(after.closed_on)}`);
+  }
+  // a quantity corrected (#523): the count, then each leg whose quantity changed, in the order the
+  // holding writes its legs, named by its sign, type and strike (the structure is the same before and
+  // after: the route corrects a quantity in place, never a different leg)
+  const qtyOf = (leg: Leg) => leg.qty ?? 1;
+  const sameLeg = (a: Leg, b: Leg) => a.side === b.side && a.option_type === b.option_type && a.strike === b.strike;
+  const legName = (leg: Leg) => `${leg.side === "short" ? "\u2212" : "+"}${leg.option_type === "CALL" ? "C" : "P"}${leg.strike}`;
+  const quantities: string[] = [];
+  if (before.contracts !== after.contracts) quantities.push(`contracts ${before.contracts} → ${after.contracts}`);
+  for (const was of before.legs) {
+    const now = after.legs.find((leg) => sameLeg(was, leg));
+    if (now !== undefined && qtyOf(was) !== qtyOf(now)) quantities.push(`${legName(was)} qty ${qtyOf(was)} → ${qtyOf(now)}`);
+  }
+  if (quantities.length > 0) {
+    return `🤖 agent corrected ${after.name}: ${[...changed, ...quantities].join(", ")}`;
   }
   return `🤖 agent corrected the close of ${after.name}: ${changed.length > 0 ? changed.join(", ") : "unchanged"}`;
 }

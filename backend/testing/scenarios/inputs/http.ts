@@ -3462,7 +3462,7 @@ export const HTTP: readonly HttpInput[] = [
     request: request("POST", "/mcp", tool("add_rule", PUT_SPREAD_RULE)),
   },
   // --- an agent's writes to the book over MCP (#458, ADR 0029) -------------------------------
-  // record_holding and correct_close, behind MCP_WRITES_POSITIONS beside MCP_WRITES: each a write of
+  // record_holding, correct_close and correct_quantity, behind MCP_WRITES_POSITIONS beside MCP_WRITES: each a write of
   // the route the dashboard writes through, said to the owner's phone, counted under the same cap
   // (with MCP_WRITES alone the rule writes are listed and the book's are not: "POST /mcp lists the two
   // writes after the reads while writes are on", above)
@@ -3483,7 +3483,7 @@ export const HTTP: readonly HttpInput[] = [
     request: request("POST", "/mcp", rpc("tools/list")),
   },
   {
-    name: "POST /mcp lists all four writes after the reads while both switches are on",
+    name: "POST /mcp lists all five writes after the reads while both switches are on",
     world: world({ settings: BOOKING }),
     request: request("POST", "/mcp", rpc("tools/list")),
   },
@@ -3568,6 +3568,47 @@ export const HTTP: readonly HttpInput[] = [
     name: "POST /mcp refuses correct_close that changes nothing, writing nothing",
     world: world({ settings: BOOKING, tables: closedCondor }),
     request: request("POST", "/mcp", tool("correct_close", { id: "dec-condor", exit: 0.4, closed_on: "2026-11-06" })),
+  },
+  {
+    name: "POST /mcp refuses correct_quantity while writes to the book are off, reading nothing",
+    world: world({ settings: WRITING, tables: { positions: [position({ id: "pos-1" })] } }),
+    request: request("POST", "/mcp", tool("correct_quantity", { id: "dec-condor", contracts: 2 })),
+  },
+  {
+    name: "POST /mcp corrects a holding's count by its name, and tells the owner",
+    world: world({ settings: BOOKING, tables: { positions: [position({ id: "pos-1" })] } }),
+    request: request("POST", "/mcp", tool("correct_quantity", { id: "dec-condor", contracts: 2 })),
+  },
+  {
+    // #359: a 1×2 typed where a 1×1 was meant is corrected through the door, and the route does what it
+    // does on the page: the value rule follows to the new quantity, and a 1×1 rule on it becomes all of
+    // it. The notice names the leg, with its sign.
+    name: "POST /mcp corrects a held 1×2 to a 1×1, and answers the rules that followed and re-scoped",
+    world: world({
+      settings: BOOKING,
+      tables: {
+        ...ratioHeld,
+        monitors: [...ratioHeld.monitors, combo({
+          id: "mon-w11", code: "w11", scope: "leg", triggered: 1,
+          legs: [{ sign: 1, option_type: "PUT", strike: 6400 }, { sign: -1, option_type: "PUT", strike: 6350 }],
+        })],
+        monitor_positions: [...ratioHeld.monitor_positions, link("mon-w11", "pos-ratio")],
+      },
+    }),
+    request: request("POST", "/mcp", tool("correct_quantity", {
+      id: "pos-ratio",
+      legs: [{ side: "long", option_type: "PUT", strike: 6400 }, { side: "short", option_type: "PUT", strike: 6350 }],
+    })),
+  },
+  {
+    name: "POST /mcp refuses correct_quantity of a closed holding, writing nothing",
+    world: world({ settings: BOOKING, tables: closedCondor }),
+    request: request("POST", "/mcp", tool("correct_quantity", { id: "dec-condor", contracts: 2 })),
+  },
+  {
+    name: "POST /mcp refuses correct_quantity that changes nothing, writing nothing",
+    world: world({ settings: BOOKING, tables: { positions: [position({ id: "pos-1" })] } }),
+    request: request("POST", "/mcp", tool("correct_quantity", { id: "dec-condor", contracts: 1 })),
   },
   {
     // six rules and four holdings asked for in the last ten minutes — each refused by the route's

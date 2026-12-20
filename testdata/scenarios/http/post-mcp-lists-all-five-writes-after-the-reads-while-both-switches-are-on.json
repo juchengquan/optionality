@@ -1,5 +1,5 @@
 {
-  "name": "POST /mcp lists all four writes after the reads while both switches are on",
+  "name": "POST /mcp lists all five writes after the reads while both switches are on",
   "world": {
     "clock": "2026-11-09T15:00:00.000Z",
     "settings": {
@@ -550,6 +550,75 @@
                     "type": "string",
                     "pattern": "^[0-9]{4}-?[0-9]{2}-?[0-9]{2}$",
                     "description": "the corrected close day, YYYYMMDD or YYYY-MM-DD: \"20261119\""
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "additionalProperties": false
+              },
+              "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": true,
+                "idempotentHint": true,
+                "openWorldHint": false
+              }
+            },
+            {
+              "name": "correct_quantity",
+              "title": "Correct a holding's count or a leg's quantity",
+              "description": "Corrects a HELD holding's quantity, typed wrong, through PATCH /positions/{id}, as the dashboard's edit does: its `contracts` (how many of the structure it holds) and/or its `legs` (the same contracts on the same sides, in any order, differing only in `qty`). At least one, and at least one that differs from what the holding already says; nothing else of a holding is changed here. The holding is named by `id`: its id OR its name, found as holding_history finds it. A CLOSED holding is refused: its count and legs are the record it closed with. What differs between the two: `contracts` is a plain count; a leg's `qty` also marks the samples summed before it, so /vol can tell, and takes the holding's rules to the corrected quantities (the answer's `followed_monitors` and `rescoped_monitors`). ONLY WHILE WRITES TO THE BOOK ARE ON (the server's instructions say): every correction is sent to the owner's phone, saying what changed, and writes are capped per ten minutes, shared with the rule writes. Answers `{source, read_at, data}`: `source` is `PATCH /positions/<id>`, `data` the holding as it now stands, `entry`, `exit` and `realized_points` rounded to 2. A refusal is a tool error in the service's own words.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff]{1,64}$",
+                    "description": "the holding's id OR its name, as positions gives them: \"pos-1\" or \"dec-condor\""
+                  },
+                  "contracts": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "the holding's count, as it should have been recorded: 21"
+                  },
+                  "legs": {
+                    "type": "array",
+                    "minItems": 1,
+                    "description": "the holding's legs as they should have been recorded: the same contracts on the same sides, in any order, differing only in qty",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "side": {
+                          "type": "string",
+                          "enum": [
+                            "short",
+                            "long"
+                          ]
+                        },
+                        "option_type": {
+                          "type": "string",
+                          "enum": [
+                            "CALL",
+                            "PUT"
+                          ]
+                        },
+                        "strike": {
+                          "type": "number"
+                        },
+                        "qty": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 10,
+                          "description": "how many of this contract one of the structure holds; absent is 1"
+                        }
+                      },
+                      "required": [
+                        "side",
+                        "option_type",
+                        "strike"
+                      ],
+                      "additionalProperties": false
+                    }
                   }
                 },
                 "required": [

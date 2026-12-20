@@ -313,9 +313,9 @@ def _utf16_key(text: str) -> bytes:
 
 
 def agent_holding_notice(before: AgentHolding | None, after: AgentHolding, taken: list[AgentRule] | None = None) -> str:
-    """The one line the owner's phone gets for a write an agent made to the BOOK over MCP (#458, ADR 0029):
-    `before` None for a holding recorded, else the holding as it was and as the write left it, whose close
-    was corrected — see `agentHoldingNotice` in alarm.ts for every form it takes."""
+    """The one line the owner's phone gets for a write an agent made to the BOOK over MCP (#458, ADR 0029;
+    #523): `before` None for a holding recorded, else the holding as it was and as the write left it, whose
+    close or quantity was corrected — see `agentHoldingNotice` in alarm.ts for every form it takes."""
     if before is None:
         legs = [leg for leg in after.legs if leg.side == "short"] + [leg for leg in after.legs if leg.side != "short"]
         head = (
@@ -343,4 +343,28 @@ def agent_holding_notice(before: AgentHolding | None, after: AgentHolding, taken
         changed.append(f"exit {exit_text(before.exit)} → {exit_text(after.exit)}")
     if day_text(before.closed_on) != day_text(after.closed_on):
         changed.append(f"closed {day_text(before.closed_on)} → {day_text(after.closed_on)}")
+
+    # a quantity corrected (#523): the count, then each leg whose quantity changed, in the order the
+    # holding writes its legs, named by its sign, type and strike (the structure is the same before
+    # and after: the route corrects a quantity in place, never a different leg)
+    def qty_of(leg: Leg) -> int:
+        return leg.qty if leg.qty is not None else 1
+
+    def same_leg(a: Leg, b: Leg) -> bool:
+        return a.side == b.side and a.option_type == b.option_type and a.strike == b.strike
+
+    def leg_name(leg: Leg) -> str:
+        return (
+            f"{'−' if leg.side == 'short' else '+'}{'C' if leg.option_type == 'CALL' else 'P'}{js_string(leg.strike)}"
+        )
+
+    quantities: list[str] = []
+    if before.contracts != after.contracts:
+        quantities.append(f"contracts {js_string(before.contracts)} → {js_string(after.contracts)}")
+    for was in before.legs:
+        now = next((leg for leg in after.legs if same_leg(was, leg)), None)
+        if now is not None and qty_of(was) != qty_of(now):
+            quantities.append(f"{leg_name(was)} qty {js_string(qty_of(was))} → {js_string(qty_of(now))}")
+    if quantities:
+        return f"🤖 agent corrected {after.name}: {', '.join(changed + quantities)}"
     return f"🤖 agent corrected the close of {after.name}: {', '.join(changed) if changed else 'unchanged'}"

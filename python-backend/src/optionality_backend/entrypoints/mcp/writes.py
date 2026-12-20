@@ -1,6 +1,6 @@
 """The MCP door's writes (ADR 0028, #456; ADR 0029, #458): `add_rule` and `edit_rule`, behind `MCP_WRITES`,
-and `record_holding` and `correct_close`, behind `MCP_WRITES_POSITIONS` beside it — all four capped together by
-`MCP_WRITES_PER_10_MIN`, each one said to the owner's phone and in the log. Port of
+and `record_holding`, `correct_close` and `correct_quantity`, behind `MCP_WRITES_POSITIONS` beside it — all five
+capped together by `MCP_WRITES_PER_10_MIN`, each one said to the owner's phone and in the log. Port of
 backend/src/entrypoints/mcp/writes.ts.
 
 **What this module can write is four routes, and nothing else.** It is handed a `Write` of the app's own
@@ -18,7 +18,8 @@ structure with quantities is made on the page); a combo with no name, or a name 
 of nothing; and unmuting a rule the service switched off — only a rule muted by hand (`manual`) may be
 unmuted here. Of the book's: a holding with no entry, contracts or open day, or one opened after today's New
 York market day or more than `OPENED_WITHIN_DAYS` before it; and a correction of anything but a close's exit
-and day, or of nothing. Everything else is the route's to refuse, and is said in its words, and counted: a refused
+and day or a held holding's quantities, a quantity on a closed holding, or a correction of nothing. Everything
+else is the route's to refuse, and is said in its words, and counted: a refused
 probe still asked the Provider.
 
 **The notice** is the library's `agent_notice`, from the rule before (the `GET /monitors` row the lookup
@@ -89,7 +90,7 @@ def allowed_write(write: Write) -> Write:
     """`write`, letting through only the pairs `WRITES` lists — the method exactly, the path whole with `{id}`
     one of the service's ids — and refusing any other before the app is asked anything. The only write the
     rest of this door is given."""
-    pairs = [f"{w['method']} {w['path']}" for w in WRITES]
+    pairs = list(dict.fromkeys(f"{w['method']} {w['path']}" for w in WRITES))
     listed = f"{', '.join(pairs[:-1])} and {pairs[-1]}"
 
     async def allowed(method: str, path: str, body: Any, authorization: str | None) -> tuple[int, str]:
@@ -109,7 +110,7 @@ WRITES_OFF = (
 
 #: What a write to the book answers while it is off (ADR 0029): its switch named, and the one it needs.
 BOOK_OFF = (
-    "writes to the book are off on this service: record_holding and correct_close need "
+    "writes to the book are off on this service: record_holding, correct_close and correct_quantity need "
     "MCP_WRITES_POSITIONS=1, beside MCP_WRITES=1, in its .env, which only its owner sets"
 )
 
@@ -325,6 +326,50 @@ def _close_body(args: dict[str, Any]) -> dict[str, Any]:
     return change
 
 
+def _quantity_body(args: dict[str, Any]) -> dict[str, Any]:
+    """`PATCH /positions/{id}`'s body for `correct_quantity`'s arguments, or `_Fault` saying why there is
+    none (#523): the holding's count and/or its legs with corrected quantities, and nothing else of a
+    holding. Only the shape and the types; the route holds a quantity to its range and the legs to the
+    same structure, and refuses a closed holding's legs in its own words."""
+    body: dict[str, Any] = {}
+    count = args.get("contracts")
+    if _given(count):
+        if not _is_number(count):
+            raise _Fault('"contracts" must be a number')
+        if int(count) != count or count < 1:
+            raise _Fault('"contracts" must be a whole number of 1 or more')
+        body["contracts"] = count
+    legs = args.get("legs")
+    if _given(legs):
+        if not isinstance(legs, list) or not legs:
+            raise _Fault('"legs" must hold one leg or more')
+        out: list[dict[str, Any]] = []
+        for i, leg in enumerate(legs):
+            where = f"legs[{i}]"
+            if not isinstance(leg, dict):
+                raise _Fault(f"{where} must be an object")
+            fault = _keys_fault(
+                leg, where, "leg", ["side", "option_type", "strike", "qty"], ["side", "option_type", "strike"]
+            )
+            if fault is not None:
+                raise _Fault(fault)
+            side, kind, strike, qty = leg["side"], leg["option_type"], leg["strike"], leg.get("qty")
+            if side not in ("short", "long"):
+                raise _Fault(f'{where}.side must be "short" or "long"')
+            if kind not in ("CALL", "PUT"):
+                raise _Fault(f'{where}.option_type must be "CALL" or "PUT"')
+            if not _is_number(strike):
+                raise _Fault(f"{where}.strike must be a number")
+            if _given(qty) and not _is_number(qty):
+                raise _Fault(f"{where}.qty must be a number")
+            # the quantity as given — the route holds it to 1–10 — and none where none was given
+            out.append({"side": side, "option_type": kind, "strike": strike, **({"qty": qty} if _given(qty) else {})})
+        body["legs"] = out
+    if not body:
+        raise _Fault("correct_quantity needs at least one change: contracts or legs")
+    return body
+
+
 def _agent_holding(row: dict[str, Any]) -> AgentHolding:
     """A holding as the route serves it, as `agent_holding_notice` reads it."""
     legs = row.get("legs")
@@ -502,6 +547,8 @@ class Writer:
                 body = _holding_body(asked, market_date(self._now()))
             elif name == "correct_close":
                 body = _close_body(asked)
+            elif name == "correct_quantity":
+                body = _quantity_body(asked)
             else:
                 body = _edit_body(asked)
         except _Fault as refused:
@@ -521,6 +568,8 @@ class Writer:
             return await self._send(tool, args, tool["path"], body, authorization, recorded)
         if name == "correct_close":
             return await self._correct_close(tool, args, asked, body, authorization)
+        if name == "correct_quantity":
+            return await self._correct_quantity(tool, args, asked, body, authorization)
         change = body
         # found exactly as monitor_history finds it, through the same GET
         row = await resolve_row(
@@ -600,6 +649,75 @@ class Writer:
             )
         # only the RESOLVED id is put in the path; the route refuses an exit or a close day on a holding still
         # open, so this can never close one
+        path = tool["path"].replace("{id}", _encode_uri_component(row["id"]))
+
+        async def corrected(data: dict[str, Any]) -> tuple[str, str]:
+            return agent_holding_notice(_agent_holding(row), _agent_holding(data)), ""
+
+        return await self._send(tool, args, path, change, authorization, corrected)
+
+    async def _correct_quantity(
+        self, tool: Tool, args: Any, asked: dict[str, Any], change: dict[str, Any], authorization: str | None
+    ) -> ToolResult:
+        name = tool["name"]
+        # found exactly as holding_history finds it, through the same GET
+        row = await resolve_row(
+            self._read, _LOOKUPS["holding_history"], asked["id"].strip(_JS_WHITESPACE), authorization
+        )
+        if not is_row(row):
+            return self._refuse(name, args, row["content"][0]["text"])  # type: ignore[index]
+        # a closed holding's count and legs are the record it closed with (the owner's decision, #523):
+        # the route would take a count, so the door is where this is refused
+        if row.get("closed_on") is not None:
+            return self._refuse(
+                name,
+                args,
+                f"position '{_reason(row.get('name'))}' is closed: a quantity is corrected only while it is held",
+            )
+
+        # a correction must correct something: each value given already what the holding says is none
+        def qty_of(leg: dict[str, Any]) -> int:
+            qty = leg.get("qty")
+            return qty if _is_number(qty) else 1
+
+        stored = row.get("legs")
+        stored_legs = [leg for leg in stored if isinstance(leg, dict)] if isinstance(stored, list) else []
+        same: list[str] = []
+        if "contracts" in change and change["contracts"] == row.get("contracts"):
+            same.append(f"contracts {js_string(float(row['contracts']))}")
+        given_legs = change.get("legs") or []
+        # each given leg matched to a stored one it has not used: a list that is not the holding's own
+        # structure is the route's to refuse, in its words, and counted
+        used: set[int] = set()
+        for leg in given_legs:
+            at = next(
+                (
+                    i
+                    for i, stored_leg in enumerate(stored_legs)
+                    if i not in used
+                    and stored_leg.get("side") == leg["side"]
+                    and stored_leg.get("option_type") == leg["option_type"]
+                    and stored_leg.get("strike") == leg["strike"]
+                ),
+                None,
+            )
+            if at is None:
+                continue
+            used.add(at)
+            was = stored_legs[at]
+            if qty_of(was) == (leg.get("qty") if _given(leg.get("qty")) else 1):
+                same.append(
+                    f"{'C' if leg['option_type'] == 'CALL' else 'P'}{js_string(float(leg['strike']))} qty {qty_of(was)}"
+                )
+        structure = "legs" not in change or (len(given_legs) == len(stored_legs) and len(used) == len(stored_legs))
+        given_count = (1 if "contracts" in change else 0) + len(given_legs)
+        if structure and len(same) == given_count:
+            return self._refuse(
+                name,
+                args,
+                f"{_reason(row.get('name'))} already says {' and '.join(same)}: correct_quantity needs a change",
+            )
+        # only the RESOLVED id is put in the path; the route corrects the quantities in place
         path = tool["path"].replace("{id}", _encode_uri_component(row["id"]))
 
         async def corrected(data: dict[str, Any]) -> tuple[str, str]:
