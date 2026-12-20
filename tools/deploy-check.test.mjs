@@ -43,7 +43,7 @@ function answers() {
     "/quotes": scenario("get-quotes-on-an-empty-watchlist-asks-the-provider-nothing"),
     "/positions/values": scenario("get-positions-values-with-nothing-held-asks-the-provider-nothing"),
     "/references": scenario("get-references-reads-each-reference-from-its-own-source"),
-    "/account": scenario("get-account-answers-the-account-stocks-and-options-apart-and-the-rest-under-other"),
+    "/account/ibkr": scenario("get-account-ibkr-answers-the-account-stocks-and-options-apart-and-the-rest-under-other"),
   };
 }
 

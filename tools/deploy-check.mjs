@@ -19,7 +19,7 @@
  *     iPhone 13 profile, the account page at desk 900 too — no console error, failed request,
  *     aborted non-GET, API answer outside 2xx or sideways overflow; the book downloads none of the
  *     account page's code and the account page none of the book's; the account page draws its
- *     sections in order and its live line, and reads `/account` at least 4 times in 6 s at the
+ *     sections in order and its live line, and reads `/account/ibkr` at least 4 times in 6 s at the
  *     default cadence.
  *  6. A full-page screenshot of each, in a new temporary directory outside the repository, whose
  *     path is printed last.
@@ -281,7 +281,7 @@ async function browse(report, browser, origin, page, size, shots) {
   tab.on("request", (r) => {
     const path = pathOf(r.url());
     if (path.startsWith(`${BASE}assets/`)) assets.push(path.slice(`${BASE}assets/`.length));
-    if (path === `${BASE}api/account` && r.method() === "GET") accountReads.push(Date.now());
+    if (path === `${BASE}api/account/ibkr` && r.method() === "GET") accountReads.push(Date.now());
   });
   tab.on("response", (res) => {
     const path = pathOf(res.url());
@@ -325,7 +325,7 @@ async function browse(report, browser, origin, page, size, shots) {
     const inOrder = order.every((i, n) => i >= 0 && (n === 0 || i > order[n - 1]));
     report.pass(inOrder, `${label} · sections`, sections.length === 0 ? "none drawn" : sections.join(", "));
     report.pass(live !== null, `${label} · live line`, live ?? "not drawn");
-    report.pass(reads >= CADENCE_READS, `${label} · cadence`, `${reads} reads of /account in ${CADENCE_MS / 1000} s, ${CADENCE_READS} wanted`);
+    report.pass(reads >= CADENCE_READS, `${label} · cadence`, `${reads} reads of /account/ibkr in ${CADENCE_MS / 1000} s, ${CADENCE_READS} wanted`);
   }
 }
 
