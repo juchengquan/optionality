@@ -1,4 +1,4 @@
-"""The MCP door's writes (ADR 0028, #456; ADR 0029, #458): `add_rule` and `edit_rule`, behind `MCP_WRITES`,
+"""The MCP door's writes (ADR 0028, #456; ADR 0029, #458): `add_monitor` and `edit_monitor`, behind `MCP_WRITES`,
 and `record_holding`, `correct_close` and `correct_quantity`, behind `MCP_WRITES_POSITIONS` beside it — all five
 capped together by `MCP_WRITES_PER_10_MIN`, each one said to the owner's phone and in the log. Port of
 backend/src/entrypoints/mcp/writes.ts.
@@ -104,9 +104,7 @@ def allowed_write(write: Write) -> Write:
 #: The window `MCP_WRITES_PER_10_MIN` counts writes over, in milliseconds.
 CAP_WINDOW_MS = 600_000
 
-WRITES_OFF = (
-    "writes are off on this service: add_rule and edit_rule need MCP_WRITES=1 in its .env, which only its owner sets"
-)
+WRITES_OFF = "writes are off on this service: add_monitor and edit_monitor need MCP_WRITES=1 in its .env, which only its owner sets"
 
 #: What a write to the book answers while it is off (ADR 0029): its switch named, and the one it needs.
 BOOK_OFF = (
@@ -124,13 +122,13 @@ class _Fault(Exception):
 
 
 def _given(value: object) -> bool:
-    """Absent and None are both "not given", as `price_spreads`' optional arguments are."""
+    """Absent and None are both "not given", as `spread_quote`' optional arguments are."""
     return value is not None
 
 
 def _rule_body(args: dict[str, Any]) -> dict[str, Any]:
-    """`POST /monitors`' body for `add_rule`'s arguments, or `_Fault` saying why there is none: a structure
-    as `price_spreads` takes one, its one leg the single-contract body and its several a combo's, each side
+    """`POST /monitors`' body for `add_monitor`'s arguments, or `_Fault` saying why there is none: a structure
+    as `spread_quote` takes one, its one leg the single-contract body and its several a combo's, each side
     its sign. Only the shape and the types, and what the door refuses itself; the rest is the route's."""
     expiry, legs, threshold, name = args.get("expiry"), args.get("legs"), args.get("threshold"), args.get("name")
     if not isinstance(expiry, str) or re.fullmatch(_EXPIRY_PATTERN, _utf16(expiry), re.ASCII) is None:
@@ -191,12 +189,12 @@ def _rule_body(args: dict[str, Any]) -> dict[str, Any]:
     return {"name": name, "strike_date": expiry, "legs": out, "threshold": threshold, **optional}
 
 
-#: What `edit_rule` may change, in the order `server.json` lists them. `field` is not one.
+#: What `edit_monitor` may change, in the order `server.json` lists them. `field` is not one.
 _EDITABLE = ("threshold", "direction", "compare", "name", "enabled")
 
 
 def _edit_body(args: dict[str, Any]) -> dict[str, Any]:
-    """`PATCH /monitors/{id}`'s body for `edit_rule`'s arguments, or `_Fault` saying why there is none."""
+    """`PATCH /monitors/{id}`'s body for `edit_monitor`'s arguments, or `_Fault` saying why there is none."""
     change: dict[str, Any] = {}
     for key in _EDITABLE:
         value = args.get(key)
@@ -210,7 +208,7 @@ def _edit_body(args: dict[str, Any]) -> dict[str, Any]:
             raise _Fault(f'"{key}" must be a string')
         change[key] = value
     if not change:
-        raise _Fault("edit_rule needs at least one change: threshold, direction, compare, name or enabled")
+        raise _Fault("edit_monitor needs at least one change: threshold, direction, compare, name or enabled")
     return change
 
 
@@ -229,7 +227,7 @@ def _days_between(start: str, end: str) -> int:
 
 def _holding_body(args: dict[str, Any], today: str) -> dict[str, Any]:
     """`POST /positions`' body for `record_holding`'s arguments, or `_Fault` saying why there is none (#458,
-    ADR 0029): a structure as `price_spreads` takes one, and what a holding is recorded with. Only the shape,
+    ADR 0029): a structure as `spread_quote` takes one, and what a holding is recorded with. Only the shape,
     the types and the `opened_at` window, against `today` — New York's market day by the injected clock; the
     rest is the route's."""
     name, expiry, legs = args.get("name"), args.get("expiry"), args.get("legs")
@@ -540,7 +538,7 @@ class Writer:
             return self._refuse(name, args, fault)
         asked: dict[str, Any] = args or {}
         try:
-            if name == "add_rule":
+            if name == "add_monitor":
                 body = _rule_body(asked)
             elif name == "record_holding":
                 # today in New York's reckoning, from the injected clock: never the machine's zone, nor UTC's day
@@ -553,7 +551,7 @@ class Writer:
                 body = _edit_body(asked)
         except _Fault as refused:
             return self._refuse(name, args, str(refused))
-        if name == "add_rule":
+        if name == "add_monitor":
 
             async def added(data: dict[str, Any]) -> tuple[str, str]:
                 return agent_notice(None, _agent_rule(data)), ""
@@ -589,7 +587,7 @@ class Writer:
                 name,
                 args,
                 f'the rule "{row["id"]}" watches {which}: a holding\'s rules are changed on the page, '
-                "and edit_rule changes only a watch rule",
+                "and edit_monitor changes only a watch rule",
             )
         # a rule the SERVICE switched off is the owner's to look at: unmuting it is refused, and so is muting it
         # again, which the route records as "manual" — after which it could be unmuted here (review of #457).
@@ -601,14 +599,14 @@ class Writer:
                 name,
                 args,
                 f'the rule "{row["id"]}" is off as "{reason}", not muted by hand: '
-                'edit_rule unmutes only a rule muted by hand (disabled_reason "manual")',
+                'edit_monitor unmutes only a rule muted by hand (disabled_reason "manual")',
             )
         if change.get("enabled") is False and off_by_service:
             return self._refuse(
                 name,
                 args,
                 f'the rule "{row["id"]}" is already off as "{reason}", not muted by hand: '
-                'edit_rule does not mute it again, which would make it a rule muted by hand (disabled_reason "manual")',
+                'edit_monitor does not mute it again, which would make it a rule muted by hand (disabled_reason "manual")',
             )
         # only the RESOLVED id is put in the path, as a history tool's is
         path = tool["path"].replace("{id}", _encode_uri_component(row["id"]))
@@ -622,9 +620,9 @@ class Writer:
         self, tool: Tool, args: Any, asked: dict[str, Any], change: dict[str, Any], authorization: str | None
     ) -> ToolResult:
         name = tool["name"]
-        # found exactly as holding_history finds it, through the same GET
+        # found exactly as position_history finds it, through the same GET
         row = await resolve_row(
-            self._read, _LOOKUPS["holding_history"], asked["id"].strip(_JS_WHITESPACE), authorization
+            self._read, _LOOKUPS["position_history"], asked["id"].strip(_JS_WHITESPACE), authorization
         )
         if not is_row(row):
             return self._refuse(name, args, row["content"][0]["text"])  # type: ignore[index]
@@ -660,9 +658,9 @@ class Writer:
         self, tool: Tool, args: Any, asked: dict[str, Any], change: dict[str, Any], authorization: str | None
     ) -> ToolResult:
         name = tool["name"]
-        # found exactly as holding_history finds it, through the same GET
+        # found exactly as position_history finds it, through the same GET
         row = await resolve_row(
-            self._read, _LOOKUPS["holding_history"], asked["id"].strip(_JS_WHITESPACE), authorization
+            self._read, _LOOKUPS["position_history"], asked["id"].strip(_JS_WHITESPACE), authorization
         )
         if not is_row(row):
             return self._refuse(name, args, row["content"][0]["text"])  # type: ignore[index]

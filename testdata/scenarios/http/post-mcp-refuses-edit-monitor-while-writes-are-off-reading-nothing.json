@@ -1,5 +1,5 @@
 {
-  "name": "POST /mcp refuses edit_rule while writes are off, reading nothing",
+  "name": "POST /mcp refuses edit_monitor while writes are off, reading nothing",
   "world": {
     "clock": "2026-11-09T15:00:00.000Z",
     "settings": {
@@ -79,7 +79,7 @@
       "id": 1,
       "method": "tools/call",
       "params": {
-        "name": "edit_rule",
+        "name": "edit_monitor",
         "arguments": {
           "id": "1218-6800",
           "threshold": 4.8
@@ -97,7 +97,7 @@
           "content": [
             {
               "type": "text",
-              "text": "writes are off on this service: add_rule and edit_rule need MCP_WRITES=1 in its .env, which only its owner sets"
+              "text": "writes are off on this service: add_monitor and edit_monitor need MCP_WRITES=1 in its .env, which only its owner sets"
             }
           ],
           "isError": true

@@ -31,7 +31,7 @@ export interface McpOptions {
   write: Write;
   /** telling the owner of each write an agent made (ADR 0028): the service's `delivery` */
   notify: Notify;
-  /** `MCP_WRITES`: whether `add_rule` and `edit_rule` are listed and answered */
+  /** `MCP_WRITES`: whether `add_monitor` and `edit_monitor` are listed and answered */
   writes: boolean;
   /** `MCP_WRITES_POSITIONS` as `.env` says it (ADR 0029): whether `record_holding`, `correct_close`
    *  and `correct_quantity` are listed and answered — in force only while `writes` is on too */

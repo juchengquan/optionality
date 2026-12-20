@@ -1186,7 +1186,7 @@ class TestGetSpreadsQuote:
             "id": 1,
             "method": "tools/call",
             "params": {
-                "name": "price_spreads",
+                "name": "spread_quote",
                 "arguments": {
                     "structures": [
                         {"expiry": self.D, "legs": [{"side": "short", "option_type": "CALL", "strike": 7300}]}

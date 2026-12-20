@@ -1,4 +1,4 @@
-/** The MCP door's writes (ADR 0028, #456; ADR 0029, #458): `add_rule` and `edit_rule`, behind
+/** The MCP door's writes (ADR 0028, #456; ADR 0029, #458): `add_monitor` and `edit_monitor`, behind
  *  `MCP_WRITES`, and `record_holding`, `correct_close` and `correct_quantity`, behind `MCP_WRITES_POSITIONS`
  *  beside it — all five capped together by `MCP_WRITES_PER_10_MIN`, each one said to the owner's phone and
  *  in the log.
@@ -69,7 +69,7 @@ export function allowedWrite(write: Write): Write {
 export const CAP_WINDOW_MS = 600_000;
 
 export const WRITES_OFF =
-  "writes are off on this service: add_rule and edit_rule need MCP_WRITES=1 in its .env, which only its owner sets";
+  "writes are off on this service: add_monitor and edit_monitor need MCP_WRITES=1 in its .env, which only its owner sets";
 
 /** What a write to the book answers while it is off (ADR 0029): its switch named, and the one it needs. */
 export const BOOK_OFF = "writes to the book are off on this service: record_holding, correct_close and correct_quantity need "
@@ -84,11 +84,11 @@ type Checked<T> = T | { fault: string };
 const isFault = <T>(value: Checked<T>): value is { fault: string } =>
   value !== null && typeof value === "object" && "fault" in value;
 
-/** Absent and null are both "not given", as `price_spreads`' optional arguments are. */
+/** Absent and null are both "not given", as `spread_quote`' optional arguments are. */
 const given = (value: unknown) => value !== undefined && value !== null;
 
-/** `POST /monitors`' body for `add_rule`'s arguments, or why there is none: a structure as
- *  `price_spreads` takes one, its one leg the single-contract body and its several a combo's, each side
+/** `POST /monitors`' body for `add_monitor`'s arguments, or why there is none: a structure as
+ *  `spread_quote` takes one, its one leg the single-contract body and its several a combo's, each side
  *  its sign. Only the shape and the types, and what the door refuses itself; the rest is the route's. */
 function ruleBody(args: Record<string, unknown>): Checked<Record<string, unknown>> {
   const { expiry, legs, field, threshold, direction, compare, name } = args;
@@ -132,10 +132,10 @@ function ruleBody(args: Record<string, unknown>): Checked<Record<string, unknown
   return { name, strike_date: expiry, legs: out, threshold, ...optional };
 }
 
-/** What `edit_rule` may change, in the order `server.json` lists them. `field` is not one. */
+/** What `edit_monitor` may change, in the order `server.json` lists them. `field` is not one. */
 const EDITABLE = ["threshold", "direction", "compare", "name", "enabled"] as const;
 
-/** `PATCH /monitors/{id}`'s body for `edit_rule`'s arguments, or why there is none. */
+/** `PATCH /monitors/{id}`'s body for `edit_monitor`'s arguments, or why there is none. */
 function editBody(args: Record<string, unknown>): Checked<Record<string, unknown>> {
   const change: Record<string, unknown> = {};
   for (const key of EDITABLE) {
@@ -147,7 +147,7 @@ function editBody(args: Record<string, unknown>): Checked<Record<string, unknown
     change[key] = value;
   }
   if (Object.keys(change).length === 0) {
-    return { fault: "edit_rule needs at least one change: threshold, direction, compare, name or enabled" };
+    return { fault: "edit_monitor needs at least one change: threshold, direction, compare, name or enabled" };
   }
   return change;
 }
@@ -166,7 +166,7 @@ const daysBetween = (from: string, to: string) =>
   (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000;
 
 /** `POST /positions`' body for `record_holding`'s arguments, or why there is none (#458, ADR 0029): a
- *  structure as `price_spreads` takes one, and what a holding is recorded with. Only the shape, the types
+ *  structure as `spread_quote` takes one, and what a holding is recorded with. Only the shape, the types
  *  and the `opened_at` window, against `today` — New York's market day by the injected clock; the rest
  *  is the route's. */
 function holdingBody(args: Record<string, unknown>, today: string): Checked<Record<string, unknown>> {
@@ -389,7 +389,7 @@ export function writer(options: WriterOptions) {
       const fault = argumentFault(tool, args);
       if (fault !== null) return refuse(fault);
       const asked = (args ?? {}) as Record<string, unknown>;
-      if (name === "add_rule") {
+      if (name === "add_monitor") {
         const body = ruleBody(asked);
         if (isFault(body)) return refuse(body.fault);
         return send(tool, args, tool.path, body, authorization, async (data) => ({ notice: agentNotice(null, agentRule(data)) }));
@@ -406,8 +406,8 @@ export function writer(options: WriterOptions) {
       if (name === "correct_close") {
         const change = closeBody(asked);
         if (isFault(change)) return refuse(change.fault);
-        // found exactly as holding_history finds it, through the same GET
-        const row = await resolveRow(read, LOOKUPS.holding_history!, (asked.id as string).trim(), authorization);
+        // found exactly as position_history finds it, through the same GET
+        const row = await resolveRow(read, LOOKUPS.position_history!, (asked.id as string).trim(), authorization);
         if (!isRow(row)) return refuse(row.content[0]!.text);
         // a correction must correct something: each value given already what the holding says is none
         const same = CORRECTABLE.filter((key) => key in change && (key === "exit"
@@ -425,8 +425,8 @@ export function writer(options: WriterOptions) {
       if (name === "correct_quantity") {
         const change = quantityBody(asked);
         if (isFault(change)) return refuse(change.fault);
-        // found exactly as holding_history finds it, through the same GET
-        const row = await resolveRow(read, LOOKUPS.holding_history!, (asked.id as string).trim(), authorization);
+        // found exactly as position_history finds it, through the same GET
+        const row = await resolveRow(read, LOOKUPS.position_history!, (asked.id as string).trim(), authorization);
         if (!isRow(row)) return refuse(row.content[0]!.text);
         // a closed holding's count and legs are the record it closed with (the owner's decision, #523):
         // the route would take a count, so the door is where this is refused
@@ -473,7 +473,7 @@ export function writer(options: WriterOptions) {
       if (holdings.length > 0 || (row.scope !== null && row.scope !== undefined)) {
         const which = holdings.length === 0 ? "a holding" : `the holding${holdings.length > 1 ? "s" : ""} ${holdings.join(", ")}`;
         return refuse(`the rule "${row.id}" watches ${which}: a holding's rules are changed on the page, `
-          + "and edit_rule changes only a watch rule");
+          + "and edit_monitor changes only a watch rule");
       }
       // a rule the SERVICE switched off is the owner's to look at: unmuting it is refused, and so is
       // muting it again, which the route records as "manual" — after which it could be unmuted here
@@ -482,11 +482,11 @@ export function writer(options: WriterOptions) {
       const offByService = row.enabled !== true && row.disabled_reason !== "manual";
       if (change.enabled === true && offByService) {
         return refuse(`the rule "${row.id}" is off as "${String(row.disabled_reason)}", not muted by hand: `
-          + 'edit_rule unmutes only a rule muted by hand (disabled_reason "manual")');
+          + 'edit_monitor unmutes only a rule muted by hand (disabled_reason "manual")');
       }
       if (change.enabled === false && offByService) {
         return refuse(`the rule "${row.id}" is already off as "${String(row.disabled_reason)}", not muted by hand: `
-          + 'edit_rule does not mute it again, which would make it a rule muted by hand (disabled_reason "manual")');
+          + 'edit_monitor does not mute it again, which would make it a rule muted by hand (disabled_reason "manual")');
       }
       // only the RESOLVED id is put in the path, as a history tool's is
       return send(tool, args, tool.path.replace("{id}", encodeURIComponent(row.id)), change, authorization,

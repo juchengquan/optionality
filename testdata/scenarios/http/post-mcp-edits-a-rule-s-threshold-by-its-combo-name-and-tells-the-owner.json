@@ -80,7 +80,7 @@
       "id": 1,
       "method": "tools/call",
       "params": {
-        "name": "edit_rule",
+        "name": "edit_monitor",
         "arguments": {
           "id": "1218-6800",
           "threshold": 4.8

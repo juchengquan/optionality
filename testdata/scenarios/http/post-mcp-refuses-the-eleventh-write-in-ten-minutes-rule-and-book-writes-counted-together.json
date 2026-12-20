@@ -107,7 +107,7 @@
           "id": 1,
           "method": "tools/call",
           "params": {
-            "name": "add_rule",
+            "name": "add_monitor",
             "arguments": {
               "expiry": "20261218",
               "name": "r-0",
@@ -142,7 +142,7 @@
           "id": 1,
           "method": "tools/call",
           "params": {
-            "name": "add_rule",
+            "name": "add_monitor",
             "arguments": {
               "expiry": "20261218",
               "name": "r-1",
@@ -177,7 +177,7 @@
           "id": 1,
           "method": "tools/call",
           "params": {
-            "name": "add_rule",
+            "name": "add_monitor",
             "arguments": {
               "expiry": "20261218",
               "name": "r-2",
@@ -212,7 +212,7 @@
           "id": 1,
           "method": "tools/call",
           "params": {
-            "name": "add_rule",
+            "name": "add_monitor",
             "arguments": {
               "expiry": "20261218",
               "name": "r-3",
@@ -247,7 +247,7 @@
           "id": 1,
           "method": "tools/call",
           "params": {
-            "name": "add_rule",
+            "name": "add_monitor",
             "arguments": {
               "expiry": "20261218",
               "name": "r-4",
@@ -282,7 +282,7 @@
           "id": 1,
           "method": "tools/call",
           "params": {
-            "name": "add_rule",
+            "name": "add_monitor",
             "arguments": {
               "expiry": "20261218",
               "name": "r-5",

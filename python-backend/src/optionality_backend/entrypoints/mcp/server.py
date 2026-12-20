@@ -60,7 +60,7 @@ class McpOptions:
     now: Callable[[], datetime]
     #: the zone `read_at` is written in, the API's `DISPLAY_TZ`
     display_tz: str
-    #: `MCP_WRITES`: whether `add_rule` and `edit_rule` are listed and answered
+    #: `MCP_WRITES`: whether `add_monitor` and `edit_monitor` are listed and answered
     writes: bool
     #: `MCP_WRITES_POSITIONS` as `.env` says it (ADR 0029): whether `record_holding`, `correct_close` and
     #: `correct_quantity` are listed and answered — in force only while `writes` is on too

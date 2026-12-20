@@ -145,7 +145,7 @@
       "id": 1,
       "method": "tools/call",
       "params": {
-        "name": "holding_history",
+        "name": "position_history",
         "arguments": {
           "id": "pos-9"
         }

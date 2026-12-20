@@ -106,7 +106,7 @@
           "id": 1,
           "method": "tools/call",
           "params": {
-            "name": "add_rule",
+            "name": "add_monitor",
             "arguments": {
               "expiry": "20261218",
               "name": "1218-6400",
@@ -141,7 +141,7 @@
           "id": 1,
           "method": "tools/call",
           "params": {
-            "name": "add_rule",
+            "name": "add_monitor",
             "arguments": {
               "expiry": "20261218",
               "name": "1218-6400",
@@ -176,7 +176,7 @@
           "id": 1,
           "method": "tools/call",
           "params": {
-            "name": "add_rule",
+            "name": "add_monitor",
             "arguments": {
               "expiry": "20261218",
               "name": "1218-6400",
@@ -211,7 +211,7 @@
           "id": 1,
           "method": "tools/call",
           "params": {
-            "name": "add_rule",
+            "name": "add_monitor",
             "arguments": {
               "expiry": "20261218",
               "name": "1218-6400",
@@ -246,7 +246,7 @@
           "id": 1,
           "method": "tools/call",
           "params": {
-            "name": "add_rule",
+            "name": "add_monitor",
             "arguments": {
               "expiry": "20261218",
               "name": "1218-6400",
@@ -281,7 +281,7 @@
           "id": 1,
           "method": "tools/call",
           "params": {
-            "name": "add_rule",
+            "name": "add_monitor",
             "arguments": {
               "expiry": "20261218",
               "name": "1218-6400",
@@ -316,7 +316,7 @@
           "id": 1,
           "method": "tools/call",
           "params": {
-            "name": "add_rule",
+            "name": "add_monitor",
             "arguments": {
               "expiry": "20261218",
               "name": "1218-6400",
@@ -351,7 +351,7 @@
           "id": 1,
           "method": "tools/call",
           "params": {
-            "name": "add_rule",
+            "name": "add_monitor",
             "arguments": {
               "expiry": "20261218",
               "name": "1218-6400",
@@ -386,7 +386,7 @@
           "id": 1,
           "method": "tools/call",
           "params": {
-            "name": "add_rule",
+            "name": "add_monitor",
             "arguments": {
               "expiry": "20261218",
               "name": "1218-6400",
@@ -421,7 +421,7 @@
           "id": 1,
           "method": "tools/call",
           "params": {
-            "name": "add_rule",
+            "name": "add_monitor",
             "arguments": {
               "expiry": "20261218",
               "name": "1218-6400",
@@ -455,7 +455,7 @@
       "id": 1,
       "method": "tools/call",
       "params": {
-        "name": "add_rule",
+        "name": "add_monitor",
         "arguments": {
           "expiry": "20261218",
           "threshold": 2.25,

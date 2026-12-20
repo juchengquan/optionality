@@ -129,7 +129,9 @@ describe("the MCP door's coverage", () => {
       .map((t) => t.name);
     expect(listed.length, "the MCP door lists no tools").toBeGreaterThanOrEqual(8);
     expect(listed, "the writes are not listed: are MCP_WRITES and MCP_WRITES_POSITIONS read?")
-      .toEqual(expect.arrayContaining(["add_rule", "edit_rule", "record_holding", "correct_close"]));
+      .toEqual(expect.arrayContaining([
+        "add_monitor", "edit_monitor", "record_holding", "correct_close", "correct_quantity",
+      ]));
     const read = new Set(mcp().filter((s) => asked(s)?.method === "tools/call"
       && !(s.expect.response.body as { result?: { isError?: boolean } }).result?.isError)
       .map((s) => asked(s)?.params?.name));

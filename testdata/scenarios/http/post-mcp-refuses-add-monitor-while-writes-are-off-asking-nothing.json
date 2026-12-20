@@ -1,11 +1,10 @@
 {
-  "name": "POST /mcp refuses add_rule on a combo with no name, asking nothing",
+  "name": "POST /mcp refuses add_monitor while writes are off, asking nothing",
   "world": {
     "clock": "2026-11-09T15:00:00.000Z",
     "settings": {
       "API_TOKEN": "tok",
       "DISPLAY_TZ": "Asia/Singapore",
-      "MCP_WRITES": "1",
       "MONITOR_INTERVAL_SECONDS": "15",
       "TELEGRAM_BOT_TOKEN": "t",
       "TELEGRAM_CHAT_ID": "42"
@@ -101,9 +100,10 @@
       "id": 1,
       "method": "tools/call",
       "params": {
-        "name": "add_rule",
+        "name": "add_monitor",
         "arguments": {
           "expiry": "20261218",
+          "name": "1218-6400",
           "threshold": 2.25,
           "legs": [
             {
@@ -131,7 +131,7 @@
           "content": [
             {
               "type": "text",
-              "text": "a rule on 2 legs is a combo, and a combo needs a \"name\": it becomes the rule's code (\"1218-6750\")"
+              "text": "writes are off on this service: add_monitor and edit_monitor need MCP_WRITES=1 in its .env, which only its owner sets"
             }
           ],
           "isError": true

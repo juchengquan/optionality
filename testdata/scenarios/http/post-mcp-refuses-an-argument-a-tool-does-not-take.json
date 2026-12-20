@@ -198,7 +198,7 @@
       "id": 1,
       "method": "tools/call",
       "params": {
-        "name": "watchlist",
+        "name": "quotes",
         "arguments": {
           "fresh": true
         }
@@ -215,7 +215,7 @@
           "content": [
             {
               "type": "text",
-              "text": "unexpected argument \"fresh\": watchlist takes no arguments"
+              "text": "unexpected argument \"fresh\": quotes takes no arguments"
             }
           ],
           "isError": true
