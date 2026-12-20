@@ -1,4 +1,4 @@
-/** The account page's order and arithmetic (#471): pure, over `GET /account`'s answer (#470).
+/** The account page's order and arithmetic (#471): pure, over `GET /account/ibkr`'s answer (#470).
  *
  *  Every figure is IBKR's own and is SHOWN in the holding's own currency, a code beside it where that
  *  is not the base. Two things are worked out in the base currency instead, by IBKR's own rates

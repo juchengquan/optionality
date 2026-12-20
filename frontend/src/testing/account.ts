@@ -1,4 +1,4 @@
-/** Made-up IBKR accounts for the account page's suites (#471), as `GET /account` answers them
+/** Made-up IBKR accounts for the account page's suites (#471), as `GET /account/ibkr` answers them
  *  (#470, held while asked since #477): every holding, figure and id here is invented, the id masked
  *  as the service masks one.
  *
@@ -128,7 +128,7 @@ export const COMBOS: Account = {
   ],
 };
 
-/** The refusals `GET /account` gives (#470), word for word: the route's own (`backend/src/account.ts`:
+/** The refusals `GET /account/ibkr` gives (#470), word for word: the route's own (`backend/src/account.ts`:
  *  `NOT_CONFIGURED`, `NOT_ANSWERING`), the library's choice of account (`ibkr/fields.ts`'
  *  `chooseAccount`), and the gateway's or the client's words passed through. The ids are made up. */
 export const REFUSALS = {
@@ -149,7 +149,7 @@ export const REFUSALS = {
 } as const;
 
 export interface AccountService {
-  /** how many times the page has read `/account` */
+  /** how many times the page has read `/account/ibkr` */
   reads: () => number;
   /** every request the page sent, as `METHOD path` */
   requests: string[];
@@ -159,13 +159,13 @@ export interface AccountService {
   hold: () => () => void;
 }
 
-/** `/account` and nothing else: any other request the page makes is recorded and answered 404, so
+/** `/account/ibkr` and nothing else: any other request the page makes is recorded and answered 404, so
  *  a page that reaches for the book's routes is seen to. */
 export function serveAccount(answer: AccountService["answer"] = ACCOUNT): AccountService {
   let gate: Promise<void> | null = null;
   const svc: AccountService = {
     requests: [], answer,
-    reads: () => svc.requests.filter((r) => r === "GET /account").length,
+    reads: () => svc.requests.filter((r) => r === "GET /account/ibkr").length,
     hold: () => {
       let release!: () => void;
       gate = new Promise<void>((r) => { release = r; });
@@ -178,7 +178,7 @@ export function serveAccount(answer: AccountService["answer"] = ACCOUNT): Accoun
     const path = String(url).replace(/^.*\/api/, "");
     const method = init?.method ?? "GET";
     svc.requests.push(`${method} ${path}`);
-    if (method !== "GET" || path !== "/account") return reply(404, { detail: `not served: ${method} ${path}` });
+    if (method !== "GET" || path !== "/account/ibkr") return reply(404, { detail: `not served: ${method} ${path}` });
     if (gate) await gate;
     const a = svc.answer;
     return "detail" in a ? reply(a.status, { detail: a.detail }) : reply(200, structuredClone(a));

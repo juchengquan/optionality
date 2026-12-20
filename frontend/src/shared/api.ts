@@ -235,14 +235,14 @@ export const fetchHealth = () => read<Health>(client.health.$get(), "/health");
  *  view; never by the book. A failure throws the service's own words — IB Gateway not configured,
  *  not answering, the deadline passed, the account refused — which the page says in place of every
  *  figure, so the refusal's body is read rather than its status. */
-export type Account = Exclude<Infer<typeof client.account.$get>, { detail: string }>;
+export type Account = Exclude<Infer<typeof client.account.ibkr.$get>, { detail: string }>;
 export type AccountHolding = Account["stocks"][number];
 export type OtherHolding = Account["other"][number];
 export async function fetchAccount(): Promise<Account> {
-  const response = await client.account.$get();
+  const response = await client.account.ibkr.$get();
   const body: unknown = await response.json().catch(() => null);
   if (!response.ok || isRefusal(body)) {
-    throw new Error(isRefusal(body) ? body.detail : `/account → ${response.status}`);
+    throw new Error(isRefusal(body) ? body.detail : `/account/ibkr → ${response.status}`);
   }
   return body as Account;
 }

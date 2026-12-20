@@ -172,7 +172,7 @@ def create_app(deps: Deps, surfaces: Surfaces | None = None) -> FastAPI:
     # TypeScript until #118, and its machinery until phase 10 (ADR 0014). Do not put any of it back
     # without asking.
     app.include_router(health_routes(deps))
-    app.include_router(account_routes(deps), prefix="/account")
+    app.include_router(account_routes(deps), prefix="/account/ibkr")
     app.include_router(quote_routes(deps))
     app.include_router(monitor_routes(deps), prefix="/monitors")
     app.include_router(position_routes(deps), prefix="/positions")

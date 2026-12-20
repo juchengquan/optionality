@@ -12,6 +12,8 @@ the page follow, and say what they add.
 bounded account read**, for the ACCOUNT ALONE: the account may now be HELD — its updates and its P&L
 subscribed and kept — while something asks for it. Every other call stays bounded, and ADR 0019's "no
 order message" stands, as do ADR 0030's masking, its constructed recordings and "nothing stored".
+The path this record calls `GET /account` is now `GET /account/ibkr` (ADR 0030, amended 2026-12-20,
+#521); nothing else of it changes.
 
 ## Context
 

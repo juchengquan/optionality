@@ -37,7 +37,7 @@ export interface Deps {
    *  `routes/references.ts` AND in `main.ts`, in two different shapes.
    */
   sources: Sources;
-  /** IB Gateway's account, held while `GET /account` is asked (ADR 0031, #477), or null where IB
+  /** IB Gateway's account, held while `GET /account/ibkr` is asked (ADR 0031, #477), or null where IB
    *  Gateway is not configured (`IBKR_HOST` blank). On the same client the prices are read
    *  through: `openVendors`. */
   account: AccountSource | null;

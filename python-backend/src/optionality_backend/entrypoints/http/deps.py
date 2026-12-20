@@ -40,7 +40,7 @@ class Deps:
     #: vendor door assembles this, which is also what guarantees the Provider's own Reference rows are
     #: served by the same client the alarms read from.
     sources: Sources
-    #: IB Gateway's account, held while `GET /account` is asked (ADR 0031, #477), or None where IB Gateway
+    #: IB Gateway's account, held while `GET /account/ibkr` is asked (ADR 0031, #477), or None where IB Gateway
     #: is not configured (`IBKR_HOST` blank). On the same client the prices are read through: the
     #: vendor door.
     account: AccountSource | None

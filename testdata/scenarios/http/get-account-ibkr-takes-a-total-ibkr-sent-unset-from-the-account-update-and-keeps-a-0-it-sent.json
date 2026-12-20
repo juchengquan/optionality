@@ -1,5 +1,5 @@
 {
-  "name": "GET /account takes a total IBKR sent unset from the account update and keeps a 0 it sent",
+  "name": "GET /account/ibkr takes a total IBKR sent unset from the account update and keeps a 0 it sent",
   "world": {
     "clock": "2026-11-09T15:00:00.000Z",
     "settings": {
@@ -101,7 +101,7 @@
   },
   "request": {
     "method": "GET",
-    "path": "/account",
+    "path": "/account/ibkr",
     "headers": {
       "Authorization": "Bearer tok"
     },

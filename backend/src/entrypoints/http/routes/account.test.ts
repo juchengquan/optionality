@@ -1,4 +1,4 @@
-/** `GET /account`: the IBKR account, through the app (ADR 0031, #477). What a start comes to and how
+/** `GET /account/ibkr/ibkr`: the IBKR account, through the app (ADR 0031, #477). What a start comes to and how
  *  the hold is kept are `account.test.ts`'s; this holds the door — the token, the shape, the
  *  statuses, and one hold per app. */
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -36,11 +36,11 @@ function watching(answer: AccountWatching | "watch") {
   return { source, asked };
 }
 
-describe("GET /account", () => {
+describe("GET /account/ibkr", () => {
   it("is behind the token, and starts nothing for a caller without one", async () => {
     const w = watching("watch");
     h = harness({ account: w.source });
-    const resp = await h.call("/account", { anonymous: true });
+    const resp = await h.call("/account/ibkr", { anonymous: true });
     expect(resp.status).toBe(401);
     expect(w.asked).toEqual([]);
   });
@@ -48,7 +48,7 @@ describe("GET /account", () => {
   it("answers the account in the route's shape, IBKR_ACCOUNT handed to the watch", async () => {
     const w = watching("watch");
     h = harness({ account: w.source, settings: { ibkrAccount: "DU0000000" } });
-    const resp = await h.call("/account");
+    const resp = await h.call("/account/ibkr");
     expect(resp.status).toBe(200);
     expect(await body(resp)).toEqual({
       account: "masked-by-the-library", paper: true, base_currency: "USD", updated_at: "09:41",
@@ -64,14 +64,14 @@ describe("GET /account", () => {
   it("holds one watch for two requests to the same app", async () => {
     const w = watching("watch");
     h = harness({ account: w.source });
-    await h.call("/account");
-    await h.call("/account");
+    await h.call("/account/ibkr");
+    await h.call("/account/ibkr");
     expect(w.asked).toHaveLength(1);
   });
 
   it("is a 503 where IB Gateway is not configured", async () => {
     h = harness();
-    const resp = await h.call("/account");
+    const resp = await h.call("/account/ibkr");
     expect(resp.status).toBe(503);
     expect(await body(resp)).toEqual({ detail: "IB Gateway is not configured" });
   });
@@ -79,11 +79,11 @@ describe("GET /account", () => {
   it("is a 502 where the gateway does not answer, and a 422 where the account is refused", async () => {
     const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
     h = harness({ account: watching({ unreachable: "could not reach IB Gateway at 127.0.0.1:4001: connect ECONNREFUSED 127.0.0.1:4001" }).source });
-    expect((await h.call("/account")).status).toBe(502);
+    expect((await h.call("/account/ibkr")).status).toBe(502);
     h.close();
     quiet.mockRestore();
     h = harness({ account: watching({ refused: "several accounts on this login" }).source });
-    const resp = await h.call("/account");
+    const resp = await h.call("/account/ibkr");
     expect(resp.status).toBe(422);
     expect(await body(resp)).toEqual({ detail: "several accounts on this login" });
   });

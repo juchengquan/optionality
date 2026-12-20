@@ -1,5 +1,5 @@
 {
-  "name": "GET /account remembers a failed start for 5s, asking the gateway once",
+  "name": "GET /account/ibkr says the gateway refused the session, in its words",
   "world": {
     "clock": "2026-11-09T15:00:00.000Z",
     "settings": {
@@ -26,7 +26,7 @@
     },
     "sources": {},
     "ibkr_account": {
-      "down": "could not reach IB Gateway at 127.0.0.1:4001: connect ECONNREFUSED 127.0.0.1:4001",
+      "down": "IB Gateway refused the session: 326 Unable to connect as the client id is already in use. Retry with a unique client id.",
       "refused": null,
       "fails": null,
       "account": null,
@@ -44,22 +44,9 @@
       "sweep_interval": []
     }
   },
-  "earlier": [
-    {
-      "at": "2026-11-09T14:59:56.000Z",
-      "request": {
-        "method": "GET",
-        "path": "/account",
-        "headers": {
-          "Authorization": "Bearer tok"
-        },
-        "body": null
-      }
-    }
-  ],
   "request": {
     "method": "GET",
-    "path": "/account",
+    "path": "/account/ibkr",
     "headers": {
       "Authorization": "Bearer tok"
     },
@@ -69,10 +56,14 @@
     "response": {
       "status": 502,
       "body": {
-        "detail": "IB Gateway did not answer — is it running and logged in?"
+        "detail": "IB Gateway refused the session: 326 Unable to connect as the client id is already in use. Retry with a unique client id."
       }
     },
     "rows": {},
-    "calls": {}
+    "calls": {
+      "ibkr account": [
+        []
+      ]
+    }
   }
 }

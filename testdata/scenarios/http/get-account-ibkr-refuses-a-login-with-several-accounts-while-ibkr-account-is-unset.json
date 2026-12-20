@@ -1,11 +1,10 @@
 {
-  "name": "GET /account reads the account IBKR_ACCOUNT names of several",
+  "name": "GET /account/ibkr refuses a login with several accounts while IBKR_ACCOUNT is unset",
   "world": {
     "clock": "2026-11-09T15:00:00.000Z",
     "settings": {
       "API_TOKEN": "tok",
       "DISPLAY_TZ": "Asia/Singapore",
-      "IBKR_ACCOUNT": "U0000001",
       "IBKR_HOST": "127.0.0.1",
       "MONITOR_INTERVAL_SECONDS": "15",
       "TELEGRAM_BOT_TOKEN": "t",
@@ -28,26 +27,9 @@
     "sources": {},
     "ibkr_account": {
       "down": null,
-      "refused": null,
+      "refused": "several accounts on this login; set IBKR_ACCOUNT to one of U•••••000, U•••••001",
       "fails": null,
-      "account": {
-        "account": "U•••••001",
-        "paper": false,
-        "base_currency": "USD",
-        "updated_at": "11:47",
-        "totals": {
-          "net_liquidation": 25010,
-          "total_cash": 25010,
-          "unrealized_pnl": 0,
-          "realized_pnl": 0
-        },
-        "exchange_rates": {
-          "USD": 1
-        },
-        "holdings": [],
-        "pnl": null,
-        "pnl_at": null
-      },
+      "account": null,
       "lost": null
     },
     "telegram": "up",
@@ -64,7 +46,7 @@
   },
   "request": {
     "method": "GET",
-    "path": "/account",
+    "path": "/account/ibkr",
     "headers": {
       "Authorization": "Bearer tok"
     },
@@ -72,35 +54,15 @@
   },
   "expect": {
     "response": {
-      "status": 200,
+      "status": 422,
       "body": {
-        "account": "U•••••001",
-        "paper": false,
-        "base_currency": "USD",
-        "updated_at": "11:47",
-        "read_at": "2026-11-09 23:00:00+08:00",
-        "totals": {
-          "net_liquidation": 25010,
-          "total_cash": 25010,
-          "unrealized_pnl": 0,
-          "realized_pnl": 0,
-          "daily_pnl": null
-        },
-        "exchange_rates": {
-          "USD": 1
-        },
-        "stocks": [],
-        "options": [],
-        "other": [],
-        "live": null
+        "detail": "several accounts on this login; set IBKR_ACCOUNT to one of U•••••000, U•••••001"
       }
     },
     "rows": {},
     "calls": {
       "ibkr account": [
-        [
-          "U0000001"
-        ]
+        []
       ]
     }
   }

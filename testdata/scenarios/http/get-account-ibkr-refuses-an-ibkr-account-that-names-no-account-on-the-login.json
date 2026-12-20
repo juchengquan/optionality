@@ -1,5 +1,5 @@
 {
-  "name": "GET /account refuses an IBKR_ACCOUNT that names no account on the login",
+  "name": "GET /account/ibkr refuses an IBKR_ACCOUNT that names no account on the login",
   "world": {
     "clock": "2026-11-09T15:00:00.000Z",
     "settings": {
@@ -47,7 +47,7 @@
   },
   "request": {
     "method": "GET",
-    "path": "/account",
+    "path": "/account/ibkr",
     "headers": {
       "Authorization": "Bearer tok"
     },

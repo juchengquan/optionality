@@ -51,7 +51,7 @@ export type IbkrPnl = ibkrFields.IbkrPnl;
 export type IbkrLiveHolding = ibkrFields.IbkrLiveHolding;
 export type IbkrLiveAccount = ibkrFields.IbkrLiveAccount;
 
-/** A watch the library keeps on the account (ADR 0031): what the service holds while `GET /account`
+/** A watch the library keeps on the account (ADR 0031): what the service holds while `GET /account/ibkr`
  *  is asked. The library's `IbkrAccountWatch` is one; stated here by what the service uses of it, so
  *  this vocabulary names no client. */
 export interface AccountWatch {

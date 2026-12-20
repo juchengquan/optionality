@@ -1,4 +1,4 @@
-/** `/account` — the IBKR account, as IBKR marks it (ADR 0030, #470): its totals and every holding,
+/** `/account/ibkr` — the IBKR account, as IBKR marks it (ADR 0030, #470): its totals and every holding,
  *  stocks and options apart. Read-only and stored nowhere; held while asked and answered from memory,
  *  released `ACCOUNT_HELD_FOR_MS` after the last read (ADR 0031, #477). What it decides is
  *  `account.ts`'s.

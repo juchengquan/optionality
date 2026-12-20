@@ -1,5 +1,5 @@
 {
-  "name": "GET /account says the connection was lost and does not watch again within 5s of a failed try",
+  "name": "GET /account/ibkr says the gateway did not answer",
   "world": {
     "clock": "2026-11-09T15:00:00.000Z",
     "settings": {
@@ -26,7 +26,7 @@
     },
     "sources": {},
     "ibkr_account": {
-      "down": null,
+      "down": "could not reach IB Gateway at 127.0.0.1:4001: connect ECONNREFUSED 127.0.0.1:4001",
       "refused": null,
       "fails": null,
       "account": {
@@ -165,11 +165,7 @@
           }
         ]
       },
-      "lost": {
-        "at": "2026-11-09T14:59:50.000Z",
-        "words": "IB Gateway's connection closed",
-        "down": "could not reach IB Gateway at 127.0.0.1:4001: connect ECONNREFUSED 127.0.0.1:4001"
-      }
+      "lost": null
     },
     "telegram": "up",
     "sweeps": [],
@@ -183,33 +179,9 @@
       "sweep_interval": []
     }
   },
-  "earlier": [
-    {
-      "at": "2026-11-09T14:59:45.000Z",
-      "request": {
-        "method": "GET",
-        "path": "/account",
-        "headers": {
-          "Authorization": "Bearer tok"
-        },
-        "body": null
-      }
-    },
-    {
-      "at": "2026-11-09T14:59:57.000Z",
-      "request": {
-        "method": "GET",
-        "path": "/account",
-        "headers": {
-          "Authorization": "Bearer tok"
-        },
-        "body": null
-      }
-    }
-  ],
   "request": {
     "method": "GET",
-    "path": "/account",
+    "path": "/account/ibkr",
     "headers": {
       "Authorization": "Bearer tok"
     },
@@ -219,10 +191,14 @@
     "response": {
       "status": 502,
       "body": {
-        "detail": "The connection to IB Gateway was lost"
+        "detail": "IB Gateway did not answer — is it running and logged in?"
       }
     },
     "rows": {},
-    "calls": {}
+    "calls": {
+      "ibkr account": [
+        []
+      ]
+    }
   }
 }

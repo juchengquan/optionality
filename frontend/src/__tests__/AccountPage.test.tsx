@@ -1,4 +1,4 @@
-/** The account page (#471): reaching it and leaving it, when it reads `/account`, and what it draws
+/** The account page (#471): reaching it and leaving it, when it reads `/account/ibkr`, and what it draws
  *  of each answer — on made-up accounts (`testing/account.ts`). Layout is the browser suite's
  *  (`__browser__/Account*.test.tsx`); this is behaviour, which jsdom can answer.
  *
@@ -143,7 +143,7 @@ describe("the page a path names", () => {
 describe.each(arrangements)("on the %s, reading the account", (arrangement) => {
   it("reads it once on opening, and asks for nothing else", async () => {
     const svc = await open(arrangement);
-    expect(svc.requests).toEqual(["GET /account"]);
+    expect(svc.requests).toEqual(["GET /account/ibkr"]);
   });
 
   it("reads it every second until another cadence is chosen (#478)", async () => {
@@ -354,7 +354,7 @@ describe.each(arrangements)("on the %s, reading the account and nothing else", (
     fireEvent.click(screen.getByRole("button", { name: "hide the money" }));
     fireEvent.click(screen.getByRole("button", { name: "hide the money" }));
     await drain();
-    expect(svc.requests.every((r) => r === "GET /account")).toBe(true);
+    expect(svc.requests.every((r) => r === "GET /account/ibkr")).toBe(true);
     const controls = [...page().querySelectorAll("button, input, select, textarea, form")];
     const named = controls.filter((el) => !el.hasAttribute("aria-expanded"))
       .map((el) => el.getAttribute("aria-label") ?? el.id ?? el.tagName);

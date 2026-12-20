@@ -1,10 +1,11 @@
 {
-  "name": "GET /account lets the account go 90s after the last read, and starts afresh",
+  "name": "GET /account/ibkr reads the account IBKR_ACCOUNT names of several",
   "world": {
     "clock": "2026-11-09T15:00:00.000Z",
     "settings": {
       "API_TOKEN": "tok",
       "DISPLAY_TZ": "Asia/Singapore",
+      "IBKR_ACCOUNT": "U0000001",
       "IBKR_HOST": "127.0.0.1",
       "MONITOR_INTERVAL_SECONDS": "15",
       "TELEGRAM_BOT_TOKEN": "t",
@@ -30,7 +31,7 @@
       "refused": null,
       "fails": null,
       "account": {
-        "account": "U•••••000",
+        "account": "U•••••001",
         "paper": false,
         "base_currency": "USD",
         "updated_at": "11:47",
@@ -61,22 +62,9 @@
       "sweep_interval": []
     }
   },
-  "earlier": [
-    {
-      "at": "2026-11-09T14:58:30.000Z",
-      "request": {
-        "method": "GET",
-        "path": "/account",
-        "headers": {
-          "Authorization": "Bearer tok"
-        },
-        "body": null
-      }
-    }
-  ],
   "request": {
     "method": "GET",
-    "path": "/account",
+    "path": "/account/ibkr",
     "headers": {
       "Authorization": "Bearer tok"
     },
@@ -86,7 +74,7 @@
     "response": {
       "status": 200,
       "body": {
-        "account": "U•••••000",
+        "account": "U•••••001",
         "paper": false,
         "base_currency": "USD",
         "updated_at": "11:47",
@@ -110,10 +98,9 @@
     "rows": {},
     "calls": {
       "ibkr account": [
-        []
-      ],
-      "ibkr account stop": [
-        []
+        [
+          "U0000001"
+        ]
       ]
     }
   }

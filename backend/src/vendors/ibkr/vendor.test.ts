@@ -1,5 +1,5 @@
 /** IB Gateway's descriptor: the account's watch over the library's client, every way a start ends
- *  sorted for `GET /account` (ADR 0031, #477), and the client's other answers handed on as the
+ *  sorted for `GET /account/ibkr` (ADR 0031, #477), and the client's other answers handed on as the
  *  chance for a lost watch to come back. */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { IbkrAccountRefused, IbkrClient, IbkrUnreachable } from "optionality/vendors/ibkr/client";

@@ -3605,152 +3605,152 @@ export const HTTP: readonly HttpInput[] = [
     // the first read starts the watch and answers its picture: stocks and options apart, each
     // currency its own; a future, a forex balance and a bond under other with only what the page
     // lists of them, in the order IBKR sent them
-    name: "GET /account answers the account, stocks and options apart and the rest under other",
+    name: "GET /account/ibkr answers the account, stocks and options apart and the rest under other",
     world: world({
       settings: IBKR, ibkr_account: answered("U0000000", WHOLE_ACCOUNT),
     }),
-    request: request("GET", "/account"),
+    request: request("GET", "/account/ibkr"),
   },
   {
-    name: "GET /account names a paper account as such",
+    name: "GET /account/ibkr names a paper account as such",
     world: world({
       settings: IBKR, ibkr_account: answered("DU0000000", CASH_ONLY),
     }),
-    request: request("GET", "/account"),
+    request: request("GET", "/account/ibkr"),
   },
   {
-    name: "GET /account reads the account IBKR_ACCOUNT names of several",
+    name: "GET /account/ibkr reads the account IBKR_ACCOUNT names of several",
     world: world({ settings: { ...IBKR, IBKR_ACCOUNT: "U0000001" }, ibkr_account: answered("U0000001", CASH_ONLY) }),
-    request: request("GET", "/account"),
+    request: request("GET", "/account/ibkr"),
   },
   {
-    name: "GET /account refuses a login with several accounts while IBKR_ACCOUNT is unset",
+    name: "GET /account/ibkr refuses a login with several accounts while IBKR_ACCOUNT is unset",
     world: world({ settings: IBKR, ibkr_account: refusedFor(TWO, null) }),
-    request: request("GET", "/account"),
+    request: request("GET", "/account/ibkr"),
   },
   {
     // blank is unset, whatever spaces it holds
-    name: "GET /account refuses a login with several accounts while IBKR_ACCOUNT is blank",
+    name: "GET /account/ibkr refuses a login with several accounts while IBKR_ACCOUNT is blank",
     world: world({ settings: { ...IBKR, IBKR_ACCOUNT: "  " }, ibkr_account: refusedFor(TWO, null) }),
-    request: request("GET", "/account"),
+    request: request("GET", "/account/ibkr"),
   },
   {
     // trimmed as JavaScript trims, in both backends: a unit separator is no whitespace to it, so this
     // asks for "\x1f" — which the library refuses — rather than reading the login's only account
-    name: "GET /account asks for an IBKR_ACCOUNT of a control character as written, not as blank",
+    name: "GET /account/ibkr asks for an IBKR_ACCOUNT of a control character as written, not as blank",
     world: world({
       settings: { ...IBKR, IBKR_ACCOUNT: "\x1f" }, ibkr_account: refusedFor(["U0000000"], "\x1f"),
     }),
-    request: request("GET", "/account"),
+    request: request("GET", "/account/ibkr"),
   },
   {
-    name: "GET /account refuses an IBKR_ACCOUNT that names no account on the login",
+    name: "GET /account/ibkr refuses an IBKR_ACCOUNT that names no account on the login",
     world: world({ settings: { ...IBKR, IBKR_ACCOUNT: "DU0000001" }, ibkr_account: refusedFor(TWO, "DU0000001") }),
-    request: request("GET", "/account"),
+    request: request("GET", "/account/ibkr"),
   },
   {
-    name: "GET /account says IB Gateway is not configured",
+    name: "GET /account/ibkr says IB Gateway is not configured",
     world: world(),
-    request: request("GET", "/account"),
+    request: request("GET", "/account/ibkr"),
   },
   {
     // down, or at its login screen with its API port shut: the page is told in a person's words
-    name: "GET /account says the gateway did not answer",
+    name: "GET /account/ibkr says the gateway did not answer",
     world: world({
       settings: IBKR,
       ibkr_account: {
         down: GATEWAY_DOWN, ...answered("U0000000", WHOLE_ACCOUNT),
       },
     }),
-    request: request("GET", "/account"),
+    request: request("GET", "/account/ibkr"),
   },
   {
     // the gateway answered and refused: told in its words, not as a gateway to start
-    name: "GET /account says the gateway refused the session, in its words",
+    name: "GET /account/ibkr says the gateway refused the session, in its words",
     world: world({ settings: IBKR, ibkr_account: { down: SESSION_REFUSED } }),
-    request: request("GET", "/account"),
+    request: request("GET", "/account/ibkr"),
   },
   {
-    name: "GET /account says the read did not finish by its deadline",
+    name: "GET /account/ibkr says the read did not finish by its deadline",
     world: world({
       settings: IBKR,
       ibkr_account: { fails: ACCOUNT_DEADLINE, ...answered("U0000000", WHOLE_ACCOUNT) },
     }),
-    request: request("GET", "/account"),
+    request: request("GET", "/account/ibkr"),
   },
   {
-    name: "GET /account takes the totals' P&L from the account updates until the P&L stream has spoken",
+    name: "GET /account/ibkr takes the totals' P&L from the account updates until the P&L stream has spoken",
     world: world({ settings: IBKR, ibkr_account: answered("U0000000", NOT_YET_LIVE) }),
-    request: request("GET", "/account"),
+    request: request("GET", "/account/ibkr"),
   },
   {
     // a total the stream sent unset is the account update's, null only where neither has one (the
     // account updates carry no daily figure), and a 0 it sent is its own
-    name: "GET /account takes a total IBKR sent unset from the account update and keeps a 0 it sent",
+    name: "GET /account/ibkr takes a total IBKR sent unset from the account update and keeps a 0 it sent",
     world: world({ settings: IBKR, ibkr_account: answered("U0000000", UNSET_FIGURES) }),
-    request: request("GET", "/account"),
+    request: request("GET", "/account/ibkr"),
   },
   {
     // started 89s ago: answered from the watch's picture, read_at now, asking the gateway nothing
-    name: "GET /account answers a read inside the hold from the watch, starting nothing",
+    name: "GET /account/ibkr answers a read inside the hold from the watch, starting nothing",
     world: world({
       settings: IBKR, ibkr_account: answered("U0000000", WHOLE_ACCOUNT),
     }),
-    earlier: [{ at: at(-89), request: request("GET", "/account") }],
-    request: request("GET", "/account"),
+    earlier: [{ at: at(-89), request: request("GET", "/account/ibkr") }],
+    request: request("GET", "/account/ibkr"),
   },
   {
     // the hold runs from the LAST read
-    name: "GET /account holds the account 90s from the last read, not the first",
+    name: "GET /account/ibkr holds the account 90s from the last read, not the first",
     world: world({
       settings: IBKR, ibkr_account: answered("U0000000", WHOLE_ACCOUNT),
     }),
     earlier: [
-      { at: at(-150), request: request("GET", "/account") },
-      { at: at(-60), request: request("GET", "/account") },
+      { at: at(-150), request: request("GET", "/account/ibkr") },
+      { at: at(-60), request: request("GET", "/account/ibkr") },
     ],
-    request: request("GET", "/account"),
+    request: request("GET", "/account/ibkr"),
   },
   {
-    name: "GET /account lets the account go 90s after the last read, and starts afresh",
+    name: "GET /account/ibkr lets the account go 90s after the last read, and starts afresh",
     world: world({
       settings: IBKR, ibkr_account: answered("U0000000", CASH_ONLY),
     }),
-    earlier: [{ at: at(-90), request: request("GET", "/account") }],
-    request: request("GET", "/account"),
+    earlier: [{ at: at(-90), request: request("GET", "/account/ibkr") }],
+    request: request("GET", "/account/ibkr"),
   },
   {
     // remembered for 5s: one try in that time, whoever asks
-    name: "GET /account remembers a failed start for 5s, asking the gateway once",
+    name: "GET /account/ibkr remembers a failed start for 5s, asking the gateway once",
     world: world({
       settings: IBKR,
       ibkr_account: { down: GATEWAY_DOWN },
     }),
-    earlier: [{ at: at(-4), request: request("GET", "/account") }],
-    request: request("GET", "/account"),
+    earlier: [{ at: at(-4), request: request("GET", "/account/ibkr") }],
+    request: request("GET", "/account/ibkr"),
   },
   {
-    name: "GET /account holds nothing after a start that failed, and starts afresh 5s on",
+    name: "GET /account/ibkr holds nothing after a start that failed, and starts afresh 5s on",
     world: world({
       settings: IBKR,
       ibkr_account: { down: GATEWAY_DOWN },
     }),
-    earlier: [{ at: at(-5), request: request("GET", "/account") }],
-    request: request("GET", "/account"),
+    earlier: [{ at: at(-5), request: request("GET", "/account/ibkr") }],
+    request: request("GET", "/account/ibkr"),
   },
   {
-    name: "GET /account says the connection to IB Gateway was lost, and watches again",
+    name: "GET /account/ibkr says the connection to IB Gateway was lost, and watches again",
     world: world({
       settings: IBKR,
       ibkr_account: {
         ...answered("U0000000", WHOLE_ACCOUNT), lost: { at: at(-10), words: CONNECTION_CLOSED, down: null },
       },
     }),
-    earlier: [{ at: at(-15), request: request("GET", "/account") }],
-    request: request("GET", "/account"),
+    earlier: [{ at: at(-15), request: request("GET", "/account/ibkr") }],
+    request: request("GET", "/account/ibkr"),
   },
   {
-    name: "GET /account answers from the watch again once it is back",
+    name: "GET /account/ibkr answers from the watch again once it is back",
     world: world({
       settings: IBKR,
       ibkr_account: {
@@ -3758,13 +3758,13 @@ export const HTTP: readonly HttpInput[] = [
       },
     }),
     earlier: [
-      { at: at(-15), request: request("GET", "/account") },
-      { at: at(-5), request: request("GET", "/account") },
+      { at: at(-15), request: request("GET", "/account/ibkr") },
+      { at: at(-5), request: request("GET", "/account/ibkr") },
     ],
-    request: request("GET", "/account"),
+    request: request("GET", "/account/ibkr"),
   },
   {
-    name: "GET /account says the connection was lost while watching again fails, and tries again",
+    name: "GET /account/ibkr says the connection was lost while watching again fails, and tries again",
     world: world({
       settings: IBKR,
       ibkr_account: {
@@ -3773,13 +3773,13 @@ export const HTTP: readonly HttpInput[] = [
       },
     }),
     earlier: [
-      { at: at(-15), request: request("GET", "/account") },
-      { at: at(-5), request: request("GET", "/account") },
+      { at: at(-15), request: request("GET", "/account/ibkr") },
+      { at: at(-5), request: request("GET", "/account/ibkr") },
     ],
-    request: request("GET", "/account"),
+    request: request("GET", "/account/ibkr"),
   },
   {
-    name: "GET /account says the connection was lost and does not watch again within 5s of a failed try",
+    name: "GET /account/ibkr says the connection was lost and does not watch again within 5s of a failed try",
     world: world({
       settings: IBKR,
       ibkr_account: {
@@ -3788,29 +3788,29 @@ export const HTTP: readonly HttpInput[] = [
       },
     }),
     earlier: [
-      { at: at(-15), request: request("GET", "/account") },
-      { at: at(-3), request: request("GET", "/account") },
+      { at: at(-15), request: request("GET", "/account/ibkr") },
+      { at: at(-3), request: request("GET", "/account/ibkr") },
     ],
-    request: request("GET", "/account"),
+    request: request("GET", "/account/ibkr"),
   },
   {
     // the loss has already ended the watch in the library, so a stop would send nothing
-    name: "GET /account lets a lost watch go 90s after the last read without stopping it",
+    name: "GET /account/ibkr lets a lost watch go 90s after the last read without stopping it",
     world: world({
       settings: IBKR,
       ibkr_account: {
         ...answered("U0000000", CASH_ONLY), lost: { at: at(-95), words: CONNECTION_CLOSED, down: null },
       },
     }),
-    earlier: [{ at: at(-100), request: request("GET", "/account") }],
-    request: request("GET", "/account"),
+    earlier: [{ at: at(-100), request: request("GET", "/account/ibkr") }],
+    request: request("GET", "/account/ibkr"),
   },
   {
-    name: "GET /account wants the API's token",
+    name: "GET /account/ibkr wants the API's token",
     world: world({
       settings: IBKR, ibkr_account: answered("U0000000", WHOLE_ACCOUNT),
     }),
-    request: request("GET", "/account", null, { anonymous: true }),
+    request: request("GET", "/account/ibkr", null, { anonymous: true }),
   },
   {
     name: "GET /docs is the reference page, without a token",

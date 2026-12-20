@@ -190,7 +190,7 @@ describe("the bearer token", () => {
       "DELETE /positions/:id",
       "DELETE /references/:id",
       // the IBKR account (ADR 0030, #470), for the account page
-      "GET /account",
+      "GET /account/ibkr",
       "GET /docs",
       "GET /health",
       // the MCP door (ADR 0026): a POST per message, and the GET that says it offers no stream

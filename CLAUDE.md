@@ -553,7 +553,7 @@ through `typescript/package.json`'s `exports`. The library imports nothing from 
   `SPREAD_QUOTE_CALLS_PER_30S` (12) Provider calls in any 30 seconds whoever asks, then 429 with the
   wait. ONE `SpreadPricer` per app, so the HTTP and MCP doors share both. Each leg carries its last
   stored regular-session close (`last_known`, from `watch_samples`, the one table storing a
-  contract's own mid), never summed. And `account.ts` behind `GET /account` (#470, ADR 0030; held
+  contract's own mid), never summed. And `account.ts` behind `GET /account/ibkr` (#470, ADR 0030; held
   while asked since #477, ADR 0031): the IBKR account as IBKR marks it, from the library's WATCH
   (`IbkrClient.watchAccount`), reached as `openVendors`' `account` — the IB descriptor's
   `accountSource` (`account_source` in the Python, whose client already has an `account` method),
@@ -619,7 +619,7 @@ through `typescript/package.json`'s `exports`. The library imports nothing from 
   `make build-ui` above); while it arrives nothing is drawn, and one that cannot be fetched is
   `PageBoundary`'s failure words. The book's header links to it ("account") and it links back, both PLAIN links, so
   moving between them loads the other page afresh and neither polls while the other is shown. It
-  reads `GET /account` (#470) and nothing else: on opening, on its refresh button, and at its own
+  reads `GET /account/ibkr` (#470) and nothing else: on opening, on its refresh button, and at its own
   cadence while `document.visibilityState` is not hidden — 1 s (the default), 5 s, 15 s, 30 s,
   1 min or off (#478; a cookie naming a cadence no longer offered, 3 min's `180`, reads as the
   default), the cookie `ui_account_refresh`, chosen on the page and not in the book's Settings;
@@ -890,9 +890,9 @@ through `typescript/package.json`'s `exports`. The library imports nothing from 
   — under the snapshot's own deadline, and failing nothing when it fails; only the latest read sent
   settles it. `/health`'s `provider.quote_grade` serves what was last read, and beside a grade kept
   through a failed read, a `reason` saying so. **The IBKR account is the one thing HELD rather than
-  read in a bounded call** (`GET /account`, #470 and #477; ADR 0031, amending ADR 0019's rule and ADR
+  read in a bounded call** (`GET /account/ibkr`, #470 and #477; ADR 0031, amending ADR 0019's rule and ADR
   0030's bounded read for the account ALONE), and it asks for no market data: the account's updates
-  and its P&L streams, subscribed on the service's one IB connection only while `GET /account` is
+  and its P&L streams, subscribed on the service's one IB connection only while `GET /account/ibkr` is
   asked, answered from memory with no IB call per request, and released 90 seconds after the last
   ask; a lost connection is watched again while the hold is up. The page is its only reader: never
   the sweep, the alarms, the bot, the MCP door or the book, never on a timer of the service's own,
@@ -900,7 +900,7 @@ through `typescript/package.json`'s `exports`. The library imports nothing from 
   SOURCE in use, not per Reference, and a dead vendor dashes its own rows and nobody else's. (`/spx/quote` was a sixth until #199 dropped it:
   nothing called it, and the bot's `/snapshot` answers the same question in-process.) (The dashboard's BOOK polls `/quotes` always —
   the one page that does not is the account page at `/opt/account` (#471), which polls only
-  `/account`, at its own cadence while in view, and nothing of the book's: the two are separate
+  `/account/ibkr`, at its own cadence while in view, and nothing of the book's: the two are separate
   pages, so neither polls while the other is shown.
   By New York's session (09:30–16:15, weekdays; `frontend/src/session.ts`) and by nothing
   else — the page has no mode (#371, #375): in session it polls `/positions/values` and `/references` with it — three calls

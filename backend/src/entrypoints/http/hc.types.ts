@@ -59,7 +59,7 @@ async function endpoints() {
 
     // --- account -----------------------------------------------------------------------
     // the IBKR account, as IBKR marks it (#470, ADR 0030): the account page reads it
-    account: await (await client.account.$get()).json(),
+    account: await (await client.account.ibkr.$get()).json(),
 
     // --- monitors ----------------------------------------------------------------------
     monitors: await (await client.monitors.$get()).json(),
@@ -300,7 +300,7 @@ export type HcChecks = [
   Checked<Exactly<NonNullable<Ok<Awaited<ReturnType<E["spreadsQuote"]["json"]>>>["spreads"][number]["legs"][number]["last_known"]>["price"],
     number>>,
 
-  // /account (#470; held while asked, #477): the IBKR account, its id masked, stocks, options and
+  // /account/ibkr (#470; held while asked, #477): the IBKR account, its id masked, stocks, options and
   // the rest apart, with today's P&L and when its stream last spoke ------------------------------
   Checked<Known<Ok<E["account"]>>>,
   Checked<Exactly<Ok<E["account"]>["account"], string>>,
