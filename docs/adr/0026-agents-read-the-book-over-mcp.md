@@ -15,6 +15,11 @@ Decision 5, "no tool prices an arbitrary contract", is **superseded by ADR 0027*
 `Write` beside its `Read`, held to `POST /monitors` and `PATCH /monitors/{id}`. Decision 4, "read-only",
 holds while that switch is off, the default.
 
+**Amended 2026-12-20**: five MCP tools were renamed, the API unchanged: `watchlist` is `quotes`,
+`price_spreads` is `spread_quote`, `holding_history` is `position_history`, `add_rule` is
+`add_monitor`, `edit_rule` is `edit_monitor`. Every tool name in this ADR, 27, 28, 29 and 32 reads
+with that mapping; the table in `server.json` is the current one.
+
 **Amended 2026-11-19** (#454, below): a tool's `data` is its GET's body with its figures rounded by
 key; "that GET's body" and "The text is canonical" are read with that amendment.
 

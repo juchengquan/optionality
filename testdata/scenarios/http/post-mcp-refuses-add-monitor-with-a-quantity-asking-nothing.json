@@ -1,10 +1,11 @@
 {
-  "name": "POST /mcp refuses add_rule while writes are off, asking nothing",
+  "name": "POST /mcp refuses add_monitor with a quantity, asking nothing",
   "world": {
     "clock": "2026-11-09T15:00:00.000Z",
     "settings": {
       "API_TOKEN": "tok",
       "DISPLAY_TZ": "Asia/Singapore",
+      "MCP_WRITES": "1",
       "MONITOR_INTERVAL_SECONDS": "15",
       "TELEGRAM_BOT_TOKEN": "t",
       "TELEGRAM_CHAT_ID": "42"
@@ -100,7 +101,7 @@
       "id": 1,
       "method": "tools/call",
       "params": {
-        "name": "add_rule",
+        "name": "add_monitor",
         "arguments": {
           "expiry": "20261218",
           "name": "1218-6400",
@@ -114,7 +115,8 @@
             {
               "side": "long",
               "option_type": "PUT",
-              "strike": 6350
+              "strike": 6350,
+              "qty": 2
             }
           ]
         }
@@ -131,7 +133,7 @@
           "content": [
             {
               "type": "text",
-              "text": "writes are off on this service: add_rule and edit_rule need MCP_WRITES=1 in its .env, which only its owner sets"
+              "text": "legs[1].qty is 2: a rule here watches one of each contract — a rule on a structure with quantities is made on the page"
             }
           ],
           "isError": true

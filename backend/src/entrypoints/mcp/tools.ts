@@ -23,7 +23,7 @@
  *  joined rather than repeated. Keyed by the path alone — those three take no arguments — so no
  *  argument can bust it. The page and the sweep never pass through here.
  *
- *  **`price_spreads` is live and NOT cached here** (ADR 0027, `"cached_by": "route"`): its route,
+ *  **`spread_quote` is live and NOT cached here** (ADR 0027, `"cached_by": "route"`): its route,
  *  `GET /spreads/quote`, shares its batch for 5 seconds and caps its calls whoever asks, so a second
  *  window in front of it would only serve a batch up to ten seconds old. Its arguments are the one
  *  structured input a tool takes: `QUERIES` writes them as the route's query, checking only what it
@@ -256,9 +256,9 @@ function structureText(value: unknown, at: string): Checked<string> {
 }
 
 /** The query a tool's structured arguments become, by tool: its path is the table's, and this is
- *  what follows the `?`. Only `price_spreads` has one (ADR 0027). */
+ *  what follows the `?`. Only `spread_quote` has one (ADR 0027). */
 const QUERIES: Record<string, (given: Record<string, unknown>) => Checked<string>> = {
-  price_spreads: (given) => {
+  spread_quote: (given) => {
     const { structures } = given;
     if (!Array.isArray(structures)) return { fault: '"structures" must be a list of structures' };
     const parts: string[] = [];
@@ -314,7 +314,7 @@ interface Lookup {
 const byId = (rows: Row[], given: string) => rows.filter((r) => r.id === given);
 
 export const LOOKUPS: Record<string, Lookup> = {
-  holding_history: {
+  position_history: {
     list: "/positions",
     noun: "holding",
     // names are unique (`ix_positions_name`), and /positions lists the closed ones too
@@ -345,13 +345,13 @@ export const LOOKUPS: Record<string, Lookup> = {
       const contract = expandSpxShort(given);
       return `as a rule's id, as its code or combo name${contract === null ? "" : `, and as the contract ${contract}`}`;
     },
-    lister: "watchlist",
+    lister: "quotes",
   },
 };
 
 /** The one row `given` names, read through `read` from `lookup.list` — its id held to `AN_ID`, so it
  *  can be put in a path — or the tool error saying why there is not one. A history tool takes its id;
- *  `edit_rule` (ADR 0028) takes the row too, for the rule before the write and why it is off. */
+ *  `edit_monitor` (ADR 0028) takes the row too, for the rule before the write and why it is off. */
 export async function resolveRow(
   read: Read, lookup: Lookup, given: string, authorization: string | null,
 ): Promise<Row | ToolResult> {

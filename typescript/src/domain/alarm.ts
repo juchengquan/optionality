@@ -239,7 +239,7 @@ export interface AgentRule extends RuleShape {
  *  An edit making several changes says each: `🤖 agent muted 1218-6800 |value| ≥ 4.51 → ≥ 4.80`.
  *  A rule added that the route linked to holdings names them, sorted by name (in UTF-16 code units, as
  *  `sort` orders strings): `🤖 agent added 20261218 P7100 |Δ| ≥ 0.20 on 1016_IC` (review of #457). An
- *  edit names none: `edit_rule` changes only a rule that watches no holding. */
+ *  edit names none: `edit_monitor` changes only a rule that watches no holding. */
 export function agentNotice(before: AgentRule | null, after: AgentRule): string {
   const nameOf = (rule: AgentRule) => contractName(rule.code, rule.code);
   if (before === null) {

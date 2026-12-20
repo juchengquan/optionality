@@ -190,7 +190,7 @@
           "content": [
             {
               "type": "text",
-              "text": "no rule is \"261218 C9999\": tried it as a rule's id, as its code or combo name, and as the contract US.SPXW261218C9999000. watchlist lists every rule's id"
+              "text": "no rule is \"261218 C9999\": tried it as a rule's id, as its code or combo name, and as the contract US.SPXW261218C9999000. quotes lists every rule's id"
             }
           ],
           "isError": true

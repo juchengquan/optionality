@@ -114,7 +114,7 @@
       "id": 1,
       "method": "tools/call",
       "params": {
-        "name": "price_spreads",
+        "name": "spread_quote",
         "arguments": {
           "structures": [
             {

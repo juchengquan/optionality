@@ -72,7 +72,7 @@
           "id": 1,
           "method": "tools/call",
           "params": {
-            "name": "edit_rule",
+            "name": "edit_monitor",
             "arguments": {
               "id": "mon-1",
               "enabled": false
@@ -93,7 +93,7 @@
       "id": 1,
       "method": "tools/call",
       "params": {
-        "name": "edit_rule",
+        "name": "edit_monitor",
         "arguments": {
           "id": "mon-1",
           "enabled": true
@@ -111,7 +111,7 @@
           "content": [
             {
               "type": "text",
-              "text": "the rule \"mon-1\" is off as \"no-figure\", not muted by hand: edit_rule unmutes only a rule muted by hand (disabled_reason \"manual\")"
+              "text": "the rule \"mon-1\" is off as \"no-figure\", not muted by hand: edit_monitor unmutes only a rule muted by hand (disabled_reason \"manual\")"
             }
           ],
           "isError": true

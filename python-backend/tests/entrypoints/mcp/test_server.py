@@ -141,9 +141,9 @@ def tools_on(ids):
     """Every tool, the GET it serves and the arguments it takes on `book`'s records."""
     return [
         ("holdings", "/positions/values", ...),
-        ("watchlist", "/quotes", ...),
+        ("quotes", "/quotes", ...),
         ("positions", "/positions", ...),
-        ("holding_history", f"/positions/{ids['position']}/samples", {"id": ids["position"]}),
+        ("position_history", f"/positions/{ids['position']}/samples", {"id": ids["position"]}),
         ("monitor_history", f"/monitors/{ids['monitor']}/samples", {"id": ids["monitor"]}),
         ("monitor_closes", "/monitors/closes", ...),
         ("references", "/references", ...),
@@ -344,13 +344,13 @@ class TestTheTools:
         tools = (await m.result(await m.rpc("tools/list")))["tools"]
         assert [t["name"] for t in tools] == [
             "holdings",
-            "watchlist",
+            "quotes",
             "positions",
-            "holding_history",
+            "position_history",
             "monitor_history",
             "monitor_closes",
             "references",
-            "price_spreads",
+            "spread_quote",
             "health",
         ]
         for tool in tools:
@@ -395,7 +395,7 @@ class TestTheTools:
 
     async def test_refuse_an_id_or_a_name_that_is_not_one_of_the_service_s_in_words_an_agent_can_correct(self, mcp):
         m = mcp()
-        missing = await m.call("holding_history", {"id": "nope"})
+        missing = await m.call("position_history", {"id": "nope"})
         assert (missing["isError"], missing["text"]) == (
             True,
             "no holding is \"nope\": tried it as a holding's id and as its name. positions lists every holding's id",
@@ -403,23 +403,23 @@ class TestTheTools:
         monitor = await m.call("monitor_history", {"id": "nope"})
         assert (monitor["isError"], monitor["text"]) == (
             True,
-            "no rule is \"nope\": tried it as a rule's id, as its code or combo name. watchlist lists every rule's id",
+            "no rule is \"nope\": tried it as a rule's id, as its code or combo name. quotes lists every rule's id",
         )
 
     async def test_refuse_arguments_that_are_not_the_tool_s_before_asking_the_api_anything(self, mcp):
         m = mcp()
         pattern = "^[^\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff]{1,64}$"
         for given in ["dec\u0000condor", "dec\ncondor", "dec\u009fcondor", "x" * 65, "", "dec \U0001f985"]:
-            bad = await m.call("holding_history", {"id": given})
+            bad = await m.call("position_history", {"id": given})
             assert (bad["isError"], bad["text"]) == (True, f'argument "id" must be a string matching {pattern}'), given
-        assert (await m.call("holding_history", {"id": 7}))["isError"] is True
-        assert (await m.call("holding_history"))["text"] == 'missing argument "id"'
-        assert (await m.call("holding_history", {"id": "a", "at": "b"}))[
+        assert (await m.call("position_history", {"id": 7}))["isError"] is True
+        assert (await m.call("position_history"))["text"] == 'missing argument "id"'
+        assert (await m.call("position_history", {"id": "a", "at": "b"}))[
             "text"
-        ] == 'unexpected argument "at": holding_history takes only "id"'
-        assert (await m.call("watchlist", {"fresh": True}))[
+        ] == 'unexpected argument "at": position_history takes only "id"'
+        assert (await m.call("quotes", {"fresh": True}))[
             "text"
-        ] == 'unexpected argument "fresh": watchlist takes no arguments'
+        ] == 'unexpected argument "fresh": quotes takes no arguments'
         assert (await m.call("health", []))["text"] == "arguments must be an object"
         assert m.asked == []
 
@@ -432,7 +432,7 @@ class TestTheTools:
         m = mcp()
         await m.book()
         m.down = True
-        answer = await m.call("watchlist")
+        answer = await m.call("quotes")
         assert answer["isError"] is True
         assert answer["text"].startswith("GET /quotes answered 502: ")
         assert "ECONNREFUSED" in answer["text"]
@@ -460,7 +460,7 @@ def _box(read):
     return Toolbox(read, lambda: __import__("harness").NOW, "UTC")
 
 
-class TestPriceSpreadsPricesAnyStructureThroughGetSpreadsQuote:
+class TestSpreadQuotePricesAnyStructureThroughGetSpreadsQuote:
     """#452, ADR 0027."""
 
     D = EXPIRY.replace("-", "")
@@ -482,7 +482,7 @@ class TestPriceSpreadsPricesAnyStructureThroughGetSpreadsQuote:
 
     async def test_encodes_the_structures_into_the_route_s_query_and_answers_its_very_body(self, mcp):
         m = mcp()
-        answer = await m.call("price_spreads", {"structures": [self.PUTS, self.RATIO]})
+        answer = await m.call("spread_quote", {"structures": [self.PUTS, self.RATIO]})
         assert answer["isError"] is False, answer["text"]
         path = (
             f"/spreads/quote?spread={quote(f'{self.D}:-P7100,+P7075', safe='')}"
@@ -490,27 +490,27 @@ class TestPriceSpreadsPricesAnyStructureThroughGetSpreadsQuote:
         )
         assert answer["source"] == f"GET {path}"
         assert len(m.asked) == 1
-        assert answer["data"] == rounded((await m.h.call(path)).json(), _table("price_spreads"))
+        assert answer["data"] == rounded((await m.h.call(path)).json(), _table("spread_quote"))
         # the harness's quotes carry a mid and no sides, which is no two-sided quote: a shape, then the entry
         assert [s["payoff_basis"] for s in answer["data"]["spreads"]] == ["shape", "entry"]
 
     async def test_leaves_the_sharing_to_the_route_so_a_batch_is_never_held_twice_over(self, mcp):
         m = mcp()
-        await m.call("price_spreads", {"structures": [self.PUTS]})
+        await m.call("spread_quote", {"structures": [self.PUTS]})
         m.h.now = m.h.now + timedelta(milliseconds=4000)
         # the route's batch is shared, so the Provider is not asked again...
-        again = await m.call("price_spreads", {"structures": [self.PUTS]})
+        again = await m.call("spread_quote", {"structures": [self.PUTS]})
         assert len(m.asked) == 1
         # ...but the door read it afresh, at its own instant
         assert again["read_at"] == "2026-10-02 13:26:10+08:00"
         m.h.now = m.h.now + timedelta(milliseconds=1000)
-        await m.call("price_spreads", {"structures": [self.PUTS]})
+        await m.call("spread_quote", {"structures": [self.PUTS]})
         assert len(m.asked) == 2
 
     async def test_carries_the_route_s_refusal_as_a_tool_error_in_its_own_words_asking_nothing(self, mcp):
         m = mcp()
         legs = [{"side": "short", "option_type": "PUT", "strike": 7100, "qty": 11}]
-        answer = await m.call("price_spreads", {"structures": [{**self.PUTS, "legs": legs}]})
+        answer = await m.call("spread_quote", {"structures": [{**self.PUTS, "legs": legs}]})
         assert answer["isError"] is True
         assert answer["text"].endswith("answered 422: spread 1, leg 1: a quantity is 1 to 10, not 11")
         assert m.asked == []
@@ -568,14 +568,14 @@ class TestPriceSpreadsPricesAnyStructureThroughGetSpreadsQuote:
     )
     async def test_refuses_arguments_it_cannot_write_as_a_query_before_asking_anything(self, mcp, args, words):
         m = mcp()
-        answer = await m.call("price_spreads", args)
+        answer = await m.call("spread_quote", args)
         assert (answer["isError"], answer["text"]) == (True, words)
         assert m.asked == []
 
 
 class TestTheHistoryToolsTakeANameAsWellAsAnId:
     # An agent asked "how has 1218-6800 moved?" called monitor_history with the name, got a 404, and
-    # recovered only by searching the watchlist for the id (2026-11-18): one call, not three.
+    # recovered only by searching the quotes for the id (2026-11-18): one call, not three.
 
     async def names(self, m):
         """`book`, plus a second rule on the short put (its price beside its Δ), a combo, and a closed holding."""
@@ -593,7 +593,7 @@ class TestTheHistoryToolsTakeANameAsWellAsAnId:
 
     async def same(self, m, name, given, id):
         """The answer `given` reads, held to the GET by `id`'s own: the same data, `source` naming the id."""
-        path = f"/positions/{id}/samples" if name == "holding_history" else f"/monitors/{id}/samples"
+        path = f"/positions/{id}/samples" if name == "position_history" else f"/monitors/{id}/samples"
         answer = await m.call(name, {"id": given})
         assert answer["isError"] is False, f"{given}: {answer['text']}"
         assert answer["source"] == f"GET {path}", given
@@ -602,10 +602,10 @@ class TestTheHistoryToolsTakeANameAsWellAsAnId:
     async def test_read_a_holding_by_its_id_or_its_name_open_or_closed(self, mcp):
         m = mcp()
         ids = await self.names(m)
-        await self.same(m, "holding_history", ids["position"], ids["position"])
-        await self.same(m, "holding_history", "1016_IC", ids["position"])
-        await self.same(m, "holding_history", "  1016_IC ", ids["position"])
-        await self.same(m, "holding_history", "oct-condor", ids["closed"])
+        await self.same(m, "position_history", ids["position"], ids["position"])
+        await self.same(m, "position_history", "1016_IC", ids["position"])
+        await self.same(m, "position_history", "  1016_IC ", ids["position"])
+        await self.same(m, "position_history", "oct-condor", ids["closed"])
         assert m.asked == []
 
     async def test_read_a_rule_by_its_id_its_code_as_stored_or_its_contract_as_the_page_and_the_bot_write_it(self, mcp):
@@ -621,7 +621,7 @@ class TestTheHistoryToolsTakeANameAsWellAsAnId:
     async def test_match_a_name_exactly_case_is_the_owner_s_except_in_a_contract_written_the_page_s_way(self, mcp):
         m = mcp()
         await self.names(m)
-        assert (await m.call("holding_history", {"id": "1016_ic"}))["isError"] is True
+        assert (await m.call("position_history", {"id": "1016_ic"}))["isError"] is True
         assert (await m.call("monitor_history", {"id": "1218-6800 "}))["isError"] is False
         assert (await m.call("monitor_history", {"id": "us.spxw261218c8050000"}))["isError"] is True
 
@@ -630,7 +630,7 @@ class TestTheHistoryToolsTakeANameAsWellAsAnId:
         # control characters anyway, and U+0085 too. U+FEFF is the other way: `trim` takes it.
         m = mcp()
         ids = await self.names(m)
-        await self.same(m, "holding_history", "\ufeff1016_IC\u3000", ids["position"])
+        await self.same(m, "position_history", "\ufeff1016_IC\u3000", ids["position"])
 
     async def test_list_each_candidate_where_a_name_matches_several_rules_to_call_again_with_one_id(self, mcp):
         m = mcp()
@@ -654,7 +654,7 @@ class TestTheHistoryToolsTakeANameAsWellAsAnId:
         answer = await m.call("monitor_history", {"id": "20261218 C9999"})
         said = (
             'no rule is "20261218 C9999": tried it as a rule\'s id, as its code or combo name, and as the contract '
-            "US.SPXW261218C9999000. watchlist lists every rule's id"
+            "US.SPXW261218C9999000. quotes lists every rule's id"
         )
         assert (answer["isError"], answer["text"]) == (True, said)
 
@@ -662,7 +662,7 @@ class TestTheHistoryToolsTakeANameAsWellAsAnId:
         m = mcp()
         await self.names(m)
         for given in ["../quotes", "../../settings", "%2e%2e%2fquotes", "1016_IC/../../quotes", "?id=x"]:
-            assert (await m.call("holding_history", {"id": given}))["text"].startswith("no holding is "), given
+            assert (await m.call("position_history", {"id": given}))["text"].startswith("no holding is "), given
             assert (await m.call("monitor_history", {"id": given}))["text"].startswith("no rule is "), given
         assert m.asked == []
 
@@ -689,7 +689,7 @@ class TestTheHistoryToolsTakeANameAsWellAsAnId:
 
         box = _box(read)
         assert "isError" not in await box.call("monitor_history", {"id": "1218-6800"}, None)
-        assert "isError" not in await box.call("holding_history", {"id": "../quotes"}, None)
+        assert "isError" not in await box.call("position_history", {"id": "../quotes"}, None)
         assert reads == ["/monitors", "/monitors/mon-7/samples", "/positions", "/positions/pos-7/samples"]
 
     async def test_refuse_to_build_a_path_from_a_stored_id_that_is_not_an_id(self):
@@ -699,7 +699,7 @@ class TestTheHistoryToolsTakeANameAsWellAsAnId:
             reads.append(path)
             return 200, json.dumps([{"id": "../quotes", "name": "odd"}])
 
-        assert await _box(read).call("holding_history", {"id": "odd"}, None) == {
+        assert await _box(read).call("position_history", {"id": "odd"}, None) == {
             "content": [{"type": "text", "text": 'the holding "odd" has an id no path can carry'}],
             "isError": True,
         }
@@ -722,28 +722,28 @@ class TestTheLiveReadsSharedCache:
         m = mcp()
         await m.book()
         for _ in range(50):
-            await m.call("watchlist")
+            await m.call("quotes")
         assert len(m.asked) == 1
         m.h.now = m.h.now + timedelta(milliseconds=LIVE_FOR_MS - 1)
-        shared = await m.call("watchlist")
+        shared = await m.call("quotes")
         assert len(m.asked) == 1
         # the answer says when it was READ, which is the first call's instant, not this one's
         assert shared["read_at"] == "2026-10-02 13:26:06+08:00"
         m.h.now = m.h.now + timedelta(milliseconds=1)
-        again = await m.call("watchlist")
+        again = await m.call("quotes")
         assert len(m.asked) == 2
         assert again["read_at"] == "2026-10-02 13:26:11+08:00"
 
     async def test_shares_a_read_still_in_flight_with_everyone_who_asks_meanwhile(self, mcp):
         m = mcp()
         await m.book()
-        await asyncio.gather(*(m.call("watchlist") for _ in range(20)))
+        await asyncio.gather(*(m.call("quotes") for _ in range(20)))
         assert len(m.asked) == 1
 
     async def test_covers_every_live_tool_each_with_its_own_read(self, mcp):
         m = mcp()
         await m.book()
-        for name in ("holdings", "watchlist", "references"):
+        for name in ("holdings", "quotes", "references"):
             before = len(m.asked)
             await m.call(name)
             assert len(m.asked) == before + 1, f"{name} asked nothing at all — not a live tool any more?"
@@ -756,13 +756,13 @@ class TestTheLiveReadsSharedCache:
         await m.book()
         m.down = True
         for _ in range(10):
-            assert (await m.call("watchlist"))["isError"] is True
+            assert (await m.call("quotes"))["isError"] is True
         assert len(m.asked) == 1
 
     async def test_leaves_the_page_and_the_reads_that_are_not_live_alone(self, mcp):
         m = mcp()
         await m.book()
-        await m.call("watchlist")
+        await m.call("quotes")
         assert len(m.asked) == 1
         # the dashboard's own poll is never served from the MCP's window
         await m.h.call("/quotes")
@@ -776,13 +776,13 @@ class TestTheLiveReadsSharedCache:
 
 READS = [
     "holdings",
-    "watchlist",
+    "quotes",
     "positions",
-    "holding_history",
+    "position_history",
     "monitor_history",
     "monitor_closes",
     "references",
-    "price_spreads",
+    "spread_quote",
     "health",
 ]
 D = EXPIRY.replace("-", "")
@@ -797,9 +797,7 @@ PUT_SPREAD = {
 }
 TELEGRAM = {"telegram_bot_token": "t", "telegram_chat_id": "42"}
 WRITES_LOG = "optionality_backend.entrypoints.mcp.writes"
-WRITES_OFF = (
-    "writes are off on this service: add_rule and edit_rule need MCP_WRITES=1 in its .env, which only its owner sets"
-)
+WRITES_OFF = "writes are off on this service: add_monitor and edit_monitor need MCP_WRITES=1 in its .env, which only its owner sets"
 READ_ONLY = {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
 
 
@@ -828,7 +826,7 @@ def writing(start):
 
 
 class TestAnAgentsWritesTheSwitch:
-    """#456, ADR 0028: add_rule and edit_rule, behind MCP_WRITES."""
+    """#456, ADR 0028: add_monitor and edit_monitor, behind MCP_WRITES."""
 
     async def test_is_off_by_default_the_writes_are_not_listed_every_tool_listed_is_a_read_and_the_instructions_say_so(
         self, mcp
@@ -845,9 +843,9 @@ class TestAnAgentsWritesTheSwitch:
         m = mcp()
         await m.book()
         before = (await m.h.call("/monitors")).json()
-        for name, args in [("add_rule", PUT_SPREAD), ("edit_rule", {"id": "anything", "threshold": 1})]:
+        for name, args in [("add_monitor", PUT_SPREAD), ("edit_monitor", {"id": "anything", "threshold": 1})]:
             assert await m.call(name, args) == {"isError": True, "text": WRITES_OFF}
-        assert await m.call("add_rule", {"nonsense": True}) == {"isError": True, "text": WRITES_OFF}
+        assert await m.call("add_monitor", {"nonsense": True}) == {"isError": True, "text": WRITES_OFF}
         assert m.asked == []
         assert (await m.h.call("/monitors")).json() == before
         assert m.h.sent == []
@@ -855,17 +853,17 @@ class TestAnAgentsWritesTheSwitch:
     async def test_on_lists_the_two_writes_after_the_reads_each_annotated_and_the_instructions_say_so(self, writing):
         w = writing({"mcp_writes_per_10_min": 7})
         tools = (await w.result(await w.rpc("tools/list")))["tools"]
-        assert [t["name"] for t in tools] == [*READS, "add_rule", "edit_rule"]
+        assert [t["name"] for t in tools] == [*READS, "add_monitor", "edit_monitor"]
         annotations = {t["name"]: t["annotations"] for t in tools}
         for name in READS:
             assert annotations[name] == READ_ONLY, name
-        assert annotations["add_rule"] == {
+        assert annotations["add_monitor"] == {
             "readOnlyHint": False,
             "destructiveHint": False,
             "idempotentHint": False,
             "openWorldHint": False,
         }
-        assert annotations["edit_rule"] == {
+        assert annotations["edit_monitor"] == {
             "readOnlyHint": False,
             "destructiveHint": True,
             "idempotentHint": True,
@@ -949,12 +947,12 @@ class TestTheDoorsReachForAWrite:
         ]
 
 
-class TestAddRule:
+class TestAddMonitor:
     async def test_adds_a_put_spread_s_rule_through_post_monitors_answers_the_rule_and_tells_the_owner_once(
         self, writing
     ):
         w = writing()
-        answer = await w.call("add_rule", PUT_SPREAD)
+        answer = await w.call("add_monitor", PUT_SPREAD)
         assert answer["isError"] is False, answer["text"]
         assert answer["source"] == "POST /monitors"
         assert answer["read_at"] == "2026-10-02 13:26:06+08:00"
@@ -973,7 +971,7 @@ class TestAddRule:
     async def test_adds_a_rule_on_one_contract_its_side_meaning_nothing_with_the_route_s_defaults(self, writing):
         w = writing()
         legs = [{"side": "short", "option_type": "CALL", "strike": 8050, "qty": 1}]
-        answer = await w.call("add_rule", {"expiry": EXPIRY, "legs": legs, "threshold": 0.2})
+        answer = await w.call("add_monitor", {"expiry": EXPIRY, "legs": legs, "threshold": 0.2})
         assert answer["isError"] is False, answer["text"]
         assert answer["data"]["code"] == "US.SPXW261218C8050000"
         assert answer["data"]["field"] == "option_delta"
@@ -985,14 +983,16 @@ class TestAddRule:
         w = writing()
         await w.created(await w.h.call("/positions", **json_body(CONDOR)))
         legs = [{"side": "short", "option_type": "PUT", "strike": 7100}]
-        answer = await w.call("add_rule", {"expiry": D, "legs": legs, "threshold": 0.2})
+        answer = await w.call("add_monitor", {"expiry": D, "legs": legs, "threshold": 0.2})
         assert answer["isError"] is False, answer["text"]
         assert [p["name"] for p in answer["data"]["positions"]] == ["1016_IC"]
         assert w.h.sent == ["🤖 agent added 20261218 P7100 |Δ| ≥ 0.20 on 1016_IC"]
 
     async def test_passes_field_direction_and_compare_only_where_given(self, writing):
         w = writing()
-        answer = await w.call("add_rule", {**PUT_SPREAD, "compare": "signed", "direction": "below", "threshold": -4.5})
+        answer = await w.call(
+            "add_monitor", {**PUT_SPREAD, "compare": "signed", "direction": "below", "threshold": -4.5}
+        )
         assert answer["data"]["compare"] == "signed"
         assert answer["data"]["direction"] == "below"
         assert w.h.sent == ["🤖 agent added 1218-7100 close ≥ 4.50"]
@@ -1038,27 +1038,27 @@ class TestAddRule:
             (
                 {**one, "enabled": False},
                 (
-                    'unexpected argument "enabled": add_rule takes only "expiry", "legs", "field", "threshold", '
+                    'unexpected argument "enabled": add_monitor takes only "expiry", "legs", "field", "threshold", '
                     '"direction", "compare", "name"'
                 ),
             ),
         ]:
-            assert await w.call("add_rule", args) == {"isError": True, "text": words}, args
+            assert await w.call("add_monitor", args) == {"isError": True, "text": words}, args
         assert w.asked == []
         assert await w.rules() == []
-        assert (await w.call("add_rule", PUT_SPREAD))["isError"] is False
+        assert (await w.call("add_monitor", PUT_SPREAD))["isError"] is False
 
     async def test_carries_the_route_s_refusal_in_its_own_words_and_counts_it(self, writing):
         async def unknown(codes):
             return Batch(records=[], unknown=list(codes))
 
         w = writing({"mcp_writes_per_10_min": 1}, unknown)
-        refused = await w.call("add_rule", PUT_SPREAD)
+        refused = await w.call("add_monitor", PUT_SPREAD)
         assert refused["isError"] is True
         assert refused["text"].startswith("POST /monitors answered 422: ")
         assert len(w.asked) == 1
         assert w.h.sent == []
-        assert await w.call("add_rule", PUT_SPREAD) == {
+        assert await w.call("add_monitor", PUT_SPREAD) == {
             "isError": True,
             "text": "agent writes are capped at 1 in ten minutes: the next is allowed in 600s",
         }
@@ -1068,24 +1068,24 @@ class TestAddRule:
 class TestTheCap:
     async def test_refuses_the_eleventh_write_within_ten_minutes_with_the_wait_and_allows_the_next_after(self, writing):
         w = writing()
-        assert (await w.call("add_rule", PUT_SPREAD))["isError"] is False
+        assert (await w.call("add_monitor", PUT_SPREAD))["isError"] is False
         for i in range(1, 10):
             w.h.now = w.h.now + timedelta(seconds=1)
-            edited = await w.call("edit_rule", {"id": "1218-7100", "threshold": 3 + i})
+            edited = await w.call("edit_monitor", {"id": "1218-7100", "threshold": 3 + i})
             assert edited["isError"] is False, edited["text"]
-        assert await w.call("edit_rule", {"id": "1218-7100", "threshold": 20}) == {
+        assert await w.call("edit_monitor", {"id": "1218-7100", "threshold": 20}) == {
             "isError": True,
             "text": "agent writes are capped at 10 in ten minutes: the next is allowed in 591s",
         }
         assert (await w.rules())[0]["threshold"] == 12
         w.h.now = w.h.now + timedelta(seconds=591)
-        assert (await w.call("edit_rule", {"id": "1218-7100", "threshold": 20}))["isError"] is False
+        assert (await w.call("edit_monitor", {"id": "1218-7100", "threshold": 20}))["isError"] is False
 
     async def test_counts_only_the_mcp_s_writes_the_page_s_are_not_counted(self, writing):
         w = writing({"mcp_writes_per_10_min": 1})
         for _ in range(3):
             await w.h.call("/monitors", **json_body(RULE))
-        assert (await w.call("add_rule", PUT_SPREAD))["isError"] is False
+        assert (await w.call("add_monitor", PUT_SPREAD))["isError"] is False
 
 
 COMBO = {
@@ -1105,10 +1105,10 @@ async def _set_up(writing, settings=None):
     return w, combo, delta
 
 
-class TestEditRule:
+class TestEditMonitor:
     async def test_finds_a_rule_by_its_combo_name_changes_its_threshold_and_tells_the_owner(self, writing):
         w, combo, _ = await _set_up(writing)
-        answer = await w.call("edit_rule", {"id": "1218-6800", "threshold": 4.8})
+        answer = await w.call("edit_monitor", {"id": "1218-6800", "threshold": 4.8})
         assert answer["isError"] is False, answer["text"]
         assert answer["source"] == f"PATCH /monitors/{combo}"
         assert answer["data"] == next(r for r in await w.rules() if r["id"] == combo)
@@ -1118,13 +1118,13 @@ class TestEditRule:
 
     async def test_mutes_a_rule_as_the_owner_muting_it_by_hand_would_and_unmutes_it(self, writing):
         w, _, delta = await _set_up(writing)
-        muted = await w.call("edit_rule", {"id": "20261218 P7100", "enabled": False})
+        muted = await w.call("edit_monitor", {"id": "20261218 P7100", "enabled": False})
         assert (muted["data"]["id"], muted["data"]["enabled"], muted["data"]["disabled_reason"]) == (
             delta,
             False,
             "manual",
         )
-        unmuted = await w.call("edit_rule", {"id": delta, "enabled": True})
+        unmuted = await w.call("edit_monitor", {"id": delta, "enabled": True})
         assert (unmuted["data"]["enabled"], unmuted["data"]["disabled_reason"]) == (True, None)
         assert w.h.sent == [
             "🤖 agent muted 20261218 P7100 |Δ| ≥ 0.20",
@@ -1138,15 +1138,15 @@ class TestEditRule:
         for reason in ["unknown-contract", "no-figure", "unreadable", "expired", "holding-closed"]:
             w.h.db.execute("update monitors set enabled = 0, disabled_reason = ? where id = ?", (reason, delta))
             w.h.db.commit()
-            assert await w.call("edit_rule", {"id": delta, "enabled": True, "threshold": 0.3}) == {
+            assert await w.call("edit_monitor", {"id": delta, "enabled": True, "threshold": 0.3}) == {
                 "isError": True,
                 "text": f'the rule "{delta}" is off as "{reason}", not muted by hand: '
-                'edit_rule unmutes only a rule muted by hand (disabled_reason "manual")',
+                'edit_monitor unmutes only a rule muted by hand (disabled_reason "manual")',
             }, reason
         rule = next(r for r in await w.rules() if r["id"] == delta)
         assert (rule["enabled"], rule["threshold"]) == (False, 0.2)
         assert w.h.sent == []
-        assert (await w.call("edit_rule", {"id": delta, "threshold": 0.3}))["isError"] is False
+        assert (await w.call("edit_monitor", {"id": delta, "threshold": 0.3}))["isError"] is False
 
     async def test_refuses_to_mute_a_rule_the_service_switched_off_which_would_make_it_unmutable_here(self, writing):
         # review of #457: muting first rewrote its reason to "manual", and the unmute guard then let it on
@@ -1154,17 +1154,17 @@ class TestEditRule:
         for reason in ["unknown-contract", "no-figure", "unreadable", "expired", "holding-closed"]:
             w.h.db.execute("update monitors set enabled = 0, disabled_reason = ? where id = ?", (reason, delta))
             w.h.db.commit()
-            assert await w.call("edit_rule", {"id": delta, "enabled": False}) == {
+            assert await w.call("edit_monitor", {"id": delta, "enabled": False}) == {
                 "isError": True,
-                "text": f'the rule "{delta}" is already off as "{reason}", not muted by hand: edit_rule does not '
+                "text": f'the rule "{delta}" is already off as "{reason}", not muted by hand: edit_monitor does not '
                 'mute it again, which would make it a rule muted by hand (disabled_reason "manual")',
             }, reason
-            assert (await w.call("edit_rule", {"id": delta, "enabled": True}))["isError"] is True
+            assert (await w.call("edit_monitor", {"id": delta, "enabled": True}))["isError"] is True
             rule = next(r for r in await w.rules() if r["id"] == delta)
             assert (rule["enabled"], rule["disabled_reason"]) == (False, reason)
         assert w.h.sent == []
         # an edit that leaves enabled alone keeps the service's reason, and the cap of one was never spent
-        moved = await w.call("edit_rule", {"id": delta, "threshold": 0.3})
+        moved = await w.call("edit_monitor", {"id": delta, "threshold": 0.3})
         assert moved["isError"] is False, moved["text"]
         assert (moved["data"]["enabled"], moved["data"]["disabled_reason"], moved["data"]["threshold"]) == (
             False,
@@ -1182,61 +1182,61 @@ class TestEditRule:
         rule = next(r for r in await w.rules() if r["id"] == held)
         assert [p["name"] for p in rule["positions"]] == ["1016_IC"]
         for change in ({"threshold": 0.3}, {"enabled": False}, {"direction": "below"}):
-            assert await w.call("edit_rule", {"id": held, **change}) == {
+            assert await w.call("edit_monitor", {"id": held, **change}) == {
                 "isError": True,
                 "text": f'the rule "{held}" watches the holding 1016_IC: a holding\'s rules are changed on the page, '
-                "and edit_rule changes only a watch rule",
+                "and edit_monitor changes only a watch rule",
             }, change
         rule = next(r for r in await w.rules() if r["id"] == held)
         assert (rule["threshold"], rule["enabled"]) == (0.2, True)
         assert w.h.sent == []
         watch = await w.created(await w.h.call("/monitors", **json_body({**RULE, "strike": 9000})))
-        assert (await w.call("edit_rule", {"id": watch, "threshold": 0.3}))["isError"] is False
+        assert (await w.call("edit_monitor", {"id": watch, "threshold": 0.3}))["isError"] is False
 
     async def test_refuses_a_rule_whose_scope_is_set_though_no_link_is_listed_as_a_holding_s(self, writing):
         w, _, delta = await _set_up(writing)
         w.h.db.execute("update monitors set scope = 'leg' where id = ?", (delta,))
         w.h.db.commit()
-        assert await w.call("edit_rule", {"id": delta, "threshold": 0.3}) == {
+        assert await w.call("edit_monitor", {"id": delta, "threshold": 0.3}) == {
             "isError": True,
             "text": f'the rule "{delta}" watches a holding: a holding\'s rules are changed on the page, '
-            "and edit_rule changes only a watch rule",
+            "and edit_monitor changes only a watch rule",
         }
         assert w.h.sent == []
 
     async def test_lets_a_rule_muted_by_hand_be_muted_again_which_changes_nothing(self, writing):
         w, _, delta = await _set_up(writing)
-        await w.call("edit_rule", {"id": delta, "enabled": False})
-        again = await w.call("edit_rule", {"id": delta, "enabled": False})
+        await w.call("edit_monitor", {"id": delta, "enabled": False})
+        again = await w.call("edit_monitor", {"id": delta, "enabled": False})
         assert again["isError"] is False, again["text"]
         assert (again["data"]["enabled"], again["data"]["disabled_reason"]) == (False, "manual")
 
     async def test_lets_a_rule_already_on_be_sent_enabled_true_which_changes_nothing(self, writing):
         w, _, _ = await _set_up(writing)
-        assert (await w.call("edit_rule", {"id": "1218-6800", "enabled": True}))["isError"] is False
+        assert (await w.call("edit_monitor", {"id": "1218-6800", "enabled": True}))["isError"] is False
         assert w.h.sent == ["🤖 agent: 1218-6800 |value| ≥ 4.51, unchanged"]
 
     async def test_refuses_field_and_an_edit_of_nothing_before_writing_anything(self, writing):
         w, _, _ = await _set_up(writing, {"mcp_writes_per_10_min": 1})
-        assert await w.call("edit_rule", {"id": "1218-6800", "field": "option_delta"}) == {
+        assert await w.call("edit_monitor", {"id": "1218-6800", "field": "option_delta"}) == {
             "isError": True,
-            "text": 'unexpected argument "field": edit_rule takes only "id", "threshold", "direction", "compare", '
+            "text": 'unexpected argument "field": edit_monitor takes only "id", "threshold", "direction", "compare", '
             '"name", "enabled"',
         }
-        assert await w.call("edit_rule", {"id": "1218-6800"}) == {
+        assert await w.call("edit_monitor", {"id": "1218-6800"}) == {
             "isError": True,
-            "text": "edit_rule needs at least one change: threshold, direction, compare, name or enabled",
+            "text": "edit_monitor needs at least one change: threshold, direction, compare, name or enabled",
         }
-        assert await w.call("edit_rule", {"id": "1218-6800", "enabled": "no"}) == {
+        assert await w.call("edit_monitor", {"id": "1218-6800", "enabled": "no"}) == {
             "isError": True,
             "text": '"enabled" must be true or false',
         }
-        assert await w.call("edit_rule", {"id": "1218-6800", "enabled": 1}) == {
+        assert await w.call("edit_monitor", {"id": "1218-6800", "enabled": 1}) == {
             "isError": True,
             "text": '"enabled" must be true or false',
         }
         assert w.h.sent == []
-        assert (await w.call("edit_rule", {"id": "1218-6800", "threshold": 5}))["isError"] is False
+        assert (await w.call("edit_monitor", {"id": "1218-6800", "threshold": 5}))["isError"] is False
 
     async def test_names_the_rules_a_name_fits_and_what_it_tried_when_none_as_monitor_history_does(self, writing):
         w, _, _ = await _set_up(writing)
@@ -1246,21 +1246,21 @@ class TestEditRule:
                 **json_body({**RULE, "option_type": "PUT", "strike": 7100, "field": "mid_price", "threshold": 3}),
             )
         )
-        several = await w.call("edit_rule", {"id": "20261218 P7100", "threshold": 1})
+        several = await w.call("edit_monitor", {"id": "20261218 P7100", "threshold": 1})
         assert several["isError"] is True
         assert several["text"] == (await w.call("monitor_history", {"id": "20261218 P7100"}))["text"]
-        none = await w.call("edit_rule", {"id": "nope", "threshold": 1})
+        none = await w.call("edit_monitor", {"id": "nope", "threshold": 1})
         assert none["text"] == (await w.call("monitor_history", {"id": "nope"}))["text"]
         assert w.h.sent == []
 
     async def test_carries_the_route_s_refusal_in_its_own_words_and_counts_it(self, writing):
         w, _, delta = await _set_up(writing, {"mcp_writes_per_10_min": 1})
-        assert await w.call("edit_rule", {"id": delta, "name": "renamed"}) == {
+        assert await w.call("edit_monitor", {"id": delta, "name": "renamed"}) == {
             "isError": True,
             "text": f"PATCH /monitors/{delta} answered 422: only combo monitors can be renamed; "
             "a single-leg code is derived from its contract",
         }
-        assert (await w.call("edit_rule", {"id": delta, "threshold": 0.3}))["text"].startswith(
+        assert (await w.call("edit_monitor", {"id": delta, "threshold": 0.3}))["text"].startswith(
             "agent writes are capped at 1"
         )
 
@@ -1272,19 +1272,19 @@ class TestTheNoticeAndTheLog:
         w = writing()
         unnamed = {k: v for k, v in PUT_SPREAD.items() if k != "name"}
         with caplog.at_level(logging.INFO, logger=WRITES_LOG):
-            await w.call("add_rule", PUT_SPREAD)
-            await w.call("add_rule", unnamed)
-            await w.call("watchlist")
-            await w.call("edit_rule", {"id": "1218-7100", "threshold": 4})
+            await w.call("add_monitor", PUT_SPREAD)
+            await w.call("add_monitor", unnamed)
+            await w.call("quotes")
+            await w.call("edit_monitor", {"id": "1218-7100", "threshold": 4})
         lines = [r.getMessage() for r in caplog.records if r.name == WRITES_LOG]
         assert len(lines) == 3
         assert re.fullmatch(
-            r'mcp add_rule \{.*"name":"1218-7100".*\}: POST /monitors answered 201: rule [0-9a-f]{32}, notice sent',
+            r'mcp add_monitor \{.*"name":"1218-7100".*\}: POST /monitors answered 201: rule [0-9a-f]{32}, notice sent',
             lines[0],
         )
-        assert re.match(r"mcp add_rule \{.*\}: refused by the door: a rule on 2 legs is a combo", lines[1])
+        assert re.match(r"mcp add_monitor \{.*\}: refused by the door: a rule on 2 legs is a combo", lines[1])
         assert re.fullmatch(
-            r'mcp edit_rule \{"id":"1218-7100","threshold":4\}: PATCH /monitors/[0-9a-f]{32} answered 200: '
+            r'mcp edit_monitor \{"id":"1218-7100","threshold":4\}: PATCH /monitors/[0-9a-f]{32} answered 200: '
             r"rule [0-9a-f]{32}, notice sent",
             lines[2],
         )
@@ -1292,9 +1292,9 @@ class TestTheNoticeAndTheLog:
     async def test_logs_a_write_refused_while_writes_are_off(self, mcp, caplog):
         m = mcp()
         with caplog.at_level(logging.INFO, logger=WRITES_LOG):
-            await m.call("edit_rule", {"id": "x", "threshold": 1})
+            await m.call("edit_monitor", {"id": "x", "threshold": 1})
         assert [r.getMessage() for r in caplog.records if r.name == WRITES_LOG] == [
-            f'mcp edit_rule {{"id":"x","threshold":1}}: refused by the door: {WRITES_OFF}'
+            f'mcp edit_monitor {{"id":"x","threshold":1}}: refused by the door: {WRITES_OFF}'
         ]
 
     async def test_lets_a_write_stand_with_telegram_not_configured_and_logs_that_no_notice_was_sent(
@@ -1302,12 +1302,14 @@ class TestTheNoticeAndTheLog:
     ):
         w = writing({"telegram_bot_token": "", "telegram_chat_id": ""})
         with caplog.at_level(logging.INFO):
-            assert (await w.call("add_rule", PUT_SPREAD))["isError"] is False
+            assert (await w.call("add_monitor", PUT_SPREAD))["isError"] is False
         assert len(await w.rules()) == 1
         assert w.h.sent == []
         said = [r.getMessage() for r in caplog.records]
         assert "telegram not configured; alarm suppressed: 🤖 agent added 1218-7100 |value| ≥ 3.00" in said
-        assert next(m for m in said if m.startswith("mcp add_rule")).endswith(", no notice: Telegram is not configured")
+        assert next(m for m in said if m.startswith("mcp add_monitor")).endswith(
+            ", no notice: Telegram is not configured"
+        )
 
     async def test_lets_a_write_stand_when_telegram_refuses_the_notice_and_logs_that_it_was_not_sent(
         self, writing, caplog
@@ -1317,11 +1319,11 @@ class TestTheNoticeAndTheLog:
 
         w = writing(send=down)
         with caplog.at_level(logging.INFO):
-            assert (await w.call("add_rule", PUT_SPREAD))["isError"] is False
+            assert (await w.call("add_monitor", PUT_SPREAD))["isError"] is False
         assert len(await w.rules()) == 1
         said = [r.getMessage() for r in caplog.records]
         assert "telegram send failed" in said
-        assert next(m for m in said if m.startswith("mcp add_rule")).endswith(", its notice not sent")
+        assert next(m for m in said if m.startswith("mcp add_monitor")).endswith(", its notice not sent")
 
 
 # --- the second tier: writes to the book (#458, ADR 0029) ----------------------------------------------
@@ -1376,7 +1378,7 @@ class TestTheBooksSwitch:
         w = writing({"mcp_writes_per_10_min": 1})
         await _closed_condor(w)
         tools = (await w.result(await w.rpc("tools/list")))["tools"]
-        assert [t["name"] for t in tools] == [*READS, "add_rule", "edit_rule"]
+        assert [t["name"] for t in tools] == [*READS, "add_monitor", "edit_monitor"]
         before = await _holdings(w)
         for name, args in [
             ("record_holding", PUT_HOLDING),
@@ -1389,7 +1391,7 @@ class TestTheBooksSwitch:
         assert await _holdings(w) == before
         assert w.h.sent == []
         # nothing counted: the cap of one still has its one
-        assert (await w.call("add_rule", PUT_SPREAD))["isError"] is False
+        assert (await w.call("add_monitor", PUT_SPREAD))["isError"] is False
 
     async def test_on_while_mcp_writes_is_off_is_off_and_the_log_says_why_once(self, start, caplog):
         with caplog.at_level(logging.INFO, logger=SERVER_LOG):
@@ -1420,8 +1422,8 @@ class TestTheBooksSwitch:
         tools = (await w.result(await w.rpc("tools/list")))["tools"]
         assert [t["name"] for t in tools] == [
             *READS,
-            "add_rule",
-            "edit_rule",
+            "add_monitor",
+            "edit_monitor",
             "record_holding",
             "correct_close",
             "correct_quantity",
@@ -1475,7 +1477,7 @@ class TestRecordHolding:
         assert answer["data"]["legs"][0] == {"side": "long", "option_type": "PUT", "strike": 7075, "qty": 2}
         assert w.h.sent == ["🤖 agent recorded oct-puts 20261218 −P7100 +2P7075 ×1 @ −0.50, opened 20261002"]
 
-    async def test_names_the_watch_rule_the_new_holding_took_over_which_edit_rule_then_refuses(self, booking):
+    async def test_names_the_watch_rule_the_new_holding_took_over_which_edit_monitor_then_refuses(self, booking):
         w = booking()
         combo = {
             "name": "1218-7100",
@@ -1501,7 +1503,7 @@ class TestRecordHolding:
                 "taking over 1218-7100 |value| ≥ 4.51"
             )
         ]
-        assert (await w.call("edit_rule", {"id": rule, "threshold": 5}))["isError"] is True
+        assert (await w.call("edit_monitor", {"id": rule, "threshold": 5}))["isError"] is True
 
     async def test_refuses_a_missing_or_empty_entry_contracts_or_opened_at_and_a_wrong_shape_counting_nothing(
         self, booking
@@ -1623,7 +1625,7 @@ class TestCorrectClose:
         [held] = await _holdings(w)
         assert (held["closed_on"], held["exit"]) == (None, None)
         assert w.h.sent == []
-        assert (await w.call("add_rule", PUT_SPREAD))["text"].startswith("agent writes are capped at 1")
+        assert (await w.call("add_monitor", PUT_SPREAD))["text"].startswith("agent writes are capped at 1")
 
     async def test_refuses_any_other_field_no_change_an_unknown_holding_and_a_wrong_type_counting_nothing(
         self, booking
@@ -1772,7 +1774,7 @@ class TestCorrectQuantity:
         assert held["contracts"] == 1
         assert w.h.sent == []
         # nothing counted: the cap of one still has its one
-        assert (await w.call("add_rule", PUT_SPREAD))["isError"] is False
+        assert (await w.call("add_monitor", PUT_SPREAD))["isError"] is False
 
     async def test_refuses_any_other_field_no_change_an_unknown_holding_and_a_wrong_type_counting_nothing(
         self, booking
@@ -1929,7 +1931,7 @@ class TestANumberTooLargeForADouble:
                 "legs[0].qty must be a number",
             ),
             (
-                "add_rule",
+                "add_monitor",
                 json.dumps(PUT_SPREAD).replace('"threshold": 3', f'"threshold": {huge}'),
                 '"threshold" must be a number',
             ),
@@ -2032,12 +2034,12 @@ class TestTheReadAfterARecord:
 
 
 class TestTheCapShared:
-    async def test_counts_rule_and_book_writes_together_6_add_rule_and_4_record_holding_then_the_11th_is_refused(
+    async def test_counts_rule_and_book_writes_together_6_add_monitor_and_4_record_holding_then_the_11th_is_refused(
         self, booking
     ):
         w = booking()
         for i in range(6):
-            added = await w.call("add_rule", {**PUT_SPREAD, "name": f"r-{i}"})
+            added = await w.call("add_monitor", {**PUT_SPREAD, "name": f"r-{i}"})
             assert added["isError"] is False, added["text"]
             w.h.now = w.h.now + timedelta(seconds=1)
         for i in range(4):
@@ -2046,7 +2048,7 @@ class TestTheCapShared:
             w.h.now = w.h.now + timedelta(seconds=1)
         capped = {"isError": True, "text": "agent writes are capped at 10 in ten minutes: the next is allowed in 590s"}
         assert await w.call("record_holding", {**PUT_HOLDING, "name": "h-4"}) == capped
-        assert await w.call("add_rule", {**PUT_SPREAD, "name": "r-6"}) == capped
+        assert await w.call("add_monitor", {**PUT_SPREAD, "name": "r-6"}) == capped
         assert len(await _holdings(w)) == 4
 
 
@@ -2215,16 +2217,16 @@ class TestFiguresAreRoundedByKeyPerTool:
             assert table[field] in (2, 4, 6, None), field
 
     def test_round_a_quote_s_figure_as_a_rule_watching_that_field_is_rounded_and_every_figure_of_moomoo_s_record(self):
-        # the watchlist's `quote` is moomoo's whole record (review of #455, the owner's decision 1). Its
+        # the `quotes` tool's `quote` is moomoo's whole record (review of #455, the owner's decision 1). Its
         # fields read from the vendor corpus, which records `RECORD_FIELDS`: `optionality.opend` is a
         # client, behind the vendors' door (test_seams.py)
         corpus = json.loads((_REPO / "testdata" / "vendors" / "opend-fields.json").read_text("utf-8"))
         numbers = [f for f in corpus["constants"]["RECORD_FIELDS"] if f in WATCHABLE_FIELDS]
         assert len(numbers) > 25
         by_field = DESCRIBED["rounding"]["by_field"]
-        watchlist = _table("watchlist")["keys"]
+        quotes = _table("quotes")["keys"]
         for field in numbers:
-            assert watchlist.get(field) == by_field[field], field
+            assert quotes.get(field) == by_field[field], field
         for tool in DESCRIBED["tools"]:
             for key, places in tool["round"].get("keys", {}).items():
                 if key in WATCHABLE_FIELDS:
@@ -2275,9 +2277,9 @@ class TestWhatOnlyThePythonCanGetWrong:
             return 200, "[]"
 
         box = Toolbox(read, lambda: __import__("harness").NOW, "UTC")
-        first = asyncio.create_task(box.call("watchlist", None, None))
+        first = asyncio.create_task(box.call("quotes", None, None))
         await started.wait()
-        second = asyncio.create_task(box.call("watchlist", None, None))
+        second = asyncio.create_task(box.call("quotes", None, None))
         await asyncio.sleep(0)
         first.cancel()
         release.set()

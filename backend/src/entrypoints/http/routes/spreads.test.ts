@@ -933,7 +933,7 @@ describe("GET /spreads/quote", () => {
     h = harness({ fetchQuotes: (codes) => fetch(codes), settings: { spreadQuoteCallsPer30s: 1 } });
     expect((await ask(PUT_SPREAD)).status).toBe(200);
     const resp = await h.call("/mcp", {
-      ...json({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "price_spreads", arguments: {
+      ...json({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "spread_quote", arguments: {
         structures: [{ expiry: D, legs: [{ side: "short", option_type: "CALL", strike: 7300 }] }],
       } } }),
       headers: { "Content-Type": "application/json" },

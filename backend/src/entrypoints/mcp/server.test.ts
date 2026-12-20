@@ -83,9 +83,9 @@ const book = async () => {
 /** Every tool, the GET it serves and the arguments it takes on `book`'s records. */
 const TOOLS = (ids: { position: string; monitor: string }) => [
   ["holdings", "/positions/values", undefined],
-  ["watchlist", "/quotes", undefined],
+  ["quotes", "/quotes", undefined],
   ["positions", "/positions", undefined],
-  ["holding_history", `/positions/${ids.position}/samples`, { id: ids.position }],
+  ["position_history", `/positions/${ids.position}/samples`, { id: ids.position }],
   ["monitor_history", `/monitors/${ids.monitor}/samples`, { id: ids.monitor }],
   ["monitor_closes", "/monitors/closes", undefined],
   ["references", "/references", undefined],
@@ -282,8 +282,8 @@ describe("the tools", () => {
     start();
     const { tools } = await result(await rpc("tools/list"));
     expect(tools.map((t: { name: string }) => t.name)).toEqual([
-      "holdings", "watchlist", "positions", "holding_history", "monitor_history", "monitor_closes",
-      "references", "price_spreads", "health",
+      "holdings", "quotes", "positions", "position_history", "monitor_history", "monitor_closes",
+      "references", "spread_quote", "health",
     ]);
     for (const tool of tools) {
       expect(tool.annotations, tool.name).toEqual({
@@ -330,13 +330,13 @@ describe("the tools", () => {
 
   it("refuse an id or a name that is not one of the service's, in words an agent can correct", async () => {
     start();
-    expect(await call("holding_history", { id: "nope" })).toMatchObject({
+    expect(await call("position_history", { id: "nope" })).toMatchObject({
       isError: true,
       text: 'no holding is "nope": tried it as a holding\'s id and as its name. positions lists every holding\'s id',
     });
     expect(await call("monitor_history", { id: "nope" })).toMatchObject({
       isError: true,
-      text: 'no rule is "nope": tried it as a rule\'s id, as its code or combo name. watchlist lists every rule\'s id',
+      text: 'no rule is "nope": tried it as a rule\'s id, as its code or combo name. quotes lists every rule\'s id',
     });
   });
 
@@ -344,17 +344,17 @@ describe("the tools", () => {
     start();
     const pattern = "^[^\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff]{1,64}$";
     for (const id of ["dec\u0000condor", "dec\ncondor", "dec\u009fcondor", "x".repeat(65), "", "dec \u{1F985}"]) {
-      expect(await call("holding_history", { id }), JSON.stringify(id)).toMatchObject({
+      expect(await call("position_history", { id }), JSON.stringify(id)).toMatchObject({
         isError: true, text: `argument "id" must be a string matching ${pattern}`,
       });
     }
-    expect(await call("holding_history", { id: 7 })).toMatchObject({ isError: true });
-    expect(await call("holding_history")).toMatchObject({ isError: true, text: 'missing argument "id"' });
-    expect(await call("holding_history", { id: "a", at: "b" })).toMatchObject({
-      isError: true, text: 'unexpected argument "at": holding_history takes only "id"',
+    expect(await call("position_history", { id: 7 })).toMatchObject({ isError: true });
+    expect(await call("position_history")).toMatchObject({ isError: true, text: 'missing argument "id"' });
+    expect(await call("position_history", { id: "a", at: "b" })).toMatchObject({
+      isError: true, text: 'unexpected argument "at": position_history takes only "id"',
     });
-    expect(await call("watchlist", { fresh: true })).toMatchObject({
-      isError: true, text: 'unexpected argument "fresh": watchlist takes no arguments',
+    expect(await call("quotes", { fresh: true })).toMatchObject({
+      isError: true, text: 'unexpected argument "fresh": quotes takes no arguments',
     });
     expect(await call("health", [])).toMatchObject({ isError: true, text: "arguments must be an object" });
     expect(asked).toEqual([]);
@@ -371,13 +371,13 @@ describe("the tools", () => {
     start((codes) => down ? Promise.reject(new Error("connect ECONNREFUSED 127.0.0.1:33333")) : pricedFetcher(codes));
     await book();
     down = true;
-    const answer = await call("watchlist");
+    const answer = await call("quotes");
     expect(answer.isError).toBe(true);
     expect(answer.text).toMatch(/^GET \/quotes answered 502: .*ECONNREFUSED/);
   });
 });
 
-describe("price_spreads prices any structure through GET /spreads/quote (#452, ADR 0027)", () => {
+describe("spread_quote prices any structure through GET /spreads/quote (#452, ADR 0027)", () => {
   const D = EXPIRY.replaceAll("-", "");
   const PUTS = { expiry: D, legs: [{ side: "short", option_type: "PUT", strike: 7100 }, { side: "long", option_type: "PUT", strike: 7075 }] };
   const RATIO = {
@@ -387,34 +387,34 @@ describe("price_spreads prices any structure through GET /spreads/quote (#452, A
 
   it("encodes the structures into the route's query and answers its very body", async () => {
     start();
-    const answer = await call("price_spreads", { structures: [PUTS, RATIO] });
+    const answer = await call("spread_quote", { structures: [PUTS, RATIO] });
     expect(answer.isError, answer.text).toBe(false);
     const path = `/spreads/quote?spread=${encodeURIComponent(`${D}:-P7100,+P7075`)}`
       + `&spread=${encodeURIComponent(`${EXPIRY}:+C8050,-C8075x2@-1.5`)}`;
     expect(answer.source).toBe(`GET ${path}`);
     expect(asked).toHaveLength(1);
-    expect(answer.data).toEqual(rounded(await body(await h.call(path)), DESCRIBED.tools.find((t) => t.name === "price_spreads")!.round));
+    expect(answer.data).toEqual(rounded(await body(await h.call(path)), DESCRIBED.tools.find((t) => t.name === "spread_quote")!.round));
     // the harness's quotes carry a mid and no sides, which is no two-sided quote: a shape, then the entry
     expect(answer.data.spreads.map((s: { payoff_basis: string }) => s.payoff_basis)).toEqual(["shape", "entry"]);
   });
 
   it("leaves the sharing to the route, so a batch is never held twice over", async () => {
     start();
-    await call("price_spreads", { structures: [PUTS] });
+    await call("spread_quote", { structures: [PUTS] });
     h.now = new Date(h.now.getTime() + 4000);
     // the route's batch is shared, so the Provider is not asked again...
-    const again = await call("price_spreads", { structures: [PUTS] });
+    const again = await call("spread_quote", { structures: [PUTS] });
     expect(asked).toHaveLength(1);
     // ...but the door read it afresh, at its own instant
     expect(again.read_at).toBe("2026-10-02 13:26:10+08:00");
     h.now = new Date(h.now.getTime() + 1000);
-    await call("price_spreads", { structures: [PUTS] });
+    await call("spread_quote", { structures: [PUTS] });
     expect(asked).toHaveLength(2);
   });
 
   it("carries the route's refusal as a tool error in its own words, asking nothing", async () => {
     start();
-    const answer = await call("price_spreads", { structures: [{ ...PUTS, legs: [{ side: "short", option_type: "PUT", strike: 7100, qty: 11 }] }] });
+    const answer = await call("spread_quote", { structures: [{ ...PUTS, legs: [{ side: "short", option_type: "PUT", strike: 7100, qty: 11 }] }] });
     expect(answer).toMatchObject({ isError: true });
     expect(answer.text).toMatch(/answered 422: spread 1, leg 1: a quantity is 1 to 10, not 11$/);
     expect(asked).toEqual([]);
@@ -438,14 +438,14 @@ describe("price_spreads prices any structure through GET /spreads/quote (#452, A
       "structures[0].legs[0] has an unexpected \"sign\": a leg takes only \"side\", \"option_type\", \"strike\", \"qty\""],
   ])("refuses arguments it cannot write as a query, before asking anything: %j", async (args, words) => {
     start();
-    expect(await call("price_spreads", args)).toMatchObject({ isError: true, text: words });
+    expect(await call("spread_quote", args)).toMatchObject({ isError: true, text: words });
     expect(asked).toEqual([]);
   });
 });
 
 describe("the history tools take a name as well as an id", () => {
   // An agent asked "how has 1218-6800 moved?" called monitor_history with the name, got a 404, and
-  // recovered only by searching the watchlist for the id (2026-11-18): one call, not three.
+  // recovered only by searching the quotes for the id (2026-11-18): one call, not three.
   const PUT_RULE = { strike_date: EXPIRY, option_type: "PUT", strike: 7100, field: "option_delta", threshold: 0.15, direction: "above" };
   const COMBO = {
     name: "1218-6800", strike_date: EXPIRY, field: "mid_price", threshold: 2.5, direction: "above",
@@ -466,8 +466,8 @@ describe("the history tools take a name as well as an id", () => {
   };
 
   /** The answer `given` reads, held to the GET by `id`'s own: the same data, `source` naming the id. */
-  const same = async (name: "holding_history" | "monitor_history", given: string, id: string) => {
-    const path = name === "holding_history" ? `/positions/${id}/samples` : `/monitors/${id}/samples`;
+  const same = async (name: "position_history" | "monitor_history", given: string, id: string) => {
+    const path = name === "position_history" ? `/positions/${id}/samples` : `/monitors/${id}/samples`;
     const answer = await call(name, { id: given });
     expect(answer.isError, `${given}: ${answer.text}`).toBe(false);
     expect(answer.source, given).toBe(`GET ${path}`);
@@ -477,10 +477,10 @@ describe("the history tools take a name as well as an id", () => {
   it("read a holding by its id or its name, open or closed", async () => {
     start();
     const ids = await names();
-    await same("holding_history", ids.position, ids.position);
-    await same("holding_history", "1016_IC", ids.position);
-    await same("holding_history", "  1016_IC ", ids.position);
-    await same("holding_history", "oct-condor", ids.closed);
+    await same("position_history", ids.position, ids.position);
+    await same("position_history", "1016_IC", ids.position);
+    await same("position_history", "  1016_IC ", ids.position);
+    await same("position_history", "oct-condor", ids.closed);
     expect(asked).toEqual([]);
   });
 
@@ -499,7 +499,7 @@ describe("the history tools take a name as well as an id", () => {
   it("match a name exactly: case is the owner's, except in a contract written the page's way", async () => {
     start();
     await names();
-    expect((await call("holding_history", { id: "1016_ic" })).isError).toBe(true);
+    expect((await call("position_history", { id: "1016_ic" })).isError).toBe(true);
     expect((await call("monitor_history", { id: "1218-6800 " })).isError).toBe(false);
     expect((await call("monitor_history", { id: "us.spxw261218c8050000" })).isError).toBe(true);
   });
@@ -509,7 +509,7 @@ describe("the history tools take a name as well as an id", () => {
     // characters anyway); trim takes U+FEFF and U+3000, as the Python must too
     start();
     const ids = await names();
-    await same("holding_history", "\uFEFF1016_IC\u3000", ids.position);
+    await same("position_history", "\uFEFF1016_IC\u3000", ids.position);
   });
 
   it("list each candidate where a name matches several rules, to call again with one id", async () => {
@@ -530,7 +530,7 @@ describe("the history tools take a name as well as an id", () => {
     await names();
     expect(await call("monitor_history", { id: "20261218 C9999" })).toEqual({
       isError: true,
-      text: 'no rule is "20261218 C9999": tried it as a rule\'s id, as its code or combo name, and as the contract US.SPXW261218C9999000. watchlist lists every rule\'s id',
+      text: 'no rule is "20261218 C9999": tried it as a rule\'s id, as its code or combo name, and as the contract US.SPXW261218C9999000. quotes lists every rule\'s id',
     });
   });
 
@@ -538,7 +538,7 @@ describe("the history tools take a name as well as an id", () => {
     start();
     await names();
     for (const given of ["../quotes", "../../settings", "%2e%2e%2fquotes", "1016_IC/../../quotes", "?id=x"]) {
-      expect((await call("holding_history", { id: given })).text, given).toMatch(/^no holding is /);
+      expect((await call("position_history", { id: given })).text, given).toMatch(/^no holding is /);
       expect((await call("monitor_history", { id: given })).text, given).toMatch(/^no rule is /);
     }
     expect(asked).toEqual([]);
@@ -555,7 +555,7 @@ describe("the history tools take a name as well as an id", () => {
       read: async (path) => { reads.push(path); return { status: 200, body: JSON.stringify(rows[path] ?? {}) }; },
     });
     expect((await box.call("monitor_history", { id: "1218-6800" }, null)).isError).toBeUndefined();
-    expect((await box.call("holding_history", { id: "../quotes" }, null)).isError).toBeUndefined();
+    expect((await box.call("position_history", { id: "../quotes" }, null)).isError).toBeUndefined();
     expect(reads).toEqual(["/monitors", "/monitors/mon-7/samples", "/positions", "/positions/pos-7/samples"]);
   });
 
@@ -565,7 +565,7 @@ describe("the history tools take a name as well as an id", () => {
       now: () => new Date("2026-11-18T00:00:00Z"), displayTz: "UTC",
       read: async (path) => { reads.push(path); return { status: 200, body: JSON.stringify([{ id: "../quotes", name: "odd" }]) }; },
     });
-    expect(await box.call("holding_history", { id: "odd" }, null)).toEqual({
+    expect(await box.call("position_history", { id: "odd" }, null)).toEqual({
       isError: true, content: [{ type: "text", text: 'the holding "odd" has an id no path can carry' }],
     });
     expect(reads).toEqual(["/positions"]);
@@ -586,15 +586,15 @@ describe("the live reads' shared cache", () => {
   it("asks the Provider once for an agent calling in a tight loop, and again once the window has passed", async () => {
     start();
     await book();
-    for (let i = 0; i < 50; i++) await call("watchlist");
+    for (let i = 0; i < 50; i++) await call("quotes");
     expect(asked).toHaveLength(1);
     h.now = new Date(h.now.getTime() + LIVE_FOR_MS - 1);
-    const shared = await call("watchlist");
+    const shared = await call("quotes");
     expect(asked).toHaveLength(1);
     // the answer says when it was READ, which is the first call's instant, not this one's
     expect(shared.read_at).toBe("2026-10-02 13:26:06+08:00");
     h.now = new Date(h.now.getTime() + 1);
-    const again = await call("watchlist");
+    const again = await call("quotes");
     expect(asked).toHaveLength(2);
     expect(again.read_at).toBe("2026-10-02 13:26:11+08:00");
   });
@@ -602,14 +602,14 @@ describe("the live reads' shared cache", () => {
   it("shares a read still in flight with everyone who asks meanwhile", async () => {
     start();
     await book();
-    await Promise.all(Array.from({ length: 20 }, () => call("watchlist")));
+    await Promise.all(Array.from({ length: 20 }, () => call("quotes")));
     expect(asked).toHaveLength(1);
   });
 
   it("covers every live tool, each with its own read", async () => {
     start();
     await book();
-    for (const name of ["holdings", "watchlist", "references"]) {
+    for (const name of ["holdings", "quotes", "references"]) {
       const before = asked.length;
       await call(name);
       expect(asked.length, `${name} asked nothing at all — not a live tool any more?`).toBe(before + 1);
@@ -623,14 +623,14 @@ describe("the live reads' shared cache", () => {
     start((codes) => down ? Promise.reject(new Error("down")) : pricedFetcher(codes));
     await book();
     down = true;
-    for (let i = 0; i < 10; i++) expect((await call("watchlist")).isError).toBe(true);
+    for (let i = 0; i < 10; i++) expect((await call("quotes")).isError).toBe(true);
     expect(asked).toHaveLength(1);
   });
 
   it("leaves the page and the reads that are not live alone", async () => {
     start();
     await book();
-    await call("watchlist");
+    await call("quotes");
     expect(asked).toHaveLength(1);
     // the dashboard's own poll is never served from the MCP's window
     await h.call("/quotes");
@@ -713,13 +713,13 @@ describe("figures are rounded by key, per tool (#454)", () => {
   });
 
   it("round a quote's figure as a rule watching that field is rounded, and every figure of moomoo's record", () => {
-    // the watchlist's `quote` is moomoo's whole record (review of #455, the owner's decision 1): every
+    // the `quotes` tool's `quote` is moomoo's whole record (review of #455, the owner's decision 1): every
     // number in it is a watchable field, so the by-field table places each, in every tool alike
     const numbers = opendFields.RECORD_FIELDS.filter((f) => WATCHABLE_FIELDS.includes(f));
     expect(numbers.length).toBeGreaterThan(25);
-    const watchlist = DESCRIBED.tools.find((t) => t.name === "watchlist")!.round.keys!;
+    const quotes = DESCRIBED.tools.find((t) => t.name === "quotes")!.round.keys!;
     for (const field of numbers) {
-      expect(watchlist[field] ?? null, field).toBe(DESCRIBED.rounding.by_field[field]);
+      expect(quotes[field] ?? null, field).toBe(DESCRIBED.rounding.by_field[field]);
     }
     for (const tool of DESCRIBED.tools) {
       for (const [key, places] of Object.entries(tool.round.keys ?? {})) {
@@ -749,7 +749,7 @@ describe("figures are rounded by key, per tool (#454)", () => {
   });
 });
 
-describe("an agent's writes: add_rule and edit_rule, behind MCP_WRITES (#456, ADR 0028)", () => {
+describe("an agent's writes: add_monitor and edit_monitor, behind MCP_WRITES (#456, ADR 0028)", () => {
   const D = EXPIRY.replaceAll("-", "");
   const PUT_SPREAD = {
     expiry: D, name: "1218-7100", threshold: 3,
@@ -757,8 +757,8 @@ describe("an agent's writes: add_rule and edit_rule, behind MCP_WRITES (#456, AD
   };
   const TELEGRAM = { telegramBotToken: "t", telegramChatId: "42" };
   const READS = [
-    "holdings", "watchlist", "positions", "holding_history", "monitor_history", "monitor_closes",
-    "references", "price_spreads", "health",
+    "holdings", "quotes", "positions", "position_history", "monitor_history", "monitor_closes",
+    "references", "spread_quote", "health",
   ];
 
   /** The harness with writes on (unless said), Telegram configured (unless said), and the Provider
@@ -785,7 +785,7 @@ describe("an agent's writes: add_rule and edit_rule, behind MCP_WRITES (#456, AD
     }
     return said;
   };
-  const WRITES_OFF = "writes are off on this service: add_rule and edit_rule need MCP_WRITES=1 in its .env, which only its owner sets";
+  const WRITES_OFF = "writes are off on this service: add_monitor and edit_monitor need MCP_WRITES=1 in its .env, which only its owner sets";
 
   describe("the switch", () => {
     it("is off by default: the writes are not listed, every tool listed is a read, and the instructions say so", async () => {
@@ -802,11 +802,11 @@ describe("an agent's writes: add_rule and edit_rule, behind MCP_WRITES (#456, AD
       start();
       await book();
       const before = await rules();
-      for (const [name, args] of [["add_rule", PUT_SPREAD], ["edit_rule", { id: "anything", threshold: 1 }]] as const) {
+      for (const [name, args] of [["add_monitor", PUT_SPREAD], ["edit_monitor", { id: "anything", threshold: 1 }]] as const) {
         expect(await call(name, args)).toMatchObject({ isError: true, text: WRITES_OFF });
       }
       // even arguments that are not the tool's: the switch is the first thing said
-      expect(await call("add_rule", { nonsense: true })).toMatchObject({ isError: true, text: WRITES_OFF });
+      expect(await call("add_monitor", { nonsense: true })).toMatchObject({ isError: true, text: WRITES_OFF });
       expect(asked).toEqual([]);
       expect(await rules()).toEqual(before);
       expect(h.sent).toEqual([]);
@@ -815,13 +815,13 @@ describe("an agent's writes: add_rule and edit_rule, behind MCP_WRITES (#456, AD
     it("on, lists the two writes after the reads, each annotated as the write it is, and the instructions say so", async () => {
       writing({ mcpWritesPer10Min: 7 });
       const { tools } = await result(await rpc("tools/list"));
-      expect(tools.map((t: { name: string }) => t.name)).toEqual([...READS, "add_rule", "edit_rule"]);
+      expect(tools.map((t: { name: string }) => t.name)).toEqual([...READS, "add_monitor", "edit_monitor"]);
       const annotations = Object.fromEntries(tools.map((t: { name: string; annotations: unknown }) => [t.name, t.annotations]));
       for (const name of READS) {
         expect(annotations[name], name).toEqual({ readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false });
       }
-      expect(annotations.add_rule).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false });
-      expect(annotations.edit_rule).toEqual({ readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false });
+      expect(annotations.add_monitor).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false });
+      expect(annotations.edit_monitor).toEqual({ readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false });
       const { instructions } = await result(await rpc("initialize", { protocolVersion: "2025-11-25" }));
       expect(instructions).toContain("WRITES ARE ON, for alarm rules");
       expect(instructions).toContain("Writes to the BOOK are off");
@@ -872,10 +872,10 @@ describe("an agent's writes: add_rule and edit_rule, behind MCP_WRITES (#456, AD
     });
   });
 
-  describe("add_rule", () => {
+  describe("add_monitor", () => {
     it("adds a put spread's rule through POST /monitors, answers the rule as created, and tells the owner once", async () => {
       writing();
-      const answer = await call("add_rule", PUT_SPREAD);
+      const answer = await call("add_monitor", PUT_SPREAD);
       expect(answer.isError, answer.text).toBe(false);
       expect(answer.source).toBe("POST /monitors");
       expect(answer.read_at).toBe("2026-10-02 13:26:06+08:00");
@@ -893,7 +893,7 @@ describe("an agent's writes: add_rule and edit_rule, behind MCP_WRITES (#456, AD
 
     it("adds a rule on one contract, its side meaning nothing, with the route's defaults", async () => {
       writing();
-      const answer = await call("add_rule", { expiry: EXPIRY, legs: [{ side: "short", option_type: "CALL", strike: 8050, qty: 1 }], threshold: 0.2 });
+      const answer = await call("add_monitor", { expiry: EXPIRY, legs: [{ side: "short", option_type: "CALL", strike: 8050, qty: 1 }], threshold: 0.2 });
       expect(answer.isError, answer.text).toBe(false);
       expect(answer.data).toMatchObject({ code: "US.SPXW261218C8050000", field: "option_delta", direction: "above", compare: "abs", legs: null });
       expect(h.sent).toEqual(["🤖 agent added 20261218 C8050 |Δ| ≥ 0.20"]);
@@ -902,7 +902,7 @@ describe("an agent's writes: add_rule and edit_rule, behind MCP_WRITES (#456, AD
     it("adds a rule the route links to a holding, and names the holding in the notice (review of #457)", async () => {
       writing();
       await created(await h.call("/positions", json(CONDOR)));
-      const answer = await call("add_rule", { expiry: D, legs: [{ side: "short", option_type: "PUT", strike: 7100 }], threshold: 0.2 });
+      const answer = await call("add_monitor", { expiry: D, legs: [{ side: "short", option_type: "PUT", strike: 7100 }], threshold: 0.2 });
       expect(answer.isError, answer.text).toBe(false);
       expect(answer.data.positions).toEqual([{ id: expect.any(String), name: "1016_IC" }]);
       expect(h.sent).toEqual(["🤖 agent added 20261218 P7100 |Δ| ≥ 0.20 on 1016_IC"]);
@@ -910,7 +910,7 @@ describe("an agent's writes: add_rule and edit_rule, behind MCP_WRITES (#456, AD
 
     it("passes field, direction and compare only where given", async () => {
       writing();
-      const answer = await call("add_rule", { ...PUT_SPREAD, compare: "signed", direction: "below", threshold: -4.5 });
+      const answer = await call("add_monitor", { ...PUT_SPREAD, compare: "signed", direction: "below", threshold: -4.5 });
       expect(answer.data).toMatchObject({ field: "mid_price", compare: "signed", direction: "below", threshold: -4.5 });
       expect(h.sent).toEqual(["🤖 agent added 1218-7100 close ≥ 4.50"]);
     });
@@ -934,25 +934,25 @@ describe("an agent's writes: add_rule and edit_rule, behind MCP_WRITES (#456, AD
         [{ ...one, threshold: "0.2" }, '"threshold" must be a number'],
         [{ ...one, direction: 1 }, '"direction" must be a string'],
         [{ ...one, threshold: undefined }, 'missing argument "threshold"'],
-        [{ ...one, enabled: false }, 'unexpected argument "enabled": add_rule takes only "expiry", "legs", "field", "threshold", "direction", "compare", "name"'],
+        [{ ...one, enabled: false }, 'unexpected argument "enabled": add_monitor takes only "expiry", "legs", "field", "threshold", "direction", "compare", "name"'],
       ] as const) {
         const clean = JSON.parse(JSON.stringify(args));
-        expect(await call("add_rule", clean), JSON.stringify(clean)).toMatchObject({ isError: true, text: words });
+        expect(await call("add_monitor", clean), JSON.stringify(clean)).toMatchObject({ isError: true, text: words });
       }
       expect(asked).toEqual([]);
       expect(await rules()).toEqual([]);
       // none of them counted: the cap of one still has its one
-      expect((await call("add_rule", PUT_SPREAD)).isError).toBe(false);
+      expect((await call("add_monitor", PUT_SPREAD)).isError).toBe(false);
     });
 
     it("carries the route's refusal in its own words, and counts it: a refused probe still asked the Provider", async () => {
       writing({ mcpWritesPer10Min: 1 }, (codes) => Promise.resolve({ records: [], unknown: codes }));
-      const refused = await call("add_rule", PUT_SPREAD);
+      const refused = await call("add_monitor", PUT_SPREAD);
       expect(refused.isError).toBe(true);
       expect(refused.text).toMatch(/^POST \/monitors answered 422: /);
       expect(asked).toHaveLength(1);
       expect(h.sent).toEqual([]);
-      const capped = await call("add_rule", PUT_SPREAD);
+      const capped = await call("add_monitor", PUT_SPREAD);
       expect(capped).toMatchObject({
         isError: true, text: "agent writes are capped at 1 in ten minutes: the next is allowed in 600s",
       });
@@ -963,28 +963,28 @@ describe("an agent's writes: add_rule and edit_rule, behind MCP_WRITES (#456, AD
   describe("the cap", () => {
     it("refuses the eleventh write within ten minutes with the wait, and allows the next once the first is ten minutes old", async () => {
       writing();
-      expect((await call("add_rule", PUT_SPREAD)).isError).toBe(false);
+      expect((await call("add_monitor", PUT_SPREAD)).isError).toBe(false);
       for (let i = 1; i < 10; i++) {
         h.now = new Date(h.now.getTime() + 1000);
-        const edited = await call("edit_rule", { id: "1218-7100", threshold: 3 + i });
+        const edited = await call("edit_monitor", { id: "1218-7100", threshold: 3 + i });
         expect(edited.isError, edited.text).toBe(false);
       }
-      const capped = await call("edit_rule", { id: "1218-7100", threshold: 20 });
+      const capped = await call("edit_monitor", { id: "1218-7100", threshold: 20 });
       // the first was made 9s ago: 591s until it leaves the window
       expect(capped).toMatchObject({ isError: true, text: "agent writes are capped at 10 in ten minutes: the next is allowed in 591s" });
       expect((await rules())[0]!.threshold).toBe(12);
       h.now = new Date(h.now.getTime() + 591_000);
-      expect((await call("edit_rule", { id: "1218-7100", threshold: 20 })).isError).toBe(false);
+      expect((await call("edit_monitor", { id: "1218-7100", threshold: 20 })).isError).toBe(false);
     });
 
     it("counts only the MCP's writes: the page's are not counted", async () => {
       writing({ mcpWritesPer10Min: 1 });
       for (let i = 0; i < 3; i++) await h.call("/monitors", json(RULE)).then((r) => r.text());
-      expect((await call("add_rule", PUT_SPREAD)).isError).toBe(false);
+      expect((await call("add_monitor", PUT_SPREAD)).isError).toBe(false);
     });
   });
 
-  describe("edit_rule", () => {
+  describe("edit_monitor", () => {
     const COMBO = {
       name: "1218-6800", strike_date: EXPIRY, field: "mid_price", threshold: 4.51,
       legs: [{ sign: -1, option_type: "PUT", strike: 7100 }, { sign: 1, option_type: "PUT", strike: 7075 }],
@@ -999,7 +999,7 @@ describe("an agent's writes: add_rule and edit_rule, behind MCP_WRITES (#456, AD
 
     it("finds a rule by its combo name, changes its threshold through PATCH, and tells the owner before and after", async () => {
       const { combo } = await setUp();
-      const answer = await call("edit_rule", { id: "1218-6800", threshold: 4.8 });
+      const answer = await call("edit_monitor", { id: "1218-6800", threshold: 4.8 });
       expect(answer.isError, answer.text).toBe(false);
       expect(answer.source).toBe(`PATCH /monitors/${combo}`);
       expect(answer.data).toEqual((await rules()).find((r) => r.id === combo));
@@ -1010,9 +1010,9 @@ describe("an agent's writes: add_rule and edit_rule, behind MCP_WRITES (#456, AD
 
     it("mutes a rule as the owner muting it by hand would, and unmutes it", async () => {
       const { delta } = await setUp();
-      const muted = await call("edit_rule", { id: "20261218 P7100", enabled: false });
+      const muted = await call("edit_monitor", { id: "20261218 P7100", enabled: false });
       expect(muted.data).toMatchObject({ id: delta, enabled: false, disabled_reason: "manual" });
-      const unmuted = await call("edit_rule", { id: delta, enabled: true });
+      const unmuted = await call("edit_monitor", { id: delta, enabled: true });
       expect(unmuted.data).toMatchObject({ id: delta, enabled: true, disabled_reason: null });
       expect(h.sent).toEqual(["🤖 agent muted 20261218 P7100 |Δ| ≥ 0.20", "🤖 agent unmuted 20261218 P7100 |Δ| ≥ 0.20"]);
     });
@@ -1021,15 +1021,15 @@ describe("an agent's writes: add_rule and edit_rule, behind MCP_WRITES (#456, AD
       const { delta } = await setUp({ mcpWritesPer10Min: 1 });
       for (const reason of ["unknown-contract", "no-figure", "unreadable", "expired", "holding-closed"]) {
         h.db.prepare("update monitors set enabled = 0, disabled_reason = ? where id = ?").run(reason, delta);
-        expect(await call("edit_rule", { id: delta, enabled: true, threshold: 0.3 }), reason).toMatchObject({
+        expect(await call("edit_monitor", { id: delta, enabled: true, threshold: 0.3 }), reason).toMatchObject({
           isError: true,
-          text: `the rule "${delta}" is off as "${reason}", not muted by hand: edit_rule unmutes only a rule muted by hand (disabled_reason "manual")`,
+          text: `the rule "${delta}" is off as "${reason}", not muted by hand: edit_monitor unmutes only a rule muted by hand (disabled_reason "manual")`,
         });
       }
       expect((await rules()).find((r) => r.id === delta)).toMatchObject({ enabled: false, threshold: 0.2 });
       expect(h.sent).toEqual([]);
       // a quarantined rule may still be edited while it stays off, and nothing above was counted
-      expect((await call("edit_rule", { id: delta, threshold: 0.3 })).isError).toBe(false);
+      expect((await call("edit_monitor", { id: delta, threshold: 0.3 })).isError).toBe(false);
     });
 
     it("refuses to mute a rule the service switched off, which would make it one muted by hand and so unmutable here", async () => {
@@ -1037,17 +1037,17 @@ describe("an agent's writes: add_rule and edit_rule, behind MCP_WRITES (#456, AD
       const { delta } = await setUp({ mcpWritesPer10Min: 1 });
       for (const reason of ["unknown-contract", "no-figure", "unreadable", "expired", "holding-closed"]) {
         h.db.prepare("update monitors set enabled = 0, disabled_reason = ? where id = ?").run(reason, delta);
-        expect(await call("edit_rule", { id: delta, enabled: false }), reason).toMatchObject({
+        expect(await call("edit_monitor", { id: delta, enabled: false }), reason).toMatchObject({
           isError: true,
-          text: `the rule "${delta}" is already off as "${reason}", not muted by hand: edit_rule does not mute it again, `
+          text: `the rule "${delta}" is already off as "${reason}", not muted by hand: edit_monitor does not mute it again, `
             + 'which would make it a rule muted by hand (disabled_reason "manual")',
         });
-        expect(await call("edit_rule", { id: delta, enabled: true }), reason).toMatchObject({ isError: true });
+        expect(await call("edit_monitor", { id: delta, enabled: true }), reason).toMatchObject({ isError: true });
         expect((await rules()).find((r) => r.id === delta), reason).toMatchObject({ enabled: false, disabled_reason: reason });
       }
       expect(h.sent).toEqual([]);
       // an edit that leaves enabled alone keeps the service's reason, and the cap of one was never spent
-      const moved = await call("edit_rule", { id: delta, threshold: 0.3 });
+      const moved = await call("edit_monitor", { id: delta, threshold: 0.3 });
       expect(moved.isError, moved.text).toBe(false);
       expect(moved.data).toMatchObject({ enabled: false, disabled_reason: "holding-closed", threshold: 0.3 });
     });
@@ -1059,79 +1059,79 @@ describe("an agent's writes: add_rule and edit_rule, behind MCP_WRITES (#456, AD
       const [rule] = (await rules()).filter((r) => r.id === held);
       expect(rule!.positions).toEqual([{ id: expect.any(String), name: "1016_IC" }]);
       for (const change of [{ threshold: 0.3 }, { enabled: false }, { direction: "below" }]) {
-        expect(await call("edit_rule", { id: held, ...change }), JSON.stringify(change)).toMatchObject({
+        expect(await call("edit_monitor", { id: held, ...change }), JSON.stringify(change)).toMatchObject({
           isError: true,
           text: `the rule "${held}" watches the holding 1016_IC: a holding's rules are changed on the page, `
-            + "and edit_rule changes only a watch rule",
+            + "and edit_monitor changes only a watch rule",
         });
       }
       expect((await rules()).find((r) => r.id === held)).toMatchObject({ threshold: 0.2, enabled: true });
       expect(h.sent).toEqual([]);
       // none of it counted: the cap of one still has its one, for a watch rule
       const watch = await created(await h.call("/monitors", json({ ...RULE, strike: 9000 })));
-      expect((await call("edit_rule", { id: watch, threshold: 0.3 })).isError).toBe(false);
+      expect((await call("edit_monitor", { id: watch, threshold: 0.3 })).isError).toBe(false);
     });
 
     it("refuses a rule whose scope is set though no link is listed, as a holding's", async () => {
       const { delta } = await setUp();
       h.db.prepare("update monitors set scope = 'leg' where id = ?").run(delta);
-      expect(await call("edit_rule", { id: delta, threshold: 0.3 })).toMatchObject({
+      expect(await call("edit_monitor", { id: delta, threshold: 0.3 })).toMatchObject({
         isError: true,
-        text: `the rule "${delta}" watches a holding: a holding's rules are changed on the page, and edit_rule changes only a watch rule`,
+        text: `the rule "${delta}" watches a holding: a holding's rules are changed on the page, and edit_monitor changes only a watch rule`,
       });
       expect(h.sent).toEqual([]);
     });
 
     it("lets a rule muted by hand be muted again, which changes nothing", async () => {
       const { delta } = await setUp();
-      await call("edit_rule", { id: delta, enabled: false });
-      const again = await call("edit_rule", { id: delta, enabled: false });
+      await call("edit_monitor", { id: delta, enabled: false });
+      const again = await call("edit_monitor", { id: delta, enabled: false });
       expect(again.isError, again.text).toBe(false);
       expect(again.data).toMatchObject({ enabled: false, disabled_reason: "manual" });
     });
 
     it("lets a rule already on be sent enabled true, which changes nothing", async () => {
       await setUp();
-      const answer = await call("edit_rule", { id: "1218-6800", enabled: true });
+      const answer = await call("edit_monitor", { id: "1218-6800", enabled: true });
       expect(answer.isError, answer.text).toBe(false);
       expect(h.sent).toEqual(["🤖 agent: 1218-6800 |value| ≥ 4.51, unchanged"]);
     });
 
     it("refuses field, and an edit of nothing, before writing anything", async () => {
       await setUp({ mcpWritesPer10Min: 1 });
-      expect(await call("edit_rule", { id: "1218-6800", field: "option_delta" })).toMatchObject({
+      expect(await call("edit_monitor", { id: "1218-6800", field: "option_delta" })).toMatchObject({
         isError: true,
-        text: 'unexpected argument "field": edit_rule takes only "id", "threshold", "direction", "compare", "name", "enabled"',
+        text: 'unexpected argument "field": edit_monitor takes only "id", "threshold", "direction", "compare", "name", "enabled"',
       });
-      expect(await call("edit_rule", { id: "1218-6800" })).toMatchObject({
-        isError: true, text: "edit_rule needs at least one change: threshold, direction, compare, name or enabled",
+      expect(await call("edit_monitor", { id: "1218-6800" })).toMatchObject({
+        isError: true, text: "edit_monitor needs at least one change: threshold, direction, compare, name or enabled",
       });
-      expect(await call("edit_rule", { id: "1218-6800", enabled: "no" })).toMatchObject({
+      expect(await call("edit_monitor", { id: "1218-6800", enabled: "no" })).toMatchObject({
         isError: true, text: '"enabled" must be true or false',
       });
       expect(h.sent).toEqual([]);
-      expect((await call("edit_rule", { id: "1218-6800", threshold: 5 })).isError).toBe(false);
+      expect((await call("edit_monitor", { id: "1218-6800", threshold: 5 })).isError).toBe(false);
     });
 
     it("names the rules a name fits and what it tried when none, as monitor_history does, writing nothing", async () => {
       await setUp();
       await created(await h.call("/monitors", json({ ...RULE, option_type: "PUT", strike: 7100, field: "mid_price", threshold: 3 })));
-      const several = await call("edit_rule", { id: "20261218 P7100", threshold: 1 });
+      const several = await call("edit_monitor", { id: "20261218 P7100", threshold: 1 });
       expect(several.isError).toBe(true);
       expect(several.text).toBe((await call("monitor_history", { id: "20261218 P7100" })).text);
-      const none = await call("edit_rule", { id: "nope", threshold: 1 });
+      const none = await call("edit_monitor", { id: "nope", threshold: 1 });
       expect(none.text).toBe((await call("monitor_history", { id: "nope" })).text);
       expect(h.sent).toEqual([]);
     });
 
     it("carries the route's refusal in its own words, and counts it", async () => {
       const { delta } = await setUp({ mcpWritesPer10Min: 1 });
-      const refused = await call("edit_rule", { id: delta, name: "renamed" });
+      const refused = await call("edit_monitor", { id: delta, name: "renamed" });
       expect(refused).toMatchObject({
         isError: true,
         text: `PATCH /monitors/${delta} answered 422: only combo monitors can be renamed; a single-leg code is derived from its contract`,
       });
-      expect((await call("edit_rule", { id: delta, threshold: 0.3 })).text).toMatch(/^agent writes are capped at 1/);
+      expect((await call("edit_monitor", { id: delta, threshold: 0.3 })).text).toMatch(/^agent writes are capped at 1/);
     });
   });
 
@@ -1139,33 +1139,33 @@ describe("an agent's writes: add_rule and edit_rule, behind MCP_WRITES (#456, AD
     it("logs one line for every write attempted, the door's refusals included, and none for a read", async () => {
       writing();
       const said = await logged(async () => {
-        await call("add_rule", PUT_SPREAD);
-        await call("add_rule", { ...PUT_SPREAD, name: undefined });
-        await call("watchlist");
-        await call("edit_rule", { id: "1218-7100", threshold: 4 });
+        await call("add_monitor", PUT_SPREAD);
+        await call("add_monitor", { ...PUT_SPREAD, name: undefined });
+        await call("quotes");
+        await call("edit_monitor", { id: "1218-7100", threshold: 4 });
       });
       const mcp = said.filter((line) => line.startsWith("mcp "));
       expect(mcp).toHaveLength(3);
-      expect(mcp[0]).toMatch(/^mcp add_rule \{.*"name":"1218-7100".*\}: POST \/monitors answered 201: rule [0-9a-f]{32}, notice sent$/);
-      expect(mcp[1]).toMatch(/^mcp add_rule \{.*\}: refused by the door: a rule on 2 legs is a combo/);
-      expect(mcp[2]).toMatch(/^mcp edit_rule \{"id":"1218-7100","threshold":4\}: PATCH \/monitors\/[0-9a-f]{32} answered 200: rule [0-9a-f]{32}, notice sent$/);
+      expect(mcp[0]).toMatch(/^mcp add_monitor \{.*"name":"1218-7100".*\}: POST \/monitors answered 201: rule [0-9a-f]{32}, notice sent$/);
+      expect(mcp[1]).toMatch(/^mcp add_monitor \{.*\}: refused by the door: a rule on 2 legs is a combo/);
+      expect(mcp[2]).toMatch(/^mcp edit_monitor \{"id":"1218-7100","threshold":4\}: PATCH \/monitors\/[0-9a-f]{32} answered 200: rule [0-9a-f]{32}, notice sent$/);
     });
 
     it("logs a write refused while writes are off", async () => {
       start();
-      const said = await logged(() => call("edit_rule", { id: "x", threshold: 1 }));
-      expect(said).toEqual([`mcp edit_rule {"id":"x","threshold":1}: refused by the door: ${WRITES_OFF}`]);
+      const said = await logged(() => call("edit_monitor", { id: "x", threshold: 1 }));
+      expect(said).toEqual([`mcp edit_monitor {"id":"x","threshold":1}: refused by the door: ${WRITES_OFF}`]);
     });
 
     it("lets a write stand with Telegram not configured, and logs that no notice was sent", async () => {
       writing({ telegramBotToken: "", telegramChatId: "" });
       const said = await logged(async () => {
-        expect((await call("add_rule", PUT_SPREAD)).isError).toBe(false);
+        expect((await call("add_monitor", PUT_SPREAD)).isError).toBe(false);
       });
       expect(await rules()).toHaveLength(1);
       expect(h.sent).toEqual([]);
       expect(said).toContain("telegram not configured; alarm suppressed: 🤖 agent added 1218-7100 |value| ≥ 3.00");
-      expect(said.find((line) => line.startsWith("mcp add_rule"))).toMatch(/, no notice: Telegram is not configured$/);
+      expect(said.find((line) => line.startsWith("mcp add_monitor"))).toMatch(/, no notice: Telegram is not configured$/);
     });
 
     it("lets a write stand when Telegram refuses the notice, and logs that it was not sent", async () => {
@@ -1175,11 +1175,11 @@ describe("an agent's writes: add_rule and edit_rule, behind MCP_WRITES (#456, AD
         send: () => { throw new Error("telegram is down"); },
       });
       const said = await logged(async () => {
-        expect((await call("add_rule", PUT_SPREAD)).isError).toBe(false);
+        expect((await call("add_monitor", PUT_SPREAD)).isError).toBe(false);
       });
       expect(await rules()).toHaveLength(1);
       expect(said.some((line) => line.startsWith("telegram send failed:"))).toBe(true);
-      expect(said.find((line) => line.startsWith("mcp add_rule"))).toMatch(/, its notice not sent$/);
+      expect(said.find((line) => line.startsWith("mcp add_monitor"))).toMatch(/, its notice not sent$/);
     });
   });
   // --- the second tier: writes to the book (#458, ADR 0029) ------------------------------------
@@ -1209,7 +1209,7 @@ describe("an agent's writes: add_rule and edit_rule, behind MCP_WRITES (#456, AD
         writing({ mcpWritesPer10Min: 1 });
         await closedCondor();
         const { tools } = await result(await rpc("tools/list"));
-        expect(tools.map((t: { name: string }) => t.name)).toEqual([...READS, "add_rule", "edit_rule"]);
+        expect(tools.map((t: { name: string }) => t.name)).toEqual([...READS, "add_monitor", "edit_monitor"]);
         const before = await holdings();
         for (const [name, args] of [["record_holding", PUT_HOLDING], ["correct_close", { id: "1016_IC", exit: 0.35 }],
           ["correct_quantity", { id: "1016_IC", contracts: 2 }]] as const) {
@@ -1220,7 +1220,7 @@ describe("an agent's writes: add_rule and edit_rule, behind MCP_WRITES (#456, AD
         expect(await holdings()).toEqual(before);
         expect(h.sent).toEqual([]);
         // nothing counted: the cap of one still has its one
-        expect((await call("add_rule", PUT_SPREAD)).isError).toBe(false);
+        expect((await call("add_monitor", PUT_SPREAD)).isError).toBe(false);
       });
 
       it("on while MCP_WRITES is off, is off: no write is listed, the instructions say writes are off, and the log says why once", async () => {
@@ -1246,7 +1246,7 @@ describe("an agent's writes: add_rule and edit_rule, behind MCP_WRITES (#456, AD
         const said = await logged(async () => { booking(); });
         expect(said.filter((line) => line.includes("MCP_WRITES_POSITIONS"))).toEqual([]);
         const { tools } = await result(await rpc("tools/list"));
-        expect(tools.map((t: { name: string }) => t.name)).toEqual([...READS, "add_rule", "edit_rule", "record_holding", "correct_close", "correct_quantity"]);
+        expect(tools.map((t: { name: string }) => t.name)).toEqual([...READS, "add_monitor", "edit_monitor", "record_holding", "correct_close", "correct_quantity"]);
         const annotations = Object.fromEntries(tools.map((t: { name: string; annotations: unknown }) => [t.name, t.annotations]));
         expect(annotations.record_holding).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false });
         expect(annotations.correct_close).toEqual({ readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false });
@@ -1293,7 +1293,7 @@ describe("an agent's writes: add_rule and edit_rule, behind MCP_WRITES (#456, AD
         expect(h.sent).toEqual(["🤖 agent recorded oct-puts 20261218 −P7100 +2P7075 ×1 @ −0.50, opened 20261002"]);
       });
 
-      it("names the watch rule the new holding took over, which edit_rule then refuses as the holding's", async () => {
+      it("names the watch rule the new holding took over, which edit_monitor then refuses as the holding's", async () => {
         booking();
         const rule = await created(await h.call("/monitors", json({
           name: "1218-7100", strike_date: EXPIRY, field: "mid_price", threshold: 4.51,
@@ -1308,7 +1308,7 @@ describe("an agent's writes: add_rule and edit_rule, behind MCP_WRITES (#456, AD
         expect(h.sent).toEqual([
           "🤖 agent recorded oct-puts 20261218 −P7100 +P7075 ×2 @ 1.25, opened 20261002, taking over 1218-7100 |value| ≥ 4.51",
         ]);
-        expect(await call("edit_rule", { id: rule, threshold: 5 })).toMatchObject({ isError: true });
+        expect(await call("edit_monitor", { id: rule, threshold: 5 })).toMatchObject({ isError: true });
       });
 
       it("refuses a missing or empty entry, contracts or opened_at, and a wrong shape, asking nothing and counting nothing", async () => {
@@ -1406,7 +1406,7 @@ describe("an agent's writes: add_rule and edit_rule, behind MCP_WRITES (#456, AD
         });
         expect((await holdings())[0]).toMatchObject({ closed_on: null, exit: null });
         expect(h.sent).toEqual([]);
-        expect(await call("add_rule", PUT_SPREAD)).toMatchObject({ isError: true, text: expect.stringMatching(/^agent writes are capped at 1/) });
+        expect(await call("add_monitor", PUT_SPREAD)).toMatchObject({ isError: true, text: expect.stringMatching(/^agent writes are capped at 1/) });
       });
 
       it("refuses any other field, no change, an unknown holding and a wrong type before writing, counting nothing", async () => {
@@ -1512,7 +1512,7 @@ describe("an agent's writes: add_rule and edit_rule, behind MCP_WRITES (#456, AD
         expect((await holdings())[0]).toMatchObject({ contracts: 1 });
         expect(h.sent).toEqual([]);
         // nothing counted: the cap of one still has its one
-        expect((await call("add_rule", PUT_SPREAD)).isError).toBe(false);
+        expect((await call("add_monitor", PUT_SPREAD)).isError).toBe(false);
       });
 
       it("refuses any other field, no change, an unknown holding and a wrong type before writing, counting nothing", async () => {
@@ -1611,7 +1611,7 @@ describe("an agent's writes: add_rule and edit_rule, behind MCP_WRITES (#456, AD
             "legs[0].strike must be a number"],
           ["record_holding", JSON.stringify({ ...PUT_HOLDING, legs: [] }).replace('"legs":[]', `"legs":[{"side":"short","option_type":"PUT","strike":7100,"qty":${HUGE}}]`),
             "legs[0].qty must be a number"],
-          ["add_rule", JSON.stringify(PUT_SPREAD).replace('"threshold":3', `"threshold":${HUGE}`), '"threshold" must be a number'],
+          ["add_monitor", JSON.stringify(PUT_SPREAD).replace('"threshold":3', `"threshold":${HUGE}`), '"threshold" must be a number'],
           ["correct_close", `{"id":"x","exit":${HUGE}}`, '"exit" must be a number'],
           ["correct_quantity", `{"id":"x","contracts":${HUGE}}`, '"contracts" must be a number'],
           ["correct_quantity", `{"id":"x","legs":[{"side":"short","option_type":"CALL","strike":8050,"qty":${HUGE}}]}`, "legs[0].qty must be a number"],
@@ -1666,10 +1666,10 @@ describe("an agent's writes: add_rule and edit_rule, behind MCP_WRITES (#456, AD
     });
 
     describe("the cap, shared", () => {
-      it("counts rule and book writes together: 6 add_rule and 4 record_holding, then the 11th of either is refused with the wait", async () => {
+      it("counts rule and book writes together: 6 add_monitor and 4 record_holding, then the 11th of either is refused with the wait", async () => {
         booking();
         for (let i = 0; i < 6; i++) {
-          const added = await call("add_rule", { ...PUT_SPREAD, name: `r-${i}` });
+          const added = await call("add_monitor", { ...PUT_SPREAD, name: `r-${i}` });
           expect(added.isError, added.text).toBe(false);
           h.now = new Date(h.now.getTime() + 1000);
         }
@@ -1680,7 +1680,7 @@ describe("an agent's writes: add_rule and edit_rule, behind MCP_WRITES (#456, AD
         }
         const capped = "agent writes are capped at 10 in ten minutes: the next is allowed in 590s";
         expect(await call("record_holding", { ...PUT_HOLDING, name: "h-4" })).toMatchObject({ isError: true, text: capped });
-        expect(await call("add_rule", { ...PUT_SPREAD, name: "r-6" })).toMatchObject({ isError: true, text: capped });
+        expect(await call("add_monitor", { ...PUT_SPREAD, name: "r-6" })).toMatchObject({ isError: true, text: capped });
         expect(await holdings()).toHaveLength(4);
       });
     });

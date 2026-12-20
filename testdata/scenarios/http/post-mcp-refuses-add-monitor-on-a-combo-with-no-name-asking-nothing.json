@@ -1,5 +1,5 @@
 {
-  "name": "POST /mcp refuses add_rule with a quantity, asking nothing",
+  "name": "POST /mcp refuses add_monitor on a combo with no name, asking nothing",
   "world": {
     "clock": "2026-11-09T15:00:00.000Z",
     "settings": {
@@ -101,10 +101,9 @@
       "id": 1,
       "method": "tools/call",
       "params": {
-        "name": "add_rule",
+        "name": "add_monitor",
         "arguments": {
           "expiry": "20261218",
-          "name": "1218-6400",
           "threshold": 2.25,
           "legs": [
             {
@@ -115,8 +114,7 @@
             {
               "side": "long",
               "option_type": "PUT",
-              "strike": 6350,
-              "qty": 2
+              "strike": 6350
             }
           ]
         }
@@ -133,7 +131,7 @@
           "content": [
             {
               "type": "text",
-              "text": "legs[1].qty is 2: a rule here watches one of each contract — a rule on a structure with quantities is made on the page"
+              "text": "a rule on 2 legs is a combo, and a combo needs a \"name\": it becomes the rule's code (\"1218-6750\")"
             }
           ],
           "isError": true

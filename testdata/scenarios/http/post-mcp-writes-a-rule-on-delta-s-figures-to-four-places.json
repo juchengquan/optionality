@@ -82,7 +82,7 @@
       "id": 1,
       "method": "tools/call",
       "params": {
-        "name": "watchlist"
+        "name": "quotes"
       }
     }
   },

@@ -24,7 +24,7 @@ read gets that read, with the time it was made; a read still in flight is joined
 Keyed by the path alone — those three take no arguments — so no argument can bust it. The page and the
 sweep never pass through here.
 
-**`price_spreads` is live and NOT cached here** (ADR 0027, `"cached_by": "route"`): its route,
+**`spread_quote` is live and NOT cached here** (ADR 0027, `"cached_by": "route"`): its route,
 `GET /spreads/quote`, shares its batch for 5 seconds and caps its calls whoever asks, so a second window
 in front of it would only serve a batch up to ten seconds old. Its arguments are the one structured input
 a tool takes: `_QUERIES` writes them as the route's query, checking only what it must to write it, and
@@ -318,7 +318,7 @@ def _encode_uri_component(text: str) -> str:
     return quote(text, safe="!*'()")
 
 
-def _price_spreads_query(given: dict[str, Any]) -> str:
+def _spread_quote_query(given: dict[str, Any]) -> str:
     structures = given.get("structures")
     if not isinstance(structures, list):
         raise _Fault('"structures" must be a list of structures')
@@ -328,8 +328,8 @@ def _price_spreads_query(given: dict[str, Any]) -> str:
 
 
 #: The query a tool's structured arguments become, by tool: its path is the table's, and this is what
-#: follows the `?`. Only `price_spreads` has one (ADR 0027).
-_QUERIES: dict[str, Callable[[dict[str, Any]], str]] = {"price_spreads": _price_spreads_query}
+#: follows the `?`. Only `spread_quote` has one (ADR 0027).
+_QUERIES: dict[str, Callable[[dict[str, Any]], str]] = {"spread_quote": _spread_quote_query}
 
 
 def _utf16(text: str) -> str:
@@ -408,7 +408,7 @@ def _rules_tried(given: str) -> str:
 
 
 _LOOKUPS: dict[str, _Lookup] = {
-    "holding_history": _Lookup(
+    "position_history": _Lookup(
         list="/positions",
         noun="holding",
         named=_holdings_named,
@@ -422,7 +422,7 @@ _LOOKUPS: dict[str, _Lookup] = {
         named=_rules_named,
         label=_rule_label,
         tried=_rules_tried,
-        lister="watchlist",
+        lister="quotes",
     ),
 }
 
@@ -441,7 +441,7 @@ def _detail_of(body: str) -> str:
 async def resolve_row(read: Read, lookup: _Lookup, given: str, authorization: str | None) -> "Row | ToolResult":
     """The one row `given` names, read through `read` from `lookup.list` — its id held to `_AN_ID`, so it can
     be put in a path — or the tool error saying why there is not one. A history tool takes its id;
-    `edit_rule` (ADR 0028) takes the row too, for the rule before the write and why it is off."""
+    `edit_monitor` (ADR 0028) takes the row too, for the rule before the write and why it is off."""
     status, body = await read(lookup.list, authorization)
     if status != 200:
         return _failed(f"GET {lookup.list} answered {status}: {_detail_of(body)}")

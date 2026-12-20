@@ -431,7 +431,7 @@ const tool = (name: string, args?: Record<string, unknown>) =>
 
 /** An agent's writes switched on (#456, ADR 0028). */
 const WRITING = { MCP_WRITES: "1" };
-/** The condor's put spread, as `add_rule` takes it: the structure `price_spreads` takes, and a name. */
+/** The condor's put spread, as `add_monitor` takes it: the structure `spread_quote` takes, and a name. */
 const PUT_SPREAD_RULE = {
   expiry: "20261218", name: "1218-6400", threshold: 2.25,
   legs: [{ side: "short", option_type: "PUT", strike: 6400 }, { side: "long", option_type: "PUT", strike: 6350 }],
@@ -2940,15 +2940,15 @@ export const HTTP: readonly HttpInput[] = [
     request: request("POST", "/mcp", tool("holdings")),
   },
   {
-    name: "POST /mcp reads the watchlist as GET /quotes serves it",
+    name: "POST /mcp reads quotes as GET /quotes serves it",
     world: world({ tables: held, provider: { quotes: BOOK } }),
-    request: request("POST", "/mcp", tool("watchlist")),
+    request: request("POST", "/mcp", tool("quotes")),
   },
   {
     // a Provider that is down is a tool error in the service's own words, not a protocol error
-    name: "POST /mcp says the watchlist cannot be read while the Provider is down",
+    name: "POST /mcp says quotes cannot be read while the Provider is down",
     world: world({ tables: held, provider: { down: DOWN } }),
-    request: request("POST", "/mcp", tool("watchlist")),
+    request: request("POST", "/mcp", tool("quotes")),
   },
   {
     // closed trades are the recorded positions with a close day: asking no Provider
@@ -2973,13 +2973,13 @@ export const HTTP: readonly HttpInput[] = [
       },
       provider: { down: DOWN },
     }),
-    request: request("POST", "/mcp", tool("holding_history", { id: "pos-1" })),
+    request: request("POST", "/mcp", tool("position_history", { id: "pos-1" })),
   },
   {
     // looked up as an id and as a name: neither, said in words, with the tool that lists them
     name: "POST /mcp says a holding that does not exist is not found",
     world: world({ tables: held }),
-    request: request("POST", "/mcp", tool("holding_history", { id: "pos-9" })),
+    request: request("POST", "/mcp", tool("position_history", { id: "pos-9" })),
   },
   {
     // the history tools take a NAME as well as an id (decided 2026-11-18): one call, not a 404, a
@@ -2992,7 +2992,7 @@ export const HTTP: readonly HttpInput[] = [
       },
       provider: { down: DOWN },
     }),
-    request: request("POST", "/mcp", tool("holding_history", { id: " dec-condor " })),
+    request: request("POST", "/mcp", tool("position_history", { id: " dec-condor " })),
   },
   {
     // a closed trade keeps its name, and /positions lists it: found as an open one is
@@ -3007,13 +3007,13 @@ export const HTTP: readonly HttpInput[] = [
       },
       provider: { down: DOWN },
     }),
-    request: request("POST", "/mcp", tool("holding_history", { id: "nov-condor" })),
+    request: request("POST", "/mcp", tool("position_history", { id: "nov-condor" })),
   },
   {
     // control characters and more than 64 characters are refused before the API is asked anything
     name: "POST /mcp refuses an id that is not an id, asking nothing",
     world: world({ tables: held, provider: { quotes: BOOK } }),
-    request: request("POST", "/mcp", tool("holding_history", { id: "dec-condor\n" })),
+    request: request("POST", "/mcp", tool("position_history", { id: "dec-condor\n" })),
   },
   {
     // a name is looked up in the list, never put in a path: one like a path is simply not found
@@ -3024,7 +3024,7 @@ export const HTTP: readonly HttpInput[] = [
   {
     name: "POST /mcp refuses an argument a tool does not take",
     world: world({ tables: held, provider: { quotes: BOOK } }),
-    request: request("POST", "/mcp", tool("watchlist", { fresh: true })),
+    request: request("POST", "/mcp", tool("quotes", { fresh: true })),
   },
   {
     name: "POST /mcp reads a rule's history",
@@ -3235,7 +3235,7 @@ export const HTTP: readonly HttpInput[] = [
     // the MCP door writes the structures as the route's query and GETs it (ADR 0027)
     name: "POST /mcp prices any structure through GET /spreads/quote",
     world: world({ provider: { quotes: PREMIUM_BOOK } }),
-    request: request("POST", "/mcp", tool("price_spreads", {
+    request: request("POST", "/mcp", tool("spread_quote", {
       structures: [
         { expiry: "20261218", legs: [{ side: "short", option_type: "CALL", strike: 7300 }, { side: "long", option_type: "CALL", strike: 7350 }] },
         {
@@ -3248,14 +3248,14 @@ export const HTTP: readonly HttpInput[] = [
   {
     name: "POST /mcp carries the route's refusal of a structure as a tool error",
     world: world({ provider: { quotes: BOOK } }),
-    request: request("POST", "/mcp", tool("price_spreads", {
+    request: request("POST", "/mcp", tool("spread_quote", {
       structures: [{ expiry: "20261106", legs: [{ side: "short", option_type: "PUT", strike: 6400 }] }],
     })),
   },
   {
     name: "POST /mcp refuses a structure it cannot write as a query, asking nothing",
     world: world({ provider: { quotes: BOOK } }),
-    request: request("POST", "/mcp", tool("price_spreads", {
+    request: request("POST", "/mcp", tool("spread_quote", {
       structures: [{ expiry: "20261218", legs: [{ side: "sold", option_type: "PUT", strike: 6400 }] }],
     })),
   },
@@ -3263,7 +3263,7 @@ export const HTTP: readonly HttpInput[] = [
     name: "POST /mcp says how long to wait when spread quotes are capped",
     world: world({ settings: { SPREAD_QUOTE_CALLS_PER_30S: "1" }, provider: { quotes: BOOK } }),
     earlier: [{ at: at(-12), request: request("GET", `/spreads/quote?spread=${QUOTE_PUTS}`) }],
-    request: request("POST", "/mcp", tool("price_spreads", {
+    request: request("POST", "/mcp", tool("spread_quote", {
       structures: [{ expiry: "20261218", legs: [{ side: "short", option_type: "CALL", strike: 7300 }] }],
     })),
   },
@@ -3273,7 +3273,7 @@ export const HTTP: readonly HttpInput[] = [
     // is written -4.1, and the gamma, at six places, survives as -0.00004 rather than reading 0
     name: "POST /mcp writes a spread's figures rounded, its gamma to six places",
     world: world({ provider: { quotes: NOISY_PUTS } }),
-    request: request("POST", "/mcp", tool("price_spreads", {
+    request: request("POST", "/mcp", tool("spread_quote", {
       structures: [{
         expiry: "20261218",
         legs: [{ side: "short", option_type: "PUT", strike: 6800 }, { side: "long", option_type: "PUT", strike: 6750 }],
@@ -3287,7 +3287,7 @@ export const HTTP: readonly HttpInput[] = [
       tables: { monitors: [monitor({ id: "mon-1", threshold: 0.31234 })] },
       provider: { quotes: { [C7300]: quote("SPXW 261218 7300C", 2.75, 0.123456789) } },
     }),
-    request: request("POST", "/mcp", tool("watchlist")),
+    request: request("POST", "/mcp", tool("quotes")),
   },
   {
     // the watchlist's quote is moomoo's whole record (review of #455): every RECORD_FIELDS key, each
@@ -3298,7 +3298,7 @@ export const HTTP: readonly HttpInput[] = [
       tables: { monitors: [monitor({ id: "mon-1", field: "option_rho", threshold: 0.31234 })] },
       provider: { quotes: { [C7300]: FULL_RECORD } },
     }),
-    request: request("POST", "/mcp", tool("watchlist")),
+    request: request("POST", "/mcp", tool("quotes")),
   },
   {
     // a rule on a combo's price: its figure, threshold and distance to two places, by its field;
@@ -3308,10 +3308,10 @@ export const HTTP: readonly HttpInput[] = [
       tables: { monitors: [combo({ id: "mon-2", threshold: 4.125 })] },
       provider: { quotes: { [C7300]: quote("SPXW 261218 7300C", 2.7, 0.21), [C7350]: quote("SPXW 261218 7350C", 1.6, 0.15) } },
     }),
-    request: request("POST", "/mcp", tool("watchlist")),
+    request: request("POST", "/mcp", tool("quotes")),
   },
   // --- an agent's writes over MCP (#456, ADR 0028) -------------------------------------------
-  // add_rule and edit_rule, behind MCP_WRITES: off by default, not listed and refused; on, each a
+  // add_monitor and edit_monitor, behind MCP_WRITES: off by default, not listed and refused; on, each a
   // write of the route the dashboard writes through, said to the owner's phone in one line
   {
     name: "POST /mcp lists the two writes after the reads while writes are on",
@@ -3324,26 +3324,26 @@ export const HTTP: readonly HttpInput[] = [
     request: request("POST", "/mcp", rpc("initialize", { protocolVersion: "2025-11-25" })),
   },
   {
-    name: "POST /mcp refuses add_rule while writes are off, asking nothing",
+    name: "POST /mcp refuses add_monitor while writes are off, asking nothing",
     world: world({ provider: { quotes: BOOK } }),
-    request: request("POST", "/mcp", tool("add_rule", PUT_SPREAD_RULE)),
+    request: request("POST", "/mcp", tool("add_monitor", PUT_SPREAD_RULE)),
   },
   {
-    name: "POST /mcp refuses edit_rule while writes are off, reading nothing",
+    name: "POST /mcp refuses edit_monitor while writes are off, reading nothing",
     world: world({ tables: { monitors: [combo({ id: "mon-2", code: "1218-6800" })] } }),
-    request: request("POST", "/mcp", tool("edit_rule", { id: "1218-6800", threshold: 4.8 })),
+    request: request("POST", "/mcp", tool("edit_monitor", { id: "1218-6800", threshold: 4.8 })),
   },
   {
     // the route's own probe of both legs, its row, and one line on the owner's phone
     name: "POST /mcp adds a rule on a put spread, and tells the owner",
     world: world({ settings: WRITING, provider: { quotes: BOOK } }),
-    request: request("POST", "/mcp", tool("add_rule", PUT_SPREAD_RULE)),
+    request: request("POST", "/mcp", tool("add_monitor", PUT_SPREAD_RULE)),
   },
   {
     // the route links a rule on a held contract to its holding; the notice names it (review of #457)
     name: "POST /mcp adds a rule on a held contract, and names the holding to the owner",
     world: world({ settings: WRITING, provider: { quotes: BOOK }, tables: { positions: [position({ id: "pos-1" })] } }),
-    request: request("POST", "/mcp", tool("add_rule", {
+    request: request("POST", "/mcp", tool("add_monitor", {
       expiry: "20261218", threshold: 0.2, legs: [{ side: "short", option_type: "PUT", strike: 6400 }],
     })),
   },
@@ -3351,26 +3351,26 @@ export const HTTP: readonly HttpInput[] = [
     // one leg is a rule on that contract: its side means nothing, and the route's defaults apply
     name: "POST /mcp adds a rule on one contract with the route's defaults",
     world: world({ settings: WRITING, provider: { quotes: BOOK } }),
-    request: request("POST", "/mcp", tool("add_rule", {
+    request: request("POST", "/mcp", tool("add_monitor", {
       expiry: "2026-12-18", threshold: 0.25, legs: [{ side: "short", option_type: "CALL", strike: 7300, qty: 1 }],
     })),
   },
   {
-    name: "POST /mcp refuses add_rule with a quantity, asking nothing",
+    name: "POST /mcp refuses add_monitor with a quantity, asking nothing",
     world: world({ settings: WRITING, provider: { quotes: BOOK } }),
-    request: request("POST", "/mcp", tool("add_rule", {
+    request: request("POST", "/mcp", tool("add_monitor", {
       ...PUT_SPREAD_RULE, legs: [PUT_SPREAD_RULE.legs[0], { ...PUT_SPREAD_RULE.legs[1], qty: 2 }],
     })),
   },
   {
-    name: "POST /mcp refuses add_rule on a combo with no name, asking nothing",
+    name: "POST /mcp refuses add_monitor on a combo with no name, asking nothing",
     world: world({ settings: WRITING, provider: { quotes: BOOK } }),
-    request: request("POST", "/mcp", tool("add_rule", { expiry: "20261218", threshold: 2.25, legs: PUT_SPREAD_RULE.legs })),
+    request: request("POST", "/mcp", tool("add_monitor", { expiry: "20261218", threshold: 2.25, legs: PUT_SPREAD_RULE.legs })),
   },
   {
     name: "POST /mcp carries the route's refusal of a contract the Provider does not know",
     world: world({ settings: WRITING, provider: { quotes: BOOK, unknown: [P6350] } }),
-    request: request("POST", "/mcp", tool("add_rule", PUT_SPREAD_RULE)),
+    request: request("POST", "/mcp", tool("add_monitor", PUT_SPREAD_RULE)),
   },
   {
     // ten writes reached the route in the last ten minutes — each refused there, which writes no
@@ -3379,26 +3379,26 @@ export const HTTP: readonly HttpInput[] = [
     name: "POST /mcp refuses the eleventh write in ten minutes, the route's refusals counted",
     world: world({ settings: WRITING, provider: { quotes: BOOK, unknown: [P6350] } }),
     earlier: Array.from({ length: 10 }, (_, i) => ({
-      at: at(-500 + 10 * i), request: request("POST", "/mcp", tool("add_rule", PUT_SPREAD_RULE)),
+      at: at(-500 + 10 * i), request: request("POST", "/mcp", tool("add_monitor", PUT_SPREAD_RULE)),
     })),
-    request: request("POST", "/mcp", tool("add_rule", { ...PUT_SPREAD_RULE, legs: [PUT_SPREAD_RULE.legs[0]], name: undefined })),
+    request: request("POST", "/mcp", tool("add_monitor", { ...PUT_SPREAD_RULE, legs: [PUT_SPREAD_RULE.legs[0]], name: undefined })),
   },
   {
     name: "POST /mcp edits a rule's threshold by its combo name, and tells the owner",
     world: world({ settings: WRITING, tables: { monitors: [combo({ id: "mon-2", code: "1218-6800", threshold: 4.5 })] } }),
-    request: request("POST", "/mcp", tool("edit_rule", { id: "1218-6800", threshold: 4.8 })),
+    request: request("POST", "/mcp", tool("edit_monitor", { id: "1218-6800", threshold: 4.8 })),
   },
   {
     name: "POST /mcp mutes a rule as the owner would by hand",
     world: world({ settings: WRITING, tables: { monitors: [monitor({ id: "mon-1" })] } }),
-    request: request("POST", "/mcp", tool("edit_rule", { id: "20261218 C7300", enabled: false })),
+    request: request("POST", "/mcp", tool("edit_monitor", { id: "20261218 C7300", enabled: false })),
   },
   {
     name: "POST /mcp unmutes a rule muted by hand",
     world: world({
       settings: WRITING, tables: { monitors: [monitor({ id: "mon-1", enabled: 0, disabled_reason: "manual" })] },
     }),
-    request: request("POST", "/mcp", tool("edit_rule", { id: "mon-1", enabled: true })),
+    request: request("POST", "/mcp", tool("edit_monitor", { id: "mon-1", enabled: true })),
   },
   {
     // only the owner unmutes what the service switched off: refused with the reason, nothing written
@@ -3406,7 +3406,7 @@ export const HTTP: readonly HttpInput[] = [
     world: world({
       settings: WRITING, tables: { monitors: [monitor({ id: "mon-1", enabled: 0, disabled_reason: "no-figure" })] },
     }),
-    request: request("POST", "/mcp", tool("edit_rule", { id: "mon-1", enabled: true })),
+    request: request("POST", "/mcp", tool("edit_monitor", { id: "mon-1", enabled: true })),
   },
   {
     // review of #457: muting a quarantined rule would have rewritten its reason to "manual" and let
@@ -3416,15 +3416,15 @@ export const HTTP: readonly HttpInput[] = [
     world: world({
       settings: WRITING, tables: { monitors: [monitor({ id: "mon-1", enabled: 0, disabled_reason: "no-figure" })] },
     }),
-    earlier: [{ at: at(-5), request: request("POST", "/mcp", tool("edit_rule", { id: "mon-1", enabled: false })) }],
-    request: request("POST", "/mcp", tool("edit_rule", { id: "mon-1", enabled: true })),
+    earlier: [{ at: at(-5), request: request("POST", "/mcp", tool("edit_monitor", { id: "mon-1", enabled: false })) }],
+    request: request("POST", "/mcp", tool("edit_monitor", { id: "mon-1", enabled: true })),
   },
   {
     name: "POST /mcp refuses to mute a rule the service switched off",
     world: world({
       settings: WRITING, tables: { monitors: [monitor({ id: "mon-1", enabled: 0, disabled_reason: "expired" })] },
     }),
-    request: request("POST", "/mcp", tool("edit_rule", { id: "mon-1", enabled: false })),
+    request: request("POST", "/mcp", tool("edit_monitor", { id: "mon-1", enabled: false })),
   },
   {
     // an edit that leaves enabled alone is the route's, and keeps the service's reason
@@ -3432,34 +3432,34 @@ export const HTTP: readonly HttpInput[] = [
     world: world({
       settings: WRITING, tables: { monitors: [monitor({ id: "mon-1", enabled: 0, disabled_reason: "no-figure" })] },
     }),
-    request: request("POST", "/mcp", tool("edit_rule", { id: "mon-1", threshold: 0.35 })),
+    request: request("POST", "/mcp", tool("edit_monitor", { id: "mon-1", threshold: 0.35 })),
   },
   {
     // the owner's decision on #456: an agent changes only a WATCH rule; a holding's are the page's
     name: "POST /mcp refuses to edit a holding's rule, writing nothing",
     world: world({ settings: WRITING, tables: held }),
-    request: request("POST", "/mcp", tool("edit_rule", { id: "dec-calls", threshold: 4.8 })),
+    request: request("POST", "/mcp", tool("edit_monitor", { id: "dec-calls", threshold: 4.8 })),
   },
   {
     name: "POST /mcp refuses to change the figure a rule watches",
     world: world({ settings: WRITING, tables: { monitors: [monitor({ id: "mon-1" })] } }),
-    request: request("POST", "/mcp", tool("edit_rule", { id: "mon-1", field: "mid_price" })),
+    request: request("POST", "/mcp", tool("edit_monitor", { id: "mon-1", field: "mid_price" })),
   },
   {
     name: "POST /mcp carries the route's refusal of an edit in its words",
     world: world({ settings: WRITING, tables: { monitors: [monitor({ id: "mon-1" })] } }),
-    request: request("POST", "/mcp", tool("edit_rule", { id: "mon-1", name: "renamed" })),
+    request: request("POST", "/mcp", tool("edit_monitor", { id: "mon-1", name: "renamed" })),
   },
   {
     // the write stands, and no notice is sent: the log says so
     name: "POST /mcp adds a rule with Telegram not configured, sending nothing",
     world: world({ settings: { ...WRITING, TELEGRAM_BOT_TOKEN: "" }, provider: { quotes: BOOK } }),
-    request: request("POST", "/mcp", tool("add_rule", PUT_SPREAD_RULE)),
+    request: request("POST", "/mcp", tool("add_monitor", PUT_SPREAD_RULE)),
   },
   {
     name: "POST /mcp adds a rule while Telegram refuses, the write standing",
     world: world({ settings: WRITING, telegram: "down", provider: { quotes: BOOK } }),
-    request: request("POST", "/mcp", tool("add_rule", PUT_SPREAD_RULE)),
+    request: request("POST", "/mcp", tool("add_monitor", PUT_SPREAD_RULE)),
   },
   // --- an agent's writes to the book over MCP (#458, ADR 0029) -------------------------------
   // record_holding, correct_close and correct_quantity, behind MCP_WRITES_POSITIONS beside MCP_WRITES: each a write of
@@ -3618,7 +3618,7 @@ export const HTTP: readonly HttpInput[] = [
     world: world({ settings: BOOKING, provider: { quotes: BOOK, unknown: [P6350] } }),
     earlier: [
       ...Array.from({ length: 6 }, (_, i) => ({
-        at: at(-500 + 10 * i), request: request("POST", "/mcp", tool("add_rule", { ...PUT_SPREAD_RULE, name: `r-${i}` })),
+        at: at(-500 + 10 * i), request: request("POST", "/mcp", tool("add_monitor", { ...PUT_SPREAD_RULE, name: `r-${i}` })),
       })),
       ...Array.from({ length: 4 }, (_, i) => ({
         at: at(-440 + 10 * i), request: request("POST", "/mcp", tool("record_holding", { ...PUT_SPREAD_HOLDING, name: `h-${i}` })),

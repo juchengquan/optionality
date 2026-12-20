@@ -215,7 +215,7 @@
           "content": [
             {
               "type": "text",
-              "text": "no rule is \"../quotes\": tried it as a rule's id, as its code or combo name. watchlist lists every rule's id"
+              "text": "no rule is \"../quotes\": tried it as a rule's id, as its code or combo name. quotes lists every rule's id"
             }
           ],
           "isError": true

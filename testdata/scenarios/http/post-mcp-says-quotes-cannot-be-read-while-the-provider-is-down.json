@@ -1,5 +1,5 @@
 {
-  "name": "POST /mcp says the watchlist cannot be read while the Provider is down",
+  "name": "POST /mcp says quotes cannot be read while the Provider is down",
   "world": {
     "clock": "2026-11-09T15:00:00.000Z",
     "settings": {
@@ -145,7 +145,7 @@
       "id": 1,
       "method": "tools/call",
       "params": {
-        "name": "watchlist"
+        "name": "quotes"
       }
     }
   },

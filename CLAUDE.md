@@ -446,23 +446,23 @@ through `typescript/package.json`'s `exports`. The library imports nothing from 
   ROUNDED by key, the one change the door makes (#454: prices, P&L and SPX levels to 2 decimals,
   Δ Θ ν and IV to 4, Γ to 6, by each tool's `round` in `server.json`; `byKey`, held to
   `testdata/mcp/rounding.json` in both languages; the HTTP API keeps them raw). Nine read tools
-  (`tools.ts`), each one GET: `holdings` (`/positions/values`), `watchlist` (`/quotes`),
-  `positions` (`/positions`, closed trades included), `holding_history`, `monitor_history`,
-  `monitor_closes`, `references`, `price_spreads` (`/spreads/quote`, ADR 0027: any SPX structure,
+  (`tools.ts`), each one GET: `holdings` (`/positions/values`), `quotes` (`/quotes`),
+  `positions` (`/positions`, closed trades included), `position_history`, `monitor_history`,
+  `monitor_closes`, `references`, `spread_quote` (`/spreads/quote`, ADR 0027: any SPX structure,
   its structured arguments written as the route's query by `QUERIES`, checking only the shape — every
   other refusal is the route's 422), `health` — the two histories take an id OR a name, resolved
   first through `/positions` or `/monitors` (`LOOKUPS`), and only the resolved id reaches a path
   (ADR 0026, amended 2026-11-18); an answer is `{source, read_at, data}` written with
   sorted keys and JavaScript's numbers, so both backends write the same TEXT. Three live ones
   share one read per path for `LIVE_FOR_MS` (5s) across every caller, a read in flight joined, a
-  refusal shared too — the page and the sweep never pass through it. The fourth, `price_spreads`,
+  refusal shared too — the page and the sweep never pass through it. The fourth, `spread_quote`,
   is `"cached_by": "route"`: its route already shares its batch and caps its calls, so the door
   reads it afresh rather than holding a second window. **Two WRITE tools** (`writes.ts`, ADR 0028,
   #456), OFF unless `.env` says `MCP_WRITES=1` — off, `tools/list` omits them and a call to either is
   a tool error before anything is read or counted, and `initialize`'s instructions say which:
-  `add_rule` (`POST /monitors`; `price_spreads`' structure, one leg the single-contract body and
+  `add_monitor` (`POST /monitors`; `spread_quote`' structure, one leg the single-contract body and
   several a combo's, each side its sign; the door refuses a `qty` but 1, a combo with no name and a
-  name on one contract) and `edit_rule` (`PATCH /monitors/{id}`: threshold, direction, compare,
+  name on one contract) and `edit_monitor` (`PATCH /monitors/{id}`: threshold, direction, compare,
   name, enabled — never `field`; the rule found as `monitor_history` finds it; a WATCH rule only,
   a holding's rule refused as the page's to change; and `enabled` either way refused on a rule the
   SERVICE switched off, anything but `manual`). Every write reaching the
@@ -474,12 +474,12 @@ through `typescript/package.json`'s `exports`. The library imports nothing from 
   with `"tier": "positions"` in the table, OFF unless `MCP_WRITES_POSITIONS=1` AND `MCP_WRITES=1`
   (the first alone is said once in the log at boot and treated as off; off, they are unlisted and
   refused as the rule writes are, naming the switch): `record_holding` (`POST /positions`;
-  `price_spreads`' structure, quantities included, with `entry`, `contracts` and `opened_at`
+  `spread_quote`' structure, quantities included, with `entry`, `contracts` and `opened_at`
   REQUIRED, the last no later than New York's market day by the injected clock and no more than
   `OPENED_WITHIN_DAYS` (5) before it; its notice, the domain's `agentHoldingNotice`, names the rules
   the route linked to it, read back from `GET /monitors`), `correct_close` (`PATCH
   /positions/{id}`: a closed holding's `exit` and `closed_on` and nothing else — the body is built
-  from those two keys alone; found as `holding_history` finds it; a change to nothing refused; an
+  from those two keys alone; found as `position_history` finds it; a change to nothing refused; an
   open holding is the route's own 422, counted) and `correct_quantity` (the same `PATCH`, the same
   lookup: a HELD holding's `contracts` and/or its `legs` with corrected quantities, each leg the
   same contract on the same side, the range and the structure the route's; a CLOSED holding
@@ -870,13 +870,13 @@ through `typescript/package.json`'s `exports`. The library imports nothing from 
   service does not use, and left Provider-specific the rule would have permitted an UNBOUNDED
   call to one — a loophole that change itself created. **The MCP door adds ONE call, and it is
   capped** (ADR 0027, superseding ADR 0026's "no tool prices a contract the service does not
-  already watch"): `GET /spreads/quote` — the `price_spreads` tool — prices any SPX structure an
+  already watch"): `GET /spreads/quote` — the `spread_quote` tool — prices any SPX structure an
   agent names in one bounded batch (at most 32 legs, six to a structure), shared for 5s by the same
   contracts at any entry, and at most `SPREAD_QUOTE_CALLS_PER_30S` (default 12 of moomoo's 60) such calls
   in any 30 seconds whoever asks, HTTP or MCP — over it a 429 saying when. The door's other live
   tools ARE `/quotes`, `/positions/values` and `/references`, read through the app itself
   behind a 5-second cache shared by every agent, so however many agents loop, each of those three
-  is made at most once per 5s on their behalf. An agent's `add_rule` (ADR 0028, off unless
+  is made at most once per 5s on their behalf. An agent's `add_monitor` (ADR 0028, off unless
   `MCP_WRITES`) is `POST /monitors`' own creation probe, and the book writes (ADR 0029, off unless
   `MCP_WRITES_POSITIONS` too) are the routes they share: `record_holding`'s `POST /positions`, and
   `correct_close`'s and `correct_quantity`'s `PATCH /positions/{id}`; at most `MCP_WRITES_PER_10_MIN`
