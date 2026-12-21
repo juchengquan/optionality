@@ -41,9 +41,16 @@ const drain = () => new Promise((r) => setTimeout(r, 50));
 async function panel(_arrangement: Arrangement): Promise<HTMLElement> {
   fireEvent.click(screen.getByRole("button", { name: "settings" }));
   const sheet = await screen.findByRole("dialog", { name: "Settings" });
-  // the phone shows one tab's card at a time; the References are on Service
-  fireEvent.click(within(sheet).getByRole("tab", { name: "Service" }));
+  reveal(sheet, "Service");
   return screen.findByTestId("references");
+}
+
+/** Reaches a group's controls: the desk lists the groups as tabs beside every mounted pane, the
+ *  phone lists them as rows that open one group at a time. */
+function reveal(scope: HTMLElement, name: string) {
+  const tab = within(scope).queryByRole("tab", { name });
+  if (tab) fireEvent.click(tab);
+  else fireEvent.click(within(scope).getByRole("button", { name }));
 }
 
 describe.each(arrangements)("on the %s, the strip", (arrangement) => {

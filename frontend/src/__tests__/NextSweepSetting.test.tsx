@@ -77,7 +77,7 @@ async function openSettings(): Promise<HTMLElement> {
   fireEvent.click(screen.getByRole("button", { name: "settings" }));
   const sheet = await screen.findByRole("dialog", { name: "Settings" });
   // the sweep is on Service: shown at once on the desk, a tab away on the phone
-  fireEvent.click(within(sheet).getByRole("tab", { name: "Service" }));
+  fireEvent.click(within(sheet).getByRole("button", { name: "Service" }));
   return sheet;
 }
 
@@ -96,11 +96,13 @@ describe("the service's sweep in Settings", () => {
   it("is a box of its own, apart from this page's refresh, whose note no longer speaks for it", async () => {
     await open();
     const settings = await openSettings();
-    const box = sweepBox(settings);
-    // this page's refresh is on another tab, and its note speaks for this page only
-    fireEvent.click(within(settings).getByRole("tab", { name: "This device" }));
-    const refresh = within(settings).getByRole("group", { name: "refresh every" });
-    expect(refresh.closest('[role="tabpanel"]')).not.toBe(box.closest('[role="tabpanel"]'));
+    expect(sweepBox(settings)).toBeTruthy();
+    // this page's refresh is another group, and its note speaks for this page only
+    fireEvent.click(within(settings).getByRole("button", { name: "back to Settings" }));
+    fireEvent.click(within(settings).getByRole("button", { name: "This device" }));
+    expect(within(settings).getByRole("group", { name: "refresh every" })).toBeTruthy();
+    // the sweep's own box is not here: the two are never on one screen
+    expect(within(settings).queryByLabelText("service sweeps every")).toBeNull();
     const note = within(settings).getByText(/Each poll is a live call/);
     expect(note.textContent).toMatch(/this page/i);
     expect(note.textContent, "the sweep has its own box now").not.toMatch(/sweeps every/);

@@ -460,7 +460,7 @@ describe("after review (#329)", () => {
     await run(user, "arrangement: phone");
     await screen.findByText(/Settings switches it back/);
     await user.click(screen.getByRole("button", { name: "settings" }));
-    await user.click(within(await screen.findByRole("dialog", { name: "Settings" })).getByRole("tab", { name: "Look" }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Settings" })).getByRole("button", { name: "Look" }));
     await user.click(await screen.findByLabelText("desk"));
     await waitFor(() => expect(document.querySelector(".nx")!.getAttribute("data-arrangement")).toBe("desk"));
     // back on the desk: nothing selected, no inspector reopened on the old row

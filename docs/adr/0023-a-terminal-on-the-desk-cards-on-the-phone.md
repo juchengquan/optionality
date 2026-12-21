@@ -1412,3 +1412,13 @@ track, the chosen tab lifted as a segmented row's is, each tab at least 44pt tal
 to wrap on two lines at 320px) over ONE group's rounded card; the other groups stay mounted, hidden
 and inert. `NextSettingsGroups.test.tsx` holds the tabs, their selection, the arrow keys and each
 arrangement's panels, and the iphone layout suite measures every tab and each shown card at 44pt.
+
+## Amended 2026-12-21 (once more): the phone drills in from a list
+
+The phone first got the same tabs as the desk. The owner then showed Flock's phone Settings and
+asked for that: **the phone is a list**, one rounded card of rows with a rule between them, each
+row a group's name and a chevron; a row opens that group's card under a back arrow with the
+group's name as its title, one group at a time. The desk keeps its tablist and pane. The list's
+rows are 44pt targets, the back arrow too; `NextLayout.iphone.test.tsx` measures them at 390 and
+320px and each group once opened, and `NextSettingsGroups.test.tsx` holds the list, the rows'
+names, that nothing of a group shows until one is opened, and the way back.

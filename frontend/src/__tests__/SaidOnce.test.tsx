@@ -25,6 +25,21 @@ afterEach(() => {
   for (const n of ["ui_arrangement", "ui_price_map", "ui_privacy"]) document.cookie = `${n}=;path=/;max-age=0`;
 });
 
+/** Reaches a group's controls: the desk lists the groups as tabs beside every mounted pane, the
+ *  phone lists them as rows that open one group at a time. */
+function reveal(scope: HTMLElement, name: string) {
+  const tab = within(scope).queryByRole("tab", { name });
+  if (tab) fireEvent.click(tab);
+  else fireEvent.click(within(scope).getByRole("button", { name }));
+}
+
+/** The same, for a second group in one sheet: the phone's opened group goes back to the list first. */
+function openGroup(scope: HTMLElement, name: string) {
+  const back = within(scope).queryByRole("button", { name: "back to Settings" });
+  if (back) fireEvent.click(back);
+  reveal(scope, name);
+}
+
 describe("the check sees what is said twice (each fails on a planted fault)", () => {
   it("a sentence twice in one place, across markup", () => {
     const root = document.createElement("div");
@@ -263,11 +278,13 @@ for (const arrangement of ["desk", "phone"] as const) {
       fireEvent.click(screen.getByRole("button", { name: "settings" }));
       await settle();
       const panel = screen.getAllByRole("dialog").at(-1)!;
-      fireEvent.click(within(panel).getByRole("tab", { name: "Look" }));
+      openGroup(panel, "Look");
       const privacy = within(panel).getByRole("group", { name: "money" });
       expect(within(privacy).getAllByRole("radio").map((o) => (o as HTMLInputElement).value))
         .toEqual(["shown", "hidden"]);
       expect(panel.textContent).toContain("%, Δ, DTE and figures in points per contract — cost to close, entry, the pace gap, the payoff — stay");
+      // the References' note is with the References, another group
+      openGroup(panel, "Service");
       expect(count(panel.textContent!, "permanent dash")).toBe(1);
       expect(panel.textContent).toContain("A vendor this build cannot reach is refused here too, with that reason.");
     });

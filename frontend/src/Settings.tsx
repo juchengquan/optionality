@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import type { Health, Reference } from "./shared/api";
 import { ErrorWords } from "./shared/ErrorWords";
@@ -84,12 +85,9 @@ interface SettingsProps {
  *  applied the moment it is chosen — there is no Save, so nothing chosen can be lost by closing.
  */
 export function Settings(p: SettingsProps) {
-  const [chosen, setChosen] = useState<GroupId>(GROUPS[0].id);
   return (
     <div className="nx-settings">
-      {p.phone
-        ? <PhoneGroups p={p} chosen={chosen} onChoose={setChosen} />
-        : <DeskGroups p={p} chosen={chosen} onChoose={setChosen} />}
+      {p.phone ? <PhoneGroups p={p} /> : <DeskGroups p={p} />}
       <Footer onDone={p.onClose} />
     </div>
   );
@@ -210,11 +208,11 @@ function Body({ id, p }: { id: GroupId; p: SettingsProps }) {
   );
 }
 
-/** The four groups as tabs, WAI-ARIA's tab pattern: one tab stop, the arrow keys moving along the
- *  row (wrapping at the ends) and Home and End to either end, the chosen tab naming its panel.
- *  The desk draws them down the left, the phone across the top of the sheet. */
-function TabList({ chosen, onChoose, orientation }: {
-  chosen: GroupId; onChoose: (id: GroupId) => void; orientation: "vertical" | "horizontal";
+/** The desk's four groups as tabs, WAI-ARIA's tab pattern: one tab stop, the arrow keys moving
+ *  down the list (wrapping at the ends) and Home and End to either end, the chosen tab naming its
+ *  panel. */
+function TabList({ chosen, onChoose }: {
+  chosen: GroupId; onChoose: (id: GroupId) => void;
 }) {
   const pick = (at: number) => {
     const { id } = GROUPS[((at % GROUPS.length) + GROUPS.length) % GROUPS.length]!;
@@ -222,17 +220,14 @@ function TabList({ chosen, onChoose, orientation }: {
     document.getElementById(`settings-tab-${id}`)?.focus();
   };
   return (
-    <div role="tablist" aria-label="Settings groups" aria-orientation={orientation}
-         className={orientation === "vertical" ? "nx-settings-nav" : "nx-settings-tabs"}>
+    <div role="tablist" aria-label="Settings groups" aria-orientation="vertical" className="nx-settings-nav">
       {GROUPS.map(({ id, label }, at) => (
         <button key={id} type="button" role="tab" id={`settings-tab-${id}`}
                 aria-selected={chosen === id} aria-controls={`settings-panel-${id}`}
                 tabIndex={chosen === id ? 0 : -1}
                 onClick={() => onChoose(id)}
                 onKeyDown={(e) => {
-                  const step = orientation === "vertical"
-                    ? e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0
-                    : e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+                  const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
                   if (step !== 0) { e.preventDefault(); pick(at + step); }
                   else if (e.key === "Home") { e.preventDefault(); pick(0); }
                   else if (e.key === "End") { e.preventDefault(); pick(GROUPS.length - 1); }
@@ -247,12 +242,11 @@ function TabList({ chosen, onChoose, orientation }: {
 /** The desk: the tabs down the left, the chosen one's pane at the right (Flock's Settings, as this
  *  page's own look). Every group is drawn, the others `inert` and transparent, so the pane keeps
  *  its height as one is chosen and nothing hidden can be typed into. */
-function DeskGroups({ p, chosen, onChoose }: {
-  p: SettingsProps; chosen: GroupId; onChoose: (id: GroupId) => void;
-}) {
+function DeskGroups({ p }: { p: SettingsProps }) {
+  const [chosen, setChosen] = useState<GroupId>(GROUPS[0].id);
   return (
     <div className="nx-settings-desk">
-      <TabList chosen={chosen} onChoose={onChoose} orientation="vertical" />
+      <TabList chosen={chosen} onChoose={setChosen} />
       <div className="nx-settings-pane">
         {GROUPS.map(({ id, label }) => (
           <section key={id} role="tabpanel" id={`settings-panel-${id}`} aria-labelledby={`settings-tab-${id}`}
@@ -266,22 +260,38 @@ function DeskGroups({ p, chosen, onChoose }: {
   );
 }
 
-/** The phone: the tabs across the top of the sheet, and below them the chosen group's card —
- *  one group at a time, as one screen has room for; the others stay mounted and hidden. */
-function PhoneGroups({ p, chosen, onChoose }: {
-  p: SettingsProps; chosen: GroupId; onChoose: (id: GroupId) => void;
-}) {
+/** The phone: Flock's list, one row a group with a chevron, and a group opened under a back arrow
+ *  with its name as the title. One group at a time, as one screen has room for. */
+function PhoneGroups({ p }: { p: SettingsProps }) {
+  const [open, setOpen] = useState<GroupId | null>(null);
+  const group = GROUPS.find((g) => g.id === open);
+  if (!group) {
+    return (
+      <nav aria-label="Settings groups" className="nx-settings-list">
+        <ul>
+          {GROUPS.map(({ id, label }) => (
+            <li key={id}>
+              <button type="button" onClick={() => setOpen(id)}>
+                {label}
+                <ChevronRight aria-hidden className="nx-settings-chevron" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    );
+  }
   return (
     <div className="nx-settings-phone">
-      <TabList chosen={chosen} onChoose={onChoose} orientation="horizontal" />
-      <div className="nx-settings-stack">
-        {GROUPS.map(({ id }) => (
-          <section key={id} role="tabpanel" id={`settings-panel-${id}`} aria-labelledby={`settings-tab-${id}`}
-                   hidden={chosen !== id} inert={chosen !== id} className="nx-settings-card">
-            <Body id={id} p={p} />
-          </section>
-        ))}
+      <div className="nx-settings-open">
+        <button type="button" aria-label="back to Settings" onClick={() => setOpen(null)}>
+          <ChevronLeft aria-hidden />
+        </button>
+        <h3>{group.label}</h3>
       </div>
+      <section className="nx-settings-card">
+        <Body id={group.id} p={p} />
+      </section>
     </div>
   );
 }

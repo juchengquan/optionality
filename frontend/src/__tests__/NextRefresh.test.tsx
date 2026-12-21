@@ -107,6 +107,14 @@ describe.each(arrangements)("on the %s, the refresh button", (arrangement) => {
   });
 });
 
+/** Reaches a group's controls: the desk lists the groups as tabs beside every mounted pane, the
+ *  phone lists them as rows that open one group at a time. */
+function reveal(scope: HTMLElement, name: string) {
+  const tab = within(scope).queryByRole("tab", { name });
+  if (tab) fireEvent.click(tab);
+  else fireEvent.click(within(scope).getByRole("button", { name }));
+}
+
 describe.each(arrangements)("on the %s, the poll's cadence", (arrangement) => {
   it("is the service's sweep until one is chosen", async () => {
     const svc = await open(arrangement);
@@ -119,7 +127,7 @@ describe.each(arrangements)("on the %s, the poll's cadence", (arrangement) => {
   it("is the one chosen in Settings, which it remembers", async () => {
     const svc = await open(arrangement);
     const settings = await openSettings(arrangement);
-    fireEvent.click(within(settings).getByRole("tab", { name: "This device" }));
+    reveal(settings, "This device");
     fireEvent.click(within(settings).getByLabelText("60s"));
     expect(document.cookie, "and remembers it").toContain("ui_refresh=60");
     closeSettings(arrangement);
@@ -151,7 +159,7 @@ describe.each(arrangements)("on the %s, the poll's cadence", (arrangement) => {
     // would put it, so the test states the case rather than relying on jsdom's focus handling.
     const svc = await open(arrangement);
     const settings = await openSettings(arrangement);
-    fireEvent.click(within(settings).getByRole("tab", { name: "This device" }));
+    reveal(settings, "This device");
     const refreshGroup = within(settings).getByRole("group", { name: "refresh every" });
     (within(refreshGroup).getByRole("radio", { checked: true }) as HTMLElement).focus();
     await tick(15_000);

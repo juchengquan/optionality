@@ -271,27 +271,29 @@ html[data-nx-arrangement="desk"] { scroll-padding-top: calc(var(--nx-head-h, 0px
 .nx-settings-pane > section.nx-settings-unseen { opacity: 0; }
 .nx-settings-body { display: flex; flex-direction: column; gap: 1.125rem; }
 .nx-settings-phone { display: flex; flex-direction: column; gap: 0.75rem; }
-/* the phone's tabs: one pill track, the chosen group lifted to the card's white, as a segmented row */
-.nx-settings-tabs {
-  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px;
-  padding: 3px; border-radius: 1.125rem; background: var(--muted);
+/* the phone's list (Flock's): one rounded card, a row a group with a chevron, rules between */
+.nx-settings-list ul {
+  border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card); overflow: hidden;
 }
-.nx-settings-tabs button {
-  min-width: 0; padding: 0.3125rem 0.25rem; border-radius: 999px; text-align: center;
-  font-size: 0.8125rem; line-height: 1.15; color: var(--muted-foreground); outline: none;
+.nx-settings-list li + li { border-top: 1px solid var(--border); }
+.nx-settings-list button {
+  display: flex; align-items: center; gap: 0.5rem; width: 100%; padding: 0.875rem 1rem;
+  text-align: left; font-size: 0.9375rem; color: var(--foreground); outline: none;
 }
-.nx-settings-tabs button[aria-selected="true"] {
-  background: var(--card); color: var(--foreground); font-weight: 500;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+.nx-settings-list button:hover { background: color-mix(in srgb, var(--muted) 60%, transparent); }
+.nx-settings-list button:focus-visible { background: var(--muted); }
+.nx-settings-chevron { margin-left: auto; width: 1rem; height: 1rem; color: var(--muted-foreground); }
+html[data-nx-arrangement="phone"] .nx-settings-list button { min-height: 44px; }
+/* a group opened from the list: a back arrow and its name as the title, then its card */
+.nx-settings-open { display: flex; align-items: center; gap: 0.375rem; }
+.nx-settings-open h3 { margin: 0; }
+.nx-settings-open button {
+  display: inline-flex; align-items: center; justify-content: center; width: 1.75rem; height: 1.75rem;
+  margin-left: -0.375rem; border-radius: var(--radius-md); color: var(--muted-foreground); outline: none;
 }
-.nx-settings-tabs button:focus-visible { box-shadow: 0 0 0 2px color-mix(in srgb, var(--ring) 50%, transparent); }
-@media (prefers-color-scheme: dark) {
-  .nx-settings-tabs button[aria-selected="true"] { background: color-mix(in srgb, var(--foreground) 14%, var(--muted)); }
-}
-/* a phone reaches 44pt: every tab is a finger's target, its label wrapped on two lines if it must */
-html[data-nx-arrangement="phone"] .nx-settings-tabs button {
-  min-height: 44px; display: flex; align-items: center; justify-content: center;
-}
+.nx-settings-open button:hover { background: var(--muted); color: var(--foreground); }
+.nx-settings-open button:focus-visible { box-shadow: 0 0 0 2px color-mix(in srgb, var(--ring) 50%, transparent); }
+html[data-nx-arrangement="phone"] .nx-settings-open button { width: 44px; height: 44px; }
 .nx-settings-stack { display: flex; flex-direction: column; gap: 0.75rem; }
 .nx-settings-card {
   border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card);
