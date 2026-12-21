@@ -26,9 +26,10 @@ palette with a terracotta brand.
    copied Flock rules keyed on `.dark` apply) beside the existing media-query blocks; Tailwind's
    `dark:` utilities stay media-based, as every current component uses them. Keep Geist's two
    subsets (latin, latin-ext) as `first-load.test.mjs` requires.
-7. **Components:** add the four missing Base UI primitives (collapsible, select, tooltip, drawer)
-   at the installed version, and restyle optionality's hand-rolled pieces rather than rewriting
-   them.
+7. **Components:** add Base UI's primitives where they are missing (collapsible, select, tooltip,
+   drawer, at the installed version) and restyle optionality's hand-rolled pieces rather than
+   rewriting them. Each primitive lands in the slice that first uses it, styled for that use, so
+   none sits unused: slice 1 needed none.
 
 ## Flock's design language
 
@@ -148,14 +149,13 @@ Already Flock's structure since #529/#530 (desk tablist, phone drill-in). Gaps:
 
 ## Slices
 
-1. **Tokens + primitives + Settings/Add + phone cards.** Add the extra tokens and radius scale,
-   the four Base UI primitives, the `.dark` class sync, and restyle `Settings.tsx`, the Add
-   sheets and the phone cards/details. Tests: update the jsdom suites and the iPhone layout
-   targets; `make build-ui`; full `make check`.
+1. **Tokens + Settings/Add + phone cards.** Add the extra tokens and radius scale, the `.dark`
+   class sync, and restyle `Settings.tsx`, the Add sheets and the phone cards/details. Tests:
+   update the jsdom suites and the iPhone layout targets; `make build-ui`; full `make check`.
 2. **Desk table, header, status line, menus/popovers/dialogs/toasts.** Skin only, keeping the
-   DOM hooks.
+   DOM hooks; the Base UI primitives these menus need arrive here.
 3. **Account page.**
 4. **Polish pass** against the browser suite (contrast, 320 px, iPhone) and Flock's remaining
-   patterns.
+   patterns, the detail sheet's sections drawn as cards among them.
 
 Stack alignment (Vite 8/Rolldown, newer UI deps) is out of scope until its spike.

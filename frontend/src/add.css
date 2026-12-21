@@ -37,7 +37,7 @@
   grid-auto-flow: column; column-gap: 0.25rem; row-gap: 0.125rem; width: min(100%, 30rem);
 }
 .nx-add-as button { text-align: left; font-weight: 600; }
-.nx-add-as small { font-size: 0.6875rem; line-height: 1.2; color: var(--muted-foreground); padding: 0 0.125rem; }
+.nx-add-as small { font-size: 0.71875rem; line-height: 1.2; color: var(--muted-foreground); padding: 0 0.125rem; }
 
 .nx-add-spread {
   border: 1px solid var(--border); border-radius: var(--radius-xl); padding: 0.75rem 0.875rem 0.875rem;

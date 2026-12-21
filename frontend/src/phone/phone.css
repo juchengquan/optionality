@@ -23,7 +23,7 @@
 /* ---- a card: ONE target, a tap anywhere opens its sheet ---- */
 .nxp-card {
   position: relative; min-width: 0;
-  padding: 0.875rem 1rem 0.75rem;
+  padding: 0.875rem;
   background: var(--card); color: var(--card-foreground);
   border: 1px solid var(--border); border-radius: var(--radius-xl);
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
@@ -114,9 +114,9 @@
 .nxp-sheet {
   max-height: 85dvh; overflow-y: auto; overscroll-behavior: contain;
   border-radius: var(--radius-2xl) var(--radius-2xl) 0 0;
-  padding-bottom: max(1rem, env(safe-area-inset-bottom));
 }
-.nxp-sheet-body { padding: 0 1rem 1rem; min-width: 0; overflow-wrap: anywhere; }
+/* the safe area is the body's to pad, once: the sheet adds none of its own */
+.nxp-sheet-body { padding: 0 1rem max(1rem, env(safe-area-inset-bottom)); min-width: 0; overflow-wrap: anywhere; }
 
 /* a holding kept through a failed valuation (kept.ts): said at the top of the sheet, over its
    figures, which are dimmed so they are not read as current */
