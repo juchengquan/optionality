@@ -263,6 +263,7 @@ for (const arrangement of ["desk", "phone"] as const) {
       fireEvent.click(screen.getByRole("button", { name: "settings" }));
       await settle();
       const panel = screen.getAllByRole("dialog").at(-1)!;
+      fireEvent.click(within(panel).getByRole("tab", { name: "Look" }));
       const privacy = within(panel).getByRole("group", { name: "money" });
       expect(within(privacy).getAllByRole("radio").map((o) => (o as HTMLInputElement).value))
         .toEqual(["shown", "hidden"]);

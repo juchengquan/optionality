@@ -75,7 +75,10 @@ async function open(): Promise<SweepService> {
 
 async function openSettings(): Promise<HTMLElement> {
   fireEvent.click(screen.getByRole("button", { name: "settings" }));
-  return screen.findByRole("dialog", { name: "Settings" });
+  const sheet = await screen.findByRole("dialog", { name: "Settings" });
+  // the sweep is on Service: shown at once on the desk, a tab away on the phone
+  fireEvent.click(within(sheet).getByRole("tab", { name: "Service" }));
+  return sheet;
 }
 
 const sweepBox = (settings: HTMLElement) =>
@@ -93,7 +96,11 @@ describe("the service's sweep in Settings", () => {
   it("is a box of its own, apart from this page's refresh, whose note no longer speaks for it", async () => {
     await open();
     const settings = await openSettings();
-    expect(within(settings).getByRole("group", { name: "refresh every" })).not.toBe(sweepBox(settings));
+    const box = sweepBox(settings);
+    // this page's refresh is on another tab, and its note speaks for this page only
+    fireEvent.click(within(settings).getByRole("tab", { name: "This device" }));
+    const refresh = within(settings).getByRole("group", { name: "refresh every" });
+    expect(refresh.closest('[role="tabpanel"]')).not.toBe(box.closest('[role="tabpanel"]'));
     const note = within(settings).getByText(/Each poll is a live call/);
     expect(note.textContent).toMatch(/this page/i);
     expect(note.textContent, "the sweep has its own box now").not.toMatch(/sweeps every/);

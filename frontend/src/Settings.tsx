@@ -15,9 +15,9 @@ import type { Need } from "./needs";
 /** The cadences offered, as the old page's Service panel offered them. */
 const REFRESH_PRESETS = [5, 10, 15, 30, 60, 120];
 
-/** Settings' groups (as Flock's are): a nav beside one pane on the desk, every group stacked on the
- *  phone. What a viewer prefers, then what the service says of itself, each under the switch or
- *  reading it belongs to. */
+/** Settings' groups (as Flock's are), chosen as tabs: the desk's down the left beside one pane, the
+ *  phone's across the top of the sheet over one group's card. What a viewer prefers, then what the
+ *  service says of itself, each under the switch or reading it belongs to. */
 const GROUPS = [
   { id: "needs", label: "Needs you" },
   { id: "service", label: "Service" },
@@ -45,7 +45,7 @@ const ARRANGEMENT_OPTIONS = [
 ] as const;
 
 interface SettingsProps {
-  /** the phone stacks the groups under headings; the desk puts a nav beside one pane (#410) */
+  /** the phone draws the tabs across the top over one card; the desk puts them down the left (#410) */
   phone: boolean;
   /** Done, and the sheet's own close: both end it */
   onClose: () => void;
@@ -75,17 +75,21 @@ interface SettingsProps {
  *  where the service stands in full. On the desk it is a side sheet; on the phone, a bottom sheet over
  *  the book, like the Add form's (#410).
  *
- *  Drawn in groups after Flock's Settings: the desk shows a nav of them beside one pane, the phone
- *  every group stacked under its heading. Every group stays mounted on the desk (the unopened ones
- *  inert and transparent) so a control is found whether or not its group is showing.
+ *  Drawn in groups after Flock's Settings, chosen as tabs: the desk shows a tablist down the left
+ *  beside one pane, the phone a row of tabs across the top over one group's card. Every group stays
+ *  mounted (the desk's unopened ones inert and transparent, so its pane keeps one height; the
+ *  phone's hidden), so a control is in the document whichever tab is showing.
  *
  *  Every preference is a cookie, as viewer preferences are (CLAUDE.md: Config), and every one is
  *  applied the moment it is chosen — there is no Save, so nothing chosen can be lost by closing.
  */
 export function Settings(p: SettingsProps) {
+  const [chosen, setChosen] = useState<GroupId>(GROUPS[0].id);
   return (
     <div className="nx-settings">
-      {p.phone ? <PhoneGroups p={p} /> : <DeskGroups p={p} />}
+      {p.phone
+        ? <PhoneGroups p={p} chosen={chosen} onChoose={setChosen} />
+        : <DeskGroups p={p} chosen={chosen} onChoose={setChosen} />}
       <Footer onDone={p.onClose} />
     </div>
   );
@@ -206,30 +210,54 @@ function Body({ id, p }: { id: GroupId; p: SettingsProps }) {
   );
 }
 
-/** The desk: a nav of groups at the left, the chosen one's pane at the right (Flock's Settings, as
- *  this page's own look). Every group is drawn, the others `inert` and transparent, so the pane
- *  keeps its height as one is chosen and nothing hidden can be typed into. */
-function DeskGroups({ p }: { p: SettingsProps }) {
-  const [chosen, setChosen] = useState<GroupId>(GROUPS[0].id);
+/** The four groups as tabs, WAI-ARIA's tab pattern: one tab stop, the arrow keys moving along the
+ *  row (wrapping at the ends) and Home and End to either end, the chosen tab naming its panel.
+ *  The desk draws them down the left, the phone across the top of the sheet. */
+function TabList({ chosen, onChoose, orientation }: {
+  chosen: GroupId; onChoose: (id: GroupId) => void; orientation: "vertical" | "horizontal";
+}) {
+  const pick = (at: number) => {
+    const { id } = GROUPS[((at % GROUPS.length) + GROUPS.length) % GROUPS.length]!;
+    onChoose(id);
+    document.getElementById(`settings-tab-${id}`)?.focus();
+  };
+  return (
+    <div role="tablist" aria-label="Settings groups" aria-orientation={orientation}
+         className={orientation === "vertical" ? "nx-settings-nav" : "nx-settings-tabs"}>
+      {GROUPS.map(({ id, label }, at) => (
+        <button key={id} type="button" role="tab" id={`settings-tab-${id}`}
+                aria-selected={chosen === id} aria-controls={`settings-panel-${id}`}
+                tabIndex={chosen === id ? 0 : -1}
+                onClick={() => onChoose(id)}
+                onKeyDown={(e) => {
+                  const step = orientation === "vertical"
+                    ? e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0
+                    : e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+                  if (step !== 0) { e.preventDefault(); pick(at + step); }
+                  else if (e.key === "Home") { e.preventDefault(); pick(0); }
+                  else if (e.key === "End") { e.preventDefault(); pick(GROUPS.length - 1); }
+                }}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** The desk: the tabs down the left, the chosen one's pane at the right (Flock's Settings, as this
+ *  page's own look). Every group is drawn, the others `inert` and transparent, so the pane keeps
+ *  its height as one is chosen and nothing hidden can be typed into. */
+function DeskGroups({ p, chosen, onChoose }: {
+  p: SettingsProps; chosen: GroupId; onChoose: (id: GroupId) => void;
+}) {
   return (
     <div className="nx-settings-desk">
-      <nav aria-label="Settings groups" className="nx-settings-nav">
-        <ul>
-          {GROUPS.map(({ id, label }) => (
-            <li key={id}>
-              <button type="button" aria-current={chosen === id ? "true" : undefined}
-                      onClick={() => setChosen(id)}>
-                {label}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </nav>
+      <TabList chosen={chosen} onChoose={onChoose} orientation="vertical" />
       <div className="nx-settings-pane">
         {GROUPS.map(({ id, label }) => (
-          <section key={id} aria-labelledby={`settings-group-${id}`} inert={chosen !== id}
-                   className={chosen === id ? undefined : "nx-settings-unseen"}>
-            <h3 id={`settings-group-${id}`}>{label}</h3>
+          <section key={id} role="tabpanel" id={`settings-panel-${id}`} aria-labelledby={`settings-tab-${id}`}
+                   inert={chosen !== id} className={chosen === id ? undefined : "nx-settings-unseen"}>
+            <h3>{label}</h3>
             <Body id={id} p={p} />
           </section>
         ))}
@@ -238,18 +266,22 @@ function DeskGroups({ p }: { p: SettingsProps }) {
   );
 }
 
-/** The phone: every group stacked under its heading, each a card, scrolling in the sheet (the
- *  desk's nav has room for a pane; a phone does not, and four short groups are no list to drill
- *  into). */
-function PhoneGroups({ p }: { p: SettingsProps }) {
+/** The phone: the tabs across the top of the sheet, and below them the chosen group's card —
+ *  one group at a time, as one screen has room for; the others stay mounted and hidden. */
+function PhoneGroups({ p, chosen, onChoose }: {
+  p: SettingsProps; chosen: GroupId; onChoose: (id: GroupId) => void;
+}) {
   return (
-    <div className="nx-settings-stack">
-      {GROUPS.map(({ id, label }) => (
-        <section key={id} aria-labelledby={`settings-group-${id}`} className="nx-settings-card">
-          <h3 id={`settings-group-${id}`}>{label}</h3>
-          <Body id={id} p={p} />
-        </section>
-      ))}
+    <div className="nx-settings-phone">
+      <TabList chosen={chosen} onChoose={onChoose} orientation="horizontal" />
+      <div className="nx-settings-stack">
+        {GROUPS.map(({ id }) => (
+          <section key={id} role="tabpanel" id={`settings-panel-${id}`} aria-labelledby={`settings-tab-${id}`}
+                   hidden={chosen !== id} inert={chosen !== id} className="nx-settings-card">
+            <Body id={id} p={p} />
+          </section>
+        ))}
+      </div>
     </div>
   );
 }
