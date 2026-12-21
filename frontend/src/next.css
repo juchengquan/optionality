@@ -258,8 +258,7 @@ html[data-nx-arrangement="desk"] { scroll-padding-top: calc(var(--nx-head-h, 0px
 .nx-settings { display: flex; flex-direction: column; gap: 1rem; }
 .nx-settings h3 { font-size: 0.9375rem; font-weight: 600; letter-spacing: -0.01em; }
 .nx-settings-desk { display: flex; align-items: flex-start; gap: 1.5rem; }
-.nx-settings-nav { width: 9.5rem; flex: none; }
-.nx-settings-nav ul { display: flex; flex-direction: column; gap: 0.125rem; }
+.nx-settings-nav { width: 9.5rem; flex: none; display: flex; flex-direction: column; gap: 0.125rem; }
 .nx-settings-nav button {
   width: 100%; padding: 0.4375rem 0.625rem; text-align: left; border-radius: var(--radius-md);
   font-size: 0.84rem; color: var(--muted-foreground); outline: none;

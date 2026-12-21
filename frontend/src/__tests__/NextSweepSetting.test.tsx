@@ -97,9 +97,10 @@ describe("the service's sweep in Settings", () => {
     await open();
     const settings = await openSettings();
     const box = sweepBox(settings);
-    // this page's refresh is on another tab: still another row, and its note speaks for this page only
+    // this page's refresh is on another tab, and its note speaks for this page only
     fireEvent.click(within(settings).getByRole("tab", { name: "This device" }));
-    expect(within(settings).getByRole("group", { name: "refresh every" })).not.toBe(box);
+    const refresh = within(settings).getByRole("group", { name: "refresh every" });
+    expect(refresh.closest('[role="tabpanel"]')).not.toBe(box.closest('[role="tabpanel"]'));
     const note = within(settings).getByText(/Each poll is a live call/);
     expect(note.textContent).toMatch(/this page/i);
     expect(note.textContent, "the sweep has its own box now").not.toMatch(/sweeps every/);

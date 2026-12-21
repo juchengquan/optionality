@@ -41,7 +41,8 @@ describe("Settings' groups", () => {
       sheet.querySelector<HTMLElement>(`[role="tabpanel"][aria-labelledby="settings-tab-${name}"]`)!;
     expect(panel("needs").hidden).toBe(false);
     expect(panel("look").hidden).toBe(true);
-    expect(within(sheet).getByTestId("needs")).toBeTruthy();
+    // and the shown card is the one that holds it, not merely present somewhere
+    expect(panel("needs").contains(within(sheet).getByTestId("needs"))).toBe(true);
 
     fireEvent.click(within(tabs).getByRole("tab", { name: "Look" }));
     expect(panel("look").hidden).toBe(false);
@@ -54,20 +55,48 @@ describe("Settings' groups", () => {
     expect(within(sheet).getByRole("group", { name: "refresh every" })).toBeTruthy();
   });
 
-  it("moves along the tabs by the arrow keys, Home and End", async () => {
+  it("moves along the phone's tabs by Left and Right, Home and End, and keeps one tab stop", async () => {
     const sheet = await openSettings("phone");
     const tabs = within(sheet).getByRole("tablist", { name: "Settings groups" });
     const buttons = within(tabs).getAllByRole("tab");
+    const selected = () => buttons.map((b) => b.getAttribute("aria-selected"));
+    const stops = () => buttons.map((b) => b.getAttribute("tabindex"));
     buttons[0]!.focus();
+    expect(stops()).toEqual(["0", "-1", "-1", "-1"]);
     fireEvent.keyDown(buttons[0]!, { key: "ArrowRight" });
-    expect(buttons[1]!.getAttribute("aria-selected")).toBe("true");
+    expect(selected()).toEqual(["false", "true", "false", "false"]);
+    expect(document.activeElement).toBe(buttons[1]);
+    expect(stops()).toEqual(["-1", "0", "-1", "-1"]);
+    fireEvent.keyDown(buttons[1]!, { key: "End" });
+    expect(selected()).toEqual(["false", "false", "false", "true"]);
+    expect(document.activeElement).toBe(buttons[3]);
+    // wraps round from the last to the first, and back from the first to the last
+    fireEvent.keyDown(buttons[3]!, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(buttons[0]);
+    fireEvent.keyDown(buttons[0]!, { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(buttons[3]);
+    fireEvent.keyDown(buttons[3]!, { key: "Home" });
+    expect(selected()).toEqual(["true", "false", "false", "false"]);
+    expect(document.activeElement).toBe(buttons[0]);
+  });
+
+  it("moves along the desk's tabs by Up and Down, Home and End", async () => {
+    const sheet = await openSettings("desk");
+    const tabs = within(sheet).getByRole("tablist", { name: "Settings groups" });
+    const buttons = within(tabs).getAllByRole("tab");
+    const selected = () => buttons.map((b) => b.getAttribute("aria-selected"));
+    buttons[0]!.focus();
+    fireEvent.keyDown(buttons[0]!, { key: "ArrowDown" });
+    expect(selected()).toEqual(["false", "true", "false", "false"]);
     expect(document.activeElement).toBe(buttons[1]);
     fireEvent.keyDown(buttons[1]!, { key: "End" });
-    expect(buttons[3]!.getAttribute("aria-selected")).toBe("true");
     expect(document.activeElement).toBe(buttons[3]);
-    // wraps round from the last to the first
-    fireEvent.keyDown(buttons[3]!, { key: "ArrowRight" });
-    expect(buttons[0]!.getAttribute("aria-selected")).toBe("true");
+    fireEvent.keyDown(buttons[3]!, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(buttons[0]);
+    fireEvent.keyDown(buttons[0]!, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(buttons[3]);
+    fireEvent.keyDown(buttons[3]!, { key: "Home" });
+    expect(selected()).toEqual(["true", "false", "false", "false"]);
     expect(document.activeElement).toBe(buttons[0]);
   });
 

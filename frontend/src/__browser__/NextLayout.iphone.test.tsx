@@ -405,6 +405,22 @@ describe("the Settings sheet", () => {
     expect(tooSmall()).toEqual([]);
   });
 
+  it("keeps the four tabs finger-sized at 320px, the narrowest phone, their labels wrapping", async () => {
+    await page.viewport(320, 664);
+    try {
+      const sheet = await settings();
+      const tabs = [...within(sheet).getByRole("tablist", { name: "Settings groups" }).querySelectorAll("button")];
+      expect(tabs).toHaveLength(4);
+      const small = tabs.flatMap((t) => {
+        const r = hitBox(t as HTMLElement);
+        return r.width < 44 || r.height < 44 ? [`${t.textContent} ${Math.round(r.width)}×${Math.round(r.height)}`] : [];
+      });
+      expect(small).toEqual([]);
+    } finally {
+      await page.viewport(390, 664);
+    }
+  });
+
   it("gives the remove confirmation's buttons 44pt targets, though it is drawn outside the page", async () => {
     const sheet = await settings();
     fireEvent.click(within(sheet).getByRole("tab", { name: "Service" }));
