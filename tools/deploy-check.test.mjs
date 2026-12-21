@@ -66,30 +66,36 @@ const localStamp = (d) => stamp(new Date(d.getTime() - d.getTimezoneOffset() * 6
 
 /** One run of the tool against a fixture broken by `health` (the stub's /health), `html` (put in
  *  the page's head, in a copy of the bundle), `front` (Caddyfile text for the front site), `drop`
- *  (paths the stub API refuses, 404), `stale` (an asset served that is not the built one) or
- *  `browser` (`BROWSER=1`); `extra` at the environment. */
-async function run({ health = (h) => h, html = "", front = "", drop = [], stale = false, browser = false, extra = {} } = {}) {
+ *  (paths the stub API refuses, 404), `stale` (an asset served that is not the built one),
+ *  `stalePage` (a page served that is not the built one) or `browser` (`BROWSER=1`); `extra` at
+ *  the environment. */
+async function run({ health = (h) => h, html = "", front = "", drop = [], stale = false, stalePage = false, browser = false, extra = {} } = {}) {
   const body = answers();
   body["/health"] = health(body["/health"]);
   for (const path of drop) delete body[path];
   const api = await stubApi(body);
   let root = DIST, distDir = DIST, copy = null, built = null;
-  if (html || stale) {
+  if (html || stale || stalePage) {
     copy = mkdtempSync(join(tmpdir(), "deploy-check-dist-"));
     cpSync(DIST, copy, { recursive: true });
     if (html) {
       const page = join(copy, "index.html");
       writeFileSync(page, readFileSync(page, "utf8").replace("</head>", `${html}\n</head>`));
     }
-    if (stale) {
+    if (stale || stalePage) {
       built = mkdtempSync(join(tmpdir(), "deploy-check-built-"));
       cpSync(DIST, built, { recursive: true });
-      // what Caddy serves is not what this tree built: one asset, altered in the copy served
-      const asset = readdirSync(join(copy, "assets")).find((f) => f.endsWith(".js"));
-      writeFileSync(join(copy, "assets", asset), readFileSync(join(copy, "assets", asset), "utf8") + "\n// not the built file\n");
+      // what Caddy serves is not what this tree built: an asset, or the page, altered in the copy served
+      if (stale) {
+        const asset = readdirSync(join(copy, "assets")).find((f) => f.endsWith(".js"));
+        writeFileSync(join(copy, "assets", asset), readFileSync(join(copy, "assets", asset), "utf8") + "\n// not the built file\n");
+      } else {
+        const page = join(copy, "index.html");
+        writeFileSync(page, readFileSync(page, "utf8").replace("</body>", "<!-- not the built page --></body>"));
+      }
     }
     root = copy;
-    distDir = stale ? built : copy;
+    distDir = stale || stalePage ? built : copy;
   }
   const served = await serveDashboard({ root, api: api.port, front });
   const data = mkdtempSync(join(tmpdir(), "deploy-check-data-"));
@@ -139,6 +145,7 @@ const FIXTURES = {
     front: "\theader /opt/assets/main-* {\n\t\tCache-Control \"public, max-age=60\"\n\t\tdefer\n\t}\n",
   },
   "an asset served that is not the built one": { stale: true },
+  "a page served that is not the built one": { stalePage: true },
   "an API that refuses /quotes": { drop: ["/quotes"] },
   "an API that refuses the account": { drop: ["/account/ibkr"] },
   "a page that logs a console error and is wider than its viewport, in Chromium": {
@@ -256,6 +263,7 @@ describe("each broken fixture fails exactly the checks that guard what was broke
     "a server whose last sweep failed, with a wrong golden stamp and an asset served without immutable":
       ["health last sweep", "health golden_cases", "assets immutable"],
     "an asset served that is not the built one": ["bundle matches dist"],
+    "a page served that is not the built one": ["bundle matches dist"],
     "an API that refuses /quotes": ["api GETs"],
     "an API that refuses the account": ["account read"],
     "a page that logs a console error and is wider than its viewport, in Chromium": RUNS,

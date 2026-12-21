@@ -1,7 +1,7 @@
 /** `make deploy-check` (#488): the live dashboard checked after `make deploy`, read-only, in one
  *  command — what each session used to do by hand from CLAUDE.md's Deploy list. It has two tiers.
  *
- *    make deploy-check [SINCE="2026-11-30 10:00:00"]              HTTP only, no browser (~15 s)
+ *    make deploy-check [SINCE="2026-11-30 10:00:00"]              HTTP only, no browser (a couple of s)
  *    make deploy-check SINCE="…" BROWSER=1                         and the pages in Chromium
  *
  *  One line per check, `PASS`, `FAIL` (or `INFO`, for what is printed and not judged) with what it

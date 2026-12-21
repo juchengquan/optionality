@@ -388,13 +388,14 @@ deploy-backup:
 	node backend/tools/backup/prune-deploy.ts data
 
 # The live dashboard checked after `make deploy` (#488), read-only, one PASS or FAIL line each,
-# non-zero when any fails. By default plain HTTP, no browser (~15 s): /health, the API's start time,
-# the newest deploy backup, the tailnet URL's cache headers and compression, the served pages and
-# assets byte for byte the ones this tree built in frontend/dist, and the API answering the pages'
-# GETs 2xx (the IB account's read twice). `BROWSER=1` adds the rendering tier in Chromium, every
-# non-GET aborted: each page at desk 1440 and on the iPhone 13 profile (the account page at desk 900
-# too) as one verdict a run, the account page's cadence once, and a screenshot of each in a new
-# temporary directory outside the repository, whose path is printed last.
+# non-zero when any fails. By default plain HTTP, no browser (a couple of seconds): /health, the
+# API's start time, the newest deploy backup, the tailnet URL's cache headers and compression, the
+# served pages and assets byte for byte the ones this tree built in frontend/dist, and the API
+# answering the pages' GETs 2xx (the IB account's read twice). `BROWSER=1` adds the rendering tier
+# in Chromium, every non-GET aborted: each page at desk 1440 and on the iPhone 13 profile (the
+# account page at desk 900 too) as one verdict a run, the account page's cadence once, and a
+# screenshot of each in a new temporary directory outside the repository, whose path is printed
+# last.
 # Run from the live tree; SINCE="2026-11-30 10:00:00" judges the start time and the backup against
 # the deploy. Never part of `deploy`: by then the tree has moved, and a failed check must not look
 # like a failed deploy. Never part of `check` either: it reads the live service. Its test,

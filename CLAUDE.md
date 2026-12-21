@@ -1244,7 +1244,7 @@ procedure is the skills'.
   prints on success, `next: make deploy-check SINCE="<when the deploy began>"` with that time filled
   in (#493; a failed deploy prints none) — `tools/deploy-check.mjs`, #488 — read-only, one PASS or FAIL
   line per check, non-zero when any fails, and show what it printed. By default it is plain HTTP, no
-  browser (about 15 s), and checks what is no longer done by hand:
+  browser (a couple of seconds), and checks what is no longer done by hand:
   - `/health`: db, provider, last sweep ok, and `golden_cases` equal to `typescript/src/golden.ts`;
   - the API's start time (the process listening on 31415) later than `SINCE`, and the newest
     `data/optionality-ts.db.bak-<stamp>` (without `SINCE` both are printed, not judged);
@@ -1255,8 +1255,8 @@ procedure is the skills'.
   - the API answering the pages' GETs 2xx (the book's and `/account/ibkr`, the account read twice
     a second apart).
 
-  `BROWSER=1 make deploy-check SINCE="…"` adds the rendering tier in Chromium (every non-GET request
-  aborted), about 15 s more: each page at desk 1440 and on the iPhone 13 profile (the account page
+  `make deploy-check SINCE="…" BROWSER=1` adds the rendering tier in Chromium (every non-GET request
+  aborted), about 15 s in all: each page at desk 1440 and on the iPhone 13 profile (the account page
   at desk 900 too) as ONE verdict a run — console errors, failed requests, API answers outside
   2xx, horizontal overflow, each page none of the other's code, and the account page's sections in
   order and its live line — the account page's 1 s reads timed once, on the iPhone run, and a
