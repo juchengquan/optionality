@@ -1,9 +1,11 @@
 /** `docs/mcp-tools.md`: the MCP door's table of tools, rendered for a person from
- *  `schema/mcp/server.json` — the one table both backends read and `tools/list` serves. Nothing in
- *  it is written here that the JSON does not say: a tool's `title` is its one-line description,
- *  whether it is `live` (and `cached_by`) makes its notes, and its `tier` puts it under a switch.
- *  `make scenarios` writes the file and `make check-scenarios` fails when it is stale, so the doc
- *  cannot drift from the table an agent is handed. */
+ *  `schema/mcp/server.json` — the one table both backends read and `tools/list` serves. The table
+ *  is the JSON's own: a tool's `title` is its one-line description, whether it is `live` (and
+ *  `cached_by`) makes its notes, and its `tier` puts it under the switch it answers to. The prose
+ *  around the tables is written here and says what the door does (the shared window, the caps, the
+ *  switches); a change to those changes this file. `make scenarios` writes it and
+ *  `make check-scenarios` fails when it is stale, so the doc cannot drift from the table an agent
+ *  is handed. */
 
 /** One tool as much of `schema/mcp/server.json` as the doc reads. */
 export interface McpTool {
@@ -23,6 +25,13 @@ export interface McpSchema {
   server: { name: string; [key: string]: unknown };
   tools: McpTool[];
 }
+
+/** The tiers the door knows: server.ts treats `positions` as a book write and anything else as a
+ *  rules write, so a tier outside this set would be listed and dropped from the doc in silence. */
+const TIERS: ReadonlySet<string> = new Set(["rules", "positions"]);
+
+/** What `cached_by` may say: `"route"` is ADR 0027's, a route that shares and caps its own read. */
+const CACHED_BY: ReadonlySet<string> = new Set(["route"]);
 
 /** What a live tool's read is shared as, in the notes column; nothing for a stored read or a write. */
 function notes(tool: McpTool): string {
@@ -48,6 +57,15 @@ function section(title: string, tools: McpTool[], switchNote = ""): string[] {
 
 /** The whole file, from the table. */
 export function renderMcpTools(schema: McpSchema): string {
+  // an unknown tier or cached_by would lose the row's place or its note in silence: refuse it
+  for (const t of schema.tools) {
+    if (t.tier !== undefined && !TIERS.has(t.tier)) {
+      throw new Error(`tool ${t.name}: tier "${String(t.tier)}" is not one this doc knows`);
+    }
+    if (t.cached_by !== undefined && !CACHED_BY.has(t.cached_by)) {
+      throw new Error(`tool ${t.name}: cached_by "${String(t.cached_by)}" is not one this doc knows`);
+    }
+  }
   const reads = schema.tools.filter((t) => t.tier === undefined);
   const rules = schema.tools.filter((t) => t.tier === "rules");
   const positions = schema.tools.filter((t) => t.tier === "positions");
@@ -68,9 +86,10 @@ export function renderMcpTools(schema: McpSchema): string {
     ...section("Reads", reads),
     ...section("Writes to rules", rules, "on when `MCP_WRITES=1`"),
     ...section("Writes to the book", positions, "on only when `MCP_WRITES_POSITIONS=1` and `MCP_WRITES=1`"),
-    "Every write reaches the route behind the cap of `MCP_WRITES_PER_10_MIN` (10 in any ten",
-    "minutes, the route's refusals counted, the door's not) and each success sends one Telegram",
-    "line; no tool deletes, closes or places an order.",
+    "Every write reaches the route behind the cap of `MCP_WRITES_PER_10_MIN` (10 by default, in any",
+    "ten minutes, the route's refusals counted, the door's not) and each success sends one Telegram",
+    "line. `spread_quote`'s calls are capped too: `SPREAD_QUOTE_CALLS_PER_30S` (12 by default) in any",
+    "30 seconds, shared with every caller. No tool deletes, closes or places an order.",
     "",
   ];
   return lines.join("\n");

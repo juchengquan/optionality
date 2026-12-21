@@ -259,10 +259,11 @@ through `typescript/package.json`'s `exports`. The library imports nothing from 
   root path put in, because the owner decided on 2026-11-10 that its description is the
   TypeScript's word for word, where FastAPI would write one of its own. Four HTTP scenarios hold
   both pages, with the root path blank and set.
-  It writes **`docs/mcp-tools.md`** too — the MCP door's tool table rendered from
+  **`make scenarios` writes `docs/mcp-tools.md` too** — the MCP door's tool table rendered from
   `schema/mcp/server.json` for a person (`mcp-doc.ts`: each tool's `title` its description, its
-  `tier` and `live` the notes), checked stale like the rest, so a tool renamed or regated in the
-  table fails `check-scenarios` until the doc is regenerated.
+  `tier` its section, `live` and `cached_by` its notes), checked stale like the rest, so a tool
+  renamed or moved to another tier in the table fails `check-scenarios` until the doc is
+  regenerated.
   **The Python's runner** (phase 2) is `python-backend/tests/scenarios/`, module for module with
   `backend/testing/scenarios/`, and `make test` replays every file through it. While the first port
   lasts, a scenario on its BACKLOG (`scenarios/backlog.py`) is skipped with its reason, and the

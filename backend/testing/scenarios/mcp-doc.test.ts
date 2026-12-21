@@ -51,8 +51,23 @@ describe("the MCP tools doc", () => {
     expect(at("## Writes to the book")).toBeLessThan(at("`record_holding`"));
   });
 
+  it("renders one row per tool the schema lists", () => {
+    expect(lines.filter((l) => /^\| `/.test(l))).toHaveLength(schema.tools.length);
+  });
+
   it("says what every write goes through, and where the full contract lives", () => {
-    expect(doc).toContain("`MCP_WRITES_PER_10_MIN`");
+    expect(doc).toContain("`MCP_WRITES_PER_10_MIN` (10 by default");
+    expect(doc).toContain("`SPREAD_QUOTE_CALLS_PER_30S` (12 by default)");
     expect(doc).toContain("schema/mcp/server.json`");
+  });
+
+  it("refuses a tier or a cached_by it does not know rather than dropping the row", () => {
+    const extra = (tool: object) => ({ ...schema, tools: [...schema.tools, tool] });
+    expect(() => renderMcpTools(extra({
+      name: "x", title: "X", path: "/x", live: false, tier: "other",
+    }) as unknown as McpSchema)).toThrow('tool x: tier "other" is not one this doc knows');
+    expect(() => renderMcpTools(extra({
+      name: "x", title: "X", path: "/x", live: true, cached_by: "door",
+    }) as unknown as McpSchema)).toThrow('tool x: cached_by "door" is not one this doc knows');
   });
 });

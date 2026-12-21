@@ -172,10 +172,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     JSON.parse(readFileSync(MCP_SERVER, "utf8")) as McpSchema,
   );
   const doc = rootArg === -1 ? MCP_DOC : join(root, "mcp-tools.md");
+  const docLabel = rootArg === -1 ? "docs/mcp-tools.md" : doc;
   if (existsSync(doc) && readFileSync(doc, "utf8") === mcpDoc) {
     // up to date
   } else if (check) {
-    stale.push("docs/mcp-tools.md");
+    stale.push(docLabel);
   } else {
     mkdirSync(dirname(doc), { recursive: true });
     writeFileSync(doc, mcpDoc);

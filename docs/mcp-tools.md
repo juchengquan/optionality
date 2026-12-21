@@ -40,6 +40,7 @@ section names is set; off, the tool is not listed and a call to it is a tool err
 | `correct_close` | `PATCH /positions/{id}` | Correct a closed holding's exit or close day |  |
 | `correct_quantity` | `PATCH /positions/{id}` | Correct a holding's count or a leg's quantity |  |
 
-Every write reaches the route behind the cap of `MCP_WRITES_PER_10_MIN` (10 in any ten
-minutes, the route's refusals counted, the door's not) and each success sends one Telegram
-line; no tool deletes, closes or places an order.
+Every write reaches the route behind the cap of `MCP_WRITES_PER_10_MIN` (10 by default, in any
+ten minutes, the route's refusals counted, the door's not) and each success sends one Telegram
+line. `spread_quote`'s calls are capped too: `SPREAD_QUOTE_CALLS_PER_30S` (12 by default) in any
+30 seconds, shared with every caller. No tool deletes, closes or places an order.
