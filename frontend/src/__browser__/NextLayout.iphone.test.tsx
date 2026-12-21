@@ -386,7 +386,10 @@ describe("the Settings sheet", () => {
 
   it("gives every control a 44pt target, the References form's included", async () => {
     const sheet = await settings();
-    expect(sheet.querySelectorAll("select").length).toBeGreaterThanOrEqual(5);
+    // the References form's boxes are selects still; each preference is a row of radio pills now
+    expect(sheet.querySelectorAll("select").length).toBeGreaterThanOrEqual(1);
+    for (const name of ["prices go up in", "a fired entry signal", "money", "arrangement", "refresh every"])
+      expect(within(sheet).getByRole("group", { name })).toBeTruthy();
     expect(tooSmall()).toEqual([]);
   });
 

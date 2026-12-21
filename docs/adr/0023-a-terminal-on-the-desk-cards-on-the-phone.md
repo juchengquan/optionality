@@ -1387,6 +1387,15 @@ The footer says what is kept where ("Kept in this browser, except the service's 
 with Done, which closes the sheet. Nothing has a Save: every choice is applied the moment it is
 chosen, so nothing can be lost by closing.
 
+**The look is Flock's**, not just its grouping: a choice of a few values is a segmented control (a
+pill track with the chosen option lifted, one native radio per option behind it, the row a fieldset
+named by its legend) rather than a select box, with a muted note under it saying what the choice
+means; the group chosen in the nav is a pill; on the phone each group is a rounded card. The
+service's sweep interval stays a select, being a list of the service's own presets with a "default"
+among them.
+
 Held by `__tests__/NextSettingsGroups.test.tsx` (the phone's four headings in order with controls
-from different groups all there; the desk's nav, `aria-current`, and a click flipping which group
-is inert while the others stay mounted; the footer and Done).
+from different groups all there; the desk's nav, `aria-current` on all four, the widened sheet's
+class list, and a click flipping which group is inert while the others stay mounted; the footer and
+Done), and the suites that drive the segmented controls by their labels
+(`NextPage.test.tsx`, `NextRefresh.test.tsx`, `SaidOnce.test.tsx`, `NextSweepSetting.test.tsx`).

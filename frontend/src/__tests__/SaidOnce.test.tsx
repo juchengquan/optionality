@@ -263,8 +263,9 @@ for (const arrangement of ["desk", "phone"] as const) {
       fireEvent.click(screen.getByRole("button", { name: "settings" }));
       await settle();
       const panel = screen.getAllByRole("dialog").at(-1)!;
-      const privacy = within(panel).getByLabelText("money") as HTMLSelectElement;
-      expect([...privacy.options].map((o) => o.textContent)).toEqual(["shown", "hidden"]);
+      const privacy = within(panel).getByRole("group", { name: "money" });
+      expect(within(privacy).getAllByRole("radio").map((o) => (o as HTMLInputElement).value))
+        .toEqual(["shown", "hidden"]);
       expect(panel.textContent).toContain("%, Δ, DTE and figures in points per contract — cost to close, entry, the pace gap, the payoff — stay");
       expect(count(panel.textContent!, "permanent dash")).toBe(1);
       expect(panel.textContent).toContain("A vendor this build cannot reach is refused here too, with that reason.");

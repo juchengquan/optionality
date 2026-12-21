@@ -26,6 +26,24 @@ const GROUPS = [
 ] as const;
 type GroupId = (typeof GROUPS)[number]["id"];
 
+const UP_OPTIONS = [
+  { value: "green", label: "green" },
+  { value: "red", label: "red" },
+] as const;
+const ENTRY_OPTIONS = [
+  { value: "opportunity", label: "opportunity" },
+  { value: "risk", label: "alarm" },
+] as const;
+const MONEY_OPTIONS = [
+  { value: "shown", label: "shown" },
+  { value: "hidden", label: "hidden" },
+] as const;
+const ARRANGEMENT_OPTIONS = [
+  { value: "auto", label: "by width" },
+  { value: "desk", label: "desk" },
+  { value: "phone", label: "phone" },
+] as const;
+
 interface SettingsProps {
   /** the phone stacks the groups under headings; the desk puts a nav beside one pane (#410) */
   phone: boolean;
@@ -109,75 +127,74 @@ function GroupContent({ id, p }: { id: GroupId; p: SettingsProps }) {
     case "look":
       return (
         <>
-          <Field>
-            <FieldLabel htmlFor="nx-up">up is</FieldLabel>
-            <NativeSelect id="nx-up" value={p.up}
-                          onChange={(e) => p.onUp(e.target.value === "red" ? "red" : "green")}>
-              <option value="green">green — red is down</option>
-              <option value="red">red — green is down</option>
-            </NativeSelect>
-            <FieldDescription>
-              Prices and P&L follow this. Alarms, faults and entry signals never do: they keep their own
-              colour and a glyph, so a ringing row cannot be read as the market moving.
-            </FieldDescription>
-          </Field>
+          <Segments legend="prices go up in" name="nx-up" value={p.up} options={UP_OPTIONS}
+                    onChange={(v) => p.onUp(v)} />
+          <Note>
+            Prices and P&L follow this. Alarms, faults and entry signals never do: they keep their own
+            colour and a glyph, so a ringing row cannot be read as the market moving.
+          </Note>
 
-          <Field>
-            <FieldLabel htmlFor="nx-entry">a fired entry signal looks</FieldLabel>
-            <NativeSelect id="nx-entry" value={p.entryStyle}
-                          onChange={(e) => p.onEntryStyle(e.target.value === "risk" ? "risk" : "opportunity")}>
-              <option value="opportunity">like an opportunity</option>
-              <option value="risk">like an alarm</option>
-            </NativeSelect>
-            <FieldDescription>
-              A watchlist rule that fires says a spread is worth selling — good news, not a risk on
-              something held.
-            </FieldDescription>
-          </Field>
+          <Segments legend="a fired entry signal" name="nx-entry" value={p.entryStyle}
+                    options={ENTRY_OPTIONS} onChange={(v) => p.onEntryStyle(v)} />
+          <Note>
+            A watchlist rule that fires says a spread is worth selling — good news, not a risk on
+            something held.
+          </Note>
 
-          <Field>
-            <FieldLabel htmlFor="nx-privacy">money</FieldLabel>
-            <NativeSelect id="nx-privacy" value={p.privacy ? "hidden" : "shown"}
-                          onChange={(e) => p.onPrivacy(e.target.value === "hidden")}>
-              <option value="shown">shown</option>
-              {/* what stays is the note's to say, once (2026-11-17) */}
-              <option value="hidden">hidden</option>
-            </NativeSelect>
-            <FieldDescription>
-              For a screen somebody else can see. Dollars and the count of contracts are hidden; %, Δ, DTE
-              and figures in points per contract — cost to close, entry, the pace gap, the payoff — stay,
-              since none says how big a trade is.
-            </FieldDescription>
-          </Field>
+          <Segments legend="money" name="nx-privacy" value={p.privacy ? "hidden" : "shown"}
+                    options={MONEY_OPTIONS} onChange={(v) => p.onPrivacy(v === "hidden")} />
+          <Note>
+            For a screen somebody else can see. Dollars and the count of contracts are hidden; %, Δ, DTE
+            and figures in points per contract — cost to close, entry, the pace gap, the payoff — stay,
+            since none says how big a trade is.
+          </Note>
 
-          <Field>
-            <FieldLabel htmlFor="nx-arrangement">arrangement</FieldLabel>
-            <NativeSelect id="nx-arrangement" value={p.choice}
-                          onChange={(e) => p.onChoice(
-                            e.target.value === "desk" || e.target.value === "phone" ? e.target.value : "auto")}>
-              <option value="auto">by the screen's width</option>
-              <option value="desk">always the desk</option>
-              <option value="phone">always the phone</option>
-            </NativeSelect>
-            <FieldDescription>For this device only.</FieldDescription>
-          </Field>
+          <Segments legend="arrangement" name="nx-arrangement" value={p.choice}
+                    options={ARRANGEMENT_OPTIONS} onChange={(v) => p.onChoice(v)} />
+          <Note>For this device only.</Note>
         </>
       );
     case "device":
       return (
-        <Field>
-          <FieldLabel htmlFor="nx-refresh">refresh every</FieldLabel>
-          <NativeSelect id="nx-refresh" value={p.refresh}
-                        onChange={(e) => p.onRefresh(Number(e.target.value))}>
-            {REFRESH_PRESETS.map((n) => <option key={n} value={n}>{n}s</option>)}
-          </NativeSelect>
-          <FieldDescription>
+        <>
+          <Segments legend="refresh every" name="nx-refresh" value={String(p.refresh)}
+                    options={REFRESH_PRESETS.map((n) => ({ value: String(n), label: `${n}s` }))}
+                    onChange={(v) => p.onRefresh(Number(v))} />
+          <Note>
             How often this page asks, on this device. Each poll is a live call, so faster is not free
             (ADR 0010).
-          </FieldDescription>
-        </Field>
+          </Note>
+        </>
       );
   }
+}
+
+/** A row of pill choices, Flock's segmented control: one native radio per choice, the row a
+ *  fieldset named by its legend, so a label, a keyboard and a screen reader all still find it. */
+function Segments<T extends string>({ legend, name, value, options, onChange }: {
+  legend: string; name: string; value: T;
+  options: readonly { value: T; label: string }[];
+  onChange: (value: T) => void;
+}) {
+  return (
+    <fieldset className="nx-choice">
+      <legend className="nx-choice-legend">{legend}</legend>
+      <div className="nx-choice-row">
+        {options.map((o) => (
+          <label key={o.value} className="nx-choice-item">
+            <input type="radio" name={name} value={o.value} checked={o.value === value}
+                   onChange={() => onChange(o.value)} />
+            <span>{o.label}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+/** What a choice means, under its row, in the muted small ink Flock's descriptions use. */
+function Note({ children }: { children: React.ReactNode }) {
+  return <p className="nx-choice-note">{children}</p>;
 }
 
 /** One group's settings, one under another, a rule between them. */
@@ -191,7 +208,7 @@ function Body({ id, p }: { id: GroupId; p: SettingsProps }) {
 
 /** The desk: a nav of groups at the left, the chosen one's pane at the right (Flock's Settings, as
  *  this page's own look). Every group is drawn, the others `inert` and transparent, so the pane
- * keeps its height as one is chosen and nothing hidden can be typed into. */
+ *  keeps its height as one is chosen and nothing hidden can be typed into. */
 function DeskGroups({ p }: { p: SettingsProps }) {
   const [chosen, setChosen] = useState<GroupId>(GROUPS[0].id);
   return (
@@ -221,14 +238,14 @@ function DeskGroups({ p }: { p: SettingsProps }) {
   );
 }
 
-/** The phone: every group stacked under its heading, a rule between them, scrolling in the sheet
- *  (the desk's nav has room for a pane; a phone does not, and four short groups are no list to
- *  drill into). */
+/** The phone: every group stacked under its heading, each a card, scrolling in the sheet (the
+ *  desk's nav has room for a pane; a phone does not, and four short groups are no list to drill
+ *  into). */
 function PhoneGroups({ p }: { p: SettingsProps }) {
   return (
     <div className="nx-settings-stack">
       {GROUPS.map(({ id, label }) => (
-        <section key={id} aria-labelledby={`settings-group-${id}`}>
+        <section key={id} aria-labelledby={`settings-group-${id}`} className="nx-settings-card">
           <h3 id={`settings-group-${id}`}>{label}</h3>
           <Body id={id} p={p} />
         </section>
@@ -242,7 +259,7 @@ function Footer({ onDone }: { onDone: () => void }) {
   return (
     <div className="nx-settings-footer">
       <span className="nx-meta">Kept in this browser, except the service's sweep.</span>
-      <Button variant="outline" size="sm" onClick={onDone}>Done</Button>
+      <Button size="sm" onClick={onDone}>Done</Button>
     </div>
   );
 }

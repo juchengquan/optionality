@@ -935,7 +935,7 @@ describe("one page at every hour (#375)", () => {
       fireEvent.click(within(head).getByRole("button", { name: "settings" }));
       const sheet = await screen.findByRole("dialog", { name: "Settings" });
       expect(sheet.getAttribute("data-side")).toBe("bottom");
-      expect(within(sheet).getByLabelText("up is")).toBeTruthy();
+      expect(within(sheet).getByRole("group", { name: "prices go up in" })).toBeTruthy();
       expect(screen.getByRole("region", { name: "Book", hidden: true })).toBeTruthy();
       fireEvent.click(within(sheet).getByRole("button", { name: "close sheet" }));
       await waitFor(() => expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull());
@@ -1048,9 +1048,9 @@ describe("the book", () => {
     expect(document.cookie).toMatch(/(^|; )ui_privacy=on(;|$)/);
     // the one setting: Settings says it, and turning it back there unpresses the eye
     fireEvent.click(screen.getByRole("button", { name: "settings" }));
-    const select = screen.getByLabelText<HTMLSelectElement>("money");
-    expect(select.value).toBe("hidden");
-    fireEvent.change(select, { target: { value: "shown" } });
+    const moneyGroup = screen.getByRole("group", { name: "money" });
+    expect(within(moneyGroup).getByLabelText<HTMLInputElement>("hidden").checked).toBe(true);
+    fireEvent.click(within(moneyGroup).getByLabelText("shown"));
     expect(eye.getAttribute("aria-pressed")).toBe("false");
     expect(money()).toBe("+$180");
     expect(document.cookie).toMatch(/(^|; )ui_privacy=off(;|$)/);
@@ -1131,7 +1131,7 @@ describe("settings", () => {
       await open();
       fireEvent.click(screen.getByRole("button", { name: "settings" }));
       expect(pushed).toHaveBeenCalledTimes(1);
-      fireEvent.change(screen.getByLabelText("arrangement"), { target: { value: to } });
+      fireEvent.click(screen.getByLabelText(to === "desk" ? "desk" : "phone"));
       expect(document.querySelector(".nx")!.getAttribute("data-arrangement")).toBe(to);
       await waitFor(() => expect(screen.getAllByRole("dialog", { name: "Settings" })).toHaveLength(1));
       expect(pushed, "a second entry for the same Settings").toHaveBeenCalledTimes(1);
@@ -1148,9 +1148,18 @@ describe("settings", () => {
     at(SESSION);
     await open();
     fireEvent.click(screen.getByRole("button", { name: "settings" }));
-    fireEvent.change(screen.getByLabelText("up is"), { target: { value: "red" } });
+    fireEvent.click(screen.getByLabelText("red"));
     expect(document.querySelector(".nx")!.getAttribute("data-up")).toBe("red");
     expect(document.cookie).toContain("ui_up=red");
+  });
+
+  it("draws a fired entry signal as an alarm when asked, and remembers it", async () => {
+    at(SESSION);
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "settings" }));
+    fireEvent.click(screen.getByLabelText("alarm"));
+    expect(document.querySelector(".nx")!.getAttribute("data-entry")).toBe("risk");
+    expect(document.cookie).toContain("ui_entry=risk");
   });
 
   it("forces the desk on a phone-sized screen, and the desk's settings open as a panel", async () => {
@@ -1158,7 +1167,7 @@ describe("settings", () => {
     await open();
     expect(document.querySelector(".nx")!.getAttribute("data-arrangement")).toBe("phone");
     fireEvent.click(screen.getByRole("button", { name: "settings" }));
-    fireEvent.change(screen.getByLabelText("arrangement"), { target: { value: "desk" } });
+    fireEvent.click(screen.getByLabelText("desk"));
     expect(document.querySelector(".nx")!.getAttribute("data-arrangement")).toBe("desk");
     // still open, now as the desk's panel over the page — whose "add" is behind it
     expect(screen.getByRole("dialog", { name: "Settings" })).toBeTruthy();

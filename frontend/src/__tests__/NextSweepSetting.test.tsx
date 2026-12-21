@@ -93,7 +93,7 @@ describe("the service's sweep in Settings", () => {
   it("is a box of its own, apart from this page's refresh, whose note no longer speaks for it", async () => {
     await open();
     const settings = await openSettings();
-    expect(within(settings).getByLabelText("refresh every")).not.toBe(sweepBox(settings));
+    expect(within(settings).getByRole("group", { name: "refresh every" })).not.toBe(sweepBox(settings));
     const note = within(settings).getByText(/Each poll is a live call/);
     expect(note.textContent).toMatch(/this page/i);
     expect(note.textContent, "the sweep has its own box now").not.toMatch(/sweeps every/);
