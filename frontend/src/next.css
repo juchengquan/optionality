@@ -281,7 +281,12 @@ html[data-nx-arrangement="desk"] { scroll-padding-top: calc(var(--nx-head-h, 0px
   text-align: left; font-size: 0.9375rem; color: var(--foreground); outline: none;
 }
 .nx-settings-list button:hover { background: color-mix(in srgb, var(--muted) 60%, transparent); }
-.nx-settings-list button:focus-visible { background: var(--muted); }
+/* a ring inside the row, so the card's rounded overflow does not clip it: the same 2px the desk's
+   tabs and the back arrow draw */
+.nx-settings-list button:focus-visible {
+  background: var(--muted);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--ring) 50%, transparent);
+}
 .nx-settings-chevron { margin-left: auto; width: 1rem; height: 1rem; color: var(--muted-foreground); }
 html[data-nx-arrangement="phone"] .nx-settings-list button { min-height: 44px; }
 /* a group opened from the list: a back arrow and its name as the title, then its card */
@@ -294,7 +299,6 @@ html[data-nx-arrangement="phone"] .nx-settings-list button { min-height: 44px; }
 .nx-settings-open button:hover { background: var(--muted); color: var(--foreground); }
 .nx-settings-open button:focus-visible { box-shadow: 0 0 0 2px color-mix(in srgb, var(--ring) 50%, transparent); }
 html[data-nx-arrangement="phone"] .nx-settings-open button { width: 44px; height: 44px; }
-.nx-settings-stack { display: flex; flex-direction: column; gap: 0.75rem; }
 .nx-settings-card {
   border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card);
   padding: 0.875rem 1rem 1rem;

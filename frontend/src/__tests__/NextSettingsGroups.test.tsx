@@ -39,10 +39,14 @@ describe("Settings' groups", () => {
     fireEvent.click(within(list).getByRole("button", { name: "Look" }));
     expect(within(sheet).getByRole("heading", { name: "Look" })).toBeTruthy();
     expect(within(sheet).getByRole("group", { name: "money" })).toBeTruthy();
+    // the button that had the focus is unmounted, so focus moves with the view: to the way back
+    expect(document.activeElement).toBe(within(sheet).getByRole("button", { name: "back to Settings" }));
 
     fireEvent.click(within(sheet).getByRole("button", { name: "back to Settings" }));
     expect(within(sheet).getByRole("navigation", { name: "Settings groups" })).toBeTruthy();
     expect(within(sheet).queryByRole("group", { name: "money" })).toBeNull();
+    // and back again to the row that opened it
+    expect(document.activeElement).toBe(within(sheet).getByRole("button", { name: "Look" }));
 
     fireEvent.click(within(sheet).getByRole("button", { name: "This device" }));
     expect(within(sheet).getByRole("group", { name: "refresh every" })).toBeTruthy();

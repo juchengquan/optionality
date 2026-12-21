@@ -1421,4 +1421,10 @@ row a group's name and a chevron; a row opens that group's card under a back arr
 group's name as its title, one group at a time. The desk keeps its tablist and pane. The list's
 rows are 44pt targets, the back arrow too; `NextLayout.iphone.test.tsx` measures them at 390 and
 320px and each group once opened, and `NextSettingsGroups.test.tsx` holds the list, the rows'
-names, that nothing of a group shows until one is opened, and the way back.
+names, that nothing of a group shows until one is opened, the way back, and where the focus goes
+(the back arrow on opening, the row on closing, since the button that had it is unmounted).
+Unlike the desk's pane, a group the phone is not showing is UNMOUNTED, so its local state goes
+when the owner backs out: a Reference half typed, a sweep refusal just arrived. That is Flock's
+own phone behaviour, and the state is a form's, not the book's. The chosen group is one state for
+both arrangements, but switching arrangement under the sheet remounts it (the two sheets are
+different components), so it starts again at Needs you either way.

@@ -76,7 +76,7 @@ async function open(): Promise<SweepService> {
 async function openSettings(): Promise<HTMLElement> {
   fireEvent.click(screen.getByRole("button", { name: "settings" }));
   const sheet = await screen.findByRole("dialog", { name: "Settings" });
-  // the sweep is on Service: shown at once on the desk, a tab away on the phone
+  // the sweep is on Service: the desk's first tab, a row to open on the phone
   fireEvent.click(within(sheet).getByRole("button", { name: "Service" }));
   return sheet;
 }
