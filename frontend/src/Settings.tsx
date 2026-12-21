@@ -134,7 +134,7 @@ function GroupContent({ id, p }: { id: GroupId; p: SettingsProps }) {
             colour and a glyph, so a ringing row cannot be read as the market moving.
           </Note>
 
-          <Segments legend="a fired entry signal looks like" name="nx-entry" value={p.entryStyle}
+          <Segments legend="a fired entry signal" name="nx-entry" value={p.entryStyle}
                     options={ENTRY_OPTIONS} onChange={(v) => p.onEntryStyle(v)} />
           <Note>
             A watchlist rule that fires says a spread is worth selling — good news, not a risk on
@@ -179,7 +179,7 @@ function Segments<T extends string>({ legend, name, value, options, onChange }: 
   return (
     <fieldset className="nx-choice">
       <legend className="nx-choice-legend">{legend}</legend>
-      <div className="nx-choice-row" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+      <div className="nx-choice-row">
         {options.map((o) => (
           <label key={o.value} className="nx-choice-item">
             <input type="radio" name={name} value={o.value} checked={o.value === value}

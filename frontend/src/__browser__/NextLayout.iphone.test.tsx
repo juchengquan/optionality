@@ -388,7 +388,7 @@ describe("the Settings sheet", () => {
     const sheet = await settings();
     // the References form's boxes are selects still; each preference is a row of radio pills now
     expect(sheet.querySelectorAll("select").length).toBeGreaterThanOrEqual(1);
-    for (const name of ["prices go up in", "a fired entry signal looks like", "money", "arrangement", "refresh every"])
+    for (const name of ["prices go up in", "a fired entry signal", "money", "arrangement", "refresh every"])
       expect(within(sheet).getByRole("group", { name })).toBeTruthy();
     expect(tooSmall()).toEqual([]);
   });

@@ -286,15 +286,23 @@ html[data-nx-arrangement="desk"] { scroll-padding-top: calc(var(--nx-head-h, 0px
 /* a segmented choice (Flock's): a pill track, the chosen option lifted to the card's white */
 .nx-choice { display: flex; flex-direction: column; gap: 0.375rem; min-width: 0; }
 .nx-choice-legend { font-size: 0.875rem; font-weight: 500; color: var(--foreground); }
-.nx-choice-row { display: grid; gap: 2px; padding: 3px; border-radius: 999px; background: var(--muted); }
+/* the columns fit the room: a phone's narrow card puts the six refresh presets on two lines,
+   each still a finger's 44pt, rather than squeezing them under it */
+.nx-choice-row {
+  display: grid; gap: 2px; padding: 3px; border-radius: 999px; background: var(--muted);
+  grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr));
+}
 .nx-choice-item { position: relative; min-width: 0; }
 .nx-choice-item input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
 /* the text is drawn, never hit: the radio under it is the finger's target, the whole segment */
 .nx-choice-item span {
-  display: block; padding: 0.3125rem 0.25rem; border-radius: 999px; text-align: center;
+  display: flex; align-items: center; justify-content: center; height: 100%;
+  padding: 0.3125rem 0.25rem; border-radius: 999px; text-align: center;
   font-size: 0.8125rem; color: var(--muted-foreground); pointer-events: none;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+/* a phone reaches 44pt: the segment is that tall, so the radio over it is exactly the segment */
+html[data-nx-arrangement="phone"] .nx-choice-item { min-height: 44px; }
 .nx-choice-item input:checked + span {
   background: var(--card); color: var(--foreground); font-weight: 500;
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);

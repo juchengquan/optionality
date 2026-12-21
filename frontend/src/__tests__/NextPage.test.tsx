@@ -1153,6 +1153,15 @@ describe("settings", () => {
     expect(document.cookie).toContain("ui_up=red");
   });
 
+  it("draws a fired entry signal as an alarm when asked, and remembers it", async () => {
+    at(SESSION);
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "settings" }));
+    fireEvent.click(screen.getByLabelText("alarm"));
+    expect(document.querySelector(".nx")!.getAttribute("data-entry")).toBe("risk");
+    expect(document.cookie).toContain("ui_entry=risk");
+  });
+
   it("forces the desk on a phone-sized screen, and the desk's settings open as a panel", async () => {
     at(SESSION);
     await open();
