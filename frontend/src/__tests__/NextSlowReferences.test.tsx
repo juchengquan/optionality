@@ -249,12 +249,19 @@ describe.each(arrangements)("on the %s, one Reference call in flight at a time",
   });
 });
 
+/** Reaches a group's controls: the desk lists the groups as tabs beside every mounted pane, the
+ *  phone lists them as rows that open one group at a time. */
+function reveal(scope: HTMLElement, name: string) {
+  const tab = within(scope).queryByRole("tab", { name });
+  if (tab) fireEvent.click(tab);
+  else fireEvent.click(within(scope).getByRole("button", { name }));
+}
+
 describe.each(arrangements)("on the %s, keeping a Reference while they are slow", (arrangement) => {
   async function openSettings() {
     fireEvent.click(await screen.findByRole("button", { name: /^settings$/i }));
     const sheet = await screen.findByRole("dialog", { name: "Settings" });
-    // the phone shows one tab's card at a time; the References are on Service
-    fireEvent.click(within(sheet).getByRole("tab", { name: "Service" }));
+    reveal(sheet, "Service");
     return screen.findByTestId("references");
   }
 

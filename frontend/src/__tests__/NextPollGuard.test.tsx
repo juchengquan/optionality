@@ -65,6 +65,14 @@ async function openSpread(arrangement: Arrangement): Promise<HTMLElement> {
   return screen.findByRole("complementary", { name: /^inspector/ });
 }
 
+/** Reaches a group's controls: the desk lists the groups as tabs beside every mounted pane, the
+ *  phone lists them as rows that open one group at a time. */
+function reveal(scope: HTMLElement, name: string) {
+  const tab = within(scope).queryByRole("tab", { name });
+  if (tab) fireEvent.click(tab);
+  else fireEvent.click(within(scope).getByRole("button", { name }));
+}
+
 describe.each(arrangements)("on the %s, the poll", (arrangement) => {
   it("goes on while nothing is being operated", async () => {
     const svc = await open(arrangement);
@@ -89,7 +97,7 @@ describe.each(arrangements)("on the %s, the poll", (arrangement) => {
     const svc = await open(arrangement);
     fireEvent.click(screen.getByRole("button", { name: "settings" }));
     const sheet = await screen.findByRole("dialog", { name: "Settings" });
-    fireEvent.click(within(sheet).getByRole("tab", { name: "Service" }));
+    reveal(sheet, "Service");
     const refs = await screen.findByTestId("references");
     // pressed as a finger or a mouse presses it, which is what moves the focus into what it opens
     await userEvent.click(await within(refs).findByRole("button", { name: "remove" }));

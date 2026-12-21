@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import type { Health, Reference } from "./shared/api";
 import { ErrorWords } from "./shared/ErrorWords";
@@ -45,7 +46,7 @@ const ARRANGEMENT_OPTIONS = [
 ] as const;
 
 interface SettingsProps {
-  /** the phone draws the tabs across the top over one card; the desk puts them down the left (#410) */
+  /** the phone draws the list that drills into a group; the desk puts the tabs down the left (#410) */
   phone: boolean;
   /** Done, and the sheet's own close: both end it */
   onClose: () => void;
@@ -75,15 +76,15 @@ interface SettingsProps {
  *  where the service stands in full. On the desk it is a side sheet; on the phone, a bottom sheet over
  *  the book, like the Add form's (#410).
  *
- *  Drawn in groups after Flock's Settings, chosen as tabs: the desk shows a tablist down the left
- *  beside one pane, the phone a row of tabs across the top over one group's card. Every group stays
- *  mounted (the desk's unopened ones inert and transparent, so its pane keeps one height; the
- *  phone's hidden), so a control is in the document whichever tab is showing.
+ *  Drawn in groups after Flock's Settings: the desk shows a tablist down the left beside one pane
+ *  (every group mounted, the unopened ones inert and transparent, so the pane keeps one height),
+ *  the phone Flock's list, a row a group, that drills into one group at a time.
  *
  *  Every preference is a cookie, as viewer preferences are (CLAUDE.md: Config), and every one is
  *  applied the moment it is chosen — there is no Save, so nothing chosen can be lost by closing.
  */
 export function Settings(p: SettingsProps) {
+  // one chosen group for both arrangements: switching one for the other keeps what was open
   const [chosen, setChosen] = useState<GroupId>(GROUPS[0].id);
   return (
     <div className="nx-settings">
@@ -210,11 +211,11 @@ function Body({ id, p }: { id: GroupId; p: SettingsProps }) {
   );
 }
 
-/** The four groups as tabs, WAI-ARIA's tab pattern: one tab stop, the arrow keys moving along the
- *  row (wrapping at the ends) and Home and End to either end, the chosen tab naming its panel.
- *  The desk draws them down the left, the phone across the top of the sheet. */
-function TabList({ chosen, onChoose, orientation }: {
-  chosen: GroupId; onChoose: (id: GroupId) => void; orientation: "vertical" | "horizontal";
+/** The desk's four groups as tabs, WAI-ARIA's tab pattern: one tab stop, the arrow keys moving
+ *  down the list (wrapping at the ends) and Home and End to either end, the chosen tab naming its
+ *  panel. */
+function TabList({ chosen, onChoose }: {
+  chosen: GroupId; onChoose: (id: GroupId) => void;
 }) {
   const pick = (at: number) => {
     const { id } = GROUPS[((at % GROUPS.length) + GROUPS.length) % GROUPS.length]!;
@@ -222,17 +223,14 @@ function TabList({ chosen, onChoose, orientation }: {
     document.getElementById(`settings-tab-${id}`)?.focus();
   };
   return (
-    <div role="tablist" aria-label="Settings groups" aria-orientation={orientation}
-         className={orientation === "vertical" ? "nx-settings-nav" : "nx-settings-tabs"}>
+    <div role="tablist" aria-label="Settings groups" aria-orientation="vertical" className="nx-settings-nav">
       {GROUPS.map(({ id, label }, at) => (
         <button key={id} type="button" role="tab" id={`settings-tab-${id}`}
                 aria-selected={chosen === id} aria-controls={`settings-panel-${id}`}
                 tabIndex={chosen === id ? 0 : -1}
                 onClick={() => onChoose(id)}
                 onKeyDown={(e) => {
-                  const step = orientation === "vertical"
-                    ? e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0
-                    : e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+                  const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
                   if (step !== 0) { e.preventDefault(); pick(at + step); }
                   else if (e.key === "Home") { e.preventDefault(); pick(0); }
                   else if (e.key === "End") { e.preventDefault(); pick(GROUPS.length - 1); }
@@ -252,7 +250,7 @@ function DeskGroups({ p, chosen, onChoose }: {
 }) {
   return (
     <div className="nx-settings-desk">
-      <TabList chosen={chosen} onChoose={onChoose} orientation="vertical" />
+      <TabList chosen={chosen} onChoose={onChoose} />
       <div className="nx-settings-pane">
         {GROUPS.map(({ id, label }) => (
           <section key={id} role="tabpanel" id={`settings-panel-${id}`} aria-labelledby={`settings-tab-${id}`}
@@ -266,22 +264,57 @@ function DeskGroups({ p, chosen, onChoose }: {
   );
 }
 
-/** The phone: the tabs across the top of the sheet, and below them the chosen group's card —
- *  one group at a time, as one screen has room for; the others stay mounted and hidden. */
+/** The phone: Flock's list, one row a group with a chevron, and a group opened under a back arrow
+ *  with its name as the title. One group at a time, as one screen has room for. Focus follows the
+ *  swap: the back arrow when a group opens, its row when it closes, since the button that had it
+ *  is unmounted either way. */
 function PhoneGroups({ p, chosen, onChoose }: {
   p: SettingsProps; chosen: GroupId; onChoose: (id: GroupId) => void;
 }) {
+  const [open, setOpen] = useState(false);
+  const back = useRef<HTMLButtonElement>(null);
+  const rows = useRef(new Map<GroupId, HTMLButtonElement>());
+  const hadFocus = useRef(false);
+  useEffect(() => {
+    if (open) {
+      back.current?.focus();
+      hadFocus.current = true;
+    } else if (hadFocus.current) {
+      hadFocus.current = false;
+      rows.current.get(chosen)?.focus();
+    }
+  }, [open, chosen]);
+  const group = GROUPS.find((g) => g.id === chosen)!;
+  const heading = `settings-open-${group.id}`;
+  if (!open) {
+    return (
+      <nav aria-label="Settings groups" className="nx-settings-list">
+        <ul>
+          {GROUPS.map(({ id, label }) => (
+            <li key={id}>
+              <button type="button"
+                      ref={(el) => { if (el) rows.current.set(id, el); else rows.current.delete(id); }}
+                      onClick={() => { onChoose(id); setOpen(true); }}>
+                {label}
+                <ChevronRight aria-hidden className="nx-settings-chevron" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    );
+  }
   return (
     <div className="nx-settings-phone">
-      <TabList chosen={chosen} onChoose={onChoose} orientation="horizontal" />
-      <div className="nx-settings-stack">
-        {GROUPS.map(({ id }) => (
-          <section key={id} role="tabpanel" id={`settings-panel-${id}`} aria-labelledby={`settings-tab-${id}`}
-                   hidden={chosen !== id} inert={chosen !== id} className="nx-settings-card">
-            <Body id={id} p={p} />
-          </section>
-        ))}
+      <div className="nx-settings-open">
+        <button type="button" ref={back} aria-label="back to Settings" onClick={() => setOpen(false)}>
+          <ChevronLeft aria-hidden />
+        </button>
+        <h3 id={heading}>{group.label}</h3>
       </div>
+      <section aria-labelledby={heading} className="nx-settings-card">
+        <Body id={group.id} p={p} />
+      </section>
     </div>
   );
 }
