@@ -601,11 +601,12 @@ through `typescript/package.json`'s `exports`. The library imports nothing from 
   set and the phone its cards, with Add and Settings as buttons in a header held at the top of the
   screen on both arrangements and each a bottom sheet on the phone (#410, which retired the phone's
   tab bar and the market-closed line's own refresh), the closed trades fold at the bottom of the
-  book. Settings is drawn in groups after Flock's Settings (2026-12-21): on the desk a nav of four
-  (Needs you, Service, Look, This device) beside one pane that keeps every group mounted, the
-  unopened ones inert; on the phone the four stacked as cards under their headings, since a phone
-  has no room for a nav and four short groups are no list to drill into. A choice of a few values is
-  a segmented pill row (native radios), with a muted note under it, and the sheet ends with Done. New York's session (`src/session.ts`) decides only: what is FETCHED; the
+  book. Settings is drawn in groups after Flock's Settings (2026-12-21), chosen as tabs: a tablist of four
+  (Needs you, Service, Look, This device) — on the desk down the left beside one pane that keeps
+  every group mounted, the unopened ones inert; on the phone a pill row across the top of the sheet
+  over one group's card, the others hidden. Arrow keys, Home and End move along the tabs. A choice
+  of a few values is a segmented pill row (native radios), with a muted note under it, and the sheet
+  ends with Done. New York's session (`src/session.ts`) decides only: what is FETCHED; the
   market-closed line; whether a figure (a Level chip, a Reference) says when it was read; what the
   needs-you line states (holdings' Levels only in session); whether a holding's history starts
   open (outside the session) in the desk's inspector and the phone's sheet; and the saved

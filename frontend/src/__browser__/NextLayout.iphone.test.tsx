@@ -386,15 +386,28 @@ describe("the Settings sheet", () => {
 
   it("gives every control a 44pt target, the References form's included", async () => {
     const sheet = await settings();
+    const tabs = within(sheet).getByRole("tablist", { name: "Settings groups" });
+    const choose = (name: string) => fireEvent.click(within(tabs).getByRole("tab", { name }));
+    expect(within(tabs).getAllByRole("tab").map((t) => t.textContent))
+      .toEqual(["Needs you", "Service", "Look", "This device"]);
+    // the tabs themselves are targets, and each tab's card when it is the one shown
+    expect(tooSmall()).toEqual([]);
+    choose("Service");
     // the References form's boxes are selects still; each preference is a row of radio pills now
     expect(sheet.querySelectorAll("select").length).toBeGreaterThanOrEqual(1);
-    for (const name of ["prices go up in", "a fired entry signal", "money", "arrangement", "refresh every"])
+    expect(tooSmall()).toEqual([]);
+    choose("Look");
+    for (const name of ["prices go up in", "a fired entry signal", "money", "arrangement"])
       expect(within(sheet).getByRole("group", { name })).toBeTruthy();
+    expect(tooSmall()).toEqual([]);
+    choose("This device");
+    expect(within(sheet).getByRole("group", { name: "refresh every" })).toBeTruthy();
     expect(tooSmall()).toEqual([]);
   });
 
   it("gives the remove confirmation's buttons 44pt targets, though it is drawn outside the page", async () => {
-    await settings();
+    const sheet = await settings();
+    fireEvent.click(within(sheet).getByRole("tab", { name: "Service" }));
     fireEvent.click(screen.getByRole("button", { name: /remove/ }));
     const dialog = await screen.findByRole("alertdialog");
     await animationsDone();
@@ -403,7 +416,8 @@ describe("the Settings sheet", () => {
   });
 
   it("gives a refusal's toast a 44pt close button", async () => {
-    await settings();
+    const sheet = await settings();
+    fireEvent.click(within(sheet).getByRole("tab", { name: "Service" }));
     fireEvent.change(screen.getByLabelText("code"), { target: { value: "US.SPY" } });
     fireEvent.click(screen.getByRole("button", { name: "add reference" }));
     await screen.findByText("refused by the test service");

@@ -252,6 +252,9 @@ describe.each(arrangements)("on the %s, one Reference call in flight at a time",
 describe.each(arrangements)("on the %s, keeping a Reference while they are slow", (arrangement) => {
   async function openSettings() {
     fireEvent.click(await screen.findByRole("button", { name: /^settings$/i }));
+    const sheet = await screen.findByRole("dialog", { name: "Settings" });
+    // the phone shows one tab's card at a time; the References are on Service
+    fireEvent.click(within(sheet).getByRole("tab", { name: "Service" }));
     return screen.findByTestId("references");
   }
 

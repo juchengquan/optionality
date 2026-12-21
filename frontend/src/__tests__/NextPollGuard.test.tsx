@@ -88,6 +88,8 @@ describe.each(arrangements)("on the %s, the poll", (arrangement) => {
   it("waits while a Reference's removal is being confirmed", async () => {
     const svc = await open(arrangement);
     fireEvent.click(screen.getByRole("button", { name: "settings" }));
+    const sheet = await screen.findByRole("dialog", { name: "Settings" });
+    fireEvent.click(within(sheet).getByRole("tab", { name: "Service" }));
     const refs = await screen.findByTestId("references");
     // pressed as a finger or a mouse presses it, which is what moves the focus into what it opens
     await userEvent.click(await within(refs).findByRole("button", { name: "remove" }));

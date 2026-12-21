@@ -119,6 +119,7 @@ describe.each(arrangements)("on the %s, the poll's cadence", (arrangement) => {
   it("is the one chosen in Settings, which it remembers", async () => {
     const svc = await open(arrangement);
     const settings = await openSettings(arrangement);
+    fireEvent.click(within(settings).getByRole("tab", { name: "This device" }));
     fireEvent.click(within(settings).getByLabelText("60s"));
     expect(document.cookie, "and remembers it").toContain("ui_refresh=60");
     closeSettings(arrangement);
@@ -150,6 +151,7 @@ describe.each(arrangements)("on the %s, the poll's cadence", (arrangement) => {
     // would put it, so the test states the case rather than relying on jsdom's focus handling.
     const svc = await open(arrangement);
     const settings = await openSettings(arrangement);
+    fireEvent.click(within(settings).getByRole("tab", { name: "This device" }));
     const refreshGroup = within(settings).getByRole("group", { name: "refresh every" });
     (within(refreshGroup).getByRole("radio", { checked: true }) as HTMLElement).focus();
     await tick(15_000);

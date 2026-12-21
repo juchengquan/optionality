@@ -1399,3 +1399,16 @@ from different groups all there; the desk's nav, `aria-current` on all four, the
 class list, and a click flipping which group is inert while the others stay mounted; the footer and
 Done), and the suites that drive the segmented controls by their labels
 (`NextPage.test.tsx`, `NextRefresh.test.tsx`, `SaidOnce.test.tsx`, `NextSweepSetting.test.tsx`).
+
+## Amended 2026-12-21 (later): the four groups as tabs
+
+The owner asked for tabs. The four groups are now a WAI-ARIA tablist — `role="tablist"` named
+"Settings groups", a `role="tab"` per group with `aria-selected` and `aria-controls`, one tab stop,
+the arrow keys moving along the tabs (Up/Down on the desk, Left/Right on the phone) and Home and
+End to either end — each tab naming its `role="tabpanel"`. **The desk** keeps the vertical list
+down the left beside its pane, all groups mounted (unopened ones `inert` and transparent) so the
+pane keeps one height. **The phone** draws the tabs as a pill row across the top of the sheet (one
+track, the chosen tab lifted as a segmented row's is, each tab at least 44pt tall, its label allowed
+to wrap on two lines at 320px) over ONE group's rounded card; the other groups stay mounted, hidden
+and inert. `NextSettingsGroups.test.tsx` holds the tabs, their selection, the arrow keys and each
+arrangement's panels, and the iphone layout suite measures every tab and each shown card at 44pt.
