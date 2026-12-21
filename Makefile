@@ -387,22 +387,29 @@ deploy-backup:
 	node backend/tools/backup/backup.ts $(TS_DB) $(TS_DB).bak-$$(date +%Y%m%d-%H%M%S)
 	node backend/tools/backup/prune-deploy.ts data
 
-# The live dashboard checked after `make deploy` (#488), read-only: /health, the API's start time,
-# the newest deploy backup, the tailnet URL's cache headers and compression, and both pages in
-# Chromium with every non-GET aborted — one PASS or FAIL line each, non-zero when any fails, and the
-# screenshots' directory (a temporary one, never beside the repository) printed last. Run from the
-# live tree; SINCE="2026-11-30 10:00:00" judges the start time and the backup against the deploy.
-# Never part of `deploy`: by then the tree has moved, and a failed screenshot check must not look
+# The live dashboard checked after `make deploy` (#488), read-only, one PASS or FAIL line each,
+# non-zero when any fails. By default plain HTTP, no browser (a couple of seconds): /health, the
+# API's start time, the newest deploy backup, the tailnet URL's cache headers and compression, the
+# served pages and assets byte for byte the ones this tree built in frontend/dist, and the API
+# answering the pages' GETs 2xx (the IB account's read twice). `BROWSER=1` adds the rendering tier
+# in Chromium, every non-GET aborted: each page at desk 1440 and on the iPhone 13 profile (the
+# account page at desk 900 too) as one verdict a run, the account page's cadence once, and a
+# screenshot of each in a new temporary directory outside the repository, whose path is printed
+# last.
+# Run from the live tree; SINCE="2026-11-30 10:00:00" judges the start time and the backup against
+# the deploy. Never part of `deploy`: by then the tree has moved, and a failed check must not look
 # like a failed deploy. Never part of `check` either: it reads the live service. Its test,
 # tools/deploy-check.test.mjs, runs it against a local fixture.
 # NOT `playwright-chromium` as a prerequisite: that runs `bun install`, and in the live tree only
-# `make deploy` may; with no Chromium the browser check fails saying to run it.
-# HOST, API_PORT and DATA_DIR (another dashboard, API and backups, for a test) are passed only from
-# make's command line: one some shell exports would otherwise replace the live one's in silence.
+# `make deploy` may; with BROWSER=1 and no Chromium the browser check fails saying to run it.
+# HOST, API_PORT, DATA_DIR (another dashboard, API and backups, for a test) and BROWSER are passed
+# only from make's command line: one some shell exports would otherwise replace the live one's in
+# silence (BROWSER, indeed, many shells set to a web browser).
 from_command_line = $(if $(filter command line,$(origin $(1))),$($(1)))
 deploy-check:
 	HOST="$(call from_command_line,HOST)" API_PORT="$(call from_command_line,API_PORT)" \
-		DATA_DIR="$(call from_command_line,DATA_DIR)" SINCE="$(SINCE)" node tools/deploy-check.mjs
+		DATA_DIR="$(call from_command_line,DATA_DIR)" BROWSER="$(call from_command_line,BROWSER)" \
+		SINCE="$(SINCE)" node tools/deploy-check.mjs
 
 # Switch the live service between the two backends (ADR 0021, Decision 3): ONE agent label, so
 # exactly one is ever loaded. Checked first — the guard and a rendering that lints — so a refused
