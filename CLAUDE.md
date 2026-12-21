@@ -259,6 +259,10 @@ through `typescript/package.json`'s `exports`. The library imports nothing from 
   root path put in, because the owner decided on 2026-11-10 that its description is the
   TypeScript's word for word, where FastAPI would write one of its own. Four HTTP scenarios hold
   both pages, with the root path blank and set.
+  It writes **`docs/mcp-tools.md`** too — the MCP door's tool table rendered from
+  `schema/mcp/server.json` for a person (`mcp-doc.ts`: each tool's `title` its description, its
+  `tier` and `live` the notes), checked stale like the rest, so a tool renamed or regated in the
+  table fails `check-scenarios` until the doc is regenerated.
   **The Python's runner** (phase 2) is `python-backend/tests/scenarios/`, module for module with
   `backend/testing/scenarios/`, and `make test` replays every file through it. While the first port
   lasts, a scenario on its BACKLOG (`scenarios/backlog.py`) is skipped with its reason, and the
@@ -487,7 +491,8 @@ through `typescript/package.json`'s `exports`. The library imports nothing from 
   says which changed, `contracts 20 → 21`, `−P6800 qty 2 → 1`). All three share the one cap. No
   tool closes or deletes a holding, and none changes its structure. Every tool carries its MCP `annotations` from the
   table. The table — names, descriptions, input schemas, which are live, how each rounds, which
-  write which route — is shared ground, `schema/mcp/server.json`. Behind
+  write which route — is shared ground, `schema/mcp/server.json`, rendered for a person as
+  `docs/mcp-tools.md` (by `make scenarios`, see Door scenarios). Behind
   the token like every route; not in `/openapi.json` (one JSON-RPC endpoint), so `hc.types.ts`
   is untouched. **Connect**: the tailnet already maps `/opt/api` to the API with the prefix
   stripped, so it is `https://<tailnet-host>/opt/api/mcp` with NO change
@@ -1204,7 +1209,7 @@ procedure is the skills'.
 - **Generated files:** `testdata/golden/`, the vendor field corpus (`testdata/vendors/*-fields.json`
   and `testdata/vendors/ibkr-gateway/expected/`; the recordings beside them are inputs) and the
   golden stamps (`typescript/src/golden.ts`, `python/src/optionality/_ported.py`) via `make cases`;
-  `testdata/scenarios/` and `schema/api/` via `make scenarios`; `frontend/dist` via
+  `testdata/scenarios/`, `schema/api/` and `docs/mcp-tools.md` via `make scenarios`; `frontend/dist` via
   `make build-ui`, and on a conflict `make resolve-ui`. Never by hand.
 - **Must change together:** the TypeScript backend (`backend/`) and the Python backend
   (`python-backend/`); the library (`typescript/`) and its Python port (`python/`), held together
