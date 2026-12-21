@@ -32,8 +32,8 @@ describe("Settings' groups", () => {
     const sheet = await openSettings("phone");
     expect(headings(sheet)).toEqual(["Needs you", "Service", "Look", "This device"]);
     // one control from a different group each: nothing is behind a tap
-    expect(within(sheet).getByLabelText("money")).toBeTruthy();
-    expect(within(sheet).getByLabelText("refresh every")).toBeTruthy();
+    expect(within(sheet).getByRole("group", { name: "money" })).toBeTruthy();
+    expect(within(sheet).getByRole("group", { name: "refresh every" })).toBeTruthy();
     expect(within(sheet).getByTestId("needs")).toBeTruthy();
   });
 
@@ -60,7 +60,7 @@ describe("Settings' groups", () => {
     expect(current()).toEqual([null, null, "true", null]);
 
     // the other groups stay MOUNTED, so a control is in the document whichever is showing
-    expect(within(sheet).getByLabelText("refresh every")).toBeTruthy();
+    expect(within(sheet).getByRole("group", { name: "refresh every" })).toBeTruthy();
   });
 
   it("ends with what is kept where and a Done that closes it", async () => {
