@@ -19,6 +19,12 @@ export const API = new URL("../../../schema/api/", import.meta.url).pathname;
 /** The files `API` holds, in the order the generator writes them. */
 export const API_FILES = ["openapi.json", "docs.html"] as const;
 
+/** The MCP door's tool table, hand-written shared ground that both backends read (ADR 0026), and
+ *  `docs/mcp-tools.md`, its rendering for a person that `make scenarios` writes and
+ *  `make check-scenarios` holds to it (`mcp-doc.ts`). */
+export const MCP_SERVER = new URL("../../../schema/mcp/server.json", import.meta.url).pathname;
+export const MCP_DOC = new URL("../../../docs/mcp-tools.md", import.meta.url).pathname;
+
 /** The scenario files of one door, by file name, sorted. */
 export function scenarioFiles(door: Door, root = SCENARIOS): string[] {
   const dir = join(root, door);

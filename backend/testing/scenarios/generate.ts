@@ -1,7 +1,10 @@
 /** `make scenarios` writes `testdata/scenarios/{http,bot,sweep}/*.json` from the inputs beside this
  *  file; `make check-scenarios` (`--check`) only compares, and fails on any file that is missing,
  *  stale, or left over from an input that is gone (ADR 0021, Decision 4). It writes the HTTP
- *  door's description of itself too, `schema/api/` (`describe` below), checked the same way.
+ *  door's description of itself too, `schema/api/` (`describe` below), checked the same way, and
+ *  `docs/mcp-tools.md` — the MCP door's tool table rendered from `schema/mcp/server.json`
+ *  (`mcp-doc.ts`), which both backends read — so a tool renamed there and not regenerated fails
+ *  `make check-scenarios` with everything else.
  *
  *  Each file is its input's world and event, run through the TypeScript, with what happened
  *  written beside them. Never edited by hand: a scenario that should say something else is an
@@ -16,9 +19,9 @@
  *  side effect of `make check-api`.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
-import { API, API_FILES, SCENARIOS, scenarioFiles } from "./corpus.ts";
+import { API, API_FILES, MCP_DOC, MCP_SERVER, SCENARIOS, scenarioFiles } from "./corpus.ts";
 import { runBot, runHttp, runSweep } from "./doors.ts";
 import {
   DOORS, type Door, type Provider, type Vendor, type World, render, slug,
@@ -27,6 +30,7 @@ import { BOT } from "./inputs/bot.ts";
 import { request, world } from "./inputs/fixtures.ts";
 import { HTTP } from "./inputs/http.ts";
 import { SWEEP } from "./inputs/sweep.ts";
+import { type McpSchema, renderMcpTools } from "./mcp-doc.ts";
 import { dumpTables, openWorld } from "./world.ts";
 
 const sortedKeys = <T>(record: Record<string, T>): Record<string, T> =>
@@ -162,6 +166,21 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     if (check) stale.push(`schema/api/${file} (nothing writes it)`);
     else rmSync(join(api, file));
   }
+  // and the MCP door's table of tools for a person, `docs/mcp-tools.md` (under `--root`, beside
+  // the doors, so a trial writes nothing into the repository)
+  const mcpDoc = renderMcpTools(
+    JSON.parse(readFileSync(MCP_SERVER, "utf8")) as McpSchema,
+  );
+  const doc = rootArg === -1 ? MCP_DOC : join(root, "mcp-tools.md");
+  const docLabel = rootArg === -1 ? "docs/mcp-tools.md" : doc;
+  if (existsSync(doc) && readFileSync(doc, "utf8") === mcpDoc) {
+    // up to date
+  } else if (check) {
+    stale.push(docLabel);
+  } else {
+    mkdirSync(dirname(doc), { recursive: true });
+    writeFileSync(doc, mcpDoc);
+  }
   if (DOORS.some((door) => scenarioFiles(door, root).length === 0) && check) {
     stale.push("a door with no scenarios at all");
   }
@@ -171,6 +190,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     process.exit(1);
   }
   console.log(check
-    ? `door scenarios and schema/api/ match the TypeScript (${count})`
-    : `wrote ${count} door scenarios to ${root}, and the API's description to ${api}`);
+    ? `door scenarios, schema/api/ and docs/mcp-tools.md match (${count})`
+    : `wrote ${count} door scenarios to ${root}, the API's description to ${api}, and the MCP tools to ${doc}`);
 }
