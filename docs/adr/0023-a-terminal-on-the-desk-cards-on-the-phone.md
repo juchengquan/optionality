@@ -1364,3 +1364,29 @@ inspector shut and open, the lift to the card, glyph and hue apart, the cursor s
 row and a calm one in both schemes, and the dark scheme as it was),
 and `__browser__/NextDesk.test.tsx` (an entry signal set to look like risk drawn exactly as a
 ringing row).
+
+## Amended 2026-12-21: Settings in groups, after Flock's Settings
+
+The owner asked the Settings sheet to take the design of Flock's Settings, their other project's
+page, keeping what optionality's says. The content is the same, in four groups:
+
+- **Needs you** — the needs list, and when the holdings it read were valued;
+- **Service** — the provider line, the service's sweep interval (ADR 0025), the References;
+- **Look** — up colour, how a fired entry signal looks, money shown or hidden, arrangement;
+- **This device** — the refresh cadence.
+
+**The desk** shows a nav of the four beside one pane (the sheet widened to `sm:max-w-lg`, since the
+nav takes about 9rem of the 384px default). Every group stays mounted: the unopened ones are
+`inert` and transparent, so the pane keeps its height as one is chosen and nothing hidden can be
+typed into. **The phone** has no nav and nothing to open: every group is stacked under its heading,
+the sheet scrolling. It was first built as a list to drill into, Flock's phone shape, and 21 tests
+failed at once because jsdom's window is the phone arrangement and their controls were behind a
+tap; four short groups are no list to drill into.
+
+The footer says what is kept where ("Kept in this browser, except the service's sweep.") and ends
+with Done, which closes the sheet. Nothing has a Save: every choice is applied the moment it is
+chosen, so nothing can be lost by closing.
+
+Held by `__tests__/NextSettingsGroups.test.tsx` (the phone's four headings in order with controls
+from different groups all there; the desk's nav, `aria-current`, and a click flipping which group
+is inert while the others stay mounted; the footer and Done).
