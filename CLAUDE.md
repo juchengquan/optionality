@@ -1243,27 +1243,34 @@ procedure is the skills'.
 - **Deploy:** from `~/_repository/optionality`, `make deploy`; then the command its last line
   prints on success, `next: make deploy-check SINCE="<when the deploy began>"` with that time filled
   in (#493; a failed deploy prints none) — `tools/deploy-check.mjs`, #488 — read-only, one PASS or FAIL
-  line per check, non-zero when any fails, and show what it printed. It checks, and these are no
-  longer done by hand:
+  line per check, non-zero when any fails, and show what it printed. By default it is plain HTTP, no
+  browser (about 15 s), and checks what is no longer done by hand:
   - `/health`: db, provider, last sweep ok, and `golden_cases` equal to `typescript/src/golden.ts`;
   - the API's start time (the process listening on 31415) later than `SINCE`, and the newest
     `data/optionality-ts.db.bak-<stamp>` (without `SINCE` both are printed, not judged);
   - on the real tailnet URL (its name read from `tailscale status --json`, never printed): `no-store`
-    on both pages, `immutable` on every asset they name, zstd and gzip each when asked for;
-  - both pages in Chromium, every non-GET request aborted, at desk 1440 and on the iPhone 13
-    profile (the account page at desk 900 too): console errors, failed requests, API answers
-    outside 2xx, horizontal overflow, each page none of the other's code, and the account page's
-    sections in order, its live line and its 1 s reads; full-page screenshots in a temporary
-    directory it prints last — read them.
+    on both pages, `immutable` on every asset they name, zstd and gzip each when asked for, and
+    the decoded pages and assets byte for byte the files `frontend/dist` in the tree holds — the
+    live build is the tested build;
+  - the API answering the pages' GETs 2xx (the book's and `/account/ibkr`, the account read twice
+    a second apart).
+
+  `BROWSER=1 make deploy-check SINCE="…"` adds the rendering tier in Chromium (every non-GET request
+  aborted), about 15 s more: each page at desk 1440 and on the iPhone 13 profile (the account page
+  at desk 900 too) as ONE verdict a run — console errors, failed requests, API answers outside
+  2xx, horizontal overflow, each page none of the other's code, and the account page's sections in
+  order and its live line — the account page's 1 s reads timed once, on the iPhone run, and a
+  full-page screenshot of each in a temporary directory it prints last — read them.
 
   By hand still, for a migration: `pragma table_info` of what changed, every row survived, and
   `pragma integrity_check`. A separate target, never a step of `make deploy`: a failed check after
   the tree has moved is not a failed deploy, and what to do about it is the owner's call. A live
-  run does to the service what a person opening the two pages does: each account-page run holds
-  the IB account watch while it reads (released 90 s after the last read), and each book run polls
-  `/quotes` against the moomoo budget the sweep shares. It installs nothing (no Chromium is a FAIL
-  saying to run `make playwright-chromium`), and prints neither the tailnet's name nor the home
-  directory. `HOST`, `API_PORT` and `DATA_DIR` are read only from make's command line.
+  run does to the service what a person opening the two pages does: each `/account/ibkr` read
+  holds the IB account watch (released 90 s after the last read), and the book's `/quotes` shares
+  the moomoo budget the sweep does. It installs nothing (with `BROWSER=1` and no Chromium that
+  tier FAILs saying to run `make playwright-chromium`), and prints neither the tailnet's name nor
+  the home directory. `HOST`, `API_PORT`, `DATA_DIR` and `BROWSER` are read only from make's
+  command line.
 
   A change to live data is the owner's call each time: the named backup is
   `data/optionality-ts.db.bak-pre-<what>-<stamp>`, kept for good.

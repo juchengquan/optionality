@@ -1,40 +1,44 @@
 /** `make deploy-check` (#488): the live dashboard checked after `make deploy`, read-only, in one
- *  command — what each session used to do by hand from CLAUDE.md's Deploy list, with a Playwright
- *  script copied into `frontend/` and deleted afterwards, so the checks drifted from one deploy to
- *  the next.
+ *  command — what each session used to do by hand from CLAUDE.md's Deploy list. It has two tiers.
  *
- *    make deploy-check [SINCE="2026-11-30 10:00:00"]       from the live tree, after `make deploy`
+ *    make deploy-check [SINCE="2026-11-30 10:00:00"]              HTTP only, no browser (~15 s)
+ *    make deploy-check SINCE="…" BROWSER=1                         and the pages in Chromium
  *
  *  One line per check, `PASS`, `FAIL` (or `INFO`, for what is printed and not judged) with what it
  *  saw; non-zero when any check fails. A separate target, never a step of `make deploy`: by now the
- *  deploy has moved the tree, and a failed screenshot check must not look like a failed deploy.
+ *  deploy has moved the tree, and a failed check must not look like a failed deploy.
  *
+ *  The default tier, plain HTTP:
  *  1. `/health`, one GET to the API: the database, the provider, the last sweep, and the golden
  *     stamp against this tree's `typescript/src/golden.ts`.
  *  2. The API's start time — the process listening on its port — later than `SINCE`, when given.
  *  3. The newest deploy backup, `data/optionality-ts.db.bak-<stamp>`, against `SINCE` when given.
- *  4. On the tailnet URL: each page `no-store`, every asset the pages name `immutable`, and each
- *     asset zstd when zstd is asked for and gzip when gzip is.
- *  5. In Playwright's Chromium, every non-GET request aborted: each page at desk 1440 and on the
- *     iPhone 13 profile, the account page at desk 900 too — no console error, failed request,
- *     aborted non-GET, API answer outside 2xx or sideways overflow; the book downloads none of the
- *     account page's code and the account page none of the book's; the account page draws its
- *     sections in order and its live line, and reads `/account/ibkr` at least 4 times in 6 s at the
- *     default cadence.
- *  6. A full-page screenshot of each, in a new temporary directory outside the repository, whose
- *     path is printed last.
+ *  4. On the tailnet URL: each page `no-store`, every asset the pages name `immutable`, each asset
+ *     zstd when zstd is asked for and gzip when gzip is, and — the two decoded byte for byte, the
+ *     pages included — every one of them the file this tree built in `frontend/dist`, so what is
+ *     live is the build the suites passed on.
+ *  5. The API answers the pages' GETs 2xx (`/monitors`, `/monitors/closes`, `/quotes`,
+ *     `/positions/values`, `/references`, `/positions`), and `/account/ibkr` twice a second apart.
+ *
+ *  With `BROWSER=1`, the rendering tier (Playwright's Chromium, every non-GET request aborted):
+ *  each page at desk 1440 and on the iPhone 13 profile, the account page at desk 900 too — ONE
+ *  verdict a run: no console error, failed request, aborted non-GET or API answer outside 2xx, no
+ *  sideways overflow, the book downloading none of the account page's code and it none of the
+ *  book's, and the account page drawing its sections in order and its live line; the account page
+ *  reads `/account/ibkr` at least 4 times in 6 s at the default cadence ONCE, on the iPhone run;
+ *  and a full-page screenshot of each run in a new temporary directory outside the repository,
+ *  whose path is printed last.
  *
  *  What a live run does to the service is what a person opening the two pages does, and no more:
- *  each account-page run holds the IB account watch while it reads (released 90 s after the last
- *  read, ADR 0031), and each book run polls `/quotes` against the moomoo budget the sweep shares.
- *  It writes nothing, and never installs anything: no Chromium is a FAIL saying to run
+ *  each `/account/ibkr` read holds the IB account watch (released 90 s after the last read, ADR
+ *  0031), and the book's `/quotes` shares the moomoo budget the sweep does. It writes nothing, and
+ *  never installs anything: with `BROWSER=1` and no Chromium, that tier FAILs saying to run
  *  `make playwright-chromium`.
  *
  *  The tailnet's name is read at run time from `tailscale status --json` and never printed, nor is
  *  the home directory (written `~`), since a report of this run may be pasted where the public
- *  repository is read. `HOST` (a name, or an
- *  origin such as `http://127.0.0.1:8080`), `API_PORT` and `DATA_DIR` point it elsewhere: its test
- *  points all three at a local fixture. */
+ *  repository is read. `HOST` (a name, or an origin such as `http://127.0.0.1:8080`), `API_PORT`,
+ *  `DATA_DIR` and `DIST_DIR` point it elsewhere: its test points all of them at a local fixture. */
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import http from "node:http";
@@ -209,55 +213,114 @@ function fetchRaw(url, encoding = null) {
 
 const decode = { zstd: zstdDecompressSync, gzip: gunzipSync };
 
-async function checkHeaders(report, origin) {
+async function checkHeaders(report, origin, distDir) {
   const named = new Set();
+  const notDist = [];
+  const built = (path) => {
+    try { return readFileSync(join(distDir, path)); } catch { return null; }
+  };
   for (const path of Object.values(PAGES)) {
     try {
       const res = await fetchRaw(origin + path);
       report.pass(res.status === 200 && /\bno-store\b/.test(res.cache ?? ""), `${path} cache`, `${res.status}, Cache-Control ${res.cache}`);
       for (const m of res.body.toString("utf8").matchAll(new RegExp(`${BASE}assets/[^"'\\s)]+`, "g"))) named.add(m[0]);
+      // both paths serve the one built index.html
+      const page = built("index.html");
+      if (!page || !res.body.equals(page)) notDist.push(`${path}: not frontend/dist/index.html`);
     } catch (err) {
       report("FAIL", `${path} cache`, err.message);
     }
   }
   const assets = [...named].sort();
   if (assets.length === 0) {
-    for (const name of ["assets immutable", "assets zstd", "assets gzip"]) report("FAIL", name, "the pages name no asset");
+    for (const name of ["assets immutable", "assets zstd", "assets gzip", "bundle matches dist"]) report("FAIL", name, "the pages name no asset");
     return;
   }
   const short = (path) => path.slice(`${BASE}assets/`.length);
   const notImmutable = [], wrong = { zstd: [], gzip: [] };
-  for (const path of assets) {
-    const bodies = {};
+  // in parallel: 18 round trips one after another were most of this tier's seconds
+  const fetched = await Promise.all(assets.map(async (path) => {
+    const out = {};
     for (const encoding of ["zstd", "gzip"]) {
       try {
         const res = await fetchRaw(origin + path, encoding);
-        if (!/\bimmutable\b/.test(res.cache ?? "") && !notImmutable.some((s) => s.startsWith(`${short(path)}:`))) {
-          notImmutable.push(`${short(path)}: Cache-Control ${res.cache}`);
-        }
+        if (!/\bimmutable\b/.test(res.cache ?? "")) out.immutable = `Cache-Control ${res.cache}`;
         if (res.status !== 200 || res.encoding !== encoding) {
-          wrong[encoding].push(`${short(path)}: ${res.status}, ${res.encoding ?? "no encoding"}`);
+          out[encoding] = { bad: `${res.status}, ${res.encoding ?? "no encoding"}` };
           continue;
         }
-        bodies[encoding] = decode[encoding](res.body);
+        out[encoding] = { body: decode[encoding](res.body) };
       } catch (err) {
-        wrong[encoding].push(`${short(path)}: ${err.message}`);
+        out[encoding] = { bad: err.message };
       }
     }
-    if (bodies.zstd && bodies.gzip && !bodies.zstd.equals(bodies.gzip)) wrong.zstd.push(`${short(path)}: zstd and gzip decode to different files`);
+    return { path, out };
+  }));
+  for (const { path, out } of fetched) {
+    const name = short(path);
+    if (out.immutable) notImmutable.push(`${name}: ${out.immutable}`);
+    for (const encoding of ["zstd", "gzip"]) if (out[encoding].bad) wrong[encoding].push(`${name}: ${out[encoding].bad}`);
+    const z = out.zstd.body, g = out.gzip.body;
+    if (z && g && !z.equals(g)) wrong.zstd.push(`${name}: zstd and gzip decode to different files`);
+    // the served file, decoded, is the file this tree built (either encoding; both are served)
+    const file = built(join("assets", name));
+    const same = file !== null && ((z && z.equals(file)) || (g && g.equals(file)));
+    if (!same) notDist.push(`${name}: ${file === null ? "not in frontend/dist" : "differs from frontend/dist"}`);
   }
   const seen = (bad, words) => (bad.length === 0 ? `${assets.length} of ${assets.length} ${words}` : `${bad.length} of ${assets.length} not: ${bad.join("; ")}`);
   report.pass(notImmutable.length === 0, "assets immutable", seen(notImmutable, "assets immutable"));
   report.pass(wrong.zstd.length === 0, "assets zstd", seen(wrong.zstd, "zstd when zstd is asked for"));
   report.pass(wrong.gzip.length === 0, "assets gzip", seen(wrong.gzip, "gzip when gzip is asked for"));
+  report.pass(notDist.length === 0, "bundle matches dist",
+    notDist.length === 0 ? `2 pages and ${assets.length} assets are frontend/dist's own bytes` : `${notDist.length} differ: ${notDist.join("; ")}`);
+}
+
+/** The GETs the pages make to the API: the book's, then the account's own. */
+const API_GETS = ["/monitors", "/monitors/closes", "/quotes", "/positions/values", "/references", "/positions"];
+const ACCOUNT_PATH = "/account/ibkr";
+
+/** The default tier's API checks: every GET the pages make answers 2xx, and the account read
+ *  answers twice a second apart. Plain fetch to the API's own port, as `/health` is read. */
+async function checkApi(report, apiPort) {
+  const base = `http://127.0.0.1:${apiPort}`;
+  const get = async (path) => {
+    const res = await fetch(base + path, { signal: AbortSignal.timeout(20_000) });
+    const body = await res.json().catch(() => null);
+    return { status: res.status, body };
+  };
+  const bad = [];
+  let ok = 0;
+  for (const path of API_GETS) {
+    try {
+      const { status } = await get(path);
+      if (status >= 200 && status < 300) ok++;
+      else bad.push(`${status} ${path}`);
+    } catch (err) {
+      bad.push(`${path}: ${err.message}`);
+    }
+  }
+  report.pass(bad.length === 0, "api GETs", bad.length === 0 ? `${API_GETS.length} of ${API_GETS.length} answered 2xx` : listed(bad));
+  const reads = [];
+  for (let i = 0; i < 2; i++) {
+    try {
+      const { status, body } = await get(ACCOUNT_PATH);
+      reads.push(status >= 200 && status < 300 && body?.account ? status : `${status} ${ACCOUNT_PATH}${body?.detail ? `: ${body.detail}` : ""}`);
+    } catch (err) {
+      reads.push(`${ACCOUNT_PATH}: ${err.message}`);
+    }
+    if (i === 0) await new Promise((r) => setTimeout(r, 1100));
+  }
+  const good = reads.filter((r) => typeof r === "number").length;
+  report.pass(good === 2, "account read", good === 2 ? `200, 200 in 1 s` : reads.join("; "));
 }
 
 const listed = (items) => (items.length === 0 ? "none" : `${items.length}: ${items.slice(0, 5).join(" | ")}${items.length > 5 ? " | …" : ""}`);
 const slug = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 
 /** One page at one size, in a fresh context: what it logged, failed, aborted and was answered, its
- *  width, the code it downloaded, and the account page's own checks; then its screenshot. */
-async function browse(report, browser, origin, page, size, shots) {
+ *  width and the code it downloaded, as ONE verdict; the account page's sections and live line are
+ *  folded into it, its cadence is its own check on the one run that times it; then its screenshot. */
+async function browse(report, browser, origin, page, size, shots, cadenceHere) {
   const label = `${page} @ ${size}`;
   const context = await browser.newContext(SIZES[size]);
   const tab = await context.newPage();
@@ -281,7 +344,7 @@ async function browse(report, browser, origin, page, size, shots) {
   tab.on("request", (r) => {
     const path = pathOf(r.url());
     if (path.startsWith(`${BASE}assets/`)) assets.push(path.slice(`${BASE}assets/`.length));
-    if (path === `${BASE}api/account/ibkr` && r.method() === "GET") accountReads.push(Date.now());
+    if (path === `${BASE}api${ACCOUNT_PATH}` && r.method() === "GET") accountReads.push(Date.now());
   });
   tab.on("response", (res) => {
     const path = pathOf(res.url());
@@ -290,7 +353,9 @@ async function browse(report, browser, origin, page, size, shots) {
 
   try {
     await tab.goto(origin + PAGES[page], { waitUntil: "load", timeout: 30_000 });
-    await tab.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => { /* a page that polls fast */ });
+    // the book's poll is slow enough for the network to go quiet; the account page polls every
+    // second, so waiting for that would always burn the whole timeout — it waits for its line below
+    if (page === "book") await tab.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => { /* a page that polls fast */ });
   } catch (err) {
     failed.push(`${PAGES[page]}: ${err.message.split("\n")[0]}`);
   }
@@ -300,9 +365,13 @@ async function browse(report, browser, origin, page, size, shots) {
     await line.waitFor({ timeout: 10_000 }).catch(() => { /* said below */ });
     live = (await line.count()) > 0 ? (await line.textContent()).trim() : null;
     sections = await tab.$$eval("[data-section]", (els) => els.map((e) => e.getAttribute("data-section")));
-    const from = Date.now();
-    await tab.waitForTimeout(CADENCE_MS);
-    reads = accountReads.filter((t) => t >= from && t <= from + CADENCE_MS).length;
+    if (cadenceHere) {
+      const from = Date.now();
+      await tab.waitForTimeout(CADENCE_MS);
+      reads = accountReads.filter((t) => t >= from && t <= from + CADENCE_MS).length;
+    } else {
+      await tab.waitForTimeout(1000);
+    }
   } else {
     await tab.waitForTimeout(1000);
   }
@@ -311,21 +380,30 @@ async function browse(report, browser, origin, page, size, shots) {
   watching = false;
   await context.close();
 
-  report.pass(errors.length === 0, `${label} · console errors`, listed(errors));
-  report.pass(failed.length === 0, `${label} · failed requests`, listed(failed));
-  report.pass(aborted.length === 0, `${label} · non-GET aborted`, listed(aborted));
-  report.pass(badApi.length === 0, `${label} · API answers`, badApi.length === 0 ? "every one 2xx" : listed(badApi));
-  report.pass(width.scroll <= width.client, `${label} · overflow`, `${width.scroll}px wide in ${width.client}px`);
+  const problems = [];
+  if (errors.length) problems.push(`console errors: ${listed(errors)}`);
+  if (failed.length) problems.push(`failed requests: ${listed(failed)}`);
+  if (aborted.length) problems.push(`non-GET aborted: ${listed(aborted)}`);
+  if (badApi.length) problems.push(`API answers: ${listed(badApi)}`);
+  if (width.scroll > width.client) problems.push(`overflow: ${width.scroll}px wide in ${width.client}px`);
   const code = (prefix) => [...new Set(assets.filter((f) => f.startsWith(`${prefix}-`) && f.endsWith(".js")))];
   if (page === "book") {
-    report.pass(code("Account").length === 0, `${label} · no Account code`, listed(code("Account")));
+    const other = code("Account");
+    if (other.length) problems.push(`Account code loaded: ${listed(other)}`);
   } else {
-    report.pass(code("Next").length === 0, `${label} · no Next code`, listed(code("Next")));
+    const other = code("Next");
+    if (other.length) problems.push(`Next code loaded: ${listed(other)}`);
     const order = sections.map((s) => SECTIONS.indexOf(s));
-    const inOrder = order.every((i, n) => i >= 0 && (n === 0 || i > order[n - 1]));
-    report.pass(inOrder, `${label} · sections`, sections.length === 0 ? "none drawn" : sections.join(", "));
-    report.pass(live !== null, `${label} · live line`, live ?? "not drawn");
-    report.pass(reads >= CADENCE_READS, `${label} · cadence`, `${reads} reads of /account/ibkr in ${CADENCE_MS / 1000} s, ${CADENCE_READS} wanted`);
+    const inOrder = order.length > 0 && order.every((i, n) => i >= 0 && (n === 0 || i > order[n - 1]));
+    if (!inOrder) problems.push(`sections: ${sections.length === 0 ? "none drawn" : sections.join(", ")}`);
+    if (live === null) problems.push("live line: not drawn");
+  }
+  report.pass(problems.length === 0, label, problems.length === 0
+    ? `clean, fits ${width.client}px${page === "account" ? `, sections ${sections.join(", ")}, ${live}` : ""}`
+    : problems.join("; "));
+  if (cadenceHere) {
+    report.pass(reads >= CADENCE_READS, `${label} · cadence`,
+      `${reads} reads of ${ACCOUNT_PATH} in ${CADENCE_MS / 1000} s, ${CADENCE_READS} wanted`);
   }
 }
 
@@ -339,7 +417,9 @@ async function checkBrowser(report, origin, shots) {
     return report("FAIL", "browser", `Playwright's Chromium would not launch; run \`make playwright-chromium\` and check again (${err.message.split("\n")[0]})`);
   }
   try {
-    for (const [page, size] of RUNS) await browse(report, browser, origin, page, size, shots);
+    for (const [page, size] of RUNS) {
+      await browse(report, browser, origin, page, size, shots, page === "account" && size === "iPhone 13");
+    }
   } finally {
     await browser.close();
   }
@@ -357,23 +437,30 @@ export async function deployCheck(env = process.env, say = console.log) {
   const since = env.SINCE ? parseSince(env.SINCE) : null;
   const apiPort = Number(env.API_PORT || PORT);
   const dataDir = env.DATA_DIR || join(ROOT, "data");
+  const distDir = env.DIST_DIR || join(ROOT, "frontend/dist");
+  const withBrowser = /^(1|true|yes)$/i.test(env.BROWSER ?? "");
   const origin = originFrom(env);
   const scrub = scrubber(new URL(origin).hostname);
   const shown = relative(ROOT, dataDir).startsWith("..") ? dataDir : relative(ROOT, dataDir) || ".";
-  say(scrub(`checking the dashboard at ${env.HOST ? "HOST" : "the tailnet's name (tailscale status)"}${BASE}, the API on port ${apiPort}, backups in ${shown}`));
+  say(scrub(`checking the dashboard at ${env.HOST ? "HOST" : "the tailnet's name (tailscale status)"}${BASE}, the API on port ${apiPort}, backups in ${shown}${withBrowser ? ", pages in Chromium" : ""}`));
   const { report, tally } = reporter(say, scrub);
   await checkHealth(report, apiPort);
   checkApiStart(report, apiPort, since);
   checkBackup(report, dataDir, shown, since);
-  await checkHeaders(report, origin);
-  const shots = mkdtempSync(join(tmpdir(), "deploy-check-"));
-  try {
-    await checkBrowser(report, origin, shots);
-  } catch (err) {
-    report("FAIL", "browser", err.message.split("\n")[0]);
+  await checkHeaders(report, origin, distDir);
+  await checkApi(report, apiPort);
+  if (withBrowser) {
+    const shots = mkdtempSync(join(tmpdir(), "deploy-check-"));
+    try {
+      await checkBrowser(report, origin, shots);
+    } catch (err) {
+      report("FAIL", "browser", err.message.split("\n")[0]);
+    }
+    say(summary(tally));
+    say(scrub(`screenshots: ${shots}`));
+  } else {
+    say(summary(tally));
   }
-  say(summary(tally));
-  say(scrub(`screenshots: ${shots}`));
   return tally.FAIL;
 }
 
