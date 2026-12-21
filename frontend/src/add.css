@@ -7,10 +7,14 @@
 }
 .nx-add-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.5rem 0.75rem; min-width: 0; }
 .nx-add-field { display: flex; flex-direction: column; gap: 0.125rem; min-width: 0; font-size: 0.8125rem; }
-.nx-add-field > span { color: var(--muted-foreground); font-size: 0.75rem; }
+.nx-add-field > span { color: var(--muted-foreground); font-size: 0.75rem; font-weight: 500; }
 .nx-add input {
-  min-width: 0; max-width: 100%; border: 1px solid var(--border); border-radius: var(--radius-md);
-  padding: 0.125rem 0.5rem; line-height: 1.25rem; background: var(--background); font-variant-numeric: tabular-nums;
+  min-width: 0; max-width: 100%; border: 1px solid var(--border); border-radius: var(--radius-lg);
+  padding: 0.25rem 0.625rem; line-height: 1.25rem; background: var(--background); font-variant-numeric: tabular-nums;
+}
+.nx-add :is(input, select, textarea):focus-visible {
+  outline: none; border-color: var(--ring);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 30%, transparent);
 }
 .nx-add input:disabled { opacity: 0.45; }
 .nx-add-name input { width: 14rem; }
@@ -33,10 +37,10 @@
   grid-auto-flow: column; column-gap: 0.25rem; row-gap: 0.125rem; width: min(100%, 30rem);
 }
 .nx-add-as button { text-align: left; font-weight: 600; }
-.nx-add-as small { font-size: 0.6875rem; line-height: 1.2; color: var(--muted-foreground); padding: 0 0.125rem; }
+.nx-add-as small { font-size: 0.71875rem; line-height: 1.2; color: var(--muted-foreground); padding: 0 0.125rem; }
 
 .nx-add-spread {
-  border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 0.5rem 0.75rem 0.75rem;
+  border: 1px solid var(--border); border-radius: var(--radius-xl); padding: 0.75rem 0.875rem 0.875rem;
   min-width: 0;
 }
 .nx-add-spread legend { padding: 0 0.25rem; font-size: 0.75rem; color: var(--muted-foreground); }
@@ -105,8 +109,8 @@ html[data-nx-arrangement="phone"] .nx-add-name { flex: 1 1 auto; }
 
 /* one contract's Monitor: its sentence, then what it watches, which way, how, and at what */
 .nx-add select {
-  min-width: 0; max-width: 100%; border: 1px solid var(--border); border-radius: var(--radius-md);
-  padding: 0.125rem 0.5rem; line-height: 1.25rem; background: var(--background); color: var(--foreground);
+  min-width: 0; max-width: 100%; border: 1px solid var(--border); border-radius: var(--radius-lg);
+  padding: 0.25rem 0.625rem; line-height: 1.25rem; background: var(--background); color: var(--foreground);
 }
 .nx-add [aria-invalid="true"] { border-color: var(--fault); }
 .nx-add-rule { display: flex; flex-direction: column; gap: 0.375rem; min-width: 0; }

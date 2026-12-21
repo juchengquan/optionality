@@ -132,36 +132,44 @@ function GroupContent({ id, p }: { id: GroupId; p: SettingsProps }) {
     case "look":
       return (
         <>
-          <Segments legend="prices go up in" name="nx-up" value={p.up} options={UP_OPTIONS}
-                    onChange={(v) => p.onUp(v)} />
-          <Note>
-            Prices and P&L follow this. Alarms, faults and entry signals never do: they keep their own
-            colour and a glyph, so a ringing row cannot be read as the market moving.
-          </Note>
+          <Setting>
+            <Segments legend="prices go up in" name="nx-up" value={p.up} options={UP_OPTIONS}
+                      onChange={(v) => p.onUp(v)} />
+            <Note>
+              Prices and P&L follow this. Alarms, faults and entry signals never do: they keep their own
+              colour and a glyph, so a ringing row cannot be read as the market moving.
+            </Note>
+          </Setting>
 
-          <Segments legend="a fired entry signal" name="nx-entry" value={p.entryStyle}
-                    options={ENTRY_OPTIONS} onChange={(v) => p.onEntryStyle(v)} />
-          <Note>
-            A watchlist rule that fires says a spread is worth selling — good news, not a risk on
-            something held.
-          </Note>
+          <Setting>
+            <Segments legend="a fired entry signal" name="nx-entry" value={p.entryStyle}
+                      options={ENTRY_OPTIONS} onChange={(v) => p.onEntryStyle(v)} />
+            <Note>
+              A watchlist rule that fires says a spread is worth selling — good news, not a risk on
+              something held.
+            </Note>
+          </Setting>
 
-          <Segments legend="money" name="nx-privacy" value={p.privacy ? "hidden" : "shown"}
-                    options={MONEY_OPTIONS} onChange={(v) => p.onPrivacy(v === "hidden")} />
-          <Note>
-            For a screen somebody else can see. Dollars and the count of contracts are hidden; %, Δ, DTE
-            and figures in points per contract — cost to close, entry, the pace gap, the payoff — stay,
-            since none says how big a trade is.
-          </Note>
+          <Setting>
+            <Segments legend="money" name="nx-privacy" value={p.privacy ? "hidden" : "shown"}
+                      options={MONEY_OPTIONS} onChange={(v) => p.onPrivacy(v === "hidden")} />
+            <Note>
+              For a screen somebody else can see. Dollars and the count of contracts are hidden; %, Δ, DTE
+              and figures in points per contract — cost to close, entry, the pace gap, the payoff — stay,
+              since none says how big a trade is.
+            </Note>
+          </Setting>
 
-          <Segments legend="arrangement" name="nx-arrangement" value={p.choice}
-                    options={ARRANGEMENT_OPTIONS} onChange={(v) => p.onChoice(v)} />
-          <Note>For this device only.</Note>
+          <Setting>
+            <Segments legend="arrangement" name="nx-arrangement" value={p.choice}
+                      options={ARRANGEMENT_OPTIONS} onChange={(v) => p.onChoice(v)} />
+            <Note>For this device only.</Note>
+          </Setting>
         </>
       );
     case "device":
       return (
-        <>
+        <Setting>
           <Segments legend="refresh every" name="nx-refresh" value={String(p.refresh)}
                     options={REFRESH_PRESETS.map((n) => ({ value: String(n), label: `${n}s` }))}
                     onChange={(v) => p.onRefresh(Number(v))} />
@@ -169,7 +177,7 @@ function GroupContent({ id, p }: { id: GroupId; p: SettingsProps }) {
             How often this page asks, on this device. Each poll is a live call, so faster is not free
             (ADR 0010).
           </Note>
-        </>
+        </Setting>
       );
   }
 }
@@ -200,6 +208,12 @@ function Segments<T extends string>({ legend, name, value, options, onChange }: 
 /** What a choice means, under its row, in the muted small ink Flock's descriptions use. */
 function Note({ children }: { children: React.ReactNode }) {
   return <p className="nx-choice-note">{children}</p>;
+}
+
+/** One choice and what it means, as one item: the rule between settings is drawn on this wrapper,
+ *  never on the fieldset itself, whose legend sits on the border. */
+function Setting({ children }: { children: React.ReactNode }) {
+  return <div className="nx-setting">{children}</div>;
 }
 
 /** One group's settings, one under another, a rule between them. */

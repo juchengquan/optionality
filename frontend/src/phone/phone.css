@@ -23,11 +23,14 @@
 /* ---- a card: ONE target, a tap anywhere opens its sheet ---- */
 .nxp-card {
   position: relative; min-width: 0;
-  padding: 0.875rem 1rem 0.75rem;
+  padding: 0.875rem;
   background: var(--card); color: var(--card-foreground);
-  border: 1px solid var(--border); border-radius: 1rem;
+  border: 1px solid var(--border); border-radius: var(--radius-xl);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+  transition: border-color 0.15s, box-shadow 0.15s;
   overflow-wrap: anywhere;
 }
+.nxp-card:hover { border-color: color-mix(in srgb, var(--foreground) 20%, var(--border)); }
 /* the button lies over the whole card; the card's text sits above it and lets every tap through */
 .nxp-open {
   position: absolute; inset: 0; z-index: 0;
@@ -74,11 +77,11 @@
 .nxp-held-figs { display: flex; flex-wrap: wrap; gap: 0.375rem 1rem; }
 .nxp-held-figs dd { white-space: nowrap; }
 .nxp-facts dt { color: var(--muted-foreground); font-size: 0.75rem; }
-.nxp-facts dd { font-weight: 600; font-variant-numeric: tabular-nums; }
+.nxp-facts dd { font-weight: 500; font-variant-numeric: tabular-nums; }
 
 .nxp-sentence { font-size: 0.875rem; font-variant-numeric: tabular-nums; }
 .nxp-error, .nxp-sheet-body .nx-why { color: var(--fault); font-size: 0.8125rem; }
-.nxp-h { font-size: 0.875rem; font-weight: 650; margin: 1rem 0 0.375rem; }
+.nxp-h { font-size: 0.8125rem; font-weight: 600; color: var(--muted-foreground); margin: 1rem 0 0.375rem; }
 
 .nxp-rules { display: flex; flex-direction: column; gap: 0.375rem; margin-top: 0.5rem;
   padding-top: 0.5rem; border-top: 1px solid var(--border); }
@@ -110,10 +113,10 @@
 /* ---- the detail sheet: from the bottom, never taller than the screen, scrolling inside ---- */
 .nxp-sheet {
   max-height: 85dvh; overflow-y: auto; overscroll-behavior: contain;
-  border-radius: 1.25rem 1.25rem 0 0;
-  padding-bottom: env(safe-area-inset-bottom);
+  border-radius: var(--radius-2xl) var(--radius-2xl) 0 0;
 }
-.nxp-sheet-body { padding: 0 1rem 1.25rem; min-width: 0; overflow-wrap: anywhere; }
+/* the safe area is the body's to pad, once: the sheet adds none of its own */
+.nxp-sheet-body { padding: 0 1rem max(1rem, env(safe-area-inset-bottom)); min-width: 0; overflow-wrap: anywhere; }
 
 /* a holding kept through a failed valuation (kept.ts): said at the top of the sheet, over its
    figures, which are dimmed so they are not read as current */
