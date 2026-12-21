@@ -391,6 +391,7 @@ export function Next({ base = import.meta.env.BASE_URL }: {
 
   const settings = (
     <Settings
+      phone={phone} onClose={closeSettings}
       up={up} onUp={(v) => { setUp(v); writeUp(v); }}
       entryStyle={entryStyle} onEntryStyle={(v) => { setEntryStyle(v); writeEntryStyle(v); }}
       privacy={privacy} onPrivacy={(v) => { setPrivacy(v); writePrivacy(v); }}
@@ -540,7 +541,7 @@ export function Next({ base = import.meta.env.BASE_URL }: {
         {phone ? null : addForm}
       </DeskSheet>
       <DeskSheet open={settingsOpen && !phone} onClose={closeSettings} up={up} entryStyle={entryStyle}
-                 title="Settings" description={SETTINGS_SAYS}>
+                 className="data-[side=right]:sm:max-w-lg" title="Settings" description={SETTINGS_SAYS}>
         {phone ? null : settings}
       </DeskSheet>
       {pictured ? (
