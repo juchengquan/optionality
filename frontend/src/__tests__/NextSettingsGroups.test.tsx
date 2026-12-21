@@ -39,10 +39,15 @@ describe("Settings' groups", () => {
 
   it("on the desk lists the groups in a nav and draws only the chosen one", async () => {
     const sheet = await openSettings("desk");
+    // the nav takes ~9rem: the sheet's own 384px default is REPLACED by the wider one, not left
+    // beside it (both classes would compute 384px: the default's rule comes later in the CSS)
+    expect(sheet.className).toContain("data-[side=right]:sm:max-w-lg");
+    expect(sheet.className).not.toContain("data-[side=right]:sm:max-w-sm");
     const nav = within(sheet).getByRole("navigation", { name: "Settings groups" });
     const buttons = within(nav).getAllByRole("button");
     expect(buttons.map((b) => b.textContent)).toEqual(["Needs you", "Service", "Look", "This device"]);
-    expect(buttons[0]!.getAttribute("aria-current")).toBe("true");
+    const current = () => buttons.map((b) => b.getAttribute("aria-current"));
+    expect(current()).toEqual(["true", null, null, null]);
 
     const section = (name: string) => sheet.querySelector<HTMLElement>(`section[aria-labelledby="settings-group-${name}"]`)!;
     const chosen = (name: string) => section(name).hasAttribute("inert") === false;
@@ -52,7 +57,7 @@ describe("Settings' groups", () => {
     fireEvent.click(within(nav).getByRole("button", { name: "Look" }));
     expect(chosen("look")).toBe(true);
     expect(chosen("needs")).toBe(false);
-    expect(buttons[2]!.getAttribute("aria-current")).toBe("true");
+    expect(current()).toEqual([null, null, "true", null]);
 
     // the other groups stay MOUNTED, so a control is in the document whichever is showing
     expect(within(sheet).getByLabelText("refresh every")).toBeTruthy();

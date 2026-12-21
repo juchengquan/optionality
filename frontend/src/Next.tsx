@@ -541,7 +541,7 @@ export function Next({ base = import.meta.env.BASE_URL }: {
         {phone ? null : addForm}
       </DeskSheet>
       <DeskSheet open={settingsOpen && !phone} onClose={closeSettings} up={up} entryStyle={entryStyle}
-                 className="sm:max-w-lg" title="Settings" description={SETTINGS_SAYS}>
+                 className="data-[side=right]:sm:max-w-lg" title="Settings" description={SETTINGS_SAYS}>
         {phone ? null : settings}
       </DeskSheet>
       {pictured ? (
