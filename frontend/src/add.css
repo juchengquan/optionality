@@ -6,6 +6,9 @@
   container-type: inline-size;
 }
 .nx-add-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.5rem 0.75rem; min-width: 0; }
+/* a row with a hint under one of its fields lines up by the tops, so the boxes stay level; any other
+   by the bottoms, where a pair of buttons stands on the line of the box beside it */
+.nx-add-row:has(> .nx-add-field > small) { align-items: flex-start; }
 .nx-add-field { display: flex; flex-direction: column; gap: 0.125rem; min-width: 0; font-size: 0.8125rem; }
 .nx-add-field > span { color: var(--muted-foreground); font-size: 0.75rem; font-weight: 500; }
 .nx-add input {

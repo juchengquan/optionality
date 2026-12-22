@@ -8,22 +8,27 @@
  *  has no pace explained), but never draws one out of this order.
  */
 
-/** A holding's sections: its P&L and Level first, because that is what it is opened to see; then
- *  what it is (legs, where they stand against SPX, what they pay at expiry); its figures; its exit
- *  schedule and the pace explained; the rules that watch it; what may be done to it; and its
- *  history, longest and read least often, last. */
-export const HOLDING_SECTIONS = [
-  "level", "legs", "strip", "payoff", "figures", "schedule", "pace", "rules", "actions", "history",
+/** A holding's sections, in the groups they are drawn in: its P&L and Level first, because that is
+ *  what it is opened to see, with what it is (its legs, where they stand against SPX); what it pays at
+ *  expiry; its figures; its exit schedule with the pace explained; the rules that watch it; what may
+ *  be done to it; and its history, longest and read least often, last. A group is a card in the
+ *  phone's sheet and is parted from the next by a hairline in the desk's inspector. */
+export const HOLDING_GROUPS = [
+  ["level", "legs", "strip"], ["payoff"], ["figures"], ["schedule", "pace"], ["rules"], ["actions"], ["history"],
 ] as const;
 
 /** A rule's: the same shape — its state where a holding has its Level, and its figures opening with
  *  the "watches" line — with no schedule, no pace and no holding actions, since a rule has none. */
-export const RULE_SECTIONS = [
-  "level", "legs", "strip", "payoff", "figures", "rules", "history",
+export const RULE_GROUPS = [
+  ["level", "legs", "strip"], ["payoff"], ["figures"], ["rules"], ["history"],
 ] as const;
 
-export type HoldingSection = typeof HOLDING_SECTIONS[number];
-export type RuleSection = typeof RULE_SECTIONS[number];
+export type HoldingSection = typeof HOLDING_GROUPS[number][number];
+export type RuleSection = typeof RULE_GROUPS[number][number];
+
+/** The same, one section after another: the order both surfaces are held to. */
+export const HOLDING_SECTIONS: readonly HoldingSection[] = HOLDING_GROUPS.flat();
+export const RULE_SECTIONS: readonly RuleSection[] = RULE_GROUPS.flat();
 
 /** The headings a section carries where it has one, sentence case (part H), the same on both. */
 export const SECTION_HEADINGS: Partial<Record<HoldingSection | RuleSection, string>> = {

@@ -71,6 +71,7 @@ export function References({
         </ul>
       )}
       <form
+        className="flex flex-col items-start gap-3"
         onSubmit={(e) => {
           e.preventDefault();
           void onAdd({

@@ -1519,3 +1519,11 @@ worth seeing leaves a gain's green at 4.5:1. The desk's large P&L at the top of 
 nothing dimmed, is greyed with the rest; the chips of its rules, which are read by a call of their
 own, no longer are. A kept holding's strike strip — SPX, its dot, each Δ and distance — was never
 dimmed either and is grey too (the owner, the same day); its legs and its payoff keep their colours.
+
+## Amended 2026-12-22 (last): the detail's sections are drawn in groups
+
+Part J's one order stands; `sections.ts` now gives it in groups (`HOLDING_GROUPS`, `RULE_GROUPS`): the
+P&L and Level with the legs and the strike strip, the exit schedule with its pace, and each of the
+others alone. A group is a card in the phone's sheet, after Flock's, with a holding's own buttons a
+plain row between two; in the desk's inspector, which is one card already, a hairline parts them. A
+closed trade's detail is drawn the same way on both.

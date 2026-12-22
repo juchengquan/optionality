@@ -112,7 +112,7 @@ export function PhoneBook({
       </section>
 
       {placed.quarantined.length + placed.muted.length > 0 ? (
-        <section aria-labelledby="nxp-off">
+        <section className="nxp-switched" aria-labelledby="nxp-off">
           <h2 id="nxp-off">Switched off</h2>
           <OffList quarantined={placed.quarantined} muted={placed.muted} />
         </section>

@@ -91,7 +91,8 @@ th, td { border: 1px solid var(--grid); padding: 4px 10px; text-align: right;
    screen, and a swipe that carries the name away costs you the one thing that says which row
    you are reading. The cell needs a background or the row would show through it while
    scrolling. Written for the old page's tables (#301 deleted them); the page's two remaining
-   tables — the journal's and a split's — still draw under these element rules. */
+   tables — the journal's and a split's — undo all of it but the figures' (journal.css,
+   monitor-edit.css). */
 th:first-child, td:first-child {
   position: sticky; left: 0; z-index: 1; background: var(--background);
   /* The right edge is drawn with a SHADOW, not a border.

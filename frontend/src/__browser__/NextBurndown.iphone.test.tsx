@@ -128,8 +128,13 @@ describe("the burndown in a holding's sheet on the phone", () => {
     const box = svg.getBoundingClientRect();
     expect(box.left).toBeGreaterThanOrEqual(0);
     expect(box.right).toBeLessThanOrEqual(window.innerWidth);
-    // across the sheet, less its padding: its main chart, not a thumbnail
-    expect(box.width).toBeGreaterThan(sheet.getBoundingClientRect().width - 40);
+    // across its card, less the card's padding: its main chart, not a thumbnail (the sheet's sections
+    // are cards since the Flock polish, so the chart spans the card, not the sheet)
+    const card = sheet.querySelector<HTMLElement>('.nx-group[data-group="history"]')!;
+    const style = getComputedStyle(card);
+    const inner = card.getBoundingClientRect().width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+      - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth);
+    expect(box.width).toBeGreaterThan(inner - 8);
     const faults: string[] = [];
     for (const day of chart.querySelectorAll<SVGGElement>("[data-sample]")) {
       const p = centreOf(day.querySelector("circle")!);

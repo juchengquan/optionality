@@ -56,33 +56,42 @@ export function ClosedTradeDetail({ id, trade, privacy, onCorrected, onDeleted, 
   return (
     <section id={id} className="nx-trade" aria-label={`closed trade ${trade.name}`}>
       {heading ? <h3 ref={title} tabIndex={-1} className="nx-trade-h">{trade.name}</h3> : null}
-      <dl className="nx-trade-facts">
-        <div><dt>legs</dt><dd><TradeLegs trade={trade} /></dd></div>
-        <div><dt>expiry</dt><dd>{writtenDate(trade.strike_date)}</dd></div>
-        {/* the count goes under privacy: contracts × points × 100 is the dollars it hides */}
-        <div><dt>contracts</dt><dd data-fig="contracts">{contractsWords(trade.contracts, privacy)}</dd></div>
-        <div><dt>opened</dt><dd data-fig="opened">{trade.opened_at ? writtenDate(trade.opened_at) : "not recorded"}</dd></div>
-        <div><dt>closed on</dt><dd data-fig="closed">{writtenDate(trade.closed_on)}</dd></div>
-        <div><dt>entry</dt><dd data-fig="entry">{storedWords(trade.entry)}</dd></div>
-        <div><dt>exit</dt><dd data-fig="exit">{storedWords(trade.exit)}</dd></div>
-        <div><dt>made</dt><dd data-fig="made"><strong>{madeWords(trade.realized_points, privacy)}</strong></dd></div>
-      </dl>
-      {trade.unreadable ? (
-        <div className="nx-meta" data-unreadable="">
-          {"Its stored row is damaged, so nothing is computed from it."}
-          <RawDetails plain="" raw={trade.unreadable} />
-        </div>
-      ) : null}
-      <p className="nx-meta">
-        {trade.realized_points === null
-          ? "What it made is unknown: its Exit or its Entry was not recorded. Correct the Exit below if you know it."
-          : madeSaid ? "A closed holding has no quote to give it a dollar size."
-            : "Points, Entry less Exit across the contracts held: a closed holding has no quote to give it a dollar size."}
-      </p>
-      <HoldingHistory key={`${trade.id}:${trade.closed_on}`} holding={trade} />
-      <Correction key={trade.id} id={trade.id} name={trade.name} closedOn={trade.closed_on} exit={trade.exit}
-                  onSaved={onCorrected} />
-      <DeleteTrade key={`delete-${trade.id}`} trade={trade} onDeleted={() => onDeleted(trade.id)} />
+      {/* in groups, as a held holding's detail is (DetailSections.tsx): a card each on the phone */}
+      <div className="nx-group" data-group="figures">
+        <dl className="nx-trade-facts">
+          <div><dt>legs</dt><dd><TradeLegs trade={trade} /></dd></div>
+          <div><dt>expiry</dt><dd>{writtenDate(trade.strike_date)}</dd></div>
+          {/* the count goes under privacy: contracts × points × 100 is the dollars it hides */}
+          <div><dt>contracts</dt><dd data-fig="contracts">{contractsWords(trade.contracts, privacy)}</dd></div>
+          <div><dt>opened</dt><dd data-fig="opened">{trade.opened_at ? writtenDate(trade.opened_at) : "not recorded"}</dd></div>
+          <div><dt>closed on</dt><dd data-fig="closed">{writtenDate(trade.closed_on)}</dd></div>
+          <div><dt>entry</dt><dd data-fig="entry">{storedWords(trade.entry)}</dd></div>
+          <div><dt>exit</dt><dd data-fig="exit">{storedWords(trade.exit)}</dd></div>
+          <div><dt>made</dt><dd data-fig="made"><strong>{madeWords(trade.realized_points, privacy)}</strong></dd></div>
+        </dl>
+        {trade.unreadable ? (
+          <div className="nx-meta" data-unreadable="">
+            {"Its stored row is damaged, so nothing is computed from it."}
+            <RawDetails plain="" raw={trade.unreadable} />
+          </div>
+        ) : null}
+        <p className="nx-meta">
+          {trade.realized_points === null
+            ? "What it made is unknown: its Exit or its Entry was not recorded. Correct the Exit below if you know it."
+            : madeSaid ? "A closed holding has no quote to give it a dollar size."
+              : "Points, Entry less Exit across the contracts held: a closed holding has no quote to give it a dollar size."}
+        </p>
+      </div>
+      <div className="nx-group" data-group="history">
+        <HoldingHistory key={`${trade.id}:${trade.closed_on}`} holding={trade} />
+      </div>
+      <div className="nx-group" data-group="correction">
+        <Correction key={trade.id} id={trade.id} name={trade.name} closedOn={trade.closed_on} exit={trade.exit}
+                    onSaved={onCorrected} />
+      </div>
+      <div className="nx-group" data-group="actions">
+        <DeleteTrade key={`delete-${trade.id}`} trade={trade} onDeleted={() => onDeleted(trade.id)} />
+      </div>
     </section>
   );
 }
