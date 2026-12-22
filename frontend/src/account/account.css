@@ -63,6 +63,12 @@
   cursor: pointer;
 }
 .nx-acct-fold:hover, .nx-acct-combo-toggle:hover { background: color-mix(in oklch, var(--foreground) 5%, transparent); }
+.nx-acct-fold[aria-expanded="false"]:hover .nx-acct-mark { color: var(--foreground); }
+/* folded, a heading carries its P&L, whose green the wash would put under 4.5:1 in the light scheme:
+   there it is lifted to the card's white instead, as the book's rows are */
+@media (prefers-color-scheme: light) {
+  .nx-acct-fold[aria-expanded="false"]:hover { background: var(--card); }
+}
 .nx-acct-fold:focus-visible, .nx-acct-combo-toggle:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .nx-acct-mark {
   flex: none; align-self: flex-start; margin-top: calc((1lh - 1em) / 2); width: 1em; height: 1em;
@@ -136,16 +142,17 @@
 /* a combined row's legs, under it and set in from it, quieter: the row is what it adds up to */
 .nx-acct-table tr.nx-acct-leg { color: var(--muted-foreground); }
 .nx-acct-table tr.nx-acct-leg th { padding-left: calc(0.75ch + 1.25rem); font-weight: 500; }
-.nx-acct-table tbody tr.nx-acct-leg[data-holding] { border-top-style: dashed; }
+.nx-acct-table tbody tr[data-holding] + tr.nx-acct-leg[data-holding] { border-top-style: dashed; }
 
 /* ---- the phone: a card per holding ---- */
-.nx-acct[data-arrangement="phone"] .nx-acct-total-figs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem 1rem; }
+/* the totals' columns close together: at 320px a nine-figure total needs all but 2px of its own */
+.nx-acct[data-arrangement="phone"] .nx-acct-total-figs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
 .nx-acct[data-arrangement="phone"] .nx-acct-total-figs > div { min-width: 0; }
 .nx-acct[data-arrangement="phone"] .nx-acct-total-figs dd { font-size: 1.125rem; }
 .nx-acct-cards { display: flex; flex-direction: column; gap: 0.625rem; min-width: 0; }
 .nx-acct-card { font-size: 0.875rem; overflow-wrap: anywhere; }
 .nx-acct-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; font-size: 1rem; font-weight: 650; }
-.nx-acct-qty { font-variant-numeric: tabular-nums; }
+.nx-acct-qty { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .nx-acct-figs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.25rem 1rem; margin-top: 0.5rem; }
 .nx-acct-figs > div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 0.5rem; min-width: 0; }
 .nx-acct-figs dt { color: var(--muted-foreground); font-size: 0.75rem; }

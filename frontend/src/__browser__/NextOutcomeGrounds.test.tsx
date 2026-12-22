@@ -134,6 +134,16 @@ describe("P&L's red and green on the desk, on every ground they are drawn on", (
       await userEvent.hover(b);
       weak.push(...weakOutcomes(`account, hovering ${b.textContent!.slice(0, 16)}`));
     }
+    // folded, a heading carries its own P&L: the underlyings first, then the sections over them
+    for (const headings of ["[data-underlying] .nx-acct-fold", "[data-section] > h2 .nx-acct-fold"]) {
+      const folds = [...document.querySelectorAll<HTMLElement>(headings)];
+      for (const b of folds) if (b.getAttribute("aria-expanded") === "true") await act(async () => { fireEvent.click(b); });
+      for (const b of folds) {
+        await userEvent.hover(b);
+        await settle();
+        weak.push(...weakOutcomes(`account, hovering ${b.textContent!.slice(0, 16)}, folded`));
+      }
+    }
     expect(weak).toEqual([]);
   });
 });

@@ -57,6 +57,24 @@ describe("the account page on an iPhone", () => {
     }
   });
 
+  for (const state of ["large", "large combos"] as const) {
+    it(`${state}, at 320px: every total and every quantity on one line`, async () => {
+      await page.viewport(320, 664);
+      try {
+        await showAccount(STATES[state]);
+        await openCombos();
+        expect(totalsCut()).toEqual([]);
+        expect(cutShort()).toEqual([]);
+        expect(overflowsSideways()).toBe(false);
+        const broken = [...document.querySelectorAll<HTMLElement>('.nx-acct-qty [data-fig="qty"]')]
+          .filter((q) => q.getClientRects().length > 1).map((q) => q.textContent);
+        expect(broken).toEqual([]);
+      } finally {
+        await page.viewport(390, 664);
+      }
+    });
+  }
+
   it("gives the way back, the eye, the refresh and the cadence each a 44pt target, the cadence 16px text", async () => {
     await showAccount(STATES.loaded);
     const head = document.querySelector<HTMLElement>(".nx-head")!;

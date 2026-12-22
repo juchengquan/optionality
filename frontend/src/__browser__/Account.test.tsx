@@ -93,6 +93,18 @@ describe("the account page on the desk", () => {
     });
   }
 
+  it("draws a combined row's legs under dashed lines, and rows apart from each other under solid ones", async () => {
+    await page.viewport(1280, 900);
+    await showAccount(STATES.loaded);
+    await openCombos();
+    const line = (el: Element) => getComputedStyle(el).borderTopStyle;
+    const legs = [...document.querySelectorAll(".nx-acct-table [data-leg]")];
+    expect(legs.length).toBeGreaterThan(1);
+    expect([...new Set(legs.map(line))]).toEqual(["dashed"]);
+    const stocks = screen.getByRole("region", { name: "Stocks" }).querySelectorAll("tbody tr");
+    expect([...stocks].slice(1).map(line)).toEqual([...stocks].slice(1).map(() => "solid"));
+  });
+
   it("darkens no figure's ground under the pointer in the light scheme: a combined row takes a bar", async () => {
     await commands.colorScheme("light");
     await page.viewport(1280, 900);
