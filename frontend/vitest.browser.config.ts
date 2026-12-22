@@ -13,6 +13,13 @@ const colorScheme: BrowserCommand<["light" | "dark"]> = async (context, scheme) 
   await page.emulateMedia({ colorScheme: scheme });
 };
 
+/** Ask for less motion, as a reader's system setting does: the guards on animation are CSS media
+ *  queries, so only the browser context can set one. A test calls it as `commands.reducedMotion("reduce")`. */
+const reducedMotion: BrowserCommand<["reduce" | "no-preference"]> = async (context, value) => {
+  const { page } = context as unknown as { page: { emulateMedia: (o: object) => Promise<void> } };
+  await page.emulateMedia({ reducedMotion: value });
+};
+
 
 /** The small suite that needs a real layout engine.
  *
@@ -63,7 +70,7 @@ export default defineConfig({
       enabled: true,
       provider: "playwright",
       headless: true,
-      commands: { colorScheme },
+      commands: { colorScheme, reducedMotion },
       // Two instances of the one browser. The second is an iPhone as Playwright profiles it —
       // `isMobile`, touch, its user agent and its 390px width — and runs only the `.iphone.` files:
       // ADR 0023 has the redesign measured "at an iPhone profile", because a 390px desktop window

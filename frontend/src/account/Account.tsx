@@ -13,7 +13,7 @@ import "../next.css";
 import "./account.css";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { arrangementFor, useViewportWidth } from "../arrangement";
+import { arrangementFor, usePhoneTouch, useViewportWidth } from "../arrangement";
 import { bookHref } from "../pages";
 import { ErrorWords } from "../shared/ErrorWords";
 import { fetchedWords } from "../shared/format";
@@ -37,7 +37,8 @@ export function Account({ base }: { base: string }) {
   const [privacy, setPrivacy] = useState(readPrivacy);
   const [choice] = useState(readArrangement);
   const width = useViewportWidth();
-  const arrangement = arrangementFor(width, choice);
+  const phoneTouch = usePhoneTouch();
+  const arrangement = arrangementFor(width, choice, phoneTouch);
   const phone = arrangement === "phone";
   const read = useAccount(refresh);
 
@@ -74,7 +75,7 @@ export function Account({ base }: { base: string }) {
         </Button>
         <Button variant="ghost" size="sm" aria-label="refresh now" disabled={read.refreshing}
                 onClick={() => void read.refreshNow()}>
-          <RefreshCw className={read.refreshing ? "animate-spin" : undefined} />
+          <RefreshCw className={read.refreshing ? "animate-spin motion-reduce:animate-none" : undefined} />
         </Button>
       </header>
 

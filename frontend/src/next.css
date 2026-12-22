@@ -96,13 +96,14 @@ svg .nx-leg[data-side="short"] { font-weight: 600; }
 [data-kind="manage"] .nx-chip, .nx-chip[data-attention="warn"] { color: var(--warn-ink); }
 :is(.nx, .nx-tokens)[data-entry="risk"] :is([data-attention="entry"], [data-kind="entry"]) { --chip: var(--alarm); }
 
+/* Flock's chip (docs/flock-parity.md): a pill of the micro type, its ink on its fill */
 .nx-chip {
   display: inline-flex; align-items: center; gap: 0.25rem;
-  padding: 0.05rem 0.45rem; border-radius: 999px;
+  padding: 0 0.375rem; border-radius: 999px;
   background: var(--chip); color: var(--chip-ink);
-  font-size: 0.75rem; font-weight: 600; white-space: nowrap;
+  font-size: 0.6875rem; line-height: 1rem; font-weight: 600; white-space: nowrap;
 }
-.nx-chip svg { width: 0.85rem; height: 0.85rem; }
+.nx-chip svg { width: 0.75rem; height: 0.75rem; }
 /* what a spread that partly overlaps a holding shares (#346), in its inspector and sheet: a holding's
    name is the owner's and may be one long word, so it wraps rather than widening the inspector — it
    did, by 416px, once the inspector became the only place it is said (2026-11-17) */
@@ -137,8 +138,26 @@ svg .nx-leg[data-side="short"] { font-weight: 600; }
   padding-top: max(0.75rem, env(safe-area-inset-top));
   background: var(--background);
   border-bottom: 1px solid var(--border);
+  /* A last line of defence, not the fit: the row is measured to fit (eyeFitsPhone) and at 320px
+     six controls leave ~19px. Clip, never scroll: hidden would make the header a scroll container
+     and a miss would become a sideways scrollbar on the whole page. */
+  overflow-x: clip;
 }
 .nx-head h1 { font-size: 1.125rem; font-weight: 650; letter-spacing: -0.01em; }
+/* Flock's icon button, on the header's controls: a muted glyph that takes the ink and a soft ground
+   under the pointer, its focus a ring. Geometry is the page's own (--nx-control-h, next.css below),
+   which the measured fit and the 44pt phone targets are held to. */
+.nx-head [data-slot="button"] {
+  color: var(--muted-foreground); border-radius: var(--radius-md);
+  transition: background-color 0.15s, color 0.15s;
+}
+.nx-head [data-slot="button"]:hover { background: var(--muted); color: var(--foreground); }
+.nx-head [data-slot="button"]:focus-visible {
+  outline: none; border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .nx-head [data-slot="button"] { transition: none; }
+}
 /* A row brought into view — by a banner, the palette, j and k, a sheet's closing — lands below the
    header, not under it. `--nx-head-h` is the header's measured height (Next.tsx), on the document
    because the document is what scrolls; the desk adds its sticky column heads (desk.css). */
@@ -155,15 +174,16 @@ html[data-nx-arrangement="desk"] { scroll-padding-top: calc(var(--nx-head-h, 0px
 
 /* the status line (2026-12-17): the clock with its dot, the session's words and the desk's
    References, then, quieter and smaller, the screen's age and the two cadences */
-.nx-status { display: flex; flex-direction: column; gap: 0.125rem; min-width: 0; font-size: 0.8125rem; }
+.nx-status { display: flex; flex-direction: column; gap: 0.125rem; min-width: 0; font-size: 0.75rem; }
 .nx-status-main {
   display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem;
   color: var(--foreground); font-variant-numeric: tabular-nums;
 }
 .nx-status-session { color: var(--muted-foreground); }
 .nx-status-session::before { content: "·"; margin-right: 0.5rem; color: var(--muted-foreground); }
-.nx-status-rest { color: var(--muted-foreground); font-size: 0.75rem; font-variant-numeric: tabular-nums; padding-left: 0.95rem; }
-.nx-dot { flex: none; width: 0.45rem; height: 0.45rem; border-radius: 999px; background: var(--muted-foreground); }
+.nx-status-rest { color: var(--muted-foreground); font-size: 0.6875rem; font-variant-numeric: tabular-nums; padding-left: 0.95rem; }
+/* Flock's dot (size-1.5, 6px), the same at every state: the colour is the state */
+.nx-dot { flex: none; width: 0.375rem; height: 0.375rem; border-radius: 999px; background: var(--muted-foreground); }
 .nx-dot[data-dot="ok"] { background: var(--green); }
 .nx-dot[data-dot="thin"] { background: var(--entry); }
 .nx-dot[data-dot="closed"] { background: oklch(0.7 0 0); }
@@ -426,3 +446,20 @@ html[data-nx-arrangement="phone"] :is(select, input, textarea) { font-size: 16px
 .nx-raw > summary { cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 .nx-raw[open] { display: block; margin-left: 0; }
 .nx-raw code { display: block; overflow-wrap: anywhere; white-space: pre-wrap; }
+
+/* Motion is a courtesy, never the message: a reader whose system asks for less gets none of the
+   page's own animation, nor its portals' (a sheet, a toast, a popover, a dialog). The utilities
+   that animate carry their own guard too (motion-reduce:animate-none), so a new one is covered
+   whichever way it is written. */
+@media (prefers-reduced-motion: reduce) {
+  :is(.nx, .nx-tokens, [data-slot="sheet-content"], [data-slot="toast"], [data-slot="toast-content"],
+      [data-slot="popover-content"], [data-slot="alert-dialog-content"]),
+  :is(.nx, .nx-tokens) *,
+  :is(.nx, .nx-tokens) *::before,
+  :is(.nx, .nx-tokens) *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

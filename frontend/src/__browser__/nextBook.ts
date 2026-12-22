@@ -61,6 +61,7 @@ const references = [
 declare module "@vitest/browser/context" {
   interface BrowserCommands {
     colorScheme: (scheme: "light" | "dark") => Promise<void>;
+    reducedMotion: (value: "reduce" | "no-preference") => Promise<void>;
   }
 }
 
