@@ -30,6 +30,13 @@ const patterns = (text) => {
   const list = FRONTMATTER.exec(text);
   return list && [...list[1].matchAll(/"([^"]+)"/g)].map(([, pattern]) => pattern);
 };
+/** Each `{a,b}` as the patterns it stands for, so one mistyped name is not hidden by the others. */
+const spelled = (pattern) => {
+  const braces = /\{([^{}]*)\}/.exec(pattern);
+  return braces
+    ? braces[1].split(",").flatMap((one) => spelled(pattern.replace(braces[0], one)))
+    : [pattern];
+};
 
 describe("the rule files", () => {
   it("are there, all of them Markdown", () => {
@@ -40,7 +47,8 @@ describe("the rule files", () => {
   it.each(rules)("%s says when it loads, by paths that each match a file", (name) => {
     const listed = patterns(read(`${RULES}/${name}`));
     expect(listed, "frontmatter: `paths:`, then one quoted pattern a line").not.toBeNull();
-    expect(listed.filter((pattern) => !tracked.some((file) => matchesGlob(file, pattern)))).toEqual([]);
+    const matchesNothing = (pattern) => !tracked.some((file) => matchesGlob(file, pattern));
+    expect(listed.flatMap(spelled).filter(matchesNothing)).toEqual([]);
   });
 
   it("are each a row of AGENTS.md's map, and the map names no other", () => {
