@@ -288,8 +288,8 @@ describe("0005: the run pipeline's tables go with it (phase 10, ADR 0014)", () =
  *  A test database is BUILT from schema.sql and stamped; the live file is MIGRATED. Everything in
  *  this suite above checks the second road against a hand-written fragment of the first, covering
  *  `positions` and `position_samples` — which is what the migrations of the day touched. Nothing
- *  compared the roads as wholes, and .claude/rules/schema.md claims the compiler and rows.test.ts make a
- *  half-done schema change fail rather than drift. They tie three legs of four: rows.test.ts
+ *  compared the roads as wholes, and .claude/rules/schema.md claims the compiler and rows.test.ts
+ *  make a half-done schema change fail rather than drift. They tie three legs of four: rows.test.ts
  *  builds its subject with `createDatabase`, so it reads schema.sql, and the migrations directory
  *  was compared to nothing at all.
  *

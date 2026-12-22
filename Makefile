@@ -87,8 +87,8 @@ check-served-root:
 	node tools/check-served-root.mjs
 
 # Every `make <target>` named in the code, AGENTS.md or its rule files is one this file has. Two
-# differentials were deleted with the Python they compared against and nine comments went on naming them as the
-# live check. See tools/check-make-targets.mjs.
+# differentials were deleted with the Python they compared against and nine comments went on naming
+# them as the live check. See tools/check-make-targets.mjs.
 check-make-targets:
 	node tools/check-make-targets.mjs
 

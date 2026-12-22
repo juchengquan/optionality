@@ -54,9 +54,10 @@ The detail of each, and why, is in the rule files of the map below.
   the owner's call.
 - `make serve` runs the API locally, on a snapshot of the live database with the bot off. Never start
   the service by hand: the live alarm rows tolerate no second writer.
-- **Generated, never edited by hand**: `make cases` after a change to the library's domain or a vendor's
-  `fields.ts`; `make scenarios` after a change to what a door answers; `make build-ui` after a change to
-  the page, and `make resolve-ui` when two branches collide in `frontend/dist`.
+- **Generated, never edited by hand**: `make cases` after a change to the library's domain, a vendor's
+  `fields.ts`, the IB Gateway client or its recordings; `make scenarios` after a change to what a door
+  answers; `make build-ui` after a change to the page, and `make resolve-ui` when two branches collide
+  in `frontend/dist`.
 - bun installs (`bun install --frozen-lockfile`, never npm) and Node runs. No dependency's install script
   is trusted without reading what it does.
 - uv only, never pip. Python ≥ 3.12, and `.python-version` pins 3.12 — the live service's — so a fresh `uv sync` never builds a venv on a newer one: on 3.14 `test_refuses_a_time_that_never_existed` fails (it reads `24:00:00` as the next midnight), which is the interpreter, not the code. TDD: write the failing test first; the whole codebase was built that way.
@@ -197,7 +198,7 @@ touches; where the two seem to differ, the full text holds.
   `restore.ts` run in a session of their own so the terminal's signals never reach them. Copying a backup over the live file leaves its
     `-wal` beside it, and SQLite replays that old log onto the restored data.
 - **`com.optionality.api` runs ONE backend under one label** (ADR 0021, Decision 3): one port, one
-  database, one `getUpdates` consumer. `make use BACKEND=ts|python` is the only way to switch it, and it
+  database, one `getUpdates` consumer. `make use BACKEND=ts|python` switches it, never by hand, and it
   refuses a Python that is not wholly ported; `tools/use-backend.mjs` renders the plist, never a hand.
   **A drill** — the Python live for a while, then back — is run when the owner asks and never on a
   schedule. The rest is in `.claude/rules/deploy.md`.

@@ -22,8 +22,9 @@ import { join, relative, resolve } from "node:path";
 
 const ROOT = resolve(new URL("..", import.meta.url).pathname);
 // where an instruction reads as something to do NOW: the source, the tools, and the files that are
-// read before working here — the rule files named outright, since no walk goes into `.claude`. `typescript/src` since ADR 0021 moved the domain, the vendor
-// clients and the case builder out of `backend/src`, comments naming `make cases` and all.
+// read before working here — the rule files named outright, since no walk goes into `.claude`.
+// `typescript/src` since ADR 0021 moved the domain, the vendor clients and the case builder out of
+// `backend/src`, comments naming `make cases` and all.
 export const SCAN_DIRS = [
   "typescript/src", "backend/src", "backend/tools", "frontend/src", "tools", ".claude/rules",
 ];

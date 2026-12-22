@@ -2,8 +2,8 @@
 paths:
   - "backend/src/{engine,db}/**"
   - "python-backend/src/optionality_backend/{engine,db}/**"
-  - "backend/src/{holdings,watch-history,correct-legs,monitors}.ts"
-  - "python-backend/src/optionality_backend/{holdings,watch_history,correct_legs,monitors}.py"
+  - "backend/src/{holdings,watch-history,correct-legs,monitors,price-spreads,watchlist}.ts"
+  - "python-backend/src/optionality_backend/{holdings,watch_history,correct_legs,monitors,price_spreads,watchlist}.py"
   - "backend/src/entrypoints/{http/routes,bot}/**"
   - "python-backend/src/optionality_backend/entrypoints/{http/routes,bot}/**"
   - "typescript/src/domain/{exit,expiry,position,quote,timefmt,vol}.ts"

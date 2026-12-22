@@ -6,6 +6,8 @@ paths:
   - "{backend,frontend,typescript}/package.json"
   - "bun.lock"
   - "bunfig.toml"
+  - "tsconfig.base.json"
+  - ".python-version"
   - ".editorconfig"
   - ".gitattributes"
   - "pyproject.toml"
