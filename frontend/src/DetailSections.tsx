@@ -30,7 +30,7 @@ import { attentionOf, chipWords, type DeskRow } from "./desk/columns";
 import { ruleState } from "./phone/state";
 import { RawDetails } from "./shared/ErrorWords";
 import { rawReason } from "./shared/errors";
-import { HOLDING_SECTIONS, RULE_SECTIONS, SECTION_HEADINGS, type HoldingSection, type RuleSection } from "./sections";
+import { HOLDING_GROUPS, RULE_GROUPS, SECTION_HEADINGS, type HoldingSection, type RuleSection } from "./sections";
 
 type Surface = "desk" | "phone";
 
@@ -76,10 +76,17 @@ function Heading({ surface, of }: { surface: Surface; of: HoldingSection | RuleS
   return words ? <h4 className={CLASSES[surface].heading}>{words}</h4> : null;
 }
 
-/** The sections drawn, in the list's order, each in its marked wrapper; one with nothing is left out. */
-function inOrder<K extends string>(order: readonly K[], drawn: Record<K, ReactNode>): ReactNode {
-  return order.map((k) => (drawn[k] === null || drawn[k] === undefined || drawn[k] === false ? null
-    : <div key={k} className="nx-section" data-section={k}>{drawn[k]}</div>));
+/** The sections drawn, in the list's order, each in its marked wrapper and each group in its own, which
+ *  the phone draws as a card and the desk parts by a hairline; one with nothing is left out. */
+function inGroups<K extends string>(groups: readonly (readonly K[])[], drawn: Record<K, ReactNode>): ReactNode {
+  return groups.map((group) => {
+    const shown = group.filter((k) => drawn[k] !== null && drawn[k] !== undefined && drawn[k] !== false);
+    return shown.length === 0 ? null : (
+      <div key={group[0]} className="nx-group" data-group={group[0]}>
+        {shown.map((k) => <div key={k} className="nx-section" data-section={k}>{drawn[k]}</div>)}
+      </div>
+    );
+  });
 }
 
 export function HoldingSections({
@@ -162,7 +169,7 @@ export function HoldingSections({
     // opens, which is keyed by the holding, so the session decides how the NEXT one opens
     history: <HistoryOnDemand holding={holding} defaultOpen={!session} />,
   };
-  return <>{inOrder(HOLDING_SECTIONS, drawn)}</>;
+  return <>{inGroups(HOLDING_GROUPS, drawn)}</>;
 }
 
 export function RuleSections({
@@ -213,5 +220,5 @@ export function RuleSections({
     // a watched row's daily closes (#402), opened as a holding's history is (#372)
     history: watched ? <HistoryOnDemand watched={entry} defaultOpen={!session} /> : null,
   };
-  return <>{inOrder(RULE_SECTIONS, drawn)}</>;
+  return <>{inGroups(RULE_GROUPS, drawn)}</>;
 }

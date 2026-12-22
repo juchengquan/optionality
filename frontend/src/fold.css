@@ -7,6 +7,12 @@
   cursor: pointer;
 }
 .nx-expiry-toggle:hover { background: color-mix(in oklch, var(--foreground) 5%, transparent); }
+/* folded, it is lifted to the card's white in the light scheme, as the book's rows and the account
+   page's folded headings are */
+.nx-expiry-toggle[aria-expanded="false"]:hover .nx-expiry-mark { color: var(--foreground); }
+@media (prefers-color-scheme: light) {
+  .nx-expiry-toggle[aria-expanded="false"]:hover { background: var(--card); }
+}
 .nx-expiry-toggle:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 /* on the first line of a heading that wraps, not halfway down it */
 .nx-expiry-mark {

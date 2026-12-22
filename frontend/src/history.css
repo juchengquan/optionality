@@ -69,7 +69,6 @@
 .nx-hist-od-body { display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; }
 .nx-hist-od-body[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { .nx-hist-od-mark { transition: none; } }
-.nxp-sheet .nx-hist-od { margin-top: 0.75rem; }
 /* the burndown on visx, with its crosshair (#360, BurndownChart.tsx). Every colour a token, so dark
    mode is app.css's and next.css's: the gap to the plan in the OUTCOME colours, which follow the
    viewer's direction setting, and the Levels in the ATTENTION ones, which never flip (ADR 0023) */

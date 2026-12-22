@@ -13,6 +13,11 @@
   border-radius: 0.375rem; font: inherit;
 }
 .nxj-fold-toggle:hover { background: color-mix(in oklch, var(--foreground) 5%, transparent); }
+/* folded, as an expiry's heading (fold.css) */
+.nxj-fold-toggle[aria-expanded="false"]:hover .nxj-fold-mark { color: var(--foreground); }
+@media (prefers-color-scheme: light) {
+  .nxj-fold-toggle[aria-expanded="false"]:hover { background: var(--card); }
+}
 .nxj-fold-toggle:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .nxj-fold-mark { width: 1rem; height: 1rem; color: var(--muted-foreground); transition: transform 0.15s; }
 .nxj-fold[data-open] .nxj-fold-mark { transform: rotate(90deg); }
@@ -21,10 +26,19 @@
 .nxj-fold-body[hidden] { display: none; }
 
 /* ---- the desk: a plain table, its figures right-aligned in tabular numbers ---- */
-.nxj-table { width: 100%; border-collapse: collapse; font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+/* ruled between its rows alone, as the account page's tables: app.css's element rules — a grid, a
+   sticky first column on the page's own ground, a margin — are undone */
+.nxj-table { width: 100%; margin: 0; border-collapse: collapse; font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
 .nxj-table caption { caption-side: top; text-align: left; padding-bottom: 0.25rem; }
-.nxj-table th, .nxj-table td { padding: 0.25rem 0.5rem; text-align: left; border-bottom: 1px solid var(--border); }
-.nxj-table thead th { font-weight: 500; color: var(--muted-foreground); font-size: 0.75rem; }
+.nxj-table :is(th, td), .nxj-table :is(th, td):first-child {
+  padding: 0.375rem 0.5rem; border: 0; text-align: left;
+  position: static; background: none; box-shadow: none; min-width: 0;
+}
+.nxj-table thead th {
+  /* Flock's table-header micro type, as the book's */
+  font-weight: 600; color: var(--muted-foreground); font-size: 0.6875rem; letter-spacing: 0.02em;
+}
+.nxj-table tbody tr { border-top: 1px solid var(--border); }
 .nxj-table [data-align="end"] { text-align: right; }
 .nxj-table tbody th { font-weight: 600; }
 .nxj-table tbody th button { text-decoration: underline; text-underline-offset: 2px; }
@@ -37,6 +51,10 @@
 .nx-trade {
   display: flex; flex-direction: column; gap: 0.625rem; min-width: 0; overflow-wrap: anywhere;
 }
+/* its groups, parted by a hairline as the inspector's are; the phone's are cards (phone.css) */
+.nx-trade .nx-group { display: flex; flex-direction: column; gap: 0.625rem; min-width: 0; }
+.nxj-desk .nx-group + .nx-group { padding-top: 0.75rem; border-top: 1px solid var(--border); }
+.nxj-desk .nx-hold { margin-top: 0; }
 .nxj-desk .nx-trade {
   margin-top: 0.5rem; padding: 0.75rem 1rem; max-width: 46rem;
   border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--card, var(--background));

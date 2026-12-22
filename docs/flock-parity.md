@@ -118,13 +118,19 @@ Already Flock's structure since #529/#530 (desk tablist, phone drill-in). Gaps:
   rule/sentence rows Flock's row skin; chips Flock's chip.
 - Detail sheet: Flock's drawer (handle, `rounded-t-2xl`, safe area), sections as cards with
   hairline separators.
+- As built: the sections are drawn in groups (`sections.ts`' `HOLDING_GROUPS` and `RULE_GROUPS`),
+  the order unchanged: the P&L, the legs and the strike strip together, the schedule with its pace,
+  the rest one each. A group is a card in the sheet, and the holding's own buttons a plain row
+  between two. In the desk's inspector, a card already, a hairline parts them instead. A closed
+  trade's detail is drawn the same way on both.
 
 ### Desk table, header and status line (`desk/desk.css`, `Next.tsx`, `StatusLine.tsx`)
 
 - Header buttons: ghost `size-7` icon buttons, Flock's focus ring; keep the exact child order and
   aria-labels `NextLayout.test.tsx` asserts.
 - Table header micro-type `text-[11px] font-semibold text-muted-foreground`; rows `hover:bg-muted/60`,
-  selected `bg-muted`; figures `tabular-nums`; chips Flock's.
+  selected `bg-muted`; figures `tabular-nums`; chips Flock's. As built, the closed trades' table and
+  a split's have the same heads and are ruled between their rows alone.
 - Status line: Flock's dot sizes and `text-xs text-muted-foreground`; the `data-dot` semantics and
   colours stay optionality's.
 
