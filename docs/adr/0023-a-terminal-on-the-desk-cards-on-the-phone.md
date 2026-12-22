@@ -1484,3 +1484,30 @@ motion the sheet follows the finger and slides nowhere by itself. The desk's sid
 
 Held by `NextInspectorWidth.test.tsx`, `InspectorWidth.test.ts`, `Prefs.test.ts` and
 `NextSheetSwipe.iphone.test.tsx`.
+
+## Amended 2026-12-22 (later still): deleting is red, and every word is readable where it is drawn
+
+The owner found an open "delete…" that could not be read: the fault's purple on the near-black an open
+button was filled with, in a faded card, 1.8:1. Agreed by the owner:
+
+- **Deleting is the destructive red everywhere**: a rule's, a holding's, a closed trade's, an
+  unreadable holding's and a Reference's. Red words where a question follows ("delete…", a
+  Reference's "remove"), a solid red button where it is done ("delete it"). It was the fault's purple
+  on some and a plain button on another. Purple now says only that something is wrong. The red is a
+  little deeper by day than Flock's, whose red on its own pink is 3.8:1; it is not an alarm's, which
+  is magenta and a chip, and a solid button is not mistaken for a loss, which is a figure.
+- **An open button** is drawn on Flock's soft ground (`--muted`), its words in their own colour.
+- **A switched-off card** is quiet by its dashes and its muted name, never by fading: the fade took its
+  buttons and its dates with it.
+- **An attention colour as words** ("ringing", "entry signal", a chart's "stop") is a token of its own,
+  `--alarm-text` and its three siblings: the fill's colour by day, lighter at night, where the fills
+  are 3.5:1 as words. The fills are unchanged, and the words are held as far from up and down as the
+  fills are. The manage-by chip takes the dark ink its yellow was given at night, which a selector that
+  matched nothing had kept from it (1.5:1).
+- **A box's hint** (its placeholder) is the muted ink.
+
+`NextReadable.test.tsx` and its iPhone half open the places `testing/readable.tsx` lists — the whole
+page's walk, every question and form, each group of Settings, a refused write, the account page — in
+both schemes, and hold every word drawn there to the 4.5:1 small text needs, any fading counted;
+`GroundMeasure.test.tsx` holds the measure. A disabled control is let off, and so, for now, are
+figures KEPT after a refresh failed, which are dimmed on purpose beside the error that says so.

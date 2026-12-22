@@ -29,7 +29,9 @@ export function ConfirmDelete({
     <AlertDialog>
       <AlertDialogTrigger
         render={
-          <Button type="button" variant="ghost" size="sm" disabled={disabled}>
+          // the red every button that asks to delete is written in (ADR 0023, 2026-12-22)
+          <Button type="button" variant="ghost" size="sm" disabled={disabled}
+                  className="text-destructive hover:text-destructive aria-expanded:text-destructive">
             {children ?? "delete"}
           </Button>
         }
@@ -50,7 +52,7 @@ export function ConfirmDelete({
         </AlertDialogHeader>
         <AlertDialogFooter>
           {/* the action, then the safe answer: every confirm on the page ends "… / keep it" (part H) */}
-          <AlertDialogAction onClick={onConfirm}>delete it</AlertDialogAction>
+          <AlertDialogAction variant="destructive" onClick={onConfirm}>delete it</AlertDialogAction>
           <AlertDialogCancel>keep it</AlertDialogCancel>
         </AlertDialogFooter>
       </AlertDialogContent>

@@ -321,8 +321,8 @@ export function serveContract(spreads?: { status: number; body: object }): { wha
   return writes;
 }
 
-/** A computed colour — `oklch(L C h / a)`, `rgb()`/`rgba()` or `color(srgb r g b / a)`, as Chromium
- *  serializes one — as gamma-encoded sRGB and its alpha. */
+/** A computed colour — `oklch(L C h / a)`, `oklab(L a b / a)`, `rgb()`/`rgba()` or
+ *  `color(srgb r g b / a)`, as Chromium serializes one — as gamma-encoded sRGB and its alpha. */
 function srgbOf(computed: string): { rgb: [number, number, number]; alpha: number } {
   const n = (x: string) => (x === "none" ? 0 : x.endsWith("%") ? Number(x.slice(0, -1)) / 100 : Number(x));
   const ok = /^oklch\(\s*([\d.%]+|none)\s+([\d.%]+|none)\s+([\d.]+|none)\s*(?:\/\s*([\d.%]+))?\s*\)$/.exec(computed);
@@ -331,6 +331,8 @@ function srgbOf(computed: string): { rgb: [number, number, number]; alpha: numbe
     const encode = (x: number) => (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055);
     return { rgb: linear(`oklch(${L} ${C} ${h})`).map(encode) as [number, number, number], alpha: ok[4] ? n(ok[4]) : 1 };
   }
+  const lab = /^oklab\(\s*([\d.]+|none)\s+(-?[\d.e-]+|none)\s+(-?[\d.e-]+|none)\s*(?:\/\s*([\d.%]+))?\s*\)$/.exec(computed);
+  if (lab) return { rgb: fromOklab([n(lab[1]!), n(lab[2]!), n(lab[3]!)]), alpha: lab[4] ? n(lab[4]) : 1 };
   const rgb = /^rgba?\(\s*([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\s*\)$/.exec(computed);
   if (rgb) return { rgb: [1, 2, 3].map((i) => Number(rgb[i]) / 255) as [number, number, number], alpha: rgb[4] ? Number(rgb[4]) : 1 };
   const srgb = /^color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*(?:\/\s*([\d.%]+))?\s*\)$/.exec(computed);
@@ -470,6 +472,36 @@ export function contrastInSitu(el: Element): number {
   return Math.min(...groundsOf(el).map((ground) => {
     const ink = ground.map((g, i) => text.alpha * text.rgb[i]! + (1 - text.alpha) * g) as [number, number, number];
     const [hi, lo] = [decodedLuminance(ink), decodedLuminance(ground)].sort((p, q) => q - p);
+    return (hi! + 0.05) / (lo! + 0.05);
+  }));
+}
+
+/** The contrast of `el`'s text as it reaches the eye, FADING included: `contrastInSitu` reads the
+ *  colours as written, and an `opacity` on `el` or anything around it mixes both its words and their
+ *  ground with what is behind the faded box (a switched-off card, a stale sheet). Each faded box is
+ *  composited whole over its own backdrop, from the page inward, as the browser does. SVG text is
+ *  read by its fill. `ink` measures another colour in the words' place: a placeholder's. */
+export function contrastSeen(el: Element, ink?: string): number {
+  const chain: Element[] = [];
+  for (let e: Element | null = el; e; e = e.parentElement) chain.unshift(e);
+  const s = getComputedStyle(el);
+  const text = srgbOf(ink ?? (el instanceof SVGElement ? s.fill : s.color));
+  const over = (g: RGB, rgb: RGB, alpha: number) => g.map((x, i) => alpha * rgb[i]! + (1 - alpha) * x) as RGB;
+  /** every [ground, words] pair `chain` from `i` in may paint over `backdrop` */
+  const paint = (i: number, backdrop: RGB): [RGB, RGB][] => {
+    const e = chain[i];
+    if (!e) return [[backdrop, over(backdrop, text.rgb, text.alpha)]];
+    const c = getComputedStyle(e);
+    const layers: { fills: Fill[]; covers: boolean }[] =
+      backgroundFills(c.backgroundImage).map((fills) => ({ fills, covers: false }));
+    const colour = srgbOf(c.backgroundColor);
+    if (colour.alpha > 0) layers.push({ fills: [colour], covers: true });
+    const faded = Number(c.opacity);
+    return groundsUnder(layers.reverse(), backdrop).flatMap((g) => paint(i + 1, g))
+      .map(([g, t]) => [over(backdrop, g, faded), over(backdrop, t, faded)]);
+  };
+  return Math.min(...paint(0, [1, 1, 1]).map(([ground, words]) => {
+    const [hi, lo] = [decodedLuminance(words), decodedLuminance(ground)].sort((p, q) => q - p);
     return (hi! + 0.05) / (lo! + 0.05);
   }));
 }
