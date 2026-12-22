@@ -1207,8 +1207,8 @@ Issues are filed, built, merged and deployed through the `relay` skills (`file-i
 procedure is the skills'.
 
 - **Check:** `make check`, on exactly the committed tree.
-- **Extra tests:** `bun run --cwd frontend test` (the jsdom suite), 3 runs in a row: it has had load
-  flakes.
+- **Extra tests:** `bun run --cwd frontend test` (the jsdom suite), 1 run. (It was 3 in a row until
+  2026-12-22, for load flakes that #496 fixed.)
 - **Worktree setup:** `bun install --frozen-lockfile`; `uv sync --all-packages --locked -q`.
 - **Protected paths:** `~/_repository/optionality`, the live tree: Caddy serves its `frontend/dist`
   and the API runs its code. Only `make deploy` moves it; never build, pull or fast-forward there.
