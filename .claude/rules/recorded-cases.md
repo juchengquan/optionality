@@ -36,9 +36,9 @@ paths:
   tests passing (#317, 2026-11-11). Recorded here, `test_ibkr.py` compares it like any other shared
   number, in both directions — a constant the corpus states and the port lacks fails too.
   Deliberately NOT part of the `GOLDEN_CASES` fingerprint: that answers "does this port reproduce
-  the DOMAIN", and the Python package has no vendor ports yet — folding these in would make
-  `py-2026.11.9`, tagged and answering "agrees" today, report disagreement over code it does not
-  contain. Every
+  the DOMAIN", and the Python package had no vendor ports when this was decided (it has three
+  now) — folding these in would have made `py-2026.11.9`, tagged and answering "agrees", report
+  disagreement over code it does not contain. Every
   exported domain function must have a case (ADR 0014), decisions included (ADR 0017) — `cases.test.ts`
   holds the module list to the DIRECTORY, so a new `domain/` file demands its cases and its Python port.
   The harness refuses a case passing MORE arguments than the port takes — `zip(strict=False)` dropped

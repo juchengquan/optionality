@@ -5,7 +5,7 @@ paths:
 
 # The Python backend
 
-- `python-backend/` — `optionality_backend` (ADR 0021): the Python backend that will be able to run
+- `python-backend/` — `optionality_backend` (ADR 0021): the Python backend, able to run
   the whole service, one backend at a time. Ported module by module, bottom up (phase 4, every
   module since 2026-11-10):
   **read its README's "Porting a module" before porting one** — the path, the docstring, which
@@ -44,7 +44,7 @@ paths:
   `asyncio.Runner` the service owns, in the caller's thread. Not FastAPI's `TestClient`: it runs the
   app on a loop in a thread of its own, and the database, opened with sqlite3's same-thread check ON
   so that it holds the one-loop rule, refuses the first query there. A door not yet ported must
-  RAISE, never do nothing (`sweep` and `handle_update` raise `NotPorted` until phase 4): two
+  RAISE, never do nothing (`NotPorted`, which no door raises since phase 4): two
   scenarios expect nothing at all, and an empty backend passes both. `backlog.py` holds the
   shrinking list: a listed scenario that passes FAILS ("take it off the backlog"), one not listed
   must pass, a listed one that no longer exists fails, and the list is written out — a test reads
