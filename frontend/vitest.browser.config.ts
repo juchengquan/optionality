@@ -2,6 +2,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 import { devices } from "playwright";
+import { playwright } from "@vitest/browser-playwright";
 import type { BrowserCommand } from "vitest/node";
 import { defineConfig } from "vitest/config";
 
@@ -46,13 +47,12 @@ export default defineConfig({
   optimizeDeps: { entries: ["src/__browser__/**/*.test.tsx"] },
   test: {
     // At most two test tabs in all (VITEST_MAX_WORKERS overrides, a whole number of at least 1): the
-    // two instances below each get a pool of their own, run at the same time (@vitest/browser), so
+    // two instances below each get a pool of their own, run at the same time, so
     // each takes half — one tab each by default. vitest's default is one per core but one, 11 here,
     // per instance; on 2026-12-17 suites side by side beside another project's check took this
     // machine's load to 43, and the owner capped every run.
     maxWorkers: Math.max(1, Math.floor((Number.isInteger(Number(process.env.VITEST_MAX_WORKERS))
       && Number(process.env.VITEST_MAX_WORKERS) >= 1 ? Number(process.env.VITEST_MAX_WORKERS) : 2) / 2)),
-    minWorkers: 1,
     // EMPTY, deliberately: each instance below names its own files. An instance's list is merged
     // INTO this one, not put in its place — with the suite's pattern here every desktop test ran
     // a second time under the iPhone profile, and with nothing here vitest's own default pattern
@@ -68,7 +68,7 @@ export default defineConfig({
     setupFiles: ["src/__browser__/settle.setup.ts", "src/__browser__/session.setup.ts", "src/__browser__/fonts.setup.ts", "src/testing/keys.setup.ts", "src/testing/zone.setup.ts"],
     browser: {
       enabled: true,
-      provider: "playwright",
+      provider: playwright(),
       headless: true,
       commands: { colorScheme, reducedMotion },
       // Two instances of the one browser. The second is an iPhone as Playwright profiles it —
@@ -87,7 +87,7 @@ export default defineConfig({
           include: ["src/__browser__/**/*.iphone.test.tsx"],
           // Chromium, not the profile's WebKit: the suite has one browser installed, and what is
           // measured here is layout and touch emulation, which Chromium does from these options
-          context: { ...devices["iPhone 13"], defaultBrowserType: undefined } as never,
+          provider: playwright({ contextOptions: { ...devices["iPhone 13"], defaultBrowserType: undefined } as never }),
           viewport: devices["iPhone 13"].viewport,
         },
       ],

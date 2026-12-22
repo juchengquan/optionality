@@ -5,7 +5,7 @@
  *  the card's white rather than darkened. The dark scheme is drawn as it was. How the figures read
  *  on each of these grounds is `NextOutcomeGrounds.test.tsx`'s. */
 import { cleanup, fireEvent, render } from "@testing-library/react";
-import { commands, page, userEvent } from "@vitest/browser/context";
+import { commands, page, userEvent } from "vitest/browser";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { Next } from "../Next";

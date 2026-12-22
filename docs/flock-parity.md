@@ -12,7 +12,9 @@ palette with a terracotta brand.
    dependency versions (Vite 7, React 19.2, Vitest 3, Base UI 1.8, lucide 1.49). Moving to Flock's
    exact versions (Vite 8/Rolldown, React 19.3, lucide 1.87, Base UI 1.9, Vitest 4) is a separate
    change, and only after a Rolldown spike proves `vite.config.ts`'s `chunkOf` and
-   `preloadEachPage` still produce the four expected chunks.
+   `preloadEachPage` still produce the four expected chunks. **Done** after the four slices, on
+   Vitest 4.1 (Flock has no Vitest): `vite.config.ts` builds the same chunks, plus Rolldown's runtime
+   in a half-kilobyte file of its own, and `first-load.test.mjs` passes as it was.
 2. **Spec first, then slices as PRs.** This file is the spec; the work is split below.
 3. **Order:** Settings/Add sheets and phone cards first, then the desk table and header, then the
    account page.
@@ -175,4 +177,5 @@ Already Flock's structure since #529/#530 (desk tablist, phone drill-in). Gaps:
 4. **Polish pass** against the browser suite (contrast, 320 px, iPhone) and Flock's remaining
    patterns, the detail sheet's sections drawn as cards among them.
 
-Stack alignment (Vite 8/Rolldown, newer UI deps) is out of scope until its spike.
+Stack alignment (Vite 8/Rolldown, newer UI deps) is not part of the slices: Decision 1 says how it
+went.

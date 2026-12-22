@@ -475,7 +475,7 @@ check-scenarios:
 # a whole number of at least 1; anything else is 2, as the configs read it).
 test-tools: playwright-chromium
 	n="$${VITEST_MAX_WORKERS:-2}"; case "$$n" in ""|*[!0-9]*|0*) n=2;; esac; \
-		bunx vitest run --root tools --maxWorkers=$$n --minWorkers=1
+		bunx vitest run --root tools --maxWorkers=$$n
 
 # Cutting a release of the Python package (ADR 0016). Two steps, because CLAUDE.md forbids pushing
 # to main: the version bump is a commit and goes through a PR like anything else, so only the tag

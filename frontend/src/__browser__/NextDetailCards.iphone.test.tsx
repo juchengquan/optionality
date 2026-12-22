@@ -5,7 +5,7 @@
  *  them, two things beside the cards: the book's headings on one left edge, and the boxes of a row
  *  level whatever is written under one of them. */
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { commands, page } from "@vitest/browser/context";
+import { commands, page } from "vitest/browser";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { Next } from "../Next";

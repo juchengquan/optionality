@@ -2,7 +2,7 @@
  *  2026-12-17): the rows at rest, hovered and selected, the inspector, an opened closed trade, and
  *  the account page. The phone's half is `NextOutcomeGrounds.iphone.test.tsx`. */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { commands, page, userEvent } from "@vitest/browser/context";
+import { commands, page, userEvent } from "vitest/browser";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { Next } from "../Next";

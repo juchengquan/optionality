@@ -14,7 +14,7 @@
  *  finds the script already asked for and the browser answers the stylesheet from what arrived. A
  *  style is NOT added as a stylesheet here: Vite adds it, and waits for it before the page draws,
  *  so nothing is drawn unstyled. */
-import { pageAt, type PageName } from "./pages";
+import { pageAt, type PageName } from "./pages.ts";
 
 /** The files each page needs beyond what the HTML already names, as URLs under the base. */
 export type PageFiles = Record<PageName, string[]>;

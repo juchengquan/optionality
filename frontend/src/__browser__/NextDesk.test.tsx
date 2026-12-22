@@ -17,7 +17,7 @@
  *  keeps a drawing of its own.
  */
 import { cleanup, fireEvent, render, within } from "@testing-library/react";
-import { page, userEvent } from "@vitest/browser/context";
+import { page, userEvent } from "vitest/browser";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Next } from "../Next";

@@ -1,6 +1,6 @@
 /** The phone's words, in each place and state `testing/readable.tsx` lists, at the 4.5:1 small text
  *  needs against the ground they are on, fading counted. The desk's half is `NextReadable.test.tsx`. */
-import { commands, page } from "@vitest/browser/context";
+import { commands, page } from "vitest/browser";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { computedGround } from "./outcomes";

@@ -11,7 +11,7 @@
  *  the stage stays up exactly that long, so the tree read is the tree painted.
  */
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { commands, page } from "@vitest/browser/context";
+import { commands, page } from "vitest/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Next } from "../Next";

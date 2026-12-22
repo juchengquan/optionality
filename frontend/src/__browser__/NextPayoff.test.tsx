@@ -5,7 +5,7 @@
  *  `NextPayoff.iphone.test.tsx`; the behaviour is the jsdom suite's (`__tests__/NextPayoff.test.tsx`).
  */
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { page, userEvent } from "@vitest/browser/context";
+import { page, userEvent } from "vitest/browser";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { Next } from "../Next";

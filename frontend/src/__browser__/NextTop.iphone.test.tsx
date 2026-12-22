@@ -2,7 +2,7 @@
  *  session and out of it: the status line and the References under the header, the needs-you rows,
  *  none past the screen and every one a 44pt target. The behaviour is `__tests__/NextTop.test.tsx`'s. */
 import { cleanup, render, screen } from "@testing-library/react";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Next } from "../Next";

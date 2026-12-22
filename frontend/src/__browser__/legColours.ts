@@ -3,7 +3,7 @@
  *  one of a pair solid; a side by weight and sign, short solid with "−" and long dashed with "+",
  *  in no hue; and the mode pairs ("a spread"/"one contract", "I hold it"/"Watch it") neutral. */
 import { within } from "@testing-library/react";
-import { userEvent } from "@vitest/browser/context";
+import { userEvent } from "vitest/browser";
 import { expect } from "vitest";
 
 import { contrastInSitu } from "./nextBook";

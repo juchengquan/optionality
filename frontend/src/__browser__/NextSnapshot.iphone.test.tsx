@@ -5,7 +5,7 @@
  *  face, nothing clipped — and its table must be the very table the desk's suite holds it to.
  */
 import { cleanup, render, screen } from "@testing-library/react";
-import { userEvent } from "@vitest/browser/context";
+import { userEvent } from "vitest/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Next } from "../Next";

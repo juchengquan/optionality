@@ -4,7 +4,7 @@
  *  toast drawn underneath its form was not — every box 16px so iOS does not zoom, every target
  *  44pt, and mute, unmute and delete with delete asking first. Runs in the `iphone` instance only.
  */
-import { userEvent } from "@vitest/browser/context";
+import { userEvent } from "vitest/browser";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 

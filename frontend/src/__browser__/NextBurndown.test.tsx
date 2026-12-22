@@ -5,7 +5,7 @@
  *  the two charts still putting a day at one x, and the colours the tokens', light and dark.
  *  What the chart says and when is the jsdom suite's (`NextHistory.test.tsx`). */
 import { cleanup, render } from "@testing-library/react";
-import { commands, page, userEvent } from "@vitest/browser/context";
+import { commands, page, userEvent } from "vitest/browser";
 import { afterEach, describe, expect, it } from "vitest";
 
 import "../next.css";

@@ -7,7 +7,7 @@
  *  focus trap moves it. Hence a real browser.
  */
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { userEvent } from "@vitest/browser/context";
+import { userEvent } from "vitest/browser";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { Next } from "../Next";

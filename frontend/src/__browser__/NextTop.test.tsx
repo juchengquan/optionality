@@ -3,7 +3,7 @@
  *  column picker in the headings' row — no band of their own under it. The behaviour is
  *  `__tests__/NextTop.test.tsx`'s. */
 import { cleanup, render, screen } from "@testing-library/react";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Next } from "../Next";

@@ -3,9 +3,9 @@
  *  a closed trade's, each the one component. Down from the handle closes, and down from the content
  *  where it is at its top; content scrolled down scrolls instead. A swipe closes as the button does:
  *  the Back entry given up, the focus where it was. And what is inside is still used by touch. */
-/// <reference types="@vitest/browser/providers/playwright" />
+/// <reference types="@vitest/browser-playwright" />
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { cdp, commands, page, userEvent } from "@vitest/browser/context";
+import { cdp, commands, page, userEvent } from "vitest/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Next } from "../Next";

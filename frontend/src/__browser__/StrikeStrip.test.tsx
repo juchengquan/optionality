@@ -5,7 +5,7 @@
  *  still fits with the strip's column in it is `NextDesk.test.tsx`'s, which measures every cell.
  */
 import { cleanup, fireEvent, render, within } from "@testing-library/react";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { Entry, Holding } from "../shared/api";

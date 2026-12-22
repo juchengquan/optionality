@@ -6,7 +6,7 @@
  *  figures kept after a refresh failed (a holding's and the account's), and the account page. A state
  *  not in that list is not held: add it here when one is drawn. */
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { commands } from "@vitest/browser/context";
+import { commands } from "vitest/browser";
 import { expect, vi } from "vitest";
 
 import { weakText } from "../__browser__/weakText";

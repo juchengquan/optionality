@@ -5,7 +5,7 @@
  *  pushed sideways at 390px; and the count hidden under privacy. Runs in the `iphone` instance only.
  */
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
-import { userEvent } from "@vitest/browser/context";
+import { userEvent } from "vitest/browser";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Next } from "../Next";

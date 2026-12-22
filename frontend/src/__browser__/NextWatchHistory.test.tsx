@@ -5,7 +5,7 @@
  *  `NextWatchHistory.iphone.test.tsx`'s; what each readout SAYS is the jsdom suite's
  *  (`NextWatchHistory.test.tsx`). */
 import { cleanup, render } from "@testing-library/react";
-import { page, userEvent } from "@vitest/browser/context";
+import { page, userEvent } from "vitest/browser";
 import { afterEach, describe, expect, it } from "vitest";
 
 import "../next.css";

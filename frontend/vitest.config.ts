@@ -26,7 +26,6 @@ export default defineConfig({
     // a whole number of at least 1, or 2: the Makefile's tools run reads it the same way
     maxWorkers: Number.isInteger(Number(process.env.VITEST_MAX_WORKERS)) && Number(process.env.VITEST_MAX_WORKERS) >= 1
       ? Number(process.env.VITEST_MAX_WORKERS) : 2,
-    minWorkers: 1,
     environment: "jsdom",
     globals: true,
     // and `testing/zone.setup.ts`, which clears the page's DISPLAY_TZ after each test (part F): module

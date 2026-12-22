@@ -4,7 +4,7 @@
  *  the jsdom suites' (`NextDesk.test.tsx`, `NextBookModel.test.ts`).
  */
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { Next } from "../Next";

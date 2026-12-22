@@ -2,7 +2,7 @@
  *  is "Ν", which reads as the letter N. MEASURED on the desk — the table and every row's inspector,
  *  every figure's label read as the browser draws it. The phone's is `.iphone.`'s. */
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { Next } from "../Next";

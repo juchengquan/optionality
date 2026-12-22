@@ -6,7 +6,7 @@
  *  the time it was read (#371).
  */
 import { cleanup, render } from "@testing-library/react";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Next } from "../Next";

@@ -6,7 +6,7 @@
  *  `NextHistoryCross.iphone.test.tsx`'s; what each readout SAYS is the jsdom suite's
  *  (`NextHistory.test.tsx`). */
 import { cleanup, render, waitFor } from "@testing-library/react";
-import { commands, page, userEvent } from "@vitest/browser/context";
+import { commands, page, userEvent } from "vitest/browser";
 import { afterEach, describe, expect, it } from "vitest";
 
 import "../next.css";

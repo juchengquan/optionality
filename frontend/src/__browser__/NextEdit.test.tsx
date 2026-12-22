@@ -5,7 +5,7 @@
  *  in detail is the jsdom suite's (`__tests__/NextMonitorEdit.test.tsx`).
  */
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
-import { page, userEvent } from "@vitest/browser/context";
+import { page, userEvent } from "vitest/browser";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Next } from "../Next";

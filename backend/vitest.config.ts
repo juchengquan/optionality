@@ -8,7 +8,6 @@ export default defineConfig({
     // a whole number of at least 1, or 2: the Makefile's tools run reads it the same way
     maxWorkers: Number.isInteger(Number(process.env.VITEST_MAX_WORKERS)) && Number(process.env.VITEST_MAX_WORKERS) >= 1
       ? Number(process.env.VITEST_MAX_WORKERS) : 2,
-    minWorkers: 1,
     // The domain counts an option's life from New York's calendar day, so a date test is only
     // meaningful if the machine's own zone is known. Pinning it to UTC means the suite reads the
     // same on the owner's machine as in any other, and a port that quietly used the local zone
