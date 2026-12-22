@@ -37,7 +37,8 @@ title, or a sentence said twice on one screen, removed or shortened, and the fil
 favour of the rule's arrowed distance (last section). **Amended 2026-11-17: one book** — holdings
 and watches together under each expiry, held spreads first, a "held" tag, a holding's own rule on
 its row; it supersedes "holdings first and then the watchlist" on every surface and the saved
-picture's Holdings and Watchlist sections (last section). Decided by the owner on 2026-11-09 and 2026-11-10, in the design session that
+picture's Holdings and Watchlist sections (last section). **Amended 2026-12-22 (#533):** a phone
+turned sideways stays on the phone arrangement (last section). Decided by the owner on 2026-11-09 and 2026-11-10, in the design session that
 opened the redesign. It started from five research reports (commercial platforms, open source,
 design patterns, an audit of the dashboard as it stood, and a map of what the backend can supply),
 went through a grilling, and ended with a three-way prototype the owner tried on both screens:
@@ -123,6 +124,7 @@ The research found three things nobody does, all of which this service can:
   phone parity holds; its "one design" does not.
 - **Which arrangement:** the measured viewport width chooses it, B below about 900 CSS pixels and A
   above, and a per-device setting (cookie) can force either.
+  *(Amended 2026-12-22, #533: a phone held sideways stays on B whatever its width; last section.)*
 - **Columns:** A's columns are still fitted by measurement, never by breakpoints (ADR 0008).
 
 ### Live and Review are modes
@@ -1428,3 +1430,20 @@ when the owner backs out: a Reference half typed, a sweep refusal just arrived. 
 own phone behaviour, and the state is a form's, not the book's. The chosen group is one state for
 both arrangements, but switching arrangement under the sheet remounts it (the two sheets are
 different components), so it starts again at Needs you either way.
+
+## Amended 2026-12-22: a phone turned sideways stays on the phone arrangement
+
+The measured width alone chose the arrangement, so a large phone turned to landscape (932 CSS pixels
+on the largest iPhones) crossed the 900px line and was drawn the desk's terminal, losing its place in
+the book. The owner agreed to Flock's rule instead: **a touch phone stays on the phone arrangement
+whichever way it is held.** A touch phone is a coarse pointer AND a screen whose short side is under
+500 CSS pixels: the screen and not the viewport, since turning the phone or opening its keyboard
+changes the viewport. In order:
+
+- the per-device setting still wins, so a viewer who chose the desk gets it on a phone too;
+- otherwise a touch phone is drawn the phone arrangement at any width;
+- otherwise the measured width decides, as before: a tablet, a touch laptop and a narrow desk window
+  are not touch phones.
+
+Both pages, the book and the account, follow it. The rule is `arrangementFor` and `isPhoneTouch` in
+`frontend/src/arrangement.ts`.
