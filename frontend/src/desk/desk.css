@@ -14,6 +14,11 @@
 /* the inspector sits BESIDE the table and takes its width from it; the table re-measures and drops
    what no longer fits (useDeskFit), so nothing is pushed sideways */
 .nxd[data-inspecting] { grid-template-columns: minmax(0, 1fr) clamp(17rem, 28vw, 28rem); }
+/* made another width by its edge (the owner, 2026-12-22): what was chosen, held to the room there is
+   now by `inspectorBounds`' three figures (inspectorWidth.ts), the 60% this grid's own */
+.nxd[data-inspecting][data-inspector-width] {
+  grid-template-columns: minmax(0, 1fr) max(17rem, min(var(--nxd-chosen), 60%, 45rem));
+}
 
 .nxd-table {
   min-width: 0;
@@ -193,6 +198,28 @@
 .nxd-muted .nxd-name { cursor: default; font-family: var(--nxd-mono); }
 
 /* ---- the inspector: a region beside the table, never over it */
+/* the box the inspector shares with its edge: as tall as the grid's row, and each sticks in it by
+   itself. The box must not be what sticks: bringing a control inside the inspector into view then
+   scrolls the page as well */
+.nxd-side { align-self: stretch; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; }
+.nxd-side > * { grid-area: 1 / 1; }
+/* the edge: the gap between the table and the inspector, all of it on the screen, with a grip drawn
+   as the pointer or the focus finds it, as Flock's */
+.nxd-edge {
+  position: sticky; top: calc(var(--nx-head-h, 0px) + 0.75rem);
+  width: 1rem; margin-left: -1rem;
+  height: min(100%, calc(100dvh - var(--nx-head-h, 0px) - 1.5rem));
+  display: grid; place-items: center;
+  cursor: col-resize; touch-action: none; outline: none;
+}
+.nxd-edge::before {
+  content: ""; width: 3px; height: 2.5rem; border-radius: 999px;
+  background: color-mix(in oklch, var(--foreground) 30%, transparent);
+  opacity: 0; transition: opacity 0.15s;
+}
+.nxd-edge:hover::before, .nxd-edge[data-dragging]::before, .nxd-edge:focus-visible::before { opacity: 1; }
+.nxd-edge:focus-visible { border-radius: var(--radius-sm); box-shadow: inset 0 0 0 2px var(--ring); }
+@media (prefers-reduced-motion: reduce) { .nxd-edge::before { transition: none; } }
 .nxd-inspector {
   position: sticky; top: calc(var(--nx-head-h, 0px) + 0.75rem);
   max-height: calc(100dvh - var(--nx-head-h, 0px) - 1.5rem); overflow: auto;

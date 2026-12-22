@@ -1,8 +1,8 @@
 /** What the browser remembers for this viewer, and nothing else.
  *
- *  Ten preferences: how often the screen polls, which columns the desk's book hides, which way is
- *  up, how a fired entry rule looks, privacy, the arrangement, the desk's price map, which of the
- *  book's expiry groups are folded, how often the account page reads the account (#471), and what
+ *  Eleven preferences: how often the screen polls, which columns the desk's book hides, which way is
+ *  up, how a fired entry rule looks, privacy, the arrangement, the desk's price map, how wide its
+ *  inspector is, which of the book's expiry groups are folded, how often the account page reads the account (#471), and what
  *  the account page has folded. The old page at `/opt` had five more — the signal and its band
  *  (the near-firing highlight), the grouping and the single-leg table's columns — and they went
  *  with it (#301, ADR 0023); their cookies are simply never read again. The ones kept keep their
@@ -37,8 +37,8 @@ function decoded(raw: string): string {
 /** A year, so a choice made once is still there next week; `path=/` because the dashboard is
  *  served under a prefix and a cookie set on `/opt/` would not be read back beside it; `lax`
  *  because a viewer preference has no business travelling on a cross-site request. */
-function writeCookie(name: string, value: string): void {
-  document.cookie = `${name}=${value};path=/;max-age=31536000;samesite=lax`;
+function writeCookie(name: string, value: string, maxAge = 31536000): void {
+  document.cookie = `${name}=${value};path=/;max-age=${maxAge};samesite=lax`;
 }
 
 /** The columns the desk's book hides (ADR 0008, ADR 0023). The cookie stores what is HIDDEN, not
@@ -125,6 +125,23 @@ export function readPriceMap(): boolean {
 
 export function writePriceMap(open: boolean): void {
   writeCookie("ui_price_map", open ? "open" : "shut");
+}
+
+/** How wide the desk's inspector is (the owner, 2026-12-22), in whole pixels, or null where nothing
+ *  was chosen and the page draws its own. What was CHOSEN, never what a small window made of it:
+ *  the desk holds it to the room there is as it draws (`desk/inspectorWidth.ts`). */
+export function readInspectorWidth(): number | null {
+  const raw = readCookie("ui_inspector_width");
+  return /^[1-9]\d{0,4}$/.test(raw) ? Number(raw) : null;
+}
+
+export function writeInspectorWidth(width: number): void {
+  writeCookie("ui_inspector_width", String(Math.round(width)));
+}
+
+/** Back to nothing chosen. */
+export function clearInspectorWidth(): void {
+  writeCookie("ui_inspector_width", "", 0);
 }
 
 /** The book's expiry groups the viewer folded (the owner, 2026-11-21): each as its section and its
