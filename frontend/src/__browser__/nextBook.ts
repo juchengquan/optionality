@@ -478,7 +478,7 @@ export function contrastInSitu(el: Element): number {
 
 /** The contrast of `el`'s text as it reaches the eye, FADING included: `contrastInSitu` reads the
  *  colours as written, and an `opacity` on `el` or anything around it mixes both its words and their
- *  ground with what is behind the faded box (a switched-off card, a stale sheet). Each faded box is
+ *  ground with what is behind the faded box (a disabled control). Each faded box is
  *  composited whole over its own backdrop, from the page inward, as the browser does. SVG text is
  *  read by its fill. `ink` measures another colour in the words' place: a placeholder's. */
 export function contrastSeen(el: Element, ink?: string): number {

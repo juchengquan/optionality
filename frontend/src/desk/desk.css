@@ -301,9 +301,8 @@
 /* the toggle shares the picker's corner, but not its square icon-button size */
 .nxd-picker .nxd-maptoggle { width: auto; padding: 0 0.6rem; margin-right: 0; }
 
-/* a holding kept through a failed valuation (kept.ts): said at the top, and its figures dimmed so
-   they are not read as current */
+/* a holding kept through a failed valuation (kept.ts): said at the top, its figures in the muted ink
+   (next.css) */
 .nxd-stale { margin: 0 0 0.5rem; color: var(--foreground); font-weight: 600; }
-.nxd-inspector[data-stale] .nxd-kv, .nxd-inspector[data-stale] .nx-chip { opacity: 0.55; }
 /* a folded expiry's chips (the owner, 2026-11-21), a size down as the rows' are */
 .nxd-group .nx-chip { font-family: var(--sans); font-size: 0.6875rem; }

@@ -10,7 +10,7 @@
  *  - The button reads afresh whatever is out, through the poll so no tick stacks on it, and restarts
  *    the cadence at the press: a press just before a tick must displace it rather than add a read.
  *  - An answer lands unless a newer one already has. A failure keeps the last good answer, if there
- *    was one, beside the error (the owner, 2026-11-23): the page draws it dimmed, as of when it was
+ *    was one, beside the error (the owner, 2026-11-23): the page draws it greyed, as of when it was
  *    read. A first read that fails leaves no answer, and the page draws no figure. */
 import { useCallback, useEffect, useRef, useState } from "react";
 

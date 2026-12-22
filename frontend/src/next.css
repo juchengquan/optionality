@@ -131,6 +131,22 @@ svg .nx-leg[data-side="short"] { font-weight: 600; }
 /* inside a chip the glyph is drawn in the chip's ink, not in the fill it sits on */
 .nx-chip .nx-glyph { color: inherit; margin-right: 0; }
 
+/* Figures KEPT after a refresh failed — an open holding's P&L and figures, the account's last read —
+   under the words that say so: in the muted ink, their colours and their chips' fill gone, so none
+   reads as current and each can still be read. The holding's strike strip, legs and payoff keep theirs. Never by fading: at 0.55 they were 2.2:1, and the
+   green of a gain is under 4.5:1 at any fade worth seeing (ADR 0023). */
+.nx-acct-view[data-stale],
+.nxd-inspector[data-stale] :is(.nxd-hero, .nxd-kv),
+.nxp-sheet[data-stale] :is(.nxp-hero, .nxp-facts) {
+  --foreground: var(--muted-foreground); --card-foreground: var(--muted-foreground);
+  --gain: var(--muted-foreground); --loss: var(--muted-foreground);
+  --call: var(--muted-foreground); --put: var(--muted-foreground);
+  color: var(--muted-foreground);
+}
+:is(.nxd-inspector, .nxp-sheet)[data-stale] :is(.nxd-hero, .nxp-hero) .nx-chip {
+  background: var(--muted); color: var(--muted-foreground);
+}
+
 /* every needs-you item carries its kind's glyph, in its kind's colour */
 .nx-glyph {
   display: inline-block; width: 1em; height: 1em; margin-right: 0.3em;

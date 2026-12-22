@@ -2,19 +2,17 @@
  *  (`__browser__/weakText.ts`): what the walk of the whole page opens (`pageWalk.tsx`), and the
  *  states it does not — the switched-off rules' own buttons and questions, a holding's three forms,
  *  a closed trade's delete, a row in every state it is tinted for, a holding that cannot be read,
- *  each group of Settings, a Reference's removal, a write refused in each kind of form, a toast, and
- *  the account page. A state not in that list is not held: add it here when one is drawn.
- *
- *  ONE thing is let off by not being opened here: figures KEPT after a refresh failed, which are
- *  dimmed on purpose beside the error that says so (the account page's, the inspector's, the
- *  sheet's: `[data-stale]`). */
+ *  each group of Settings, a Reference's removal, a write refused in each kind of form, a toast,
+ *  figures kept after a refresh failed (a holding's and the account's), and the account page. A state
+ *  not in that list is not held: add it here when one is drawn. */
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { commands } from "@vitest/browser/context";
 import { expect, vi } from "vitest";
 
 import { weakText } from "../__browser__/weakText";
 import { Next } from "../Next";
-import { COMBOS } from "./account";
+import type { Holding } from "../shared/api";
+import { COMBOS, REFUSALS } from "./account";
 import { openCombos, showAccount, STATES } from "./accountPage";
 import { holdingService } from "./holdingService";
 import { HOLDINGS } from "./ownerBook";
@@ -205,6 +203,66 @@ async function account(read: Read): Promise<void> {
   clearPage();
   await showAccount(STATES["not answering"]);
   read("the account, not answering");
+  clearPage();
+  await keptAccount(read);
+}
+
+/** a holding left open while its valuation fails: its last figures, no longer current */
+async function keptHolding(arrangement: Arrangement, read: Read): Promise<void> {
+  const service = holdingService({ holdings: HOLDINGS.map((h) => ({ ...h, schedule: REACHED })) });
+  await book(arrangement, service.fetch);
+  await press(firstHolding(arrangement), "a holding");
+  read("a holding at its target");
+  service.refuse.set("GET /positions/values", { status: 502, detail: "moomoo call failed" });
+  // pressed by its label: the phone's open sheet hides the header from a query by role
+  await press(document.querySelector<HTMLElement>('[aria-label="refresh now"]'), "refresh");
+  await waitFor(() => expect(document.querySelector(KEPT[arrangement])).toBeTruthy());
+  await settle();
+  read("a holding, its last figures kept");
+}
+const REACHED: Holding["schedule"] = {
+  on_pace: 1.5, pace_gap: 0.3, target: 1, stop: 4, target_dte: 10, manage_by_dte: 21,
+  reached: "target", manage_by_due: false, dte_at_open: 45,
+};
+
+/** the account's last read, kept under a refresh that failed, its rows opened */
+async function keptAccount(read: Read): Promise<void> {
+  await showAccount(COMBOS, { thenFails: REFUSALS.notAnswering });
+  await openCombos();
+  expect(document.querySelector(KEPT.account)).toBeTruthy();
+  read("the account, its last figures kept");
+}
+
+/** where figures kept after a failed refresh are drawn */
+const KEPT = {
+  desk: ".nxd-inspector[data-stale] :is(.nxd-hero, .nxd-kv)",
+  phone: ".nxp-sheet[data-stale] :is(.nxp-hero, .nxp-facts)",
+  account: ".nx-acct-view[data-stale]",
+};
+
+/** The inks the words of kept figures are drawn in, and the grounds of the chips among them: one
+ *  grey each, whatever the figure's own colour is while it is current. */
+export async function keptInks(
+  arrangement: Arrangement,
+): Promise<Record<string, { inks: string[]; chips: string[] }>> {
+  const out: Record<string, { inks: string[]; chips: string[] }> = {};
+  const look = (what: string, place: string) => {
+    const words = [...document.querySelectorAll(`${place}, ${place} *`)].filter((el) =>
+      el.checkVisibility() && [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent!.trim()));
+    expect(words.length, what).toBeGreaterThan(5);
+    out[what] = {
+      inks: [...new Set(words.map((el) => getComputedStyle(el).color))],
+      chips: [...new Set([...document.querySelectorAll(`${place} .nx-chip`)]
+        .map((el) => getComputedStyle(el).backgroundColor))],
+    };
+  };
+  await keptHolding(arrangement, (where) => {
+    if (where.endsWith("kept")) look("a holding", KEPT[arrangement]);
+  });
+  clearPage();
+  await keptAccount(() => look("the account", KEPT.account));
+  clearPage();
+  return out;
 }
 
 /** What a delete's two buttons are drawn in, at each of the five places the pages offer one, as
@@ -268,8 +326,8 @@ export async function unreadableWords(
   };
   await (arrangement === "desk" ? walkDesk : walkPhone)(read);
   clearPage();
-  for (const visit of [switchedOff, holdingForms, closedTrade, everyState, unreadable, settings,
-    removal, refused]) {
+  for (const visit of [switchedOff, holdingForms, closedTrade, everyState, unreadable, keptHolding,
+    settings, removal, refused]) {
     await visit(arrangement, read);
     clearPage();
   }

@@ -98,7 +98,7 @@ export function Account({ base }: { base: string }) {
           read.error === null ? <p className="nx-meta">reading the account…</p> : null
         ) : (
           <>
-            {/* a refresh that failed after a good read: its figures kept, dimmed, saying when (the
+            {/* a refresh that failed after a good read: its figures kept, greyed, saying when (the
                 owner, 2026-11-23) — only a first read that fails draws none */}
             {read.error !== null ? <p className="nx-meta nx-acct-asof">{`as of ${fetchedWords(read.account.read_at)}`}</p> : null}
             <AccountView account={read.account} phone={phone} privacy={privacy} stale={read.error !== null} />

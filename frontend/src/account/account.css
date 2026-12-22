@@ -3,8 +3,8 @@
 
 .nx-acct-cadence { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem; }
 .nx-acct-view { display: flex; flex-direction: column; gap: 1.25rem; }
-/* the last good read, kept under a refresh that failed: dimmed, the error and its time above it */
-.nx-acct-view[data-stale] { opacity: 0.55; }
+/* the last good read, kept under a refresh that failed, is in the muted ink (next.css), the error and
+   its time above it */
 .nx-acct-asof { margin: -0.25rem 0 0.75rem; }
 
 /* a paper account says so before anything else, in the warning's colours: it is not the money */
