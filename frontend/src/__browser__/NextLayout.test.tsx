@@ -263,7 +263,9 @@ describe("the colour families", () => {
         root().dataset.up = up;
         for (const direction of ["--up", "--down"]) {
           const d = oklab(token(root(), direction));
-          for (const name of ["--alarm", "--warn", "--fault", "--entry"]) {
+          // and as words on the page, which at night are lighter than the fills (2026-12-22)
+          for (const name of ["--alarm", "--warn", "--fault", "--entry",
+            "--alarm-text", "--warn-text", "--fault-text", "--entry-text"]) {
             const t = oklab(token(root(), name));
             const dE = Math.hypot(t.L - d.L, t.a - d.a, t.b - d.b);
             if (dE < 0.15 || Math.abs(t.L - d.L) < 0.08) {

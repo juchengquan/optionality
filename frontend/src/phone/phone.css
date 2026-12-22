@@ -51,7 +51,10 @@
 .nxp-card[data-state="fault"], .nxp-card[data-state="quarantined"] {
   border-color: var(--fault); border-style: dashed;
 }
-.nxp-card[data-state="muted"] { opacity: 0.7; border-style: dashed; }
+/* quiet by its dashes and its muted name, not by fading the card: that faded its buttons and its
+   dates past reading too (2026-12-22) */
+.nxp-card[data-state="muted"] { border-style: dashed; }
+.nxp-card[data-state="muted"] > :is(.nxp-name, .nxp-sentence) { color: var(--muted-foreground); }
 
 .nxp-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; }
 .nxp-name { font-weight: 650; font-size: 1rem; }
@@ -80,7 +83,7 @@
 .nxp-facts dd { font-weight: 500; font-variant-numeric: tabular-nums; }
 
 .nxp-sentence { font-size: 0.875rem; font-variant-numeric: tabular-nums; }
-.nxp-error, .nxp-sheet-body .nx-why { color: var(--fault); font-size: 0.8125rem; }
+.nxp-error, .nxp-sheet-body .nx-why { color: var(--fault-text); font-size: 0.8125rem; }
 .nxp-h { font-size: 0.8125rem; font-weight: 600; color: var(--muted-foreground); margin: 1rem 0 0.375rem; }
 
 .nxp-rules { display: flex; flex-direction: column; gap: 0.375rem; margin-top: 0.5rem;

@@ -7,8 +7,9 @@
   padding: 0.125rem 0.625rem; border: 1px solid var(--border); border-radius: var(--radius-md);
   font-size: 0.8125rem; line-height: 1.25rem; color: var(--foreground); background: var(--background);
 }
-.nx-mon-button[aria-expanded="true"] { background: var(--foreground); color: var(--background); }
-.nx-mon-button[data-destructive] { color: var(--fault); }
+/* open: Flock's soft ground, the words' own colour kept, so a destructive one still reads */
+.nx-mon-button[aria-expanded="true"] { background: var(--muted); }
+.nx-mon-button[data-destructive] { color: var(--destructive); }
 .nx-mon-button:disabled { opacity: 0.5; }
 .nx-mon-note { overflow-wrap: anywhere; }
 
