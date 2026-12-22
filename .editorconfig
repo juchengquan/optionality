@@ -1,5 +1,5 @@
 # How the files here are laid out, so an editor keeps them that way. There is deliberately no
-# formatter for the TypeScript (CLAUDE.md says why); this, and the conventions written there, are
+# formatter for the TypeScript (.claude/rules/checks.md says why); this, and the conventions written there, are
 # what keep it consistent. Written to describe the files as they already are, not to change them.
 root = true
 

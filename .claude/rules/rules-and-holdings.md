@@ -1,0 +1,109 @@
+---
+paths:
+  - "backend/src/**"
+  - "python-backend/src/optionality_backend/**"
+  - "typescript/src/domain/**"
+  - "python/src/optionality/*.py"
+  - "frontend/src/**"
+  - "schema/migrations/**"
+  - ".env.example"
+---
+
+# Invariants: rules, holdings, words, Telegram, time and config
+
+The full text of these invariants — user-ratified in design sessions; do not "fix" without asking.
+`AGENTS.md` has the short form; where the two seem to differ, this holds.
+
+- Vocabulary: a **Position** is the stored record of something owned; a **Holding** is that record
+  VALUED — what it is worth and where it stands against its exit schedule. One concept at two
+  stages, which is why `holdings.ts` is the valuation of positions and keeps its name: both words
+  are public, the dashboard asks `/positions/values` and the bot asks `/holdings`, and renaming
+  either would be an API change for a glossary's sake (ADR 0020).
+- Vocabulary: "quote(s)" = live market data, everywhere. moomoo's "snapshot" jargon stays out of the API.
+- Alarms: the 🔔 flips truthfully at the EXACT threshold — no value hysteresis. `ALARM_COOLDOWN_SECONDS`
+  throttles state-change messages; `ALARM_REPEAT_SECONDS` re-reminds persisting breaches. `compare: abs|signed`
+  (signed → negative thresholds legal, exactly 0 never).
+- Retention: creation is gated by a live contract-existence probe (strict — rejects while OpenD is down).
+  A rule the engine cannot evaluate → quarantine (disable + Telegram notice, NEVER delete), for either
+  fault: an unknown contract, or a watched figure that has not arrived for `QUARANTINE_AFTER_SILENT_SWEEPS`
+  consecutive sweeps (observed, never declared — what a provider serves depends on the account, not on its
+  code; 0 only logs). A HOLDING whose stored row cannot be read (`toPosition` refuses it — legs that are
+  not legs, an Entry of text, an expiry that is no date) never fails the book (#422, the owner's
+  decision): `/positions/values`, `GET /positions` and the bot's `/holdings` value every other holding
+  and list it with its id and the reader's reason (`unreadable`), so it can be deleted; the routes that
+  need its legs answer 422 saying why, and linking, adoption and a close read only readable holdings
+  (`readableOpenPositions`). An UNQUOTED book is HELD, not counted (#380): a price rule (`mid_price`) whose legs
+  all came back but not all with a two-sided quote — moomoo's 0/0 out of hours, IB Gateway's empty sides,
+  the open quoting one leg first — is neither evaluated nor counted toward quarantine, at any hour, by
+  the batch and never the clock (`holdsWithoutQuote`): its bell, figure and last check stay as the last
+  quoted sweep left them and nothing is said. A mid is a price only with an ask above zero, by ONE rule
+  every vendor's mapping shares in both languages (`midPrice`, `domain/quote.ts`); the raw sides are kept.
+  Expired monitors: mute with notice, auto-delete after `EXPIRED_RETENTION_DAYS`.
+  Nothing else is ever auto-deleted, and no save deletes anything (ADR 0032, #501, retiring #322's
+  replacement and #336's carried bell): a rule is deleted by the owner's DELETE or `/unwatch` and by
+  expiry retention alone. A contract or spread may carry SEVERAL rules on one field — an entry signal
+  and a stop — and only an EXACT copy (code, field, direction, compare and threshold) is refused, at
+  every door, with migration 0017's `uq_monitor_rule` as the backstop. `POST /spreads` recording a
+  spread as HELD makes the holding's rules BESIDE what is there: a WATCH rule (linked to no open
+  holding) on a (code, field) it makes stays a watch rule — unlinked, its bell kept, still on after
+  the holding closes — named by the form before the save ("Kept beside this holding's rules: …") and
+  by the toast after; one set EXACTLY as a rule it makes is attached to the new holding as it is, bell
+  and all, rather than copied — switched back on if it was muted by hand (`manual`), left off if the
+  service switched it off; an exact copy of another open holding's rule is a 409 asking for a
+  different threshold. Each new rule starts with its own bell. `adoptOrphanMonitors` skips a rule
+  linked to no holding on a (code, field) a rule linked to an open holding watches — derived each
+  time, no column — so the kept watch rule is adoptable again once that holding closes. A combo name
+  means ONE structure (expiry, legs, signs and quantities): a new combo, a spread's value rule or a
+  rename onto a name a combo of other legs uses is refused; PATCH renames one rule, the bot's
+  `/rename` every rule of the name; a quantity correction takes the watch combos under the holding's
+  name that valued its old structure to the new quantities too. Lists are ordered `created_at, id` last, so a holding's OWN rule,
+  where it has two on a field, is its oldest. A holding that ends is CLOSED, not deleted (ADR 0022): kept with
+  its samples, out of everything live (`openPositions` — the sweep, `/positions/values`, linking), its
+  rules unlinked — handed first to any open holding still holding their contracts (a roll), and
+  disabled as `holding-closed` only when nothing open does — so no monitor is ever linked to a closed
+  holding. What it made is `realized_points` — points, not P&L, because a closed holding has no quote
+  to give a contract size; its Exit is signed like Cost to close (a long's sale is NEGATIVE). A
+  backdated close hides later samples from every reader and deletes none. A mistyped close is
+  corrected by PATCH (`exit`, `closed_on`); DELETE is for a holding recorded by mistake, and still
+  takes the samples. A held leg's QUANTITY typed wrong is corrected by the same PATCH (`legs`, the
+  same contracts and sides, only `qty` differing; refused on a closed holding, #359): the samples are
+  kept AS THEY ARE — no sample stores a leg's price, so none is re-summed — and `qty_corrected_at`
+  marks those summed before it (`/samples`' `before_correction`; `/vol` withholds a gap read off
+  one). Every rule that valued exactly the structure takes the new quantities, unrung, its name
+  kept; every rule linked to the holding gets the scope it now has (`correct-legs.ts`).
+- Combos: values are signed sums under the user's chosen leg signs; NO partial sums (any missing leg skips the
+  combo); greeks are signed sums of the value; IV is never summed. A leg may carry a QUANTITY (`qty`, a whole
+  number 1–10, absent is 1, stored only where it is not 1; #351): it multiplies that leg's signed figure in
+  every sum — a combo's value and greeks, Cost to close, `costToCloseOf`, the payoff, the vol split — and a
+  Contract is one leg with a quantity, never repeated, so "held twice" stays a fact about two holdings.
+- Telegram tables: ~40 monospace chars per row, four columns max — a new question gets a new command
+  (`/quotes`, `/greeks`, `/vol`), never a fifth column. `<pre>` + `parse_mode: HTML` only for table replies.
+  A rule is written in its SHORT form everywhere (#388) — `|Δ| ≥ 0.20`, `close ≥ 9.44`, the figure
+  as served with a real minus, `↑0.113` / `▲ past 0.050` — by the domain's `ruleShort`,
+  `figureShort` and `distanceShort` (`alarm.ts`), in every alarm, reminder, clear, quarantine and
+  expiry message and in `/monitors` (contract, rule, last, state), and drawn so on the dashboard,
+  whose copy (`needs.ts`) is held to their golden cases. ONE vocabulary (#404): a price is `value`,
+  a spread's and a contract's alike, and the Greeks are `Δ Γ Θ ν` — in the short form AND in the
+  page's full sentence (`needs.ts`'s `fieldWords`, held to the same cases), which also takes the
+  short form's places and its real minus; only a held credit's stop is said apart, `close ≥` short
+  and `cost to close ≥` in full. `|value|` made `/monitors`' widest row 43 (`TABLE_WIDTH`); since 2026-11-17 a contract
+  (`20261218 C7300`) is never cut to fit (`isContract`) — a row runs wide instead.
+- Timestamps: storage is UTC; display converts via `DISPLAY_TZ`. moomoo `update_time` arrives naive US-Eastern
+  and means LAST TRADE, not freshness — `fetched_at` is freshness.
+- Config: behavior knobs live in `.env` (which mirrors `.env.example`'s structure — active lines are overrides,
+  commented lines show defaults); viewer preferences (dashboard refresh) live in browser cookies. No DB config
+  layer — with ONE exception, by name (ADR 0025, the owner's decision of 2026-11-17, #442): the SWEEP'S
+  INTERVAL, set from the page's Settings ("service sweeps every": 5, 10, 15, 30 or 60s, or "default"),
+  stored in `sweep_interval` (one row at most; none means `.env`'s `MONITOR_INTERVAL_SECONDS`, which stays
+  the default), written by `PATCH /settings`, served in force by `/health` (`sweep_seconds`,
+  `sweep_source`, `sweep_refused`), and READ at every tick so a choice applies at the next sweep with no
+  restart. A stored value that is not a preset got in by hand: refused when read, logged once when it
+  appears and once when it clears, `.env`'s used — never a crash. Since the thresholds move with the
+  interval, the degraded RECOVERY and its reminders are decided by whether the owner was told
+  (`lastNoticeAt`), never by the count read against today's threshold. Every knob COUNTED IN SWEEPS keeps the TIME it was sized for at `.env`'s interval, not its count
+  (`domain/cadence.ts`'s `sweepsFor`, rounded up; `sweep-interval.ts`'s `atInterval`):
+  `DEGRADED_AFTER_FAILURES`, `QUARANTINE_AFTER_SILENT_SWEEPS` and `FLAPPING_AFTER_FAILURES` — at 5s, 15,
+  30 and 15 sweeps — and `STALE_AFTER_SWEEPS`, with a floor of four intervals (`engine/health.ts`'s
+  `staleAfterSeconds`). A second knob in the database is a migration and an ADR, never a row.
+- Behind the path-stripping proxy the browser sees `/opt/...` while the app sees `/...`. The bundle is built
+  for its prefix (`UI_BASE`), and `ROOT_PATH` tells the API's `/docs` and `/openapi.json` theirs.

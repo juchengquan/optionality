@@ -1,0 +1,82 @@
+---
+paths:
+  - "Makefile"
+  - "deploy/**"
+  - "tools/{use-backend,deploy,deploy-check,restore,serve-db,rotate-logs}*.mjs"
+  - "backend/tools/backup/**"
+  - "backend/src/main.ts"
+  - "python-backend/src/optionality_backend/__main__.py"
+---
+
+# Deploying, switching the backend, and a local run
+
+- `make deploy` — **the only correct way to land a merge**, and it CHECKS BEFORE IT MOVES THE TREE,
+  because Caddy serves `frontend/dist` from this checkout: the moment the tree moves, the dashboard
+  is the new one. In order: (1) `git fetch`, refusing what is not a fast-forward; (2)
+  `deploy-verify` for the FETCHED commit, by that commit's own Makefile, in a temporary worktree
+  (`make -C`): install BOTH backends (`bun install --frozen-lockfile` and `uv sync --all-packages
+  --locked`, whichever is live), the workspace-link check, and the Python guard — which backend
+  the API agent runs is READ from its installed plist, never assumed, and a Python that commit
+  cannot back stops here; (3) back up the DB; (4) fast-forward to exactly the commit checked; (5)
+  `deploy-after-pull`, by the Makefile the merge brought: the same installs here, fast from the
+  caches (2) warmed, restart BOTH agents (the API applies pending migrations at boot), and WAIT
+  for `/health` to answer 200 from the NEW process (`make launchd-api-restart`, which is
+  `tools/use-backend.mjs restart`) — exiting non-zero, and saying where to look, when it does not.
+  A deploy that succeeds ends with `next: make deploy-check SINCE="…"`, the time read before (1)
+  (#493); a failed one prints no such line.
+  A failure in (1)–(3) leaves HEAD and `frontend/dist` exactly as they were; it used to `git pull`
+  first, and on 2026-11-12 a failure after the pull left the new dashboard in front of the old API.
+  `tools/deploy.test.mjs` runs the real recipe against a fixture repository to hold that.
+  The tree move and the rest are two `make` runs (`deploy` moves it, then runs `deploy-after-pull`
+  from the file it brought), because make reads the Makefile once: a single recipe would run
+  the steps as they were BEFORE the move, and #412's own first deploy would have run `npm install`
+  with no lock. `deploy-after-pull` takes the backup itself unless `deploy` says it has
+  (`DEPLOY_BACKED_UP`), because the first deploy of a changed recipe is run by the recipe before
+  it. launchd does not watch the repo and the agents
+  run this working tree, so a merge that skips this leaves stale code running. Doing the steps by hand
+  is how the dashboard and the API drift apart.
+- `make use BACKEND=ts|python` — **switch the live backend** (ADR 0021, Decision 3): the guard, the
+  backup `make deploy` takes, then boot the running backend out and the chosen one in under the
+  same label, and wait for `/health` to answer 200. **`BACKEND=python` is refused** while the port
+  is incomplete, printing `N of M door scenarios ported` and each door still missing, then
+  `N of M backend modules ported` and each module with no port. Since 2026-11-10 it refuses
+  nothing: every door scenario passes and every module is ported (see the guard, below).
+  Never run it to "try" the Python: a drill is the owner's call.
+- **`com.optionality.api` runs ONE backend under one label** (ADR 0021, Decision 3), so exactly one
+  is ever loaded: one port (each backend takes it FIRST, and it is the lock), one database, one
+  `getUpdates` consumer. `make use BACKEND=ts|python` switches it: `tools/use-backend.mjs` renders
+  the plist from `deploy/macos/optionality-api.launchd.plist.template` (never by hand), the
+  backup is `make deploy`'s, and the switch boots the running backend out, waits for it and its
+  port to be gone (so a 200 cannot come from something else holding 31415), boots the chosen one in
+  and waits for `/health` — saying, if any step fails, that NOTHING is loaded and that
+  `make use BACKEND=ts` puts the TypeScript back. The two renderings differ in what runs and nothing
+  else: `node --env-file=.env backend/src/main.ts`, or `<repo>/.venv/bin/python -m
+  optionality_backend --env-file=.env` — the uv environment's interpreter by absolute path,
+  because launchd's PATH is minimal, running the working tree because uv installs the workspace
+  editable, plus `PYTHONUNBUFFERED=1` because the log is the only witness of a boot that failed.
+  **The guard** refuses the Python while `python-backend/tests/scenarios/backlog.py` names any
+  scenario (it prints `N of M door scenarios ported` and each door still missing), while any
+  TypeScript backend module has no Python port (`N of M backend modules ported`, each one named —
+  measured from the TREE by `check-module-map.mjs`'s `unported`), while
+  `python-backend/src/optionality_backend/__main__.py` does not exist, or while `.venv/bin/python`
+  is not installed. The modules as well as the scenarios, because the scenarios hold what the two
+  backends DO and reach only what a door reaches: `openapi.ts` was the last module ported, and until
+  its scenarios came with it `/docs` and `/openapi.json` were nobody's door.
+  Every road to a Python plist goes through it — `make use`, `make launchd-api-install
+  BACKEND=python` and `make deploy`'s restart — and there is no override. Since 2026-11-10 it
+  refuses nothing — every scenario passes (`make test`'s last line, "door scenarios: N of M
+  ported", counts them) and every module is ported — and it stays,
+  because a TypeScript change that lands without its Python is a tree it must refuse.
+  **A drill** — the
+  Python live for a while, by hand, then back — is run when the owner asks and never on a
+  schedule: only a drill shows launchd, the real vendors and the switch itself working, and it
+  waits for the guard. `DRY_RUN=1 node tools/use-backend.mjs switch <backend>` prints the switch
+  without doing any of it.
+- `make serve` — run the TypeScript API locally (loads `.env`): on a SNAPSHOT of the live database,
+  with the sweep at an hour and the Telegram variables blanked, because the live service is always up
+  here and the alarm rows tolerate no second writer. The snapshot's `sweep_interval` row (ADR 0025) is
+  cleared after the backup (`tools/serve-db.mjs`, which refuses the live file): the page's choice
+  overrides `.env`, and would otherwise sweep live OpenD every 5–60s from here. The bot stays off by `OPTIONALITY_BOT` being
+  unset (only the plist sets it); blanking the token additionally stops a local sweep from messaging
+  you. Port 31417, not 31415, and IB client id 31417 for the same reason: the gateway allows one
+  connection per client id, and a local run on the live service's would displace it in silence.
