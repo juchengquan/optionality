@@ -185,6 +185,10 @@ describe.each(SHEETS)("%s sheet", (_name, open) => {
     await settle();
     expect(isOpen()).toBe(true);
     expect(top(sheet)).toBeCloseTo(rest, 0);
+    // and its content scrolls again, as it did not while the handle was held
+    const on = contentOf(sheet);
+    await drag(on, { x: on.x, y: on.y - 45 }, 5);
+    expect(sheet.scrollTop, "the content no longer scrolls").toBeGreaterThan(0);
   });
 
   it("is not lifted off the bottom of the screen by a finger going up", async () => {

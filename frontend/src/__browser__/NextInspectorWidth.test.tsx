@@ -279,6 +279,18 @@ describe("the edge from the keyboard", () => {
     expect(faults()).toEqual([]);
   });
 
+  it.each(["Alt", "Control", "Meta"])("leaves an arrow held with %s to the browser", async (key) => {
+    await open(1440);
+    const was = width();
+    handle().focus();
+    // dispatched, since the browser's own answer to it may be to leave the page
+    const mine = !fireEvent.keyDown(handle(), { key: "ArrowLeft", [`${key === "Control" ? "ctrl" : key.toLowerCase()}Key`]: true });
+    await settle();
+    expect(mine, "the page took it").toBe(false);
+    expect(width()).toBeCloseTo(was, 0);
+    expect(cookie()).toBeUndefined();
+  });
+
   it("goes to its narrowest with Home and its widest with End, and no further", async () => {
     await open(1440);
     handle().focus();
