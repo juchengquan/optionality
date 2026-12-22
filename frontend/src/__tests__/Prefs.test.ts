@@ -10,9 +10,9 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
-  clearInspectorWidth, readAccountFolded, readArrangement, readEntryStyle, readHidden, readInspectorWidth, readPriceMap, readPrivacy, readRefresh, readUp,
-  writeAccountFolded, writeArrangement, writeEntryStyle, writeFolded, writeHidden, writeInspectorWidth, writePriceMap,
-  writePrivacy, writeRefresh, writeUp,
+  clearInspectorWidth, readAccountFolded, readArrangement, readEntryStyle, readHidden, readInspectorWidth,
+  readPriceMap, readPrivacy, readRefresh, readUp, writeAccountFolded, writeArrangement, writeEntryStyle,
+  writeFolded, writeHidden, writeInspectorWidth, writePriceMap, writePrivacy, writeRefresh, writeUp,
 } from "../shared/prefs";
 
 const NAMES = [

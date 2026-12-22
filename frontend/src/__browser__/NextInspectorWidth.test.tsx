@@ -35,6 +35,8 @@ function serveOwnerBook(): void {
 }
 
 afterEach(async () => {
+  // a test that failed in the middle of a drag would leave the button down for every test after it
+  if (held) await mouse("mouseReleased", 0, 0);
   cleanup();
   document.documentElement.style.fontSize = "";
   await page.viewport(1280, 900);
@@ -176,7 +178,7 @@ describe("the inspector's edge", () => {
 });
 
 describe("dragging the edge", () => {
-  it("widens to the left and narrows to the right by as much as the mouse moves, and is remembered as it is let go", async () => {
+  it("moves as much as the mouse, left wider and right narrower, remembered as it is let go", async () => {
     await open(1440);
     const was = width();
     const at = await press();
@@ -195,19 +197,32 @@ describe("dragging the edge", () => {
     expect(faults()).toEqual([]);
   });
 
-  it("selects no text on the way, and leaves the page's own selection and cursor as they were", async () => {
+  it("takes the focus as it is pressed, and the press selects nothing in any browser", async () => {
+    await open(1440);
+    expect(document.activeElement).not.toBe(handle());
+    // Safari selects through a drag unless the press itself is refused; this suite has Chromium only,
+    // so what is held is the refusal, and the focus that goes with it
+    let refused: boolean | undefined;
+    const seen = (e: MouseEvent) => { refused = e.defaultPrevented; };
+    window.addEventListener("mousedown", seen);
+    const at = await press();
+    window.removeEventListener("mousedown", seen);
+    expect(refused).toBe(true);
+    expect(document.activeElement).toBe(handle());
+    await mouse("mouseReleased", at.x, at.y);
+    await settle();
+  });
+
+  it("selects no text on the way", async () => {
     await open(1440);
     const at = await press();
     // over the table's text and back
     await mouse("mouseMoved", at.x - 200, at.y + 200);
     await mouse("mouseMoved", at.x - 60, at.y + 40);
     expect(String(document.getSelection())).toBe("");
-    expect(getComputedStyle(document.body).userSelect).toBe("none");
     await mouse("mouseReleased", at.x - 60, at.y + 40);
     await settle();
     expect(String(document.getSelection())).toBe("");
-    expect(getComputedStyle(document.body).userSelect).not.toBe("none");
-    expect(document.body.getAttribute("style") ?? "").toBe("");
   });
 
   for (const w of [900, 1280, 2560]) {
@@ -243,22 +258,23 @@ describe("dragging the edge", () => {
     const reached = width();
     expect(reached, "the edge was not being dragged").toBeCloseTo(asItAlwaysWas(1440) + 50, 0);
     handle().dispatchEvent(new PointerEvent("pointercancel", { pointerId: 1, bubbles: true }));
+    expect(cookie(), "what it had reached is not remembered").toBe(String(Math.round(reached)));
     await mouse("mouseMoved", at.x - 200, at.y);
     await settle();
     expect(width()).toBeCloseTo(reached, 0);
-    expect(document.body.getAttribute("style") ?? "").toBe("");
     await mouse("mouseReleased", at.x - 200, at.y);
     await settle();
     expect(width()).toBeCloseTo(reached, 0);
   });
 
-  it("leaves nothing held when the inspector is shut in the middle of it", async () => {
+  it("remembers the width it reached when the inspector is shut in the middle of it", async () => {
     await open(1440);
+    const was = width();
     const at = await press();
     await mouse("mouseMoved", at.x - 50, at.y);
     fireEvent.click(screen.getByRole("button", { name: "close the inspector" }));
     await settle();
-    expect(document.body.getAttribute("style") ?? "").toBe("");
+    expect(Number(cookie())).toBe(Math.round(was + 50));
     await mouse("mouseReleased", at.x - 50, at.y);
   });
 });
@@ -284,7 +300,9 @@ describe("the edge from the keyboard", () => {
     const was = width();
     handle().focus();
     // dispatched, since the browser's own answer to it may be to leave the page
-    const mine = !fireEvent.keyDown(handle(), { key: "ArrowLeft", [`${key === "Control" ? "ctrl" : key.toLowerCase()}Key`]: true });
+    const mine = !fireEvent.keyDown(handle(), {
+      key: "ArrowLeft", altKey: key === "Alt", ctrlKey: key === "Control", metaKey: key === "Meta",
+    });
     await settle();
     expect(mine, "the page took it").toBe(false);
     expect(width()).toBeCloseTo(was, 0);
@@ -402,7 +420,9 @@ describe("the width chosen", () => {
     expect(faults()).toEqual([]);
   });
 
-  for (const [junk, drawn] of [["wide", asItAlwaysWas(1440)], ["-5", asItAlwaysWas(1440)], ["7", 272], ["99999", 720]] as const) {
+  for (const [junk, drawn] of [
+    ["wide", asItAlwaysWas(1440)], ["-5", asItAlwaysWas(1440)], ["7", 272], ["99999", 720],
+  ] as const) {
     it(`breaks nothing when the cookie says "${junk}"`, async () => {
       document.cookie = `ui_inspector_width=${junk};path=/`;
       await open(1440);

@@ -2,11 +2,12 @@
  *
  *  Eleven preferences: how often the screen polls, which columns the desk's book hides, which way is
  *  up, how a fired entry rule looks, privacy, the arrangement, the desk's price map, how wide its
- *  inspector is, which of the book's expiry groups are folded, how often the account page reads the account (#471), and what
- *  the account page has folded. The old page at `/opt` had five more — the signal and its band
- *  (the near-firing highlight), the grouping and the single-leg table's columns — and they went
- *  with it (#301, ADR 0023); their cookies are simply never read again. The ones kept keep their
- *  names, so a choice made on either page before the swap is still the choice after it.
+ *  inspector is, which of the book's expiry groups are folded, how often the account page reads the
+ *  account (#471), and what the account page has folded. The old page at `/opt` had five
+ *  more — the signal and its band (the near-firing highlight), the grouping and the single-leg
+ *  table's columns — and they went with it (#301, ADR 0023); their cookies are simply never read
+ *  again. The ones kept keep their names, so a choice made on either page before the swap is still
+ *  the choice after it.
  *
  *  Cookies by decision, not localStorage: CLAUDE.md draws the line at behaviour versus preference —
  *  behaviour knobs live in `.env`, viewer preferences live in the browser, and there is no DB

@@ -1475,11 +1475,12 @@ detail and a closed trade's, one component (`components/ui/drawer.tsx`, on Base 
 handle whatever is scrolled, or by its content where that is at its top; scrolled down, the content
 scrolls. It is open or shut, with no stop between: let go past half its height, or quickly, it
 closes, and otherwise it goes back. A swipe closes as the button, the backdrop and Back do, giving up
-the Back entry and handing the focus back. A finger that sets off sideways never moves the sheet, so a
-chart is still read by drawing along it; and one that goes up or down a chart scrolls the sheet or
-closes it as anywhere else in it, which Base UI alone does not do (it finds nothing that scrolls under
-an SVG). Under reduced motion the sheet follows the finger and slides
-nowhere by itself. The desk's side sheets are not dragged.
+the Back entry and handing the focus back. On the content, which way a finger is going is told once it
+has gone 6px, and not from its first move, which on iOS may be a single pixel: one going sideways
+never moves the sheet, so a chart is still read by drawing along it, and one that goes up or down a
+chart scrolls the sheet or closes it as anywhere else in it, which Base UI alone does not do (it finds
+nothing that scrolls under an SVG). The handle takes a finger whichever way it sets off. Under reduced
+motion the sheet follows the finger and slides nowhere by itself. The desk's side sheets are not dragged.
 
 Held by `NextInspectorWidth.test.tsx`, `InspectorWidth.test.ts`, `Prefs.test.ts` and
 `NextSheetSwipe.iphone.test.tsx`.

@@ -24,13 +24,26 @@ function letGo(e: React.TouchEvent<HTMLElement>) {
   popupOf(e.currentTarget)?.style.removeProperty("overflow-y")
 }
 
-/** Two gestures the drawer would take for its own, and is not shown. One that sets off sideways is
- *  reading a chart, and may drift down as it goes, where the drawer would swipe at the first pixel
- *  down. And one on a drawing: the drawer looks for what scrolls from HTML elements only, so under a
- *  finger on an SVG it finds nothing, and would drag a sheet scrolled halfway and never scroll it. That
- *  one is the drawer's only where it goes down with the sheet at its top, as everywhere else in it.
- *  The first move is enough to tell by, since a browser sends none until the finger is past its own
- *  slop; and waiting for a second would let iOS begin a scroll that nothing can then stop. */
+/** How far a finger goes before it is told which way it is going: Base UI's own slop between axes. */
+const TOLD_AT = 6
+
+/** Two gestures on the content the drawer would take for its own, and is not shown. One that sets off
+ *  sideways is reading a chart, and may drift down as it goes, where the drawer would swipe at the
+ *  first pixel down. And one on a drawing: the drawer looks for what scrolls from HTML elements only,
+ *  so under a finger on an SVG it finds nothing, and would drag a sheet scrolled halfway and never
+ *  scroll it. That one is the drawer's only where it goes down with the sheet at its top and the
+ *  browser has not begun to scroll (it can no longer be cancelled), as everywhere else in it.
+ *
+ *  Which way is told once, `TOLD_AT` px from where the finger went down, and never from its first
+ *  move: Chrome sends none until the finger is past its own slop, but iOS may report the first pixel,
+ *  which says nothing. Until it is told the drawer is not shown the gesture either, so the sheet stays
+ *  still; and nothing is prevented, since on iOS a first move refused is no scroll for that whole
+ *  gesture (Base UI's own note, `shouldYieldTouchMove`).
+ *
+ *  By then the finger may be over a chart it did not start on, and the drawer, which looks both there
+ *  and where the finger went down, finds a scroller by the one and none by the other, and holds the
+ *  sheet still for the rest of the gesture. So while the gesture is the drawer's (`data-pulled`), a
+ *  drawing is not what is under the finger: the element it is drawn in is. */
 function keepGestures(handle: HTMLElement | null) {
   const popup = handle && popupOf(handle)
   if (!popup) return
@@ -38,26 +51,36 @@ function keepGestures(handle: HTMLElement | null) {
   let kept = false
   const start = (e: TouchEvent) => {
     const t = e.touches[0]
-    kept = false
-    from = t && popup.contains(e.target as Node) ? { x: t.clientX, y: t.clientY } : null
+    // the handle has nothing to read or to scroll: whichever way a finger sets off, it is the drawer's
+    const content = popup.contains(e.target as Node) && !handle.contains(e.target as Node)
+    from = t && content ? { x: t.clientX, y: t.clientY } : null
+    kept = from !== null
   }
   const move = (e: TouchEvent) => {
     const t = e.touches[0]
     if (from && t) {
+      const across = Math.abs(t.clientX - from.x)
       const down = t.clientY - from.y
-      const sideways = Math.abs(t.clientX - from.x) > Math.abs(down)
-      const drawn = e.target instanceof SVGElement
-      kept = sideways || (drawn && !(down > 0 && popup.scrollTop <= 0))
-      from = null
+      if (Math.hypot(across, down) >= TOLD_AT) {
+        const drawn = e.target instanceof SVGElement
+        kept = across > Math.abs(down) || (drawn && !(e.cancelable && down > 0 && popup.scrollTop <= 0))
+        from = null
+        popup.toggleAttribute("data-pulled", !kept && !drawn)
+      }
     }
     if (kept) e.stopPropagation()
   }
+  const end = () => { popup.removeAttribute("data-pulled") }
   // on the window, since the drawer listens on the document and as early
   window.addEventListener("touchstart", start, { capture: true, passive: true })
   window.addEventListener("touchmove", move, { capture: true, passive: true })
+  window.addEventListener("touchend", end, { capture: true, passive: true })
+  window.addEventListener("touchcancel", end, { capture: true, passive: true })
   return () => {
     window.removeEventListener("touchstart", start, { capture: true })
     window.removeEventListener("touchmove", move, { capture: true })
+    window.removeEventListener("touchend", end, { capture: true })
+    window.removeEventListener("touchcancel", end, { capture: true })
   }
 }
 
@@ -84,6 +107,7 @@ function DrawerContent({
             "data-swiping:transform-[translateY(max(0px,var(--drawer-swipe-movement-y,0px)))]!",
             "data-ending-style:transform-[translateY(2.5rem)] data-ending-style:opacity-0 data-starting-style:transform-[translateY(2.5rem)] data-starting-style:opacity-0",
             "data-swipe-dismiss:data-ending-style:transform-[translateY(100%)] data-swipe-dismiss:data-ending-style:opacity-100",
+            "data-pulled:[&_svg]:pointer-events-none",
             className
           )}
           {...props}

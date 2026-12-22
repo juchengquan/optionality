@@ -26,7 +26,6 @@ interface Drag {
   width: number;
   /** the width it has reached, or null while it has moved nothing */
   reached: number | null;
-  userSelect: string;
 }
 
 /** `edge` sits in the box that holds the inspector, and that box in the desk's grid. */
@@ -68,11 +67,10 @@ export function InspectorEdge({ controls, onChoose }: {
     const d = drag.current;
     if (!d) return;
     drag.current = null;
-    document.body.style.userSelect = d.userSelect;
     if (d.reached !== null) writeInspectorWidth(d.reached);
     setDragging(false);
   };
-  // the inspector shut in the middle of a drag: the page is not left unselectable
+  // the inspector shut in the middle of a drag: what it reached is remembered all the same
   useEffect(() => end, []);
 
   return (
@@ -86,11 +84,12 @@ export function InspectorEdge({ controls, onChoose }: {
         try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* not a live pointer */ }
         drag.current = {
           pointer: e.pointerId, from: e.clientX, width: measure(e.currentTarget).now, reached: null,
-          userSelect: document.body.style.userSelect,
         };
-        document.body.style.userSelect = "none";
         setDragging(true);
       }}
+      // refused, or Safari selects the page's text all the way along the drag; and with it goes the
+      // focus a press gives, so that is given here
+      onMouseDown={(e) => { e.preventDefault(); e.currentTarget.focus({ preventScroll: true }); }}
       onPointerMove={(e) => {
         const d = drag.current;
         if (!d || d.pointer !== e.pointerId) return;
