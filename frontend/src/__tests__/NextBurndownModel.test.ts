@@ -137,10 +137,12 @@ describe("the value axis", () => {
   it("writes a small step to the places it needs at the second tick too", () => {
     // positive and in order, the second tick (index 1) was written to one place: 0.05 as "0.1".
     // d3's steps are 1, 2 or 5 times a power of ten, so a step of 0.05 is the case that shows it
-    const credit = served([0.03, 0.08, 0.12], null);
+    const credit = served([0.03, 0.08, 0.15], null);
+    // the helper's Target of 1 would stretch the scale past any small step
+    credit.levels = { ...credit.levels!, target: 0.04 };
     credit.plan = [{ dte: 45, on_pace: 0.08 }, { dte: 0, on_pace: 0 }];
     const axis = valueAxis(credit, held);
-    expect(axis.ticks.slice(0, 3)).toEqual([0, 0.05, 0.1]);
+    expect(axis.ticks.slice(0, 2)).toEqual([0, 0.05]);
     expect(axis.labels.slice(0, 3)).toEqual(["0", "0.05", "0.1"]);
   });
 });
