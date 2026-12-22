@@ -10,14 +10,14 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
-  readAccountFolded, readArrangement, readEntryStyle, readHidden, readPriceMap, readPrivacy, readRefresh, readUp,
-  writeAccountFolded, writeArrangement, writeEntryStyle, writeFolded, writeHidden, writePriceMap, writePrivacy,
-  writeRefresh, writeUp,
+  clearInspectorWidth, readAccountFolded, readArrangement, readEntryStyle, readHidden, readInspectorWidth,
+  readPriceMap, readPrivacy, readRefresh, readUp, writeAccountFolded, writeArrangement, writeEntryStyle,
+  writeFolded, writeHidden, writeInspectorWidth, writePriceMap, writePrivacy, writeRefresh, writeUp,
 } from "../shared/prefs";
 
 const NAMES = [
   "ui_cols_combo", "ui_refresh", "ui_up", "ui_entry", "ui_privacy", "ui_arrangement", "ui_price_map", "ui_folded",
-  "ui_account_folded",
+  "ui_account_folded", "ui_inspector_width",
 ];
 const clear = () => { for (const n of NAMES) document.cookie = `${n}=;path=/`; };
 afterEach(clear);
@@ -61,6 +61,7 @@ describe("every preference is written to outlive the tab", () => {
     ["privacy", () => writePrivacy(true)],
     ["the arrangement", () => writeArrangement("phone")],
     ["the price map", () => writePriceMap(true)],
+    ["the inspector's width", () => writeInspectorWidth(420)],
     ["the folded expiry groups", () => writeFolded(new Set(["spreads:20261218"]))],
     ["the account page's folds", () => writeAccountFolded(new Set(["stocks:open", "options:SPX"]))],
   ];
@@ -116,6 +117,38 @@ describe("the account page's folds", () => {
   it("read nothing folded from no cookie", () => {
     expect(readAccountFolded().size).toBe(0);
   });
+});
+
+/** The desk inspector's width (the owner, 2026-12-22): whole pixels, or nothing chosen. */
+describe("the inspector's width", () => {
+  it("is nothing chosen until one is, and comes back as it was set", () => {
+    expect(readInspectorWidth()).toBeNull();
+    writeInspectorWidth(432);
+    expect(readInspectorWidth()).toBe(432);
+    expect(document.cookie).toContain("ui_inspector_width=432");
+  });
+
+  it("is stored as whole pixels", () => {
+    writeInspectorWidth(358.4);
+    expect(document.cookie).toContain("ui_inspector_width=358");
+    expect(readInspectorWidth()).toBe(358);
+  });
+
+  it("is nothing chosen again once it is cleared, by a cookie with the attributes it was written with", () => {
+    writeInspectorWidth(432);
+    const [set, ...rest] = written(clearInspectorWidth);
+    expect(rest).toEqual([]);
+    expect(set).toBe("ui_inspector_width=;path=/;max-age=0;samesite=lax");
+    expect(document.cookie).not.toContain("ui_inspector_width");
+    expect(readInspectorWidth()).toBeNull();
+  });
+
+  for (const junk of ["wide", "NaN", "Infinity", "-400", "0", "1e99", "400px", "12.5", "50%", "%zz", "9".repeat(400)]) {
+    it(`takes ${junk.length > 20 ? "a number too long to be one" : `"${junk}"`} for nothing chosen`, () => {
+      document.cookie = `ui_inspector_width=${junk};path=/`;
+      expect(readInspectorWidth()).toBeNull();
+    });
+  }
 });
 
 /** The cadence had no test of its own while it sat in `App.tsx`: it was private to that module,

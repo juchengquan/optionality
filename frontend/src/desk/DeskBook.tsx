@@ -10,7 +10,7 @@ import { writtenDate } from "../shared/times";
 import { HoldingSections, holdingMeta, RuleSections, ruleMeta } from "../DetailSections";
 
 import { reasonLabel } from "../shared/groups";
-import { readHidden, readPriceMap, writeHidden, writePriceMap } from "../shared/prefs";
+import { readHidden, readInspectorWidth, readPriceMap, writeHidden, writePriceMap } from "../shared/prefs";
 import { Money, type BookProps } from "../Book";
 import { AttentionChip } from "../AttentionChip";
 import { monitorName, sentence, shapeOf, shortRule, storedRuleWords } from "../needs";
@@ -31,6 +31,7 @@ import { StrikeStrip } from "../StrikeStrip";
 import { joinStrips, stripOfHolding } from "../strip";
 import { holdOnDesk, inFold, NOTHING_SELECTED, rowElement, useDeskKeys, type DeskSelection } from "./keys";
 import { useDeskFit } from "./useDeskFit";
+import { InspectorEdge } from "./InspectorEdge";
 import { ExpiryHeading } from "../ExpiryHeading";
 import { useFolds, type SectionKind } from "../folds";
 import { unfolding } from "../unfold";
@@ -239,6 +240,8 @@ export function DeskBook({ selection, ...props }: BookProps & {
   }, [setSelected]);
 
   const inspectorId = useId();
+  // the inspector's width, one for whatever it shows, or null for the page's own (InspectorEdge.tsx)
+  const [chosenWidth, setChosenWidth] = useState(readInspectorWidth);
   const ctx: Ctx = {
     columns: fit.columns, privacy, selected: current ? rowId(current) : null, cursor: sel.id, select: setSelected,
     inspectorId, session,
@@ -246,7 +249,9 @@ export function DeskBook({ selection, ...props }: BookProps & {
   const pickable = COLUMNS.filter((c) => c.key !== "name" && (fit.offered.has(c.key) || hidden.has(c.key)));
 
   return (
-    <div className="nx-book nxd" ref={root} data-inspecting={current ? "" : undefined}>
+    <div className="nx-book nxd" ref={root} data-inspecting={current ? "" : undefined}
+         data-inspector-width={chosenWidth === null ? undefined : "chosen"}
+         style={chosenWidth === null ? undefined : { "--nxd-chosen": `${chosenWidth}px` } as React.CSSProperties}>
       {mapOpen ? <PriceMapPanel id={mapId} map={map} session={session} note={mapNote}
                                  selected={current ? rowId(current) : null} onSelect={pickOnMap} /> : null}
       <div className="nxd-table" ref={fit.ref} style={{ "--nxd-cols": fit.template } as React.CSSProperties}>
@@ -274,9 +279,14 @@ export function DeskBook({ selection, ...props }: BookProps & {
         <Muted monitors={placed.muted} />
       </div>
 
-      {current ? <Inspector id={inspectorId} row={current} session={session} privacy={privacy} partners={partners}
-                            onSelect={setSelected} onClose={close} quotes={quotes} monitors={monitors} writes={props.writes}
-                            stale={kept !== null} /> : null}
+      {current ? (
+        <div className="nxd-side">
+          <InspectorEdge controls={inspectorId} onChoose={setChosenWidth} />
+          <Inspector id={inspectorId} row={current} session={session} privacy={privacy} partners={partners}
+                     onSelect={setSelected} onClose={close} quotes={quotes} monitors={monitors} writes={props.writes}
+                     stale={kept !== null} />
+        </div>
+      ) : null}
       {/* the closed trades' fold (#373): the last thing in the book, across the whole width */}
       {props.journal}
     </div>

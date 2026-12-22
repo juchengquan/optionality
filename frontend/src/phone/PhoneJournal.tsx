@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Drawer, DrawerBody, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { readUp, type EntryStyle } from "../shared/prefs";
 import { useDismissOnBack } from "../shared/useDismissOnBack";
 import { ClosedTradeDetail, TradeLegs } from "../ClosedTrade";
@@ -90,21 +90,21 @@ function TradeSheet({ trade, privacy, entryStyle, onClose, onCorrected, onDelete
   const shown = trade ?? last.current;
   const title = useRef<HTMLHeadingElement>(null);
   return (
-    <Sheet open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
+    <Drawer open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
       {/* drawn in a portal OUTSIDE .nx, so it carries the page's colour tokens itself (next.css) */}
       {/* opened on its title, never on the first box: a box focused on a phone brings the keyboard
           up over the trade, and a focus inside the correction form holds the page's poll */}
-      <SheetContent side="bottom" className="nx-tokens nxp-sheet" data-up={readUp()} data-entry={entryStyle}
-                    initialFocus={title}>
-        <SheetHeader>
-          <SheetTitle ref={title} tabIndex={-1}>{shown?.name ?? ""}</SheetTitle>
-          <SheetDescription>{shown ? <>{`closed on ${writtenDate(shown.closed_on)} · `}<TradeLegs trade={shown} /></> : ""}</SheetDescription>
-        </SheetHeader>
-        <div className="nxp-sheet-body">
+      <DrawerContent className="nx-tokens nxp-sheet" data-up={readUp()} data-entry={entryStyle}
+                     initialFocus={title}>
+        <DrawerHeader>
+          <DrawerTitle ref={title} tabIndex={-1}>{shown?.name ?? ""}</DrawerTitle>
+          <DrawerDescription>{shown ? <>{`closed on ${writtenDate(shown.closed_on)} · `}<TradeLegs trade={shown} /></> : ""}</DrawerDescription>
+        </DrawerHeader>
+        <DrawerBody className="nxp-sheet-body">
           {shown ? <ClosedTradeDetail trade={shown} privacy={privacy} onCorrected={onCorrected}
                                       onDeleted={onDeleted} /> : null}
-        </div>
-      </SheetContent>
-    </Sheet>
+        </DrawerBody>
+      </DrawerContent>
+    </Drawer>
   );
 }
