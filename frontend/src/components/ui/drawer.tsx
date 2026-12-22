@@ -55,6 +55,8 @@ function keepGestures(handle: HTMLElement | null) {
     const content = popup.contains(e.target as Node) && !handle.contains(e.target as Node)
     from = t && content ? { x: t.clientX, y: t.clientY } : null
     kept = from !== null
+    // a finger whose target was taken off the page never ended here
+    popup.removeAttribute("data-pulled")
   }
   const move = (e: TouchEvent) => {
     const t = e.touches[0]

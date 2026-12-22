@@ -275,7 +275,8 @@ describe.each(FILLED)("the focus, in %s sheet", (_name, open, more) => {
       el.focus();
       await frame();
       const under = Math.max(...stuck.map((over) => over.getBoundingClientRect().bottom)) - top(el);
-      if (under > 0) covered.push(`${el.getAttribute("aria-label") ?? el.textContent ?? ""} by ${under.toFixed(1)}px`);
+      // clear of it by more than Safari falls short: it scrolls a text box 7px less far than Chromium
+      if (under > -8) covered.push(`${el.getAttribute("aria-label") ?? el.textContent ?? ""} by ${under.toFixed(1)}px`);
     }
     expect(tried, "nothing in it could be scrolled there").toBeGreaterThan(0);
     expect(covered).toEqual([]);
@@ -411,6 +412,15 @@ describe("a finger told of from its first pixel, as iOS may", () => {
     expect(isOpen()).toBe(true);
     expect(top(sheet)).toBeCloseTo(rest, 0);
     expect(document.elementFromPoint(at.x, at.y + 20)?.closest("svg"), "the chart is not touched").toBeTruthy();
+  });
+
+  it("leaves the chart to the next finger where the last one's end never came", async () => {
+    // as when what the finger went down on is taken off the page before it lifts
+    const { on, at } = await textAtTop();
+    await finger(on, at, path([1, 0], [1, 60]));
+    const next = await finger(on, at, []);
+    expect(document.elementFromPoint(at.x, at.y + 80)?.closest("svg"), "the chart is not touched").toBeTruthy();
+    await next.lift();
   });
 
   it.each(["a chart", "the text"] as const)(
