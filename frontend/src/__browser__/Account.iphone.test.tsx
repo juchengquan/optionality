@@ -57,6 +57,24 @@ describe("the account page on an iPhone", () => {
     }
   });
 
+  for (const state of ["large", "large combos"] as const) {
+    it(`${state}, at 320px: every total and every quantity on one line`, async () => {
+      await page.viewport(320, 664);
+      try {
+        await showAccount(STATES[state]);
+        await openCombos();
+        expect(totalsCut()).toEqual([]);
+        expect(cutShort()).toEqual([]);
+        expect(overflowsSideways()).toBe(false);
+        const broken = [...document.querySelectorAll<HTMLElement>('.nx-acct-qty [data-fig="qty"]')]
+          .filter((q) => q.getClientRects().length > 1).map((q) => q.textContent);
+        expect(broken).toEqual([]);
+      } finally {
+        await page.viewport(390, 664);
+      }
+    });
+  }
+
   it("gives the way back, the eye, the refresh and the cadence each a 44pt target, the cadence 16px text", async () => {
     await showAccount(STATES.loaded);
     const head = document.querySelector<HTMLElement>(".nx-head")!;
@@ -89,6 +107,26 @@ describe("the account page on an iPhone", () => {
     expect(figs.length).toBe(7);
     for (const f of figs) expect(f.top).toBeGreaterThanOrEqual(head.bottom - 0.5);
     expect(new Set(figs.map((f) => Math.round(f.top))).size).toBe(4);
+  });
+
+  it("draws the totals and every holding each on a card, a combined one's legs outlined inside it", async () => {
+    await showAccount(STATES.combos);
+    await openCombos();
+    const probe = document.querySelector(".nx-acct")!.appendChild(document.createElement("i"));
+    probe.style.background = "var(--card)";
+    const ground = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    const cards = [...document.querySelectorAll<HTMLElement>(".nx-acct-totals, .nx-acct-card")];
+    expect(cards.length).toBeGreaterThan(5);
+    for (const c of cards) {
+      const s = getComputedStyle(c);
+      expect([s.backgroundColor, s.borderTopWidth, parseFloat(s.borderTopLeftRadius) >= 12]).toEqual([ground, "1px", true]);
+    }
+    const legs = [...document.querySelectorAll<HTMLElement>("[data-leg]")];
+    expect(legs.length).toBeGreaterThan(3);
+    for (const l of legs) {
+      expect([getComputedStyle(l).backgroundColor, getComputedStyle(l).borderTopWidth]).toEqual(["rgba(0, 0, 0, 0)", "1px"]);
+    }
   });
 
   it("draws Options, then Stocks folded, then Other, one under the next", async () => {

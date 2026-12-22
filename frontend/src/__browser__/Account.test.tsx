@@ -2,7 +2,7 @@
  *  a wide one, in every state it draws, nothing pushed sideways and every row's figures whole. The
  *  phone is `Account.iphone.test.tsx`. */
 import { cleanup, screen } from "@testing-library/react";
-import { page, userEvent } from "@vitest/browser/context";
+import { commands, page, userEvent } from "@vitest/browser/context";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { overflowsSideways } from "./nextBook";
@@ -12,6 +12,7 @@ afterEach(async () => {
   cleanup();
   document.cookie = "ui_privacy=;path=/;max-age=0";
   document.cookie = "ui_account_folded=;path=/;max-age=0";
+  await commands.colorScheme("light");
   await page.viewport(1280, 900);
 });
 
@@ -66,6 +67,55 @@ describe("the account page on the desk", () => {
     const ends = [...table.querySelectorAll<HTMLElement>("tbody td:nth-child(5)")].map((td) =>
       Math.round([...td.children].at(-1)!.getBoundingClientRect().right));
     expect(ends).toEqual(rights);
+  });
+
+  for (const scheme of ["light", "dark"] as const) {
+    it(`draws the totals, each underlying, Stocks and Other each on a card, every cell on its ground, in the ${scheme} scheme`, async () => {
+      await commands.colorScheme(scheme);
+      await page.viewport(1280, 900);
+      await showAccount(STATES.loaded);
+      const probe = document.querySelector(".nx-acct")!.appendChild(document.createElement("i"));
+      probe.style.background = "var(--card)";
+      const card = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      const cards = [document.querySelector<HTMLElement>(".nx-acct-totals")!,
+        ...document.querySelectorAll<HTMLElement>("[data-underlying]"),
+        ...["Stocks", "Other"].map((name) => screen.getByRole("region", { name }).querySelector("table")!.parentElement!)];
+      expect(cards.length).toBeGreaterThan(3);
+      for (const c of cards) {
+        expect(getComputedStyle(c).backgroundColor).toBe(card);
+        expect(parseFloat(getComputedStyle(c).borderTopLeftRadius)).toBeGreaterThanOrEqual(12);
+      }
+      // app.css grounds a table's first column on the page: undone here, or it is a stripe on the card
+      const cells = [...document.querySelectorAll<HTMLElement>(".nx-acct-table :is(tr, th, td)")];
+      expect(cells.length).toBeGreaterThan(20);
+      expect([...new Set(cells.map((c) => getComputedStyle(c).backgroundColor))]).toEqual(["rgba(0, 0, 0, 0)"]);
+    });
+  }
+
+  it("draws a combined row's legs under dashed lines, and rows apart from each other under solid ones", async () => {
+    await page.viewport(1280, 900);
+    await showAccount(STATES.loaded);
+    await openCombos();
+    const line = (el: Element) => getComputedStyle(el).borderTopStyle;
+    const legs = [...document.querySelectorAll(".nx-acct-table [data-leg]")];
+    expect(legs.length).toBeGreaterThan(1);
+    expect([...new Set(legs.map(line))]).toEqual(["dashed"]);
+    const stocks = screen.getByRole("region", { name: "Stocks" }).querySelectorAll("tbody tr");
+    expect([...stocks].slice(1).map(line)).toEqual([...stocks].slice(1).map(() => "solid"));
+  });
+
+  it("darkens no figure's ground under the pointer in the light scheme: a combined row takes a bar", async () => {
+    await commands.colorScheme("light");
+    await page.viewport(1280, 900);
+    await showAccount(STATES.combos);
+    const row = document.querySelector<HTMLElement>('[data-expiry="20270219"] [data-combo]')!;
+    const bar = () => getComputedStyle(row.querySelector("th")!, "::before").width;
+    await userEvent.hover(document.querySelector("h1")!);
+    expect(bar()).toBe("auto");
+    await userEvent.hover(row.querySelector<HTMLElement>('[data-fig="mark"]')!);
+    expect(bar()).toBe("2px");
+    expect([...new Set([row, ...row.children].map((c) => getComputedStyle(c).backgroundColor))]).toEqual(["rgba(0, 0, 0, 0)"]);
   });
 
   it("folds a section at a click and opens it at Enter and Space, what is under it moving up and back", async () => {
