@@ -2,7 +2,7 @@
  *  a wide one, in every state it draws, nothing pushed sideways and every row's figures whole. The
  *  phone is `Account.iphone.test.tsx`. */
 import { cleanup, screen } from "@testing-library/react";
-import { commands, page, userEvent } from "@vitest/browser/context";
+import { commands, page, userEvent } from "vitest/browser";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { overflowsSideways } from "./nextBook";

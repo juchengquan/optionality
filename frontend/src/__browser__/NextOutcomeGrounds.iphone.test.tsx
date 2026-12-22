@@ -2,7 +2,7 @@
  *  decision (a) on #505, 2026-12-17): the cards and a condor's pair, each card's sheet, the closed
  *  trades with each opened, and the account page. The desk's half is `NextOutcomeGrounds.test.tsx`. */
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
-import { commands, page, userEvent } from "@vitest/browser/context";
+import { commands, page, userEvent } from "vitest/browser";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { Next } from "../Next";

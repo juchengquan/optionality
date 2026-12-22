@@ -2,7 +2,7 @@
  *  every state it draws — nothing pushed sideways, every figure whole inside its card, a 44pt target
  *  for every control and 16px text in the cadence's box. Runs in the suite's `iphone` instance. */
 import { cleanup, screen, within } from "@testing-library/react";
-import { page, userEvent } from "@vitest/browser/context";
+import { page, userEvent } from "vitest/browser";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { overflowsSideways } from "./nextBook";

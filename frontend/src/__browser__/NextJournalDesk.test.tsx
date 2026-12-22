@@ -4,7 +4,7 @@
  *  chart label lands on another. The behaviour is `__tests__/NextJournal.test.tsx`.
  */
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { Next } from "../Next";

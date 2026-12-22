@@ -1,7 +1,7 @@
 /** Measuring the payoff chart (#396) in a real layout engine, shared by the desk's suite and the
  *  phone's: what a chart's labels and tooltip look like on screen, as a list of faults. */
 import { waitFor, within } from "@testing-library/react";
-import { userEvent } from "@vitest/browser/context";
+import { userEvent } from "vitest/browser";
 
 /** The payoff inside `root`, once its chart is drawn. */
 export async function payoffIn(root: HTMLElement): Promise<HTMLElement> {

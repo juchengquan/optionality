@@ -4,7 +4,7 @@
  *  every one a dash and its reason. The behaviour is `__tests__/NextRuleFigures.test.tsx`'s.
  */
 import { cleanup, fireEvent, render, within } from "@testing-library/react";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { Entry } from "../shared/api";

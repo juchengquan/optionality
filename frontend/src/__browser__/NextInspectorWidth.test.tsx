@@ -3,8 +3,8 @@
  *  goes, that the table's columns are fitted again to the room it leaves, that nothing is pushed
  *  sideways at either end, and that the width is remembered. The arithmetic of the bounds is the
  *  jsdom suite's (`__tests__/InspectorWidth.test.ts`). */
-/// <reference types="@vitest/browser/providers/playwright" />
-import { cdp, page, userEvent } from "@vitest/browser/context";
+/// <reference types="@vitest/browser-playwright" />
+import { cdp, page, userEvent } from "vitest/browser";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 

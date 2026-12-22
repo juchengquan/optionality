@@ -3,7 +3,7 @@
  *  sheet's targets stay 44pt — with every figure served and with every one a dash and its reason.
  *  The behaviour is `__tests__/NextRuleFigures.test.tsx`'s.
  */
-import { userEvent } from "@vitest/browser/context";
+import { userEvent } from "vitest/browser";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 

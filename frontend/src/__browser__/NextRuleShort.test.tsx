@@ -6,7 +6,7 @@
  *  sentence the column would have had to hold (its title, which is the sentence) against the width
  *  the column was given. The phone's rule line is measured in `NextRuleShort.iphone.test.tsx`. */
 import { cleanup, render } from "@testing-library/react";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { Next } from "../Next";

@@ -3,7 +3,7 @@
  *  folded heading — its row count and its chips — is drawn inside the table, uncovered, at every
  *  width the desk is measured at. The behaviour is `__tests__/NextFoldExpiry.test.tsx`'s. */
 import { cleanup, render } from "@testing-library/react";
-import { page, userEvent } from "@vitest/browser/context";
+import { page, userEvent } from "vitest/browser";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { Next } from "../Next";

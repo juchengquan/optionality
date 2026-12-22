@@ -4,7 +4,7 @@
  *  cell now carries a Level's chip, its own rule's chip and distance as well as the tag. The
  *  behaviour is `__tests__/NextOneBook.test.tsx`'s. */
 import { cleanup, fireEvent, render, within } from "@testing-library/react";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { Next } from "../Next";

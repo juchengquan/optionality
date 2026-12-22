@@ -7,7 +7,7 @@
  *  button laid over it), Back closes the sheet and leaves the page where it was, and a holding's
  *  history fits the sheet, shut in session and open from the start outside it (#374).
  */
-import { userEvent } from "@vitest/browser/context";
+import { userEvent } from "vitest/browser";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 

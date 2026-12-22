@@ -5,7 +5,7 @@
  *  desk is `NextPayoff.test.tsx`.
  */
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { userEvent } from "@vitest/browser/context";
+import { userEvent } from "vitest/browser";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { Next } from "../Next";

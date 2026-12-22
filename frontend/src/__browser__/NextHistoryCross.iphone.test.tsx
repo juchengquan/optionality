@@ -3,8 +3,8 @@
  *  the start outside the session: the two plot areas aligned to the pixel, and a real finger
  *  (Chrome's own touch events, through CDP) tapping or scrubbing either panel crossing the day in
  *  both, with each readout inside its own panel. The desk's widths are `NextHistoryCross.test.tsx`'s. */
-/// <reference types="@vitest/browser/providers/playwright" />
-import { cdp, userEvent } from "@vitest/browser/context";
+/// <reference types="@vitest/browser-playwright" />
+import { cdp, userEvent } from "vitest/browser";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -54,7 +54,7 @@ async function review() {
 }
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const touch = (type: string, at?: { x: number; y: number }) => cdp().send("Input.dispatchTouchEvent", {
+const touch = (type: "touchStart" | "touchMove" | "touchEnd", at?: { x: number; y: number }) => cdp().send("Input.dispatchTouchEvent", {
   type, touchPoints: at ? [{ x: Math.round(at.x), y: Math.round(at.y) }] : [],
 });
 async function tap(at: { x: number; y: number }) {

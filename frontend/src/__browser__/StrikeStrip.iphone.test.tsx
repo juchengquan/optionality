@@ -4,7 +4,7 @@
  *  clear of every other, and put SPX's dot on the scale. With no derived price the same strikes
  *  and Δ are drawn and the reason wraps inside the card. Runs in the suite's `iphone` instance.
  */
-import { userEvent } from "@vitest/browser/context";
+import { userEvent } from "vitest/browser";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 

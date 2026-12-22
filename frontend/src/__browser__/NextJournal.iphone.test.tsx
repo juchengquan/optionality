@@ -6,7 +6,7 @@
  *  `iphone` instance only; the behaviour is `__tests__/NextJournal.test.tsx`.
  */
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
-import { page, userEvent } from "@vitest/browser/context";
+import { page, userEvent } from "vitest/browser";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { Next } from "../Next";

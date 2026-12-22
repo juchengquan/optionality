@@ -7,7 +7,7 @@
  *  here saves, so a write would be a 404 that names itself.
  */
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
-import { page, userEvent } from "@vitest/browser/context";
+import { page, userEvent } from "vitest/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Next } from "../Next";

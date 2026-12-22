@@ -4,7 +4,7 @@
  *  of them, a fold's heading lifted under the pointer as the account page's is, and Settings'
  *  Reference form with room between its fields. The phone's half is `NextDetailCards.iphone.`'s. */
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { commands, page, userEvent } from "@vitest/browser/context";
+import { commands, page, userEvent } from "vitest/browser";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { Next } from "../Next";

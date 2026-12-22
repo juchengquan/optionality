@@ -3,7 +3,7 @@
  *  modes neutral — and nothing in it is pushed past the screen's edge by a sign; the cards write
  *  each type letter in its colour and a short leg bold. The desk's half is `NextLegColours.test.tsx`. */
 import { cleanup, render, screen } from "@testing-library/react";
-import { commands, userEvent } from "@vitest/browser/context";
+import { commands, userEvent } from "vitest/browser";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { Next } from "../Next";

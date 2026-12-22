@@ -14,23 +14,24 @@
     <!-- Opened from the home screen it runs standalone (the manifest): "default" keeps the status
          bar in its own space, so the sticky header never sits under it. -->
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-    <script type="module" crossorigin src="/opt/assets/main-Ot3a-Ylb.js"></script>
-    <link rel="modulepreload" crossorigin href="/opt/assets/libraries-B4I2DE-7.js">
-    <link rel="modulepreload" crossorigin href="/opt/assets/shell-BPX1xWqq.js">
+    <script type="module" crossorigin src="/opt/assets/main-D-Bihwn_.js"></script>
+    <link rel="modulepreload" crossorigin href="/opt/assets/rolldown-runtime-Dl_DZoUm.js">
+    <link rel="modulepreload" crossorigin href="/opt/assets/libraries-LI9rKtn4.js">
+    <link rel="modulepreload" crossorigin href="/opt/assets/shell-BZ7IpZEU.js">
     <script>(function askFor(files, base, page) {
-  for (const href of files[page(location.pathname, base)]) {
-    const link = document.createElement("link");
-    const style = href.endsWith(".css");
-    link.rel = style ? "preload" : "modulepreload";
-    if (style) link.setAttribute("as", "style");
-    link.crossOrigin = "";
-    link.href = href;
-    document.head.appendChild(link);
-  }
-})({"account":["/opt/assets/Account-0KDHCl2P.js","/opt/assets/poll-lT7Qp5lq.js","/opt/assets/Account-BzayB_uy.css","/opt/assets/poll-DSAqfopX.css"],"book":["/opt/assets/Next-DFN6sLqw.js","/opt/assets/poll-lT7Qp5lq.js","/opt/assets/Next-NdFn3wXh.css","/opt/assets/poll-DSAqfopX.css"]}, "/opt/", function pageAt(path, base) {
-  const root = base.endsWith("/") ? base : `${base}/`;
-  if (!path.startsWith(root)) return "book";
-  return /^account\/?$/.test(path.slice(root.length)) ? "account" : "book";
+	for (const href of files[page(location.pathname, base)]) {
+		const link = document.createElement("link");
+		const style = href.endsWith(".css");
+		link.rel = style ? "preload" : "modulepreload";
+		if (style) link.setAttribute("as", "style");
+		link.crossOrigin = "";
+		link.href = href;
+		document.head.appendChild(link);
+	}
+})({"account":["/opt/assets/Account-zlX1PaF4.js","/opt/assets/native-select-SzWc0z7C.js","/opt/assets/Account-mYKAq7GD.css","/opt/assets/native-select-CQc41LNP.css"],"book":["/opt/assets/Next-B6f8DVZL.js","/opt/assets/native-select-SzWc0z7C.js","/opt/assets/Next-B4M0iI8G.css","/opt/assets/native-select-CQc41LNP.css"]}, "/opt/", function pageAt(path, base) {
+	const root = base.endsWith("/") ? base : `${base}/`;
+	if (!path.startsWith(root)) return "book";
+	return /^account\/?$/.test(path.slice(root.length)) ? "account" : "book";
 });</script>
   </head>
   <body>

@@ -5,7 +5,7 @@
  *  every place draws its legs through `shared/Legs.tsx` is the jsdom suite's (`legMarks`); the
  *  phone's half of this is `NextLegColours.iphone.test.tsx`. */
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
-import { commands, page, userEvent } from "@vitest/browser/context";
+import { commands, page, userEvent } from "vitest/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Next } from "../Next";

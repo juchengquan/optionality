@@ -2,7 +2,7 @@
  *  at a desk's widths: every holding's and watched row's inspector draws its sections in the list's
  *  order, each inside the inspector, pushing nothing sideways. The phone's sheet is `.iphone.`'s. */
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { Next } from "../Next";

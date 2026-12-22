@@ -7,7 +7,7 @@
  *  - the history's two charts put a day at the same x.
  *  The page is served the owner-shaped book, every route it calls answered explicitly. */
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { page } from "@vitest/browser/context";
+import { page } from "vitest/browser";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Next } from "../Next";

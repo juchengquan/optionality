@@ -4,8 +4,8 @@
  *  the chart for every day; and touched with a real finger (Chrome's own touch events, through CDP),
  *  where a horizontal drag scrubs the days and a vertical swipe still scrolls the sheet. The desk's
  *  widths are `NextBurndown.test.tsx`'s. */
-/// <reference types="@vitest/browser/providers/playwright" />
-import { cdp, userEvent } from "@vitest/browser/context";
+/// <reference types="@vitest/browser-playwright" />
+import { cdp, userEvent } from "vitest/browser";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -80,7 +80,7 @@ const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** A finger: down at `from`, moved to `to` in `steps` even steps a frame apart — as a hand moves,
  *  not all at once, which Chrome read as an erratic fling — and up. */
 async function drag(from: { x: number; y: number }, to: { x: number; y: number }, steps = 12) {
-  const send = (type: string, at?: { x: number; y: number }) => cdp().send("Input.dispatchTouchEvent", {
+  const send = (type: "touchStart" | "touchMove" | "touchEnd", at?: { x: number; y: number }) => cdp().send("Input.dispatchTouchEvent", {
     type, touchPoints: at ? [{ x: Math.round(at.x), y: Math.round(at.y) }] : [],
   });
   await send("touchStart", from);

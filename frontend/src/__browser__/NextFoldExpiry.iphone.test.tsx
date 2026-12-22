@@ -3,7 +3,7 @@
  *  widest says a row count and several chips — stays inside the screen, wrapping rather than
  *  pushing the page sideways. The behaviour is `__tests__/NextFoldExpiry.test.tsx`'s. */
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { userEvent } from "@vitest/browser/context";
+import { userEvent } from "vitest/browser";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { Next } from "../Next";

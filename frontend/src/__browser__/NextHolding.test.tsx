@@ -4,7 +4,7 @@
  *  be read. The phone's half is `NextHolding.iphone.test.tsx`; the behaviour is the jsdom suite's.
  */
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
-import { page, userEvent } from "@vitest/browser/context";
+import { page, userEvent } from "vitest/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Next } from "../Next";

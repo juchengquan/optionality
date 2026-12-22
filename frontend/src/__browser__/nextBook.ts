@@ -58,7 +58,7 @@ const references = [
     field: "mid_price", name: "S&P 500", error: null, last_known: false },
 ];
 
-declare module "@vitest/browser/context" {
+declare module "vitest/browser" {
   interface BrowserCommands {
     colorScheme: (scheme: "light" | "dark") => Promise<void>;
     reducedMotion: (value: "reduce" | "no-preference") => Promise<void>;

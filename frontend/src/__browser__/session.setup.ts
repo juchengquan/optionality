@@ -13,10 +13,10 @@ import { afterEach, beforeEach, vi } from "vitest";
 /** Thursday 12 November 2026, 12:00 New York */
 const IN_SESSION = new Date("2026-11-12T17:00:00Z");
 
-// Fake `Date` installed here, so a test file pins ANOTHER instant with `vi.setSystemTime`: a second
-// `vi.useFakeTimers({ now })` on top of this one is a no-op (measured: a file pinning 2026-11-10
-// read this instant instead), and `setSystemTime` before any fake timers makes a later
-// `useFakeTimers` throw.
+// Fake `Date` installed here, so a test file pins ANOTHER instant with `vi.setSystemTime`. A second
+// `vi.useFakeTimers({ now })` on top of this one replaces it since vitest 4 (`openPage`'s does, and
+// its page is read on its Monday); under vitest 3 it was a silent no-op, and a test's first page was
+// read at this instant instead.
 beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"], now: IN_SESSION }); });
 
 // Every test starts with no viewer preferences: no cookie and nothing in storage. A browser tab runs

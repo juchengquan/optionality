@@ -5,8 +5,8 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin, type Rollup } from "vite";
 
-import type { PageName } from "./src/pages";
-import { preloadScript, type PageFiles } from "./src/preload";
+import type { PageName } from "./src/pages.ts";
+import { preloadScript, type PageFiles } from "./src/preload.ts";
 
 /** Each page's module, as `src/Page.tsx` imports it lazily. A module here that is no chunk of its
  *  own fails the build, so the two cannot drift apart unnoticed. */
@@ -57,7 +57,8 @@ function preloadEachPage(): Plugin {
 // its own prefix at runtime, and a visitor who omits the trailing slash would resolve
 // "./assets/main.js" against the tailnet root. UI_BASE in the Makefile is the one knob;
 // api.ts locates the API from this same value.
-/** Which chunk a module goes in, where Rollup is not left to decide (#483).
+/** Which chunk a module goes in, where the bundler is not left to decide (#483). Vite 8 bundles with
+ *  Rolldown, which answers to Rollup's names, `manualChunks` among them.
  *
  *  `libraries`: everything from `node_modules`, in a file of its own named by its content alone, so
  *  a deploy that changes only the page's own code leaves that name — and the phone's cached copy —
@@ -65,11 +66,14 @@ function preloadEachPage(): Plugin {
  *  name also moves when the pages change how they import library code: a library export used or
  *  dropped (a new lucide-react icon), or two imports reordered so the libraries are reached in
  *  another order (Next.tsx's sheet and toast imports swapped). An edit that changes neither moves
- *  nothing (measured, review of #485). Rollup's helpers (`\0`, the dynamic-import preload among them) go with them: a
- *  library that imported one from a chunk of page code would take that chunk's hash into its own.
+ *  nothing (measured, review of #485). The bundler's helpers (`\0`, the dynamic-import preload among
+ *  them) go with them: a library that imported one from a chunk of page code would take that chunk's
+ *  hash into its own. Rolldown keeps its own runtime apart, in `rolldown-runtime`, holding only the
+ *  helpers in use: page code that first needs another one (`import * as` used as a value, say)
+ *  renames that file, and the libraries and every chunk importing it (measured, review of #543).
  *
  *  `shell`: the page's own code the entry needs before either page — `PageBoundary`, `pages.ts` and
- *  what they import — but not `main.tsx` or `Page.tsx`. Left to Rollup, it went in the entry, and
+ *  what they import — but not `main.tsx` or `Page.tsx`. Left to the bundler, it went in the entry, and
  *  both pages' chunks imported the entry for it; but the entry names each page's chunk, so its name
  *  moved with either page's, and with it every chunk importing it: a change to the account page
  *  alone renamed the book's chunks too, and the phone downloaded the unchanged book again. */
