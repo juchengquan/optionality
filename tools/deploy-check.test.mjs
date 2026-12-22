@@ -288,7 +288,10 @@ describe("each broken fixture fails exactly the checks that guard what was broke
     const w = results["a page that sends a non-GET, in Chromium"];
     for (const name of RUNS) {
       const { seen } = w.verdicts.find((v) => v.name === name);
-      expect(seen, name).toContain("non-GET aborted: 2: POST /opt/api/monitors | POST /opt/api/positions");
+      // both, in whichever order Chromium sent them: a fetch and a beacon race
+      const aborted = /non-GET aborted: 2: ([^|;]+) \| ([^|;]+)/.exec(seen);
+      expect(aborted?.slice(1).sort(), `${name}: ${seen}`)
+        .toEqual(["POST /opt/api/monitors", "POST /opt/api/positions"]);
     }
   });
 });
