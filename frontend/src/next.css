@@ -131,9 +131,9 @@ svg .nx-leg[data-side="short"] { font-weight: 600; }
 /* inside a chip the glyph is drawn in the chip's ink, not in the fill it sits on */
 .nx-chip .nx-glyph { color: inherit; margin-right: 0; }
 
-/* Figures KEPT after a refresh failed — an open holding's last valuation, the account's last read —
-   under the words that say so: every one in the muted ink, its colours and its chip's fill gone, so
-   none reads as current and each can still be read. Never by fading: at 0.55 they were 2.2:1, and the
+/* Figures KEPT after a refresh failed — an open holding's P&L and figures, the account's last read —
+   under the words that say so: in the muted ink, their colours and their chips' fill gone, so none
+   reads as current and each can still be read. The holding's strike strip, legs and payoff keep theirs. Never by fading: at 0.55 they were 2.2:1, and the
    green of a gain is under 4.5:1 at any fade worth seeing (ADR 0023). */
 .nx-acct-view[data-stale],
 .nxd-inspector[data-stale] :is(.nxd-hero, .nxd-kv),
