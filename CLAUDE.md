@@ -44,7 +44,7 @@ through `typescript/package.json`'s `exports`. The library imports nothing from 
 
 - **`make check` before every commit** — everything, in one target, and it passes in any timezone, and on
   a capped machine: every vitest run uses at most two workers (the browser suite one tab per instance, two
-  in all), `VITEST_MAX_WORKERS` overriding, because uncapped suites side by side took the load to 43
+  in all), `VITEST_MAX_WORKERS` overriding (`tools/worker-cap.test.mjs`), because uncapped suites side by side took the load to 43
   on 2026-12-17 — which made it about 10 minutes where it was 5½. And it passes in any timezone:
   every suite that reads a clock is pinned to `TZ=UTC` (the library's, the backend's and the
   frontend's vitest configs, the Python suite, and the case generator), because the frontend's was
@@ -133,8 +133,9 @@ through `typescript/package.json`'s `exports`. The library imports nothing from 
   about version schemes, and `opend/sdk.test.ts` runs the real SDK's protobuf encode and decode to
   say so. esbuild is installed only as Vite's optional peer, its script on bun's built-in trusted
   list: since Vite 8 the build is Rolldown's, and `make build-ui` with EVERY script skipped and
-  esbuild deleted was byte-identical (2026-12-22). A `trustedDependencies` list REPLACES bun's built-in list rather than adding
-  to it (measured: naming `protobufjs` blocked esbuild's) — read what a script does before adding one.
+  esbuild deleted was byte-identical (2026-12-22). A `trustedDependencies` list REPLACES bun's
+  built-in list rather than adding to it (measured: naming `protobufjs` blocked esbuild's) — read
+  what a script does before adding one.
 - `make deploy` — **the only correct way to land a merge**, and it CHECKS BEFORE IT MOVES THE TREE,
   because Caddy serves `frontend/dist` from this checkout: the moment the tree moves, the dashboard
   is the new one. In order: (1) `git fetch`, refusing what is not a fast-forward; (2)
@@ -308,11 +309,13 @@ through `typescript/package.json`'s `exports`. The library imports nothing from 
   trips: `libraries-<hash>.js` holds everything from `node_modules` (and the bundler's `\0` helpers), so
   its name moves when a dependency changes, or when the pages change how they import library code
   (an export used or dropped — a new lucide-react icon — or imports reordered so the libraries are
-  reached in another order); an edit that changes neither moves nothing. Each page is a chunk of its own (`Next-`, `Account-`),
+  reached in another order), or when page code first needs another of Rolldown's runtime helpers (an
+  `import * as` used as a value); an edit that does none of these moves nothing. Each page is a chunk of its own (`Next-`, `Account-`),
   loaded by `src/Page.tsx` only when the path names it; `shell-<hash>.js` is what the entry needs
   before either page, kept out of `main-` because the entry names both pages' chunks and a page
-  importing it would be renamed with the other; shared page code and the CSS are the bundler's (Rolldown, since
-  Vite 8) to name, and its runtime is a half-kilobyte file of its own, `rolldown-runtime-`.
+  importing it would be renamed with the other; shared page code and the CSS are the bundler's
+  to name (Rolldown, since Vite 8), and its runtime is a half-kilobyte file of its own,
+  `rolldown-runtime-`.
   A chunk a page asks for only arrives after the libraries under it, so the build writes
   `src/preload.ts`' script into `index.html` (`vite.config.ts`' `preloadEachPage`): it asks for the
   page's own files beside the libraries, by `pageAt` itself written in as text — without it the

@@ -66,10 +66,11 @@ function preloadEachPage(): Plugin {
  *  name also moves when the pages change how they import library code: a library export used or
  *  dropped (a new lucide-react icon), or two imports reordered so the libraries are reached in
  *  another order (Next.tsx's sheet and toast imports swapped). An edit that changes neither moves
- *  nothing (measured, review of #485). The bundler's helpers (`\0`, the dynamic-import preload among them) go with
- *  them: a library that imported one from a chunk of page code would take that chunk's hash into its
- *  own. Rolldown keeps its own runtime out of that, in `rolldown-runtime`, half a kilobyte that every
- *  chunk may import and that imports nothing, so no page's change moves its name.
+ *  nothing (measured, review of #485). The bundler's helpers (`\0`, the dynamic-import preload among
+ *  them) go with them: a library that imported one from a chunk of page code would take that chunk's
+ *  hash into its own. Rolldown keeps its own runtime apart, in `rolldown-runtime`, holding only the
+ *  helpers in use: page code that first needs another one (`import * as` used as a value, say)
+ *  renames that file, and the libraries and every chunk importing it (measured, review of #543).
  *
  *  `shell`: the page's own code the entry needs before either page — `PageBoundary`, `pages.ts` and
  *  what they import — but not `main.tsx` or `Page.tsx`. Left to the bundler, it went in the entry, and

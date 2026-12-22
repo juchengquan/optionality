@@ -30,6 +30,8 @@ python/dist/
 # playwright writes test traces and screenshots beside the tests it runs
 frontend/src/__browser__/__screenshots__/
 frontend/test-results/
+# and vitest 4 a failed browser test's screenshot, here
+.vitest-attachments/
 
 # the OpenD install, if unpacked here. Anchored: a bare `opend/` matches at ANY depth, and from
 # 2026-10-02 to 2026-10-16 it silently left backend/src/opend/ — the API's websocket client — out of
