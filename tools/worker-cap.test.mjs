@@ -17,11 +17,11 @@ const workers = (pkg, config, asked) => {
     process.exit(0);`;
   const { VITEST_MAX_WORKERS: _, ...env } = process.env;
   const r = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
-    cwd: join(ROOT, pkg), encoding: "utf8",
+    cwd: join(ROOT, pkg), encoding: "utf8", timeout: 30_000, // a hung child fails, never hangs the check
     env: asked === undefined ? env : { ...env, VITEST_MAX_WORKERS: asked },
   });
   const said = /^CAP (.*)$/m.exec(r.stdout);
-  if (!said) throw new Error(`no answer from ${pkg}/${config}: ${r.stderr}`);
+  if (!said) throw new Error(`no answer from ${pkg}/${config}: ${r.error ?? r.stderr}`);
   return JSON.parse(said[1]);
 };
 

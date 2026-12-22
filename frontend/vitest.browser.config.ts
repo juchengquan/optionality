@@ -54,8 +54,9 @@ export default defineConfig({
   test: {
     // At most two test tabs in all (VITEST_MAX_WORKERS overrides, a whole number of at least 1): the
     // two instances below each get a pool of their own, run at the same time, so each takes half —
-    // one tab each by default. vitest's default is one per core but one, 11 here, per instance; on 2026-12-17 suites side by side beside another project's check took this
-    // machine's load to 43, and the owner capped every run.
+    // one tab each by default. vitest's default is one per core but one, 11 here, per instance; on
+    // 2026-12-17 suites side by side beside another project's check took this machine's load to 43,
+    // and the owner capped every run.
     maxWorkers: Math.max(1, Math.floor(workers / 2)),
     // EMPTY, deliberately: each instance below names its own files. An instance's list is merged
     // INTO this one, not put in its place — with the suite's pattern here every desktop test ran
