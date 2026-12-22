@@ -223,9 +223,11 @@ describe("its colours are the tokens', light and dark", () => {
       // behind pace is shaded in the loss colour and ahead in the gain colour
       expect(fill(".nx-bd-behind")).toBe(resolved("--loss"));
       expect(fill(".nx-bd-ahead")).toBe(resolved("--gain"));
-      expect(fill("[data-level='stop'] text")).toBe(resolved("--alarm"));
+      // a level's words take the shade made to be read on the page; its line keeps the chip's fill
+      expect(fill("[data-level='stop'] text")).toBe(resolved("--alarm-text"));
       expect(stroke("[data-level='stop'] line")).toBe(resolved("--alarm"));
-      expect(fill("[data-level='target'] text")).toBe(resolved("--entry"));
+      expect(fill("[data-level='target'] text")).toBe(resolved("--entry-text"));
+      expect(stroke("[data-level='target'] line")).toBe(resolved("--entry"));
       expect(stroke("[data-costs]")).toBe(resolved("--foreground"));
       expect(fill("[data-mark='off-close']")).toBe(resolved("--background"));
       // the gridlines are the border's, and quieter than the zero line
