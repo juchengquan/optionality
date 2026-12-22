@@ -1511,9 +1511,9 @@ page's walk, every question and form, each group of Settings, a refused write, t
 both schemes, and hold every word drawn there to the 4.5:1 small text needs, any fading counted;
 `GroundMeasure.test.tsx` holds the measure. A disabled control is let off.
 
-**Figures KEPT after a refresh failed** — an open holding's last valuation and the account page's last
-read, beside the words that say so — are to be readable too (the owner, the same day). The build's
-choice of how: the muted ink, with no colour of a gain, a loss or a leg's type, and a chip on the soft ground. They were faded to 0.55,
-2.2:1 at the faintest, and no fade worth seeing leaves a gain's green at 4.5:1. The desk's large P&L
-at the top of the inspector, which nothing dimmed, is greyed with the rest; the chips of its rules,
-which are read by a call of their own, no longer are.
+**Figures KEPT after a refresh failed** — an open holding's last valuation and the account page's
+last read, beside the words that say so — are to be readable too (the owner, the same day). The
+build's choice of how: the muted ink, with no colour of a gain, a loss or a leg's type, and a chip
+on the soft ground. They were faded to 0.55, 2.2:1 at the faintest, and no fade worth seeing leaves
+a gain's green at 4.5:1. The desk's large P&L at the top of the inspector, which nothing dimmed, is
+greyed with the rest; the chips of its rules, which are read by a call of their own, no longer are.
