@@ -5,7 +5,7 @@ import { commands, page } from "@vitest/browser/context";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { computedGround } from "./outcomes";
-import { clearPage, deleteColours, unreadableWords } from "./readable";
+import { clearPage, deleteColours, unreadableWords } from "../testing/readable";
 
 afterEach(async () => {
   clearPage();

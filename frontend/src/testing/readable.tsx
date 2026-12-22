@@ -1,5 +1,5 @@
-/** Every place the pages draw words, opened and measured for being readable (`weakText.ts`): what the
- *  walk of the whole page opens (`testing/pageWalk.tsx`), and the states it does not — the
+/** Every place the pages draw words, opened and measured for being readable (`__browser__/weakText.ts`): what the
+ *  walk of the whole page opens (`pageWalk.tsx`), and the states it does not — the
  *  switched-off rules' own buttons and questions, a holding's three forms, a row in every state it is
  *  tinted for, a holding that cannot be read, a Reference's removal, a toast, and the account page.
  *
@@ -11,13 +11,13 @@ import { commands } from "@vitest/browser/context";
 import { expect, vi } from "vitest";
 
 import { Next } from "../Next";
-import { COMBOS } from "../testing/account";
-import { openCombos, showAccount, STATES } from "../testing/accountPage";
-import { holdingService } from "../testing/holdingService";
-import { HOLDINGS } from "../testing/ownerBook";
-import { openPage, settle, walkDesk, walkPhone } from "../testing/pageWalk";
-import { TINTED_STATES, tintedBookService } from "../testing/tintedBook";
-import { weakText } from "./weakText";
+import { COMBOS } from "./account";
+import { openCombos, showAccount, STATES } from "./accountPage";
+import { holdingService } from "./holdingService";
+import { HOLDINGS } from "./ownerBook";
+import { openPage, settle, walkDesk, walkPhone } from "./pageWalk";
+import { TINTED_STATES, tintedBookService } from "./tintedBook";
+import { weakText } from "../__browser__/weakText";
 
 export type Arrangement = "desk" | "phone";
 type Read = (where: string) => void;

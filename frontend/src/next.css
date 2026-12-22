@@ -76,9 +76,10 @@ body { margin: 0; }
     --fault: oklch(0.54 0.17 300);
     --entry: oklch(0.52 0.11 230);
     --warn-ink: oklch(0.2 0.02 75);
-    --alarm-text: oklch(0.62 0.16 340);
-    --fault-text: oklch(0.62 0.17 300);
-    --entry-text: oklch(0.62 0.11 230);
+    /* 0.618: at 0.62 they are within 0.08 of the red in lightness, at 0.615 under 4.5:1 */
+    --alarm-text: oklch(0.618 0.14 335);
+    --fault-text: oklch(0.618 0.16 300);
+    --entry-text: oklch(0.618 0.11 230);
     --call: oklch(0.74 0.11 195);
     --put: oklch(0.76 0.14 55);
   }
@@ -133,7 +134,7 @@ svg .nx-leg[data-side="short"] { font-weight: 600; }
 /* every needs-you item carries its kind's glyph, in its kind's colour */
 .nx-glyph {
   display: inline-block; width: 1em; height: 1em; margin-right: 0.3em;
-  vertical-align: -0.15em; color: var(--chip);
+  vertical-align: -0.15em; color: var(--chip-text, var(--chip));
 }
 
 /* ---- regions ---- */
