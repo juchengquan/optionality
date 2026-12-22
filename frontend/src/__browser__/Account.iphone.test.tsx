@@ -91,6 +91,26 @@ describe("the account page on an iPhone", () => {
     expect(new Set(figs.map((f) => Math.round(f.top))).size).toBe(4);
   });
 
+  it("draws the totals and every holding each on a card, a combined one's legs outlined inside it", async () => {
+    await showAccount(STATES.combos);
+    await openCombos();
+    const probe = document.querySelector(".nx-acct")!.appendChild(document.createElement("i"));
+    probe.style.background = "var(--card)";
+    const ground = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    const cards = [...document.querySelectorAll<HTMLElement>(".nx-acct-totals, .nx-acct-card")];
+    expect(cards.length).toBeGreaterThan(5);
+    for (const c of cards) {
+      const s = getComputedStyle(c);
+      expect([s.backgroundColor, s.borderTopWidth, parseFloat(s.borderTopLeftRadius) >= 12]).toEqual([ground, "1px", true]);
+    }
+    const legs = [...document.querySelectorAll<HTMLElement>("[data-leg]")];
+    expect(legs.length).toBeGreaterThan(3);
+    for (const l of legs) {
+      expect([getComputedStyle(l).backgroundColor, getComputedStyle(l).borderTopWidth]).toEqual(["rgba(0, 0, 0, 0)", "1px"]);
+    }
+  });
+
   it("draws Options, then Stocks folded, then Other, one under the next", async () => {
     await showAccount(STATES.loaded, { asItStarts: true });
     const boxes = ["Options", "Stocks", "Other"].map((name) => screen.getByRole("region", { name }).getBoundingClientRect());

@@ -82,7 +82,7 @@ export function Account({ base }: { base: string }) {
       <main className="nx-main">
         <div className="nx-acct-cadence nx-meta">
           <label htmlFor="nx-acct-refresh">refresh every</label>
-          <NativeSelect id="nx-acct-refresh" size="sm" value={refresh === null ? "off" : String(refresh)}
+          <NativeSelect id="nx-acct-refresh" value={refresh === null ? "off" : String(refresh)}
                         onChange={(e) => choose(e.target.value)}>
             {ACCOUNT_REFRESHES.map((s) => <NativeSelectOption key={s} value={String(s)}>{CADENCE_WORDS[s]}</NativeSelectOption>)}
             <NativeSelectOption value="off">off</NativeSelectOption>
@@ -95,7 +95,7 @@ export function Account({ base }: { base: string }) {
           </div>
         ) : null}
         {read.account === null ? (
-          read.error === null ? <p className="nx-meta">reading the account…</p> : null
+          read.error === null ? <p className="nx-meta nx-acct-empty">reading the account…</p> : null
         ) : (
           <>
             {/* a refresh that failed after a good read: its figures kept, greyed, saying when (the

@@ -138,6 +138,12 @@ Already Flock's structure since #529/#530 (desk tablist, phone drill-in). Gaps:
 
 - Sections and rows as Flock's cards/rows; totals with Flock's micro-labels; cadence select as a
   Flock field; keep `data-section`, `data-underlying`, `data-holding` and the rest of the hooks.
+- As built: the totals are one card, the line about the account at its foot under a hairline. On the
+  desk each underlying is a card with its heading and its table, and Stocks and Other a card under
+  theirs; on the phone a holding is a card, a combined one's legs outlined inside it. The headings
+  are the book's (a part's, an expiry's) rather than Flock's muted ones. The one row that opens takes
+  the book's hover — a bar in the light scheme, not Flock's `bg-muted/60`, which puts a gain's green
+  under 4.5:1 (decision 8).
 
 ## Must keep
 
