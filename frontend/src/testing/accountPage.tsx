@@ -59,7 +59,7 @@ export const STATES = {
 /** The page drawn on `answer`, with Stocks opened, so its rows are drawn and measured: Stocks starts
  *  folded (the owner, 2026-11-25). `asItStarts`: Stocks left folded. `privacy`: with the book's
  *  privacy setting on. `thenFails`: a refresh after that read, refused so — the last figures kept,
- *  dimmed, under the error. */
+ *  greyed, under the error. */
 export async function showAccount(answer: (typeof STATES)[keyof typeof STATES], { privacy = false, thenFails, asItStarts = false }: {
   privacy?: boolean; thenFails?: { status: number; detail: string }; asItStarts?: boolean;
 } = {}): Promise<void> {

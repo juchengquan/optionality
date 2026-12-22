@@ -67,7 +67,7 @@ export function AccountView({ account, phone, privacy, stale = false }: {
   /** the book's setting (`ui_privacy`): every amount of money and every count hidden as the book
    *  hides them; prices per share and percentages kept */
   privacy: boolean;
-  /** the last good answer, kept under a refresh that has since failed: drawn dimmed */
+  /** the last good answer, kept under a refresh that has since failed: drawn in the muted ink */
   stale?: boolean;
 }) {
   const base = account.base_currency;

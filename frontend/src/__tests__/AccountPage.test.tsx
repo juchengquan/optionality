@@ -662,7 +662,7 @@ describe.each(arrangements)("on the %s, the account drawn", (arrangement) => {
     });
   }
 
-  it("keeps the last figures, dimmed, under the error and as of their read, when a refresh fails after a good read", async () => {
+  it("keeps the last figures, greyed, under the error and as of their read, when a refresh fails after a good read", async () => {
     const svc = await open(arrangement);
     const view = () => document.querySelector<HTMLElement>(".nx-acct-view")!;
     expect(view().hasAttribute("data-stale")).toBe(false);
@@ -670,7 +670,7 @@ describe.each(arrangements)("on the %s, the account drawn", (arrangement) => {
     svc.answer = REFUSALS.notAnswering;
     fireEvent.click(refreshButton());
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain(REFUSALS.notAnswering.detail));
-    // the figures of the last good read, still there and dimmed
+    // the figures of the last good read, still there and greyed
     expect(within(screen.getByRole("region", { name: "totals" })).getByText("net liquidation").nextElementSibling?.textContent)
       .toBe("$250,000");
     expect(view().hasAttribute("data-stale")).toBe(true);
@@ -680,7 +680,7 @@ describe.each(arrangements)("on the %s, the account drawn", (arrangement) => {
     const alert = screen.getByRole("alert");
     expect(alert.compareDocumentPosition(asOf) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(asOf.compareDocumentPosition(view()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // and the next good read draws them afresh, undimmed, with no error
+    // and the next good read draws them afresh, in their colours, with no error
     svc.answer = { ...ACCOUNT, read_at: "2026-11-23 21:06:00+08:00", live: { updated_at: "2026-11-23 21:05:59+08:00" } };
     fireEvent.click(refreshButton());
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());

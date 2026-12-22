@@ -655,7 +655,7 @@ through `typescript/package.json`'s `exports`. The library imports nothing from 
   buttons (`eyeFitsPhone`); without room its six controls already fill 320px, and the setting is in
   Settings only. A
   first read that fails says the service's words and no figure; a refresh that fails after a good
-  read keeps that read's figures, dimmed, under the error and "as of" its time. On the phone the
+  read keeps that read's figures, greyed, under the error and "as of" its time. On the phone the
   BOOK's header drops its title "optionality" (kept for a screen reader) so its six controls fit
   at 320px; the account page keeps its own.
   **The icon and the manifest**: `frontend/public/` holds `favicon.svg` (the tab's, lucide's

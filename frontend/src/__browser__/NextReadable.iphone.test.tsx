@@ -4,7 +4,7 @@ import { commands, page } from "@vitest/browser/context";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { computedGround } from "./outcomes";
-import { clearPage, deleteColours, unreadableWords } from "../testing/readable";
+import { clearPage, deleteColours, keptInks, unreadableWords } from "../testing/readable";
 
 afterEach(async () => {
   clearPage();
@@ -34,5 +34,15 @@ it("draws every delete in the one red, its last button solid", async () => {
     "an unreadable holding's delete…": [red, open], "an unreadable holding's delete it": [ink, red],
     // drawn at rest: open, its dialog covers it
     "a Reference's remove": [red, "rgba(0, 0, 0, 0)"], "a Reference's delete it": [ink, red],
+  });
+}, 60_000);
+
+/** Figures kept after a refresh failed (the owner, 2026-12-22): quiet in the muted ink and never by
+ *  fading, which took them to 2.2:1 — no colour of a gain, a loss or a chip left to read as current. */
+it("draws figures kept after a failed refresh in the one grey", async () => {
+  await commands.reducedMotion("reduce");
+  const [grey, soft] = ["var(--muted-foreground)", "var(--muted)"].map(computedGround);
+  expect(await keptInks("phone")).toEqual({
+    "a holding": { inks: [grey], chips: [soft] }, "the account": { inks: [grey], chips: [] },
   });
 }, 60_000);
