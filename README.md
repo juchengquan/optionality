@@ -91,7 +91,8 @@ Telegram allows one long-poll consumer per token. Only the launchd agent starts 
 - **Backups:** `make backup` takes one now; the `com.optionality.backup` agent takes one nightly
   (`make launchd-backup-install`, `BACKUP_DIR=<folder>` to put them elsewhere). To roll back to one:
   `make restore FROM=<file>`, which stops the API, keeps what it replaces, and starts it again.
-- **Developing:** see `CLAUDE.md` for the commands, the invariants and the schema-change procedure.
+- **Developing:** see `AGENTS.md` for the commands and the invariants, and the files its map names
+  (`.claude/rules/`) for the rest, the schema-change procedure among them.
 
 ## License
 

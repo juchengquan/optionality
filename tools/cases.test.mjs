@@ -33,7 +33,8 @@ beforeEach(() => { tree = mkdtempSync(join(tmpdir(), "golden-")); });
 afterEach(() => rmSync(tree, { recursive: true, force: true }));
 
 /** TZ=UTC, exactly as the Makefile runs it: a default zone is the running machine's, so an
- *  unpinned corpus would say `+08:00` here and `+01:00` in Berlin (CLAUDE.md). */
+ *  unpinned corpus would say `+08:00` here and `+01:00` in Berlin
+ *  (.claude/rules/recorded-cases.md). */
 const run = (...args) =>
   execFileSync("node", ["tools/cases.ts", "--root", tree, ...args], {
     cwd: ROOT, encoding: "utf8", env: { ...process.env, TZ: "UTC" },

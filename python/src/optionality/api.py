@@ -102,8 +102,8 @@ def _rows[T: BaseModel](model: type[T], body: Any, path: str) -> list[T]:
 class Reference(BaseModel):
     """One Reference with its live figure, as `GET /references` sends it.
 
-    Here and not in `reference.py` on purpose. That module is golden-cased and its public surface is
-    counted (CLAUDE.md: "52 of the package's 58 public functions"); this is an API row with no
+    Here and not in `reference.py` on purpose. That module is golden-cased and its public surface held
+    to the cases (`UNCASED` in `tests/test_cases.py` names every exception); this is an API row with no
     TypeScript domain counterpart, so putting it there would add an uncased public name to a cased
     module. `reference.ReferenceReading` is the DECISION — which field is true and what the day's
     move is — and this is the service's answer carrying it.

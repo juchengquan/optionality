@@ -21,11 +21,14 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 
 const ROOT = resolve(new URL("..", import.meta.url).pathname);
-// where an instruction reads as something to do NOW: the source, the tools, and the two files that
-// are read before working here. `typescript/src` since ADR 0021 moved the domain, the vendor
-// clients and the case builder out of `backend/src`, comments naming `make cases` and all.
-const SCAN_DIRS = ["typescript/src", "backend/src", "backend/tools", "frontend/src", "tools"];
-const SCAN_FILES = ["CLAUDE.md", "README.md", ".env.example"];
+// where an instruction reads as something to do NOW: the source, the tools, and the files that are
+// read before working here — the rule files named outright, since no walk goes into `.claude`.
+// `typescript/src` since ADR 0021 moved the domain, the vendor clients and the case builder out of
+// `backend/src`, comments naming `make cases` and all.
+export const SCAN_DIRS = [
+  "typescript/src", "backend/src", "backend/tools", "frontend/src", "tools", ".claude/rules",
+];
+export const SCAN_FILES = ["AGENTS.md", "README.md", ".env.example"];
 /** Directories no guard walks into.
  *
  *  Exported so `guards.test.mjs` can hold every guard's list to one floor: this constant is

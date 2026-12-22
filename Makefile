@@ -86,9 +86,9 @@ check-module-map:
 check-served-root:
 	node tools/check-served-root.mjs
 
-# Every `make <target>` named in the code or in CLAUDE.md is one this file has. Two differentials
-# were deleted with the Python they compared against and nine comments went on naming them as the
-# live check. See tools/check-make-targets.mjs.
+# Every `make <target>` named in the code, AGENTS.md or its rule files is one this file has. Two
+# differentials were deleted with the Python they compared against and nine comments went on naming
+# them as the live check. See tools/check-make-targets.mjs.
 check-make-targets:
 	node tools/check-make-targets.mjs
 
@@ -98,7 +98,7 @@ check-make-targets:
 check-workspace-links:
 	$(JS_INSTALL) && node tools/check-workspace-links.mjs
 
-# the Python only: the TypeScript has no formatter, by decision (CLAUDE.md says why)
+# the Python only: the TypeScript has no formatter, by decision (.claude/rules/checks.md says why)
 format:
 	uv run --directory python ruff format .
 	uv run --directory python-backend ruff format .
