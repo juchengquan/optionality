@@ -10,6 +10,7 @@ import {
   type SweepChoice,
 } from "./shared/api";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Drawer, DrawerBody, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Toaster, toast } from "@/components/ui/toast";
 import { marketDay } from "./shared/format";
@@ -617,16 +618,16 @@ function PhoneSheet({ open, onClose, up, entryStyle, title, titleMore, descripti
   titleMore?: string;
 } & Described) {
   return (
-    <Sheet open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
-      <SheetContent side="bottom" className="nx-tokens nxp-sheet" data-up={up} data-entry={entryStyle}
-                    aria-describedby={describedBy}>
-        <SheetHeader>
-          <SheetTitle>{titleMore ? `${title} ` : title}{titleMore ? <span className="sr-only">{titleMore}</span> : null}</SheetTitle>
-          {description !== undefined ? <SheetDescription>{description}</SheetDescription> : null}
-        </SheetHeader>
-        <div className="nxp-sheet-body">{children}</div>
-      </SheetContent>
-    </Sheet>
+    <Drawer open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DrawerContent className="nx-tokens nxp-sheet" data-up={up} data-entry={entryStyle}
+                     aria-describedby={describedBy}>
+        <DrawerHeader>
+          <DrawerTitle>{titleMore ? `${title} ` : title}{titleMore ? <span className="sr-only">{titleMore}</span> : null}</DrawerTitle>
+          {description !== undefined ? <DrawerDescription>{description}</DrawerDescription> : null}
+        </DrawerHeader>
+        <DrawerBody className="nxp-sheet-body">{children}</DrawerBody>
+      </DrawerContent>
+    </Drawer>
   );
 }
 

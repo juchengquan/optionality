@@ -1447,3 +1447,39 @@ changes the viewport. In order:
 
 Both pages, the book and the account, follow it. The rule is `arrangementFor` and `isPhoneTouch` in
 `frontend/src/arrangement.ts`.
+
+## Amended 2026-12-22 (later): the inspector resizes, and the phone's sheets swipe away
+
+Two of Flock's ways, agreed by the owner.
+
+**The desk's inspector is as wide as the owner makes it.** The gap between the table and the
+inspector is a handle, a focusable `separator`: dragged, or moved by the arrows 16px at a time (left
+widens, since the inspector is on the right), Home the narrowest and End the widest; a double-click
+goes back to the page's own width, `clamp(17rem, 28vw, 28rem)`, which is also what is drawn until one
+is chosen. In order:
+
+- it is held between 17rem and the smaller of 60% of the book's width and 45rem, in the reader's own
+  rem; where the room is too small for both, 17rem wins;
+- there is ONE width, whatever the inspector shows, kept per device in the cookie
+  `ui_inspector_width`, written as a drag ends and at each key;
+- it is held to the room when it is DRAWN, so a smaller window narrows the inspector and what was
+  chosen comes back with the room; a cookie that is no width is no choice;
+- the table re-measures and drops or regains columns as the inspector moves (`useDeskFit`), so
+  nothing is pushed sideways.
+
+What sticks is the inspector and the handle, each by itself, and not a box round the two: with the box
+stuck, bringing a control inside the inspector into view scrolled the page under it as well.
+
+**Every bottom sheet of the phone is swiped away downwards**: Add, Settings, a holding's or a rule's
+detail and a closed trade's, one component (`components/ui/drawer.tsx`, on Base UI's drawer). By its
+handle whatever is scrolled, or by its content where that is at its top; scrolled down, the content
+scrolls. It is open or shut, with no stop between: let go past half its height, or quickly, it
+closes, and otherwise it goes back. A swipe closes as the button, the backdrop and Back do, giving up
+the Back entry and handing the focus back. A finger that sets off sideways never moves the sheet, so a
+chart is still read by drawing along it; and one that goes up or down a chart scrolls the sheet or
+closes it as anywhere else in it, which Base UI alone does not do (it finds nothing that scrolls under
+an SVG). Under reduced motion the sheet follows the finger and slides
+nowhere by itself. The desk's side sheets are not dragged.
+
+Held by `NextInspectorWidth.test.tsx`, `InspectorWidth.test.ts`, `Prefs.test.ts` and
+`NextSheetSwipe.iphone.test.tsx`.

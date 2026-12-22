@@ -5,7 +5,7 @@
 import { useRef, type RefObject } from "react";
 
 import type { Entry, Holding, Monitor } from "../shared/api";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Drawer, DrawerBody, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { readUp, type EntryStyle } from "../shared/prefs";
 import { useDismissOnBack } from "../shared/useDismissOnBack";
 import type { HoldingWrites } from "../HoldingActions";
@@ -59,12 +59,12 @@ export function DetailSheet({ subject, onClose, quotes, monitors, privacy, entry
   const handBack = () => (last.current && cardOf(refOf(last.current)) ? true : bookHeading());
 
   return (
-    <Sheet open={open} onOpenChange={(o) => { if (!o) onClose(); }}
-           onOpenChangeComplete={(o) => { if (!o && last.current) bringBack(refOf(last.current)); }}>
+    <Drawer open={open} onOpenChange={(o) => { if (!o) onClose(); }}
+            onOpenChangeComplete={(o) => { if (!o && last.current) bringBack(refOf(last.current)); }}>
       {/* drawn in a portal OUTSIDE .nx, so it carries the page's colour tokens itself (next.css:
           .nx-tokens) and the two settings they read */}
-      <SheetContent side="bottom" className="nx-tokens nxp-sheet" data-up={readUp()} data-entry={entryStyle}
-                    data-stale={stale ? "" : undefined} initialFocus={title} finalFocus={handBack}>
+      <DrawerContent className="nx-tokens nxp-sheet" data-up={readUp()} data-entry={entryStyle}
+                     data-stale={stale ? "" : undefined} initialFocus={title} finalFocus={handBack}>
         {shown ? (
           <DetailBoundary key={shown.kind === "holding" ? shown.holding.id : shown.entry.id} what={shown.kind}>
             {shown.kind === "holding" ? (
@@ -74,8 +74,8 @@ export function DetailSheet({ subject, onClose, quotes, monitors, privacy, entry
                             session={session} />}
           </DetailBoundary>
         ) : null}
-      </SheetContent>
-    </Sheet>
+      </DrawerContent>
+    </Drawer>
   );
 }
 
@@ -89,18 +89,18 @@ function HoldingDetail({ title, holding, rules, quotes, monitors, privacy, sessi
 }) {
   return (
     <>
-      <SheetHeader className="nxp-sheet-head">
-        <SheetTitle ref={title} tabIndex={-1}>{holding.name}</SheetTitle>
-        <SheetDescription>{holdingMeta(holding)}</SheetDescription>
+      <DrawerHeader className="nxp-sheet-head">
+        <DrawerTitle ref={title} tabIndex={-1}>{holding.name}</DrawerTitle>
+        <DrawerDescription>{holdingMeta(holding)}</DrawerDescription>
         {stale ? <p className="nxp-meta nxp-stale" role="status">{STALE_WORDS}</p> : null}
-      </SheetHeader>
-      <div className="nxp-sheet-body">
+      </DrawerHeader>
+      <DrawerBody className="nxp-sheet-body">
         {/* the one order the desk's inspector draws too (part J, `sections.ts`) */}
         <HoldingSections surface="phone" holding={holding} rules={rules} quotes={quotes} monitors={monitors}
                          privacy={privacy} session={session} writes={writes}
                          strip={<HoldingStrip holding={holding} />}
                          ruleLine={(r, own) => <EditableLine key={r.id} entry={r} own={own} within={holding.name} />} />
-      </div>
+      </DrawerBody>
     </>
   );
 }
@@ -111,14 +111,14 @@ function RuleDetail({ title, entry, overlap = null, session }: {
 }) {
   return (
     <>
-      <SheetHeader className="nxp-sheet-head">
-        <SheetTitle ref={title} tabIndex={-1}>{entryName(entry)}</SheetTitle>
-        <SheetDescription>{ruleMeta(entry)}</SheetDescription>
-      </SheetHeader>
-      <div className="nxp-sheet-body">
+      <DrawerHeader className="nxp-sheet-head">
+        <DrawerTitle ref={title} tabIndex={-1}>{entryName(entry)}</DrawerTitle>
+        <DrawerDescription>{ruleMeta(entry)}</DrawerDescription>
+      </DrawerHeader>
+      <DrawerBody className="nxp-sheet-body">
         <RuleSections surface="phone" entry={entry} overlap={overlap} session={session}
                       ruleLine={(r, own) => <EditableLine key={r.id} entry={r} own={own} within={entryName(entry)} />} />
-      </div>
+      </DrawerBody>
     </>
   );
 }

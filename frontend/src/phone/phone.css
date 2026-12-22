@@ -129,10 +129,11 @@
 /* its close button stays with it, over it. It is the sheet's LAST child, placed absolutely, so it
    scrolled away with the body and the opaque title covered it: here it is drawn first (`order`) and
    sticks too, its margins giving back its height (2rem, a phone's drawn button: next.css), the
-   0.75rem over it and the sheet's 1rem gap, so nothing under it moves */
+   0.75rem over it and the sheet's 1rem gap, so nothing under it moves. Over the grab handle's strip
+   too, which would take the top of its 44pt target */
 .nxp-sheet:has(> .nxp-sheet-head) { scroll-padding-top: 5rem; }
 .nxp-sheet:has(> .nxp-sheet-head) > [data-slot="sheet-close"] {
-  position: sticky; top: 0.75rem; z-index: 3; order: -1; align-self: flex-end;
+  position: sticky; top: 0.75rem; z-index: 4; order: -1; align-self: flex-end;
   margin: 0.75rem 0.75rem -3.75rem 0;
 }
 

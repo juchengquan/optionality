@@ -56,11 +56,6 @@ function SheetContent({
         )}
         {...props}
       >
-        {/* the drawer's grab handle, as Flock's bottom drawers have (the desktop's side sheet
-            has none: it is not dragged) */}
-        {side === "bottom" && (
-          <div aria-hidden="true" className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-muted-foreground/25" />
-        )}
         {children}
         {showCloseButton && (
           <SheetPrimitive.Close
