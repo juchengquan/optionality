@@ -126,7 +126,7 @@ describe("saving the view, from the keyboard", () => {
     await userEvent.keyboard("jj{Enter}");
     await waitFor(() => expect(inspector()).not.toBeNull());
     await run("save the view");
-    // drawing the picture takes longer than a second on a busy machine: the picture tests' own bound
+    // drawing the picture can take over a second under the whole check: the picture tests' own bound
     await waitFor(() => expect(share.shares()).toBe(1), { timeout: 8000 });
     // the still, read while the sheet is up: drawn without the palette or the table's selection
     const still = document.querySelector<HTMLElement>(".nx-still")!;
