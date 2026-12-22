@@ -12,6 +12,8 @@ import { Next } from "../Next";
 import { HOLDING_GROUPS, RULE_GROUPS } from "../sections";
 import { closedBookService } from "../testing/closedBook";
 import { serveGreeks } from "../testing/greekLabels";
+import { serveRuleEdits } from "../testing/ruleEdits";
+import { tintedBookService } from "../testing/tintedBook";
 import { overflowsSideways, settle } from "./nextBook";
 import { computedGround } from "./outcomes";
 import { sectionsIn } from "./sections";
@@ -26,6 +28,10 @@ afterEach(async () => {
 
 const cardsOf = (sheet: Element) => [...sheet.querySelectorAll<HTMLElement>(".nx-group")];
 
+/** What a card holds after its first of a kind: a rule after a rule, the pace after the schedule. */
+const partsIn = (g: Element) => [...g.querySelectorAll<HTMLElement>(
+  '.nxp-rule + .nxp-rule, [data-section="schedule"] + [data-section="pace"]')];
+
 /** What is wrong with how `sheet` draws its groups as cards, or nothing. */
 function cardWrongs(sheet: HTMLElement): string[] {
   const out: string[] = [];
@@ -36,7 +42,7 @@ function cardWrongs(sheet: HTMLElement): string[] {
     const key = g.dataset.group!;
     const s = getComputedStyle(g), r = g.getBoundingClientRect();
     if (r.left < edge.left + 8 || r.right > edge.right - 8) out.push(`${key}: ${r.left}–${r.right}, at the sheet's edge`);
-    if (before && r.top - before.bottom < 8) out.push(`${key}: ${r.top - before.bottom}px under the one before`);
+    if (before && Math.abs(r.top - before.bottom - 12) > 0.5) out.push(`${key}: ${r.top - before.bottom}px under the one before`);
     before = r;
     const lines = [s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth];
     // what may be done to it is a row of buttons between the cards, not a card
@@ -48,6 +54,14 @@ function cardWrongs(sheet: HTMLElement): string[] {
     const inside = [...g.querySelectorAll("*")].filter((el) => el.getClientRects().length > 0);
     const top = Math.min(...inside.map((el) => el.getBoundingClientRect().top));
     if (Math.abs(top - r.top - 1 - parseFloat(s.paddingTop)) > 1) out.push(`${key}: ${top - r.top}px over its first line`);
+    // and nothing that ends it adds a margin of its own under it
+    for (let el = g.lastElementChild; el && !el.closest("svg, .nxs"); el = el.lastElementChild) {
+      const under = getComputedStyle(el).marginBottom;
+      if (under !== "0px") out.push(`${key}: ${el.className} ends it with ${under}`);
+    }
+    for (const el of partsIn(g)) {
+      if (getComputedStyle(el).borderTopWidth !== "1px") out.push(`${key}: no line over its next part, ${el.className}`);
+    }
     for (const el of inside) {
       const e = el.getBoundingClientRect();
       // 1px boxes are a screen reader's words, not drawn
@@ -59,6 +73,20 @@ function cardWrongs(sheet: HTMLElement): string[] {
   return out;
 }
 
+/** Opens every card's sheet on the page in turn, and hands each to `look`. */
+async function eachSheet(look: (sheet: HTMLElement, label: string) => void) {
+  const opens = [...document.querySelectorAll<HTMLButtonElement>(".nxp-open")].map((b) => b.getAttribute("aria-label")!);
+  for (const label of opens) {
+    fireEvent.click(screen.getByRole("button", { name: label }));
+    await settle();
+    look(screen.getByRole("dialog"), label);
+    window.history.back();
+    await settle();
+    await settle();
+  }
+  return opens.length;
+}
+
 describe("a detail sheet's cards", () => {
   for (const [width, scheme] of [[390, "light"], [390, "dark"], [320, "light"]] as const) {
     it(`draws every card's sheet in its groups at ${width}px, ${scheme}`, async () => {
@@ -67,13 +95,8 @@ describe("a detail sheet's cards", () => {
       serveGreeks();
       render(<Next />);
       await settle();
-      const opens = [...document.querySelectorAll<HTMLButtonElement>(".nxp-open")].map((b) => b.getAttribute("aria-label")!);
-      expect(opens.length).toBeGreaterThan(5);
       let holdings = 0;
-      for (const label of opens) {
-        fireEvent.click(screen.getByRole("button", { name: label }));
-        await settle();
-        const sheet = screen.getByRole("dialog");
+      const opened = await eachSheet((sheet, label) => {
         const drawn = cardsOf(sheet).map((g) => [...g.querySelectorAll<HTMLElement>("[data-section]")].map((s) => s.dataset.section!));
         const all = sectionsIn(sheet).order;
         const list: readonly (readonly string[])[] = all.includes("actions") ? HOLDING_GROUPS : RULE_GROUPS;
@@ -83,13 +106,27 @@ describe("a detail sheet's cards", () => {
         expect(sheet.scrollWidth, label).toBeLessThanOrEqual(sheet.clientWidth);
         expect(overflowsSideways(), label).toBe(false);
         if (list === HOLDING_GROUPS) holdings++;
-        window.history.back();
-        await settle();
-        await settle();
-      }
+      });
+      expect(opened).toBeGreaterThan(5);
       expect(holdings).toBeGreaterThan(2);
     }, 90_000);
   }
+
+  // the book above has no exit schedule and no holding with two rules
+  it.each([
+    ["the pace from the schedule", "pace", () => { window.fetch = tintedBookService().fetch; }],
+    ["one rule from the next", "rule", () => { serveRuleEdits(); }],
+  ] as const)("parts %s by a hairline, inside their card", async (_, part, serve) => {
+    serve();
+    render(<Next />);
+    await settle();
+    let parted = 0;
+    await eachSheet((sheet, label) => {
+      expect(cardWrongs(sheet), label).toEqual([]);
+      parted += cardsOf(sheet).flatMap(partsIn).filter((el) => (part === "pace") === (el.dataset.section === "pace")).length;
+    });
+    expect(parted).toBeGreaterThan(0);
+  }, 90_000);
 
   it("draws a closed trade's sheet the same way", async () => {
     window.fetch = closedBookService().fetch;
@@ -117,6 +154,20 @@ it("lines the book's headings up on one left edge", async () => {
   // the closed trades' is a button, whose chevron stands where the others' words do
   const [spreads, contracts, off, closed] = headings;
   expect([left(contracts), left(off), left(closed!.querySelector("svg")!)]).toEqual([left(spreads), left(spreads), left(spreads)]);
+});
+
+it.each(["add", "settings"])("keeps the %s sheet, which has no cards, in line with its own title", async (name) => {
+  serveGreeks();
+  render(<Next />);
+  await settle();
+  fireEvent.click(screen.getByRole("button", { name }));
+  await settle();
+  const sheet = screen.getByRole("dialog");
+  const words = document.createRange();
+  words.selectNodeContents(within(sheet).getByRole("heading", { level: 2 }));
+  const body = sheet.querySelector(".nxp-sheet-body")!;
+  expect(body.querySelector(".nx-group")).toBeNull();
+  expect(left(body) + parseFloat(getComputedStyle(body).paddingLeft)).toBe(Math.round(words.getBoundingClientRect().left * 10) / 10);
 });
 
 it("keeps a close's two boxes level, the longer hint under one of them", async () => {
