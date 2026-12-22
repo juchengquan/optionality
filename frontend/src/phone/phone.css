@@ -117,6 +117,24 @@
 }
 /* the safe area is the body's to pad, once: the sheet adds none of its own */
 .nxp-sheet-body { padding: 0 1rem max(1rem, env(safe-area-inset-bottom)); min-width: 0; overflow-wrap: anywhere; }
+/* a long detail sheet scrolls inside the sheet, and its title stays at the top of that scroll:
+   opaque, over the body, so a name never scrolls away from what it names */
+.nxp-sheet-head {
+  position: sticky; top: 0; z-index: 2;
+  background: var(--popover);
+  border-bottom: 1px solid var(--border);
+  /* stuck, it is on the close button's row: a long name wraps before the button, not under it */
+  padding-right: calc(44px + 1rem);
+}
+/* its close button stays with it, over it. It is the sheet's LAST child, placed absolutely, so it
+   scrolled away with the body and the opaque title covered it: here it is drawn first (`order`) and
+   sticks too, its margins giving back its height (2rem, a phone's drawn button: next.css), the
+   0.75rem over it and the sheet's 1rem gap, so nothing under it moves */
+.nxp-sheet:has(> .nxp-sheet-head) { scroll-padding-top: 5rem; }
+.nxp-sheet:has(> .nxp-sheet-head) > [data-slot="sheet-close"] {
+  position: sticky; top: 0.75rem; z-index: 3; order: -1; align-self: flex-end;
+  margin: 0.75rem 0.75rem -3.75rem 0;
+}
 
 /* a holding kept through a failed valuation (kept.ts): said at the top of the sheet, over its
    figures, which are dimmed so they are not read as current */

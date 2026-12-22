@@ -7,7 +7,7 @@
  */
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { arrangementFor, DESK_FROM } from "../arrangement";
+import { arrangementFor, DESK_FROM, isPhoneScreen, isPhoneTouch, PHONE_SHORT_SIDE } from "../arrangement";
 import { inSession, marketPhase, servedWhen, sessionEdge } from "../session";
 import { setDisplayZone } from "../shared/times";
 
@@ -26,6 +26,31 @@ describe("the measured width chooses the arrangement", () => {
   it("lets a device force either arrangement whatever its width", () => {
     expect(arrangementFor(390, "desk")).toBe("desk");
     expect(arrangementFor(2560, "phone")).toBe("phone");
+  });
+
+  /** As in Flock: a phone turned to landscape is 932px wide, past the desk's line, and turning it
+   *  into the desk would draw the book again and lose its place. The SCREEN says it is a phone, not
+   *  the viewport. */
+  it("keeps a phone in landscape on the phone arrangement, its width past the line", () => {
+    expect(arrangementFor(932, "auto", true)).toBe("phone");
+    expect(arrangementFor(932, "auto", false)).toBe("desk");
+    // a viewer's own choice is still theirs
+    expect(arrangementFor(932, "desk", true)).toBe("desk");
+  });
+
+  it("is a phone's screen by its SHORT side, whatever way it is turned", () => {
+    expect(isPhoneScreen({ width: 390, height: 844 })).toBe(true);
+    expect(isPhoneScreen({ width: 932, height: 430 })).toBe(true);
+    expect(isPhoneScreen({ width: 1024, height: 768 })).toBe(false);
+    expect(isPhoneScreen(undefined)).toBe(false);
+    expect(PHONE_SHORT_SIDE).toBe(500);
+  });
+
+  it("needs a coarse pointer as well as a phone's screen", () => {
+    expect(isPhoneTouch(true, { width: 932, height: 430 })).toBe(true);
+    // a touch laptop, and a narrow desk window
+    expect(isPhoneTouch(true, { width: 1366, height: 1024 })).toBe(false);
+    expect(isPhoneTouch(false, { width: 390, height: 844 })).toBe(false);
   });
 });
 

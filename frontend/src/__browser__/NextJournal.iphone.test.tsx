@@ -19,7 +19,16 @@ afterEach(async () => {
   cleanup();
   // the iPhone 13's screen, for a test that widened it
   await page.viewport(390, 664);
+  for (const side of ["width", "height"]) Reflect.deleteProperty(window.screen, side);
 });
+
+/** A tablet's screen: touch, and too large to be a phone, so its width decides the arrangement. A
+ *  phone's own never leaves the phone's, whatever its width (`usePhoneTouch`). */
+function onATablet(): void {
+  for (const [side, value] of [["width", 820], ["height", 1180]] as const) {
+    Object.defineProperty(window.screen, side, { configurable: true, get: () => value });
+  }
+}
 
 /** The page in session (session.setup.ts), its fold as loaded: shut. */
 async function load(): Promise<{ s: HoldingService; journal: HTMLElement }> {
@@ -94,11 +103,12 @@ describe("the closed trades on the phone", () => {
     expect(overflowsSideways()).toBe(false);
   });
 
-  it("does not scroll when it is drawn again already open: the screen turned wide enough for the desk", async () => {
+  it("does not scroll when it is drawn again already open: a tablet's split view widened to the desk", async () => {
     // a switch of arrangement draws the book afresh, the fold with it, open (#373); only a PRESS may
     // scroll to it (JournalFold's `pressed`). Settings no longer redraws the book since it became a
-    // sheet over it (#410), so the width is what remounts it here — a phone turned on its side, a
-    // window widened — with no sheet open whose scroll lock would put the page back anyway
+    // sheet over it (#410), so the width is what remounts it here — a tablet's split view widened,
+    // as a window is — with no sheet open whose scroll lock would put the page back anyway
+    onATablet();
     await review();
     window.scrollTo(0, 0);
     await settle();

@@ -39,7 +39,7 @@ export function DetailSheet({ subject, onClose, quotes, monitors, privacy, entry
   stale?: boolean;
 }) {
   const open = subject !== null;
-  // Unmounted while open — the phone turned into the desk (a Pro Max in landscape is 932px) — its
+  // Unmounted while open — the phone's arrangement turned into the desk's (a window widened) — its
   // entry would stay on the stack, and the next Back would do nothing. Next.tsx keeps the desk's
   // Settings mounted for this; the book cannot stay mounted in the other arrangement, so it gives its
   // entry back as it goes — through the hook's one list, since "Record as held"'s Add may be open
@@ -89,7 +89,7 @@ function HoldingDetail({ title, holding, rules, quotes, monitors, privacy, sessi
 }) {
   return (
     <>
-      <SheetHeader>
+      <SheetHeader className="nxp-sheet-head">
         <SheetTitle ref={title} tabIndex={-1}>{holding.name}</SheetTitle>
         <SheetDescription>{holdingMeta(holding)}</SheetDescription>
         {stale ? <p className="nxp-meta nxp-stale" role="status">{STALE_WORDS}</p> : null}
@@ -111,7 +111,7 @@ function RuleDetail({ title, entry, overlap = null, session }: {
 }) {
   return (
     <>
-      <SheetHeader>
+      <SheetHeader className="nxp-sheet-head">
         <SheetTitle ref={title} tabIndex={-1}>{entryName(entry)}</SheetTitle>
         <SheetDescription>{ruleMeta(entry)}</SheetDescription>
       </SheetHeader>

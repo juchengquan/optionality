@@ -86,6 +86,12 @@ describe("under the iPhone profile", () => {
     expect(fixed.map((el) => el.className)).toEqual([]);
   });
 
+  it("stays the phone in landscape, though its viewport is past the desk's 900px", async () => {
+    await page.viewport(932, 430);
+    await show();
+    expect(document.querySelector<HTMLElement>(".nx")!.dataset.arrangement).toBe("phone");
+  });
+
   it("leaves the end of the page the home indicator's room and no bar's", async () => {
     await show();
     const main = document.querySelector<HTMLElement>(".nx-main")!;
@@ -321,6 +327,26 @@ describe("a holding's sheet on the book", () => {
     expect(overflowsSideways()).toBe(false);
     expect(tooSmall()).toEqual([]);
     expect(zooms()).toEqual([]);
+  });
+
+  it("keeps its title and its close button at the top while the body scrolls", async () => {
+    const d = await sheet();
+    const head = d.querySelector<HTMLElement>('[data-slot="sheet-header"]')!;
+    const close = d.querySelector<HTMLElement>('[data-slot="sheet-close"]')!;
+    const fromTop = (el: HTMLElement) => el.getBoundingClientRect().top - d.getBoundingClientRect().top - d.clientTop;
+    expect(fromTop(close)).toBeCloseTo(12, 0);
+    // at rest the button takes no room of its own: the grab handle (12px) and the gap are all there is
+    expect(fromTop(head)).toBeCloseTo(28, 0);
+    d.scrollTop = d.scrollHeight;
+    await settle();
+    expect(d.scrollTop, "the sheet did not scroll").toBeGreaterThan(28);
+    expect(fromTop(head), "the title scrolled away").toBeCloseTo(0, 0);
+    expect(fromTop(close), "the close button scrolled away").toBeCloseTo(12, 0);
+    // side by side with the title, however long the name, and nothing over the button
+    const title = d.querySelector('[data-slot="sheet-title"]')!;
+    expect(title.getBoundingClientRect().right).toBeLessThanOrEqual(close.getBoundingClientRect().left);
+    const r = close.getBoundingClientRect();
+    expect(close.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))).toBe(true);
   });
 
   it("opens with its history shut in session, and draws none of it", async () => {

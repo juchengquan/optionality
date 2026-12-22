@@ -1,5 +1,6 @@
 /** The page at the desk, measured in a real layout engine (ADR 0008, ADR 0023).
  *  The phone is measured in `NextLayout.iphone.test.tsx`, under an iPhone profile. */
+import { StrictMode } from "react";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { commands, page } from "@vitest/browser/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -139,6 +140,8 @@ describe("the sticky header on the desk", () => {
   it("stays at the top, opaque and over the table, with the column heads stuck under it", async () => {
     await long();
     expect(getComputedStyle(head()).position).toBe("sticky");
+    // contained: a measurement miss may clip a control, never scroll the whole page sideways
+    expect(getComputedStyle(head()).overflowX).toBe("clip");
     window.scrollTo(0, 800);
     await settle();
     expect(window.scrollY, "the page scrolled").toBeGreaterThan(700);
@@ -149,6 +152,18 @@ describe("the sticky header on the desk", () => {
     // the table's own header row sticks at the page header's bottom edge, not behind it
     const cols = document.querySelector<HTMLElement>(".nxd-head")!.getBoundingClientRect();
     expect(cols.top).toBeCloseTo(headerBottom(), 0);
+  });
+
+  it("measures its height before the first paint, StrictMode's remount included", async () => {
+    await page.viewport(1280, 900);
+    serveBook();
+    render(<StrictMode><Next /></StrictMode>);
+    const el = document.querySelector<HTMLElement>(".nx-head")!;
+    // no settle: the header's ref measured it in the commit, where the ResizeObserver would come a
+    // frame on, and StrictMode's remount, which takes the property off, put it back
+    expect(document.documentElement.style.getPropertyValue("--nx-head-h"))
+      .toBe(`${el.getBoundingClientRect().height}px`);
+    await settle();
   });
 
   it("keeps the inspector below it", async () => {
@@ -175,6 +190,35 @@ describe("the sticky header on the desk", () => {
     await settle();
     const cols = document.querySelector<HTMLElement>(".nxd-head")!.getBoundingClientRect();
     expect(row.getBoundingClientRect().top).toBeGreaterThanOrEqual(cols.bottom - 0.5);
+  });
+});
+
+/** Motion is a courtesy: a reader whose system asks for less gets none of it (2026-12-22). */
+describe("motion", () => {
+  it("stops the refresh's spin when the reader asked for less motion", async () => {
+    await page.viewport(1280, 900);
+    await show();
+    const served = window.fetch;
+    let release = () => {};
+    const held = new Promise<void>((r) => { release = r; });
+    window.fetch = (async (url: string, init?: RequestInit) => {
+      if (String(url).endsWith("/positions/values")) await held;
+      return served(url, init);
+    }) as typeof fetch;
+    await commands.reducedMotion("reduce");
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "refresh now" }));
+      const icon = await vi.waitFor(() => {
+        const svg = screen.getByRole("button", { name: "refresh now" }).querySelector("svg")!;
+        expect(svg.classList.contains("animate-spin"), "the refresh finished too soon").toBe(true);
+        return svg;
+      });
+      expect(getComputedStyle(icon).animationName).toBe("none");
+    } finally {
+      release();
+      await settle();
+      await commands.reducedMotion("no-preference");
+    }
   });
 });
 
