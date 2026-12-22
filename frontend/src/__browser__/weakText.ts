@@ -1,8 +1,8 @@
 /** Every word on screen too faint to read (2026-12-22): each element with text of its own, each
- *  select's shown choice and each empty box's placeholder, against the ground it is drawn on with any fading counted
- *  (`contrastSeen`), at the 4.5:1 small text needs. Read from the rendered page rather than a list
- *  of tokens, so a surface nobody listed is measured too. A disabled control is let off, as WCAG
- *  lets it off: faint is what says it is disabled. */
+ *  select's shown choice and each empty box's placeholder, against the ground it is drawn on with
+ *  any fading counted (`contrastSeen`), at the 4.5:1 small text needs. Read from the rendered page
+ *  rather than a list of tokens, so a surface nobody listed is measured too. A disabled control is
+ *  let off, as WCAG lets it off: faint is what says it is disabled. */
 import { contrastSeen } from "./nextBook";
 
 const hasText = (el: Element) =>

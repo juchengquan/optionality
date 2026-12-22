@@ -1492,10 +1492,10 @@ button was filled with, in a faded card, 1.8:1. Agreed by the owner:
 
 - **Deleting is the destructive red everywhere**: a rule's, a holding's, a closed trade's, an
   unreadable holding's and a Reference's. Red words where a question follows ("delete…", a
-  Reference's "remove"), a solid red button where it is done ("delete it"). It was the fault's purple on some and a plain button on
-  another. Purple now says only that something is wrong. The red is a little deeper by day than
-  Flock's, whose red on its own pink is 3.8:1; it is not an alarm's, which is magenta and a chip, and
-  a solid button is not mistaken for a loss, which is a figure.
+  Reference's "remove"), a solid red button where it is done ("delete it"). It was the fault's purple
+  on some and a plain button on another. Purple now says only that something is wrong. The red is a
+  little deeper by day than Flock's, whose red on its own pink is 3.8:1; it is not an alarm's, which
+  is magenta and a chip, and a solid button is not mistaken for a loss, which is a figure.
 - **An open button** is drawn on Flock's soft ground (`--muted`), its words in their own colour.
 - **A switched-off card** is quiet by its dashes and its muted name, never by fading: the fade took its
   buttons and its dates with it.
@@ -1509,5 +1509,5 @@ button was filled with, in a faded card, 1.8:1. Agreed by the owner:
 `NextReadable.test.tsx` and its iPhone half open the places `testing/readable.tsx` lists — the whole
 page's walk, every question and form, each group of Settings, a refused write, the account page — in
 both schemes, and hold every word drawn there to the 4.5:1 small text needs, any fading counted;
-`GroundMeasure.test.tsx` holds the measure. A disabled control is let off, and so, for now, are figures KEPT after a refresh failed, which
-are dimmed on purpose beside the error that says so.
+`GroundMeasure.test.tsx` holds the measure. A disabled control is let off, and so, for now, are
+figures KEPT after a refresh failed, which are dimmed on purpose beside the error that says so.

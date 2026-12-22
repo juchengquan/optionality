@@ -33,6 +33,15 @@ describe("a background-image as the fills it may paint", () => {
     expect(near(half.rgb, layer!.find((f) => Math.abs(f.alpha - 0.14) < 1e-9)!.rgb)).toBe(true);
   });
 
+  // what Chromium computes a colour-mix() in oklab to: a placeholder's half-faded ink, a hover's fill
+  it("reads an oklab colour, its negatives and its alpha", () => {
+    const [layer] = backgroundFills(
+      "linear-gradient(oklab(0.627955 0.224863 0.125846 / 0.5), oklab(0.86644 -0.233888 0.179498 / 0.5))");
+    expect(near(layer!.at(0)!.rgb, [1, 0, 0])).toBe(true);
+    expect(near(layer!.at(-1)!.rgb, [0, 1, 0])).toBe(true);
+    expect(layer!.every((f) => Math.abs(f.alpha - 0.5) < 1e-9)).toBe(true);
+  });
+
   it("keeps each layer of several, topmost first", () => {
     const layers = backgroundFills(
       "linear-gradient(rgba(255, 0, 0, 0.5), rgba(255, 0, 0, 0.5)), linear-gradient(rgb(0, 0, 255), rgb(0, 0, 255))");
@@ -47,7 +56,7 @@ describe("a background-image as the fills it may paint", () => {
   });
 
   for (const image of [
-    "linear-gradient(90deg, oklab(0.5 0.1 0.1) 0%, rgb(0, 0, 0))",
+    "linear-gradient(90deg, lch(50 30 20) 0%, rgb(0, 0, 0))",
     "linear-gradient(lab(50 20 20), rgb(0, 0, 0))",
     "linear-gradient(color(display-p3 1 0 0), rgb(0, 0, 0))",
     "linear-gradient(hsl(0 100% 50%), rgb(0, 0, 0))",

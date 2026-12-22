@@ -321,8 +321,8 @@ export function serveContract(spreads?: { status: number; body: object }): { wha
   return writes;
 }
 
-/** A computed colour — `oklch(L C h / a)`, `oklab(L a b / a)`, `rgb()`/`rgba()` or `color(srgb r g b / a)`, as Chromium
- *  serializes one — as gamma-encoded sRGB and its alpha. */
+/** A computed colour — `oklch(L C h / a)`, `oklab(L a b / a)`, `rgb()`/`rgba()` or
+ *  `color(srgb r g b / a)`, as Chromium serializes one — as gamma-encoded sRGB and its alpha. */
 function srgbOf(computed: string): { rgb: [number, number, number]; alpha: number } {
   const n = (x: string) => (x === "none" ? 0 : x.endsWith("%") ? Number(x.slice(0, -1)) / 100 : Number(x));
   const ok = /^oklch\(\s*([\d.%]+|none)\s+([\d.%]+|none)\s+([\d.]+|none)\s*(?:\/\s*([\d.%]+))?\s*\)$/.exec(computed);
