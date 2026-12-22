@@ -12,6 +12,8 @@
 /* deleting is the destructive red everywhere on the page (the owner, 2026-12-22; it was the fault's
    purple): red words where it asks a question first, a solid red button where it does it */
 .nx-hold .nx-hold-danger { color: var(--destructive); }
+/* on a banner's purple tint the red is 4.39:1 by day: the page's own ground under it instead */
+.nx-banner .nx-hold-danger { background: var(--background); }
 .nx-hold .nx-hold-ask .nx-hold-danger {
   background: var(--destructive); border-color: var(--destructive); color: var(--destructive-foreground);
 }

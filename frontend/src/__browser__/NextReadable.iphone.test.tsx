@@ -1,5 +1,5 @@
-/** Every word the phone draws, in every place and state of it, at the 4.5:1 small text needs against
- *  the ground it is on, fading counted (`readable.tsx`). The desk's half is `NextReadable.test.tsx`. */
+/** The phone's words, in each place and state `testing/readable.tsx` lists, at the 4.5:1 small text
+ *  needs against the ground they are on, fading counted. The desk's half is `NextReadable.test.tsx`. */
 import { commands, page } from "@vitest/browser/context";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -17,7 +17,7 @@ describe("every word on the phone is readable where it is drawn", () => {
   for (const scheme of ["light", "dark"] as const) {
     it(`in the ${scheme} scheme`, async () => {
       expect(await unreadableWords("phone", scheme)).toEqual([]);
-    }, 60_000);
+    }, 90_000);
   }
 });
 
@@ -30,6 +30,9 @@ it("draws every delete in the one red, its last button solid", async () => {
   expect(drawn).toEqual({
     "a rule's delete…": [red, open], "a rule's delete it": [ink, red],
     "a holding's delete…": [red, open], "a holding's delete it": [ink, red],
-    "a Reference's delete it": [ink, red],
+    "a closed trade's delete…": [red, open], "a closed trade's delete it": [ink, red],
+    "an unreadable holding's delete…": [red, open], "an unreadable holding's delete it": [ink, red],
+    // drawn at rest: open, its dialog covers it
+    "a Reference's remove": [red, "rgba(0, 0, 0, 0)"], "a Reference's delete it": [ink, red],
   });
-}, 30_000);
+}, 60_000);

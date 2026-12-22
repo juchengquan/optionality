@@ -78,10 +78,10 @@ h3 { font-size: 1.125rem; font-weight: 600; margin-bottom: 0.3rem; }
    dashboard has an opinion about */
 /* margin shrinks on a phone: 1.5rem each side is 48px of a 390px screen, which is an
    eighth of the width given to nothing */
-/* a box's hint in the muted ink: Tailwind's half-faded one is 3.7:1 (2026-12-22) */
-::placeholder { color: var(--muted-foreground); opacity: 1; }
 body { font-family: var(--sans); margin: 1.5rem; }
 @media (max-width: 40rem) { body { margin: 0.75rem; } }
+/* a box's hint in the muted ink: Tailwind's half-faded one is 3.7:1 (2026-12-22) */
+::placeholder { color: var(--muted-foreground); opacity: 1; }
 .meta { color: var(--muted-foreground); font-size: 0.875rem; margin: 0 0 1rem; }
 table { border-collapse: collapse; margin-bottom: 1.5rem; }
 /* tabular-nums: ragged decimals defeat scanning a column */

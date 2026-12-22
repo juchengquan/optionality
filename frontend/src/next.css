@@ -261,7 +261,6 @@ html[data-nx-arrangement="desk"] { scroll-padding-top: calc(var(--nx-head-h, 0px
 }
 .nx-need-name { font-weight: 650; }
 .nx-need-state { color: var(--chip-text); }
-.nx-needs [data-kind] .nx-glyph { color: var(--chip-text); }
 .nx-needs-line {
   display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.6rem;
   padding: 0.125rem 0 0.125rem 0.6rem; border-left: 2px solid var(--chip); font-size: 0.875rem;

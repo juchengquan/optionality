@@ -32,8 +32,9 @@ palette with a terracotta brand.
    none sits unused: slice 1 needed none.
 
 8. **Readable before identical** (the owner, 2026-12-22): where a Flock colour is under the 4.5:1 that
-   small text needs on this page's grounds, it is deepened until it reads. So far the destructive red,
-   and a destructive button is solid rather than red on pink (ADR 0023, amended that day).
+   small text needs on this page's grounds, it is deepened until it reads. So far the destructive red
+   and a box's placeholder (the full muted ink, not 70% of it), and a destructive button is solid
+   rather than red on pink (ADR 0023, amended that day).
 
 ## Flock's design language
 

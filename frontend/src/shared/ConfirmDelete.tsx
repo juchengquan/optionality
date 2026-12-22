@@ -29,7 +29,9 @@ export function ConfirmDelete({
     <AlertDialog>
       <AlertDialogTrigger
         render={
-          <Button type="button" variant="ghost" size="sm" disabled={disabled}>
+          // the red every button that asks to delete is written in (ADR 0023, 2026-12-22)
+          <Button type="button" variant="ghost" size="sm" disabled={disabled}
+                  className="text-destructive hover:text-destructive aria-expanded:text-destructive">
             {children ?? "delete"}
           </Button>
         }
