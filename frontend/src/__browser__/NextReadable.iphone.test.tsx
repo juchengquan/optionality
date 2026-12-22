@@ -43,6 +43,7 @@ it("draws figures kept after a failed refresh in the one grey", async () => {
   await commands.reducedMotion("reduce");
   const [grey, soft] = ["var(--muted-foreground)", "var(--muted)"].map(computedGround);
   expect(await keptInks("phone")).toEqual({
-    "a holding": { inks: [grey], chips: [soft] }, "the account": { inks: [grey], chips: [] },
+    "a holding": { inks: [grey], chips: [soft], dots: [grey] },
+    "the account": { inks: [grey], chips: [], dots: [] },
   });
 }, 60_000);

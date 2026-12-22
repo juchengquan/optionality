@@ -235,17 +235,20 @@ async function keptAccount(read: Read): Promise<void> {
 
 /** where figures kept after a failed refresh are drawn */
 const KEPT = {
-  desk: ".nxd-inspector[data-stale] :is(.nxd-hero, .nxd-kv)",
-  phone: ".nxp-sheet[data-stale] :is(.nxp-hero, .nxp-facts)",
+  desk: ".nxd-inspector[data-stale] :is(.nxd-hero, .nxd-kv, .nxs)",
+  phone: ".nxp-sheet[data-stale] :is(.nxp-hero, .nxp-facts, .nxs)",
   account: ".nx-acct-view[data-stale]",
 };
 
-/** The inks the words of kept figures are drawn in, and the grounds of the chips among them: one
- *  grey each, whatever the figure's own colour is while it is current. */
+interface KeptInks { inks: string[]; chips: string[]; dots: string[] }
+
+/** The inks the words of kept figures are drawn in, the grounds of the chips among them, and the fill
+ *  of SPX's dot on a holding's strike strip: one grey each, whatever a figure's own colour is while
+ *  it is current. */
 export async function keptInks(
   arrangement: Arrangement,
-): Promise<Record<string, { inks: string[]; chips: string[] }>> {
-  const out: Record<string, { inks: string[]; chips: string[] }> = {};
+): Promise<Record<string, KeptInks>> {
+  const out: Record<string, KeptInks> = {};
   const look = (what: string, place: string) => {
     const words = [...document.querySelectorAll(`${place}, ${place} *`)].filter((el) =>
       el.checkVisibility() && [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent!.trim()));
@@ -253,6 +256,8 @@ export async function keptInks(
     out[what] = {
       inks: [...new Set(words.map((el) => getComputedStyle(el).color))],
       chips: [...new Set([...document.querySelectorAll(`${place} .nx-chip`)]
+        .map((el) => getComputedStyle(el).backgroundColor))],
+      dots: [...new Set([...document.querySelectorAll(`${place} .nxs-spx`)]
         .map((el) => getComputedStyle(el).backgroundColor))],
     };
   };
