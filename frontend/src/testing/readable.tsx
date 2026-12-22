@@ -240,11 +240,11 @@ const KEPT = {
   account: ".nx-acct-view[data-stale]",
 };
 
-interface KeptInks { inks: string[]; chips: string[]; dots: string[] }
+interface KeptInks { inks: string[]; chips: string[]; marks: string[] }
 
 /** The inks the words of kept figures are drawn in, the grounds of the chips among them, and the fill
- *  of SPX's dot on a holding's strike strip: one grey each, whatever a figure's own colour is while
- *  it is current. */
+ *  of SPX's dot and the short strikes' ticks on a holding's strike strip: one grey each, whatever a
+ *  figure's own colour is while it is current. */
 export async function keptInks(
   arrangement: Arrangement,
 ): Promise<Record<string, KeptInks>> {
@@ -257,8 +257,11 @@ export async function keptInks(
       inks: [...new Set(words.map((el) => getComputedStyle(el).color))],
       chips: [...new Set([...document.querySelectorAll(`${place} .nx-chip`)]
         .map((el) => getComputedStyle(el).backgroundColor))],
-      dots: [...new Set([...document.querySelectorAll(`${place} .nxs-spx`)]
-        .map((el) => getComputedStyle(el).backgroundColor))],
+      marks: [...new Set([
+        ...[...document.querySelectorAll(`${place} .nxs-spx`)].map((el) => getComputedStyle(el)),
+        ...[...document.querySelectorAll(`${place} .nxs-k[data-side="short"]`)]
+          .map((el) => getComputedStyle(el, "::before")),
+      ].map((style) => style.backgroundColor))],
     };
   };
   await keptHolding(arrangement, (where) => {
