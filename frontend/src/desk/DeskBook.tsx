@@ -454,7 +454,7 @@ function Muted({ monitors }: { monitors: Monitor[] }) {
             <span><ShortWords short={shortRule(shapeOf(m))}
                               full={storedRuleWords(m.field, Boolean(m.legs), m.compare, m.direction, m.threshold)} /></span>
             <span className="nx-meta">{reason(m)}</span>
-            <MonitorControls rule={ruleOfMonitor(m)} served={null} expiredSaid={m.disabled_reason === "expired"} />
+            <MonitorControls rule={ruleOfMonitor(m)} expiredSaid={m.disabled_reason === "expired"} />
           </li>
         ))}
       </ul>
@@ -680,7 +680,7 @@ function QuarantinedDetail({ row }: { row: Extract<DeskRow, { kind: "quarantined
         <span><ShortWords short={text} full={words} /></span>
       </div>
       <p className="nx-meta">Nothing watches what this rule watched until it is fixed or removed.</p>
-      <MonitorControls rule={ruleOfMonitor(m)} served={null} />
+      <MonitorControls rule={ruleOfMonitor(m)} />
     </>
   );
 }
@@ -698,7 +698,7 @@ function RuleItem({ entry, own = false }: {
     <li className="nxd-monitor" data-state={a ?? "calm"}>
       {a && !own ? <AttentionChip kind={a} /> : null}
       <span><ShortWords short={ALARM_COLUMN.text(row, false)} full={ALARM_COLUMN.words!(row, false)} /></span>
-      <MonitorControls rule={ruleOfEntry(entry)} served={entry} />
+      <MonitorControls rule={ruleOfEntry(entry)} />
     </li>
   );
 }

@@ -49,7 +49,7 @@ function controls(subject: { entry?: Entry; monitor?: Monitor }, over: Partial<M
   const rule = subject.entry ? ruleOfEntry(subject.entry) : ruleOfMonitor(subject.monitor!);
   render(
     <MonitorActionsContext.Provider value={a.value}>
-      <MonitorControls rule={rule} served={subject.entry ?? null} />
+      <MonitorControls rule={rule} />
     </MonitorActionsContext.Provider>,
   );
   return a;
@@ -208,7 +208,7 @@ describe("editing a rule in place", () => {
     const a = actions();
     const ui = (e: Entry) => (
       <MonitorActionsContext.Provider value={a.value}>
-        <MonitorControls rule={ruleOfEntry(e)} served={e} />
+        <MonitorControls rule={ruleOfEntry(e)} />
       </MonitorActionsContext.Provider>
     );
     const { rerender } = render(ui(DELTA));
@@ -407,7 +407,7 @@ describe("while a write is in flight, and after it", () => {
           {open ? (
             <aside>
               <h3>the inspector</h3>
-              <MonitorControls rule={ruleOfEntry(DELTA)} served={DELTA} />
+              <MonitorControls rule={ruleOfEntry(DELTA)} />
             </aside>
           ) : null}
         </main>
@@ -480,7 +480,7 @@ describe("a rule the service switched off", () => {
     const q = monitor("q-unknown");
     const ui = (m: Monitor) => (
       <MonitorActionsContext.Provider value={a.value}>
-        <MonitorControls rule={ruleOfMonitor(m)} served={null} />
+        <MonitorControls rule={ruleOfMonitor(m)} />
       </MonitorActionsContext.Provider>
     );
     const { rerender } = render(ui(q));

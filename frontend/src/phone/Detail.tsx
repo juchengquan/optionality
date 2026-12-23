@@ -127,7 +127,7 @@ function RuleDetail({ title, entry, overlap = null, session }: {
 function EditableLine({ entry, own = false, within }: { entry: Entry; own?: boolean; within: string }) {
   return (
     <RuleLine entry={entry} marked={false} own={own} within={within}>
-      <MonitorControls rule={ruleOfEntry(entry)} served={entry} />
+      <MonitorControls rule={ruleOfEntry(entry)} />
     </RuleLine>
   );
 }

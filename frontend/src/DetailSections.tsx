@@ -9,14 +9,15 @@
 import type { ReactNode } from "react";
 
 import type { Entry, Holding, Monitor } from "./shared/api";
-import { heldLeg, shortFirst, signedLeg, type WrittenLeg } from "./shared/format";
+import { DASH, heldLeg, shortFirst, signedLeg, type WrittenLeg } from "./shared/format";
 import { Leg } from "./shared/Legs";
 import { Money } from "./Book";
 import { HoldingActions, type HoldingWrites } from "./HoldingActions";
 import { HoldingPayoff, WatchedPayoff } from "./Payoff";
-import { PaceExplained } from "./PaceExplained";
+import { OnPaceNote, PaceExplained } from "./PaceExplained";
 import { manageBy, paceOutcome, paceWords } from "./pace";
 import { fieldWords } from "./needs";
+import { useRecordAsHeld } from "./MonitorEdit";
 import { RuleFigures } from "./RuleFigures";
 import { HistoryOnDemand } from "./HistoryOnDemand";
 import { ShortDeltaWords } from "./phone/Cards";
@@ -60,13 +61,19 @@ function LegList({ legs }: { legs: WrittenLeg[] }) {
   );
 }
 
-/** A figure: its label, what it says, and the outcome its value is drawn in, if any. */
-type Fact = [string, ReactNode, ("loss" | "gain")?];
+/** A figure: its label, what it says, the outcome its value is drawn in, if any, and what it means, behind
+ *  an icon beside its label. */
+type Fact = [string, ReactNode, ("loss" | "gain" | null)?, ReactNode?];
 
 function Facts({ surface, items, label }: { surface: Surface; items: Fact[]; label?: string }) {
   return (
     <dl className={CLASSES[surface].facts} aria-label={label}>
-      {items.map(([k, v, outcome]) => <div key={k}><dt>{k}</dt><dd data-outcome={outcome}>{v}</dd></div>)}
+      {items.map(([k, v, outcome, note]) => (
+        <div key={k}>
+          <dt className={note ? "nx-noted" : undefined}>{note ? <span>{k}</span> : k}{note}</dt>
+          <dd data-outcome={outcome ?? undefined}>{v}</dd>
+        </div>
+      ))}
     </dl>
   );
 }
@@ -146,9 +153,10 @@ export function HoldingSections({
           <Facts surface={surface} label="exit schedule" items={[
             ["target", points(s.target)],
             ["stop", points(s.stop)],
-            ["on pace", points(s.on_pace)],
+            ["on pace", points(s.on_pace), null, <OnPaceNote holding={holding} />],
             ["pace gap", paceWords(s.pace_gap), paceOutcome(s.pace_gap)],
             ["manage-by", <>{manage.text}{manage.detail ? <span className="nx-detail">{` ${manage.detail}`}</span> : null}</>],
+            ["target on decay alone", s.target_dte === null ? DASH : `${s.target_dte} DTE`],
           ]} />
         ) : <p className={c.meta}>no schedule — Opened not recorded</p>}
       </>
@@ -184,6 +192,7 @@ export function RuleSections({
 }) {
   const c = CLASSES[surface];
   const state = ruleState(entry);
+  const record = useRecordAsHeld(entry);
   // a combo drawn in the watchlist because it names a contract its holding does not hold is a
   // watched spread here too (#346): its note says what it shares, in place of "on something held"
   const watched = !entry.held || Boolean(overlap);
@@ -217,6 +226,7 @@ export function RuleSections({
         <ul className={c.rules}>{ruleLine(entry, true)}</ul>
       </>
     ),
+    actions: record,
     // a watched row's daily closes (#402), opened as a holding's history is (#372)
     history: watched ? <HistoryOnDemand watched={entry} defaultOpen={!session} /> : null,
   };

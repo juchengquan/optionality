@@ -27,13 +27,14 @@
 import { fixed } from "./shared/numbers";
 import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { Bell, BellOff, NotebookPen, Pencil, Trash2 } from "lucide-react";
 
 import type { Entry, Holding, Monitor } from "./shared/api";
 import { Button } from "@/components/ui/button";
 import { DASH } from "./shared/format";
 import {
   deletesOn, draftOf, draftSentence, draftWords, fieldsFor, patchOf, QUARANTINE_WHY, quarantineFound, recordOffered, renameNote,
-  ruleLabel, splitCounts, splitOffered, splitPreview, spotOf, stateOf, totalOf,
+  ruleLabel, ruleOfEntry, splitCounts, splitOffered, splitPreview, spotOf, stateOf, totalOf,
   type Draft, type PatchBody, type Rule, type Spot,
 } from "./edit";
 import { fieldWords } from "./needs";
@@ -63,17 +64,34 @@ export interface MonitorActions {
 
 export const MonitorActionsContext = createContext<MonitorActions | null>(null);
 
-/** @param served the rule's row of `/quotes`, for a rule that is on: its sentence is the service's */
 /** @param expiredSaid the row beside it already says "expired" (its reason's label): the note says
  *  the day and when the service deletes it, without the word again (2026-11-17) */
-export function MonitorControls({ rule, served, expiredSaid = false }: { rule: Rule; served: Entry | null; expiredSaid?: boolean }) {
+export function MonitorControls({ rule, expiredSaid = false }: { rule: Rule; expiredSaid?: boolean }) {
   const actions = useContext(MonitorActionsContext);
-  return actions ? <Controls actions={actions} rule={rule} served={served} expiredSaid={expiredSaid} /> : null;
+  return actions ? <Controls actions={actions} rule={rule} expiredSaid={expiredSaid} /> : null;
+}
+
+/** "Record as held" for a watched spread or contract, or null where it is not offered: what may be done to
+ *  the SPREAD, so it is drawn under its rules, where a holding has its own bar, and not among one rule's
+ *  icons (the owner, 2026-12-23: the spread's button was taken for the rule's). */
+export function useRecordAsHeld(served: Entry): React.ReactNode {
+  const record = useContext(MonitorActionsContext)?.recordAsHeld;
+  const rule = ruleOfEntry(served);
+  return record && recordOffered(rule) ? (
+    <div className="nx-hold">
+      <div className="nx-hold-actions nx-hold-bar">
+        <button type="button" aria-label={`record ${ruleLabel(rule)} as held`}
+                onClick={(e) => record(rule, served, e.currentTarget)}>
+          <NotebookPen aria-hidden="true" />record as held
+        </button>
+      </div>
+    </div>
+  ) : null;
 }
 
 type Doing = "idle" | "editing" | "deleting" | "enabling" | "splitting";
 
-function Controls({ actions, rule, served, expiredSaid }: { actions: MonitorActions; rule: Rule; served: Entry | null; expiredSaid: boolean }) {
+function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rule: Rule; expiredSaid: boolean }) {
   const [doing, setDoing] = useState<Doing>("idle");
   const [draft, setDraft] = useState<Draft>(() => draftOf(rule));
   // the rule as it was when the editor opened: the draft is a change to THAT, so a poll serving a
@@ -90,7 +108,6 @@ function Controls({ actions, rule, served, expiredSaid }: { actions: MonitorActi
   const state = stateOf(rule, now.toISOString().slice(0, 10));
   const book = actions.book;
   const splits = Boolean(actions.totalEntry && book) && splitOffered(rule);
-  const records = Boolean(actions.recordAsHeld) && recordOffered(rule);
 
   const to = (next: Doing) => { setError(null); setSaidSplit(false); setDoing(next); };
   const close = () => { to("idle"); editButton.current?.focus(); };
@@ -141,10 +158,10 @@ function Controls({ actions, rule, served, expiredSaid }: { actions: MonitorActi
   // this form's own state moves on, so the row can be back on while the question is still asked
   const why = state === "quarantined" ? QUARANTINE_WHY[rule.disabled_reason!]!(rule) : null;
   // unmuting a rule switched off with its holding watches contracts nobody holds: the button says so
-  const toggle = state === "on" ? { words: "mute", label: `mute ${label}`, body: { enabled: false } }
+  const toggle = state === "on" ? { words: "mute", icon: BellOff, label: `mute ${label}`, body: { enabled: false } }
     : state === "muted" ? (rule.disabled_reason === "holding-closed"
-      ? { words: "unmute (no longer held)", label: `unmute ${label}, no longer held`, body: { enabled: true } }
-      : { words: "unmute", label: `unmute ${label}`, body: { enabled: true } }) : null;
+      ? { words: "unmute (no longer held)", icon: null, label: `unmute ${label}, no longer held`, body: { enabled: true } }
+      : { words: "unmute", icon: Bell, label: `unmute ${label}`, body: { enabled: true } }) : null;
 
   return (
     <div className="nx-mon" ref={root}>
@@ -158,21 +175,16 @@ function Controls({ actions, rule, served, expiredSaid }: { actions: MonitorActi
       {why !== null && doing !== "enabling" ? <p className="nx-mon-note">{`${quarantineFound(rule)}.`}</p> : null}
 
       <div className="nx-mon-actions">
-        <button ref={editButton} type="button" className="nx-mon-button" aria-label={`edit ${label}`}
+        <button ref={editButton} type="button" className="nx-mon-icon" aria-label={`edit ${label}`} title="edit"
                 disabled={busy} aria-expanded={doing === "editing"}
                 onClick={() => { if (doing === "editing") { close(); return; } setOpened(rule); setDraft(draftOf(rule)); to("editing"); }}>
-          edit
+          <Pencil aria-hidden="true" />
         </button>
         {toggle ? (
-          <button type="button" className="nx-mon-button" aria-label={toggle.label} disabled={busy}
+          <button type="button" className={toggle.icon ? "nx-mon-icon" : "nx-mon-button"} aria-label={toggle.label}
+                  title={toggle.icon ? toggle.words : undefined} disabled={busy}
                   onClick={() => void run(() => actions.patch(rule.id, toggle.body), () => to("idle"), true)}>
-            {toggle.words}
-          </button>
-        ) : null}
-        {records ? (
-          <button type="button" className="nx-mon-button" aria-label={`record ${label} as held`} disabled={busy}
-                  onClick={(e) => actions.recordAsHeld!(rule, served, e.currentTarget)}>
-            record as held
+            {toggle.icon ? <toggle.icon aria-hidden="true" /> : toggle.words}
           </button>
         ) : null}
         {splits ? (
@@ -189,10 +201,9 @@ function Controls({ actions, rule, served, expiredSaid }: { actions: MonitorActi
             switch back on
           </button>
         ) : null}
-        <button type="button" className="nx-mon-button" data-destructive="" aria-label={`delete ${label}`}
+        <button type="button" className="nx-mon-icon" data-destructive="" aria-label={`delete ${label}`} title="delete…"
                 disabled={busy} aria-expanded={doing === "deleting"} onClick={() => to("deleting")}>
-          {/* an ellipsis, as a holding's delete…: a question follows it (part H) */}
-          delete…
+          <Trash2 aria-hidden="true" />
         </button>
       </div>
       {error && !["editing", "splitting"].includes(doing) ? <Refusal text={error.text} /> : null}

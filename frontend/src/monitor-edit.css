@@ -60,3 +60,21 @@ html[data-nx-arrangement="phone"] .nx-mon { font-size: 0.9375rem; }
 /* a switched-off card is not one target (it opens no sheet), but its children are drawn
    pointer-events: none as every card's are (phone.css); its controls must take a tap */
 .nxp-off .nxp-card > .nx-mon { pointer-events: auto; }
+
+/* a rule's everyday three as icons on the rule's OWN line, so whose they are needs no saying and they
+   never pass for the holding's, worded, under them (the owner, 2026-12-23). The forms they open keep
+   a line of their own. */
+.nx-mon-icon {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: var(--nx-control-h); height: var(--nx-control-h); border-radius: var(--radius-md); color: var(--muted-foreground);
+}
+.nx-mon-icon svg { width: 1rem; height: 1rem; }
+.nx-mon-icon:hover, .nx-mon-icon[aria-expanded="true"] { background: var(--muted); color: var(--foreground); }
+.nx-mon-icon[data-destructive] { color: var(--destructive); }
+.nx-mon-icon:disabled { opacity: 0.5; }
+:is(.nxp-rule, .nxd-monitor) > .nx-mon { display: contents; }
+:is(.nxp-rule, .nxd-monitor) > .nx-mon > * { flex: 1 1 100%; min-width: 0; }
+:is(.nxp-rule, .nxd-monitor) > .nx-mon > .nx-mon-actions { flex: 0 1 auto; margin-left: auto; gap: 0.25rem; }
+:is(.nxp-rule, .nxd-monitor) > .nx-mon > [role="status"]:empty { display: none; }
+html[data-nx-arrangement="phone"] .nx-mon-icon { width: 44px; height: 2rem; }
+html[data-nx-arrangement="phone"] .nx-mon-icon svg { width: 1.125rem; height: 1.125rem; }

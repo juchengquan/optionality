@@ -64,3 +64,11 @@ html[data-nx-arrangement="phone"] .nx-hold-link { min-height: 44px; }
 .nx-hold-qty > legend { padding: 0; margin-bottom: 0.25rem; }
 .nx-hold-change { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
 .nx-hold-change [data-updating] { opacity: 0.6; }
+
+/* the holding's own three: one even bar with an icon beside each word, unlike a rule's icons above it */
+.nx-hold .nx-hold-bar { flex-wrap: nowrap; align-items: stretch; gap: 0.5rem; }
+.nx-hold .nx-hold-bar button { flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem; }
+.nx-hold .nx-hold-bar svg { width: 1rem; height: 1rem; flex: none; }
+html[data-nx-arrangement="phone"] .nx-hold .nx-hold-bar button { min-height: 2.5rem; }
+/* empty until something is saved: no gap for it before then */
+.nx-hold-status:empty { margin-top: -0.5rem; }

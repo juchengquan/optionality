@@ -218,7 +218,7 @@ export function OffList({ quarantined, muted }: { quarantined: Monitor[]; muted:
           <span className="nxp-sentence">{fieldWords(m.field)}</span>
           <span className="nx-chip" data-attention="fault"><OctagonAlert aria-hidden="true" />quarantined</span>
           <span className="nxp-meta">{reasonWhy(m.disabled_reason)}</span>
-          <MonitorControls rule={ruleOfMonitor(m)} served={null} />
+          <MonitorControls rule={ruleOfMonitor(m)} />
         </li>
       ))}
       {muted.map((m) => (
@@ -226,7 +226,7 @@ export function OffList({ quarantined, muted }: { quarantined: Monitor[]; muted:
           <span className="nxp-name">{monitorName(m)}</span>
           <span className="nxp-sentence">{fieldWords(m.field)}</span>
           <span className="nxp-meta">{mutedWords(m.disabled_reason)}</span>
-          <MonitorControls rule={ruleOfMonitor(m)} served={null} expiredSaid={m.disabled_reason === "expired"} />
+          <MonitorControls rule={ruleOfMonitor(m)} expiredSaid={m.disabled_reason === "expired"} />
         </li>
       ))}
     </ul>

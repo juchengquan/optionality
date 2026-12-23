@@ -140,8 +140,8 @@
 /* the safe area is the body's to pad, once: the sheet adds none of its own */
 .nxp-sheet-body { padding: 0 1rem max(1rem, env(safe-area-inset-bottom)); min-width: 0; overflow-wrap: anywhere; }
 /* its groups (sections.ts) are cards, as the book's own are and at their width: the sheet is the same
-   white, so the line round each is what parts them. What may be done to a holding is a row of buttons
-   between two of them, in line with what is inside. Add and Settings, which have no cards, keep the
+   white, so the line round each is what parts them. What may be done to a holding is a bar of buttons
+   between two of them, as wide as they are. Add and Settings, which have no cards, keep the
    body's own room, in line with their titles */
 .nxp-sheet-body:has(.nx-group) { padding-inline: 0.75rem; }
 .nxp-sheet-body .nx-trade { gap: 0; }
@@ -150,7 +150,7 @@
   border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card);
 }
 .nxp-sheet-body .nx-group + .nx-group { margin-top: 0.75rem; }
-.nxp-sheet-body .nx-group[data-group="actions"] { padding-block: 0; border: 0; background: none; }
+.nxp-sheet-body .nx-group[data-group="actions"] { padding: 0; border: 0; background: none; }
 /* the card is the room round a group, so what opens or ends it adds none of its own */
 .nxp-sheet-body .nx-group :is(.nxp-h, .nxp-hero, .nxp-facts:first-child, .nx-hold, .nx-hist-od) { margin-top: 0; }
 .nxp-sheet-body .nx-group :is(.nxp-facts, .nx-pace):last-child { margin-bottom: 0; }

@@ -12,6 +12,7 @@
  */
 import { signedPoints } from "./shared/numbers";
 import { useEffect, useId, useRef, useState } from "react";
+import { CircleCheck, Pencil, Trash2 } from "lucide-react";
 
 import {
   closePosition, deletePosition, editPosition, fetchDraftPayoff, fetchMonitors, type Closed, type Corrected,
@@ -102,16 +103,16 @@ export function HoldingActions({ holding, monitors, rules, privacy, writes, now 
 
   return (
     <div className="nx-hold" data-holding={holding.id} onKeyDown={onKeyDown}>
-      <div className="nx-hold-actions" role="group" aria-label={`change ${holding.name}`}>
+      <div className="nx-hold-actions nx-hold-bar" role="group" aria-label={`change ${holding.name}`}>
         <button ref={(el) => { buttons.current.edit = el; }} type="button" aria-expanded={open === "edit"}
-                aria-controls={open === "edit" ? `${id}-form` : undefined} onClick={() => toggle("edit")}>edit</button>
+                aria-controls={open === "edit" ? `${id}-form` : undefined} onClick={() => toggle("edit")}><Pencil aria-hidden="true" />edit</button>
         {/* closing comes before deleting: it is how a trade ends, and it keeps what deleting
             throws away (ADR 0022) */}
         <button ref={(el) => { buttons.current.close = el; }} type="button" aria-expanded={open === "close"}
-                aria-controls={open === "close" ? `${id}-form` : undefined} onClick={() => toggle("close")}>close…</button>
+                aria-controls={open === "close" ? `${id}-form` : undefined} onClick={() => toggle("close")}><CircleCheck aria-hidden="true" />close…</button>
         <button ref={(el) => { buttons.current.delete = el; }} type="button" className="nx-hold-danger"
                 aria-expanded={open === "delete"} aria-controls={open === "delete" ? `${id}-form` : undefined}
-                onClick={() => toggle("delete")}>delete…</button>
+                onClick={() => toggle("delete")}><Trash2 aria-hidden="true" />delete…</button>
       </div>
       {/* mounted empty and filled, so a screen reader announces it */}
       <p className="nx-meta nx-hold-status" role="status">
@@ -159,7 +160,7 @@ function Renames({ account, monitors }: { account: Corrected; monitors: Monitor[
           <p className="nx-meta">
             {`Its alarms still call it ${m.code}. If that name spells the old quantities, rename it:`}
           </p>
-          <MonitorControls rule={ruleOfMonitor(m)} served={null} />
+          <MonitorControls rule={ruleOfMonitor(m)} />
         </div>
       ))}
     </div>

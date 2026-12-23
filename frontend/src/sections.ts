@@ -18,9 +18,10 @@ export const HOLDING_GROUPS = [
 ] as const;
 
 /** A rule's: the same shape — its state where a holding has its Level, and its figures opening with
- *  the "watches" line — with no schedule, no pace and no holding actions, since a rule has none. */
+ *  the "watches" line — with no schedule and no pace, since a rule has none, and one action where a
+ *  holding has its three: recording what is watched as held. */
 export const RULE_GROUPS = [
-  ["level", "legs", "strip"], ["payoff"], ["figures"], ["rules"], ["history"],
+  ["level", "legs", "strip"], ["payoff"], ["figures"], ["rules"], ["actions"], ["history"],
 ] as const;
 
 export type HoldingSection = typeof HOLDING_GROUPS[number][number];

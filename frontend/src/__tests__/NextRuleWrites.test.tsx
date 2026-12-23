@@ -45,7 +45,7 @@ function controls(entry: Entry, over: Partial<MonitorActions> = {}) {
   const a = actions(over);
   render(
     <MonitorActionsContext.Provider value={a.value}>
-      <MonitorControls rule={ruleOfEntry(entry)} served={entry} />
+      <MonitorControls rule={ruleOfEntry(entry)} />
     </MonitorActionsContext.Provider>,
   );
   return a;
@@ -209,7 +209,7 @@ describe("a draft against the rule as it was opened", () => {
     const a = actions();
     const ui = (e: Entry) => (
       <MonitorActionsContext.Provider value={a.value}>
-        <MonitorControls rule={ruleOfEntry(e)} served={e} />
+        <MonitorControls rule={ruleOfEntry(e)} />
       </MonitorActionsContext.Provider>
     );
     const { rerender } = render(ui(SPREAD));
