@@ -11,7 +11,8 @@ import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Entry } from "../shared/api";
 import {
-  fieldWords, sentence, shortDistance, shortFigure, shortRule, shortSentence, storedRuleWords, type RuleShape,
+  cardShortSentence, fieldWords, sentence, shortDistance, shortFigure, shortRule, shortSentence, storedRuleWords,
+  type CardFigure, type RuleShape,
 } from "../needs";
 
 afterEach(() => { vi.useRealTimers(); });
@@ -149,3 +150,43 @@ describe("a rule's short line", () => {
     expect(shortRule({ ...r, threshold: "…" })).toBe("|Δ| ≥ …");
   });
 });
+
+describe("a card's rule line leaves out the figure the card already draws (2026-12-23)", () => {
+  const held: CardFigure[] = [{ field: "mid_price", text: "0.75" }];
+  const delta: CardFigure[] = [{ field: "option_delta", text: "−0.170" }];
+
+  it("drops the rule's own current figure when it equals the card's, keeping three spaces and the distance", () => {
+    const e = entry({ threshold: -4.11, direction: "below", compare: "signed", watched: -0.75, distance: 3.36 });
+    expect(shortSentence(e)).toBe("close ≥ 4.11   0.75  ↑3.36");
+    const short = cardShortSentence(e, held);
+    expect(short).toBe("close ≥ 4.11   ↑3.36");
+    expect(short).toMatch(/^close ≥ 4\.11 {3}↑3\.36$/);
+    // the full sentence is not changed: it stays the line's title and a reader's words
+    expect(sentence(e)).toBe("cost to close ≥ 4.11 — now 0.75, 3.36 away");
+  });
+
+  it("keeps the figure when it is not the card's, or the rule watches another field", () => {
+    const other = entry({ threshold: -4.11, direction: "below", compare: "signed", watched: -0.80, distance: 3.31 });
+    expect(cardShortSentence(other, held)).toBe("close ≥ 4.11   0.80  ↑3.31");
+    expect(cardShortSentence(entry({ ...deltaShape, watched: -0.17, distance: 0.03 }), held))
+      .toBe("|Δ| ≥ 0.20   −0.170  ↑0.030");
+    // the same digits on another field are not this rule's figure
+    expect(cardShortSentence(entry({ ...deltaShape, watched: -0.17, distance: 0.03 }), [{ field: "mid_price", text: "−0.170" }]))
+      .toBe("|Δ| ≥ 0.20   −0.170  ↑0.030");
+    expect(cardShortSentence(entry({ ...deltaShape, watched: -0.17, distance: 0.03 }), delta))
+      .toBe("|Δ| ≥ 0.20   ↑0.030");
+  });
+
+  it("says the rule alone with no distance to keep, and is shortSentence with no figure or out of session", () => {
+    const noDistance = entry({ threshold: -4.11, direction: "below", compare: "signed", watched: -0.75, distance: null });
+    expect(cardShortSentence(noDistance, held)).toBe("close ≥ 4.11");
+    const out = entry({ watched: null, distance: null });
+    expect(cardShortSentence(out, held)).toBe(shortSentence(out));
+    const blind = entry({ watched: null, distance: null, last_reading: { value: 3.05, at: "2026-11-14 05:14:59+08:00" } });
+    expect(cardShortSentence(blind, held)).toBe(shortSentence(blind));
+    // a card with no figure of the rule's field keeps it
+    expect(cardShortSentence(entry({ watched: 2.1, distance: 2.41 }), [])).toBe("|value| ≥ 4.51   2.10  ↑2.41");
+  });
+});
+
+const deltaShape = { legs: undefined, field: "option_delta", threshold: 0.2 };

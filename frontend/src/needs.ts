@@ -343,3 +343,28 @@ export function shortSentence(entry: Entry): string {
   const now = shortFigure(r, entry.watched);
   return entry.distance === null ? `${rule}   ${now}` : `${rule}   ${now}  ${shortDistance(r, entry.distance)}`;
 }
+
+/** A figure a card draws of its own beside its rule's line (2026-12-23): the rule `field` whose
+ *  figure it is, and the text the card draws there — `points(holding.cost_to_close)`, a watched
+ *  spread's value or Δ, in the same characters `shortFigure` writes (`fixed`, the true minus). */
+export interface CardFigure { field: string; text: string }
+
+/** A card's rule line (#388), where the card already DRAWS one of the rule's own figures (the owner,
+ *  2026-12-23): when the rule watches a field the card draws a figure of, and its current figure is
+ *  that very text, the line leaves the figure out —
+ *
+ *    |value| ≥ 4.51   ↑2.41
+ *    close ≥ 4.11   ↑3.36
+ *
+ *  with three spaces between the rule and what follows, as `shortSentence` writes them. Any other
+ *  rule, another field's figure, one that differs from the card's, and one with no figure at all
+ *  (out of session, or never read) are `shortSentence` unchanged. The full sentence (`sentence`)
+ *  stays the line's title and a reader's words, so nothing the line drops is lost. */
+export function cardShortSentence(entry: Entry, drawn: readonly CardFigure[]): string {
+  if (entry.watched === null) return shortSentence(entry);
+  const card = drawn.find((f) => f.field === entry.field);
+  const r = shapeOf(entry);
+  if (!card || card.text !== shortFigure(r, entry.watched)) return shortSentence(entry);
+  const rule = shortRule(r);
+  return entry.distance === null ? rule : `${rule}   ${shortDistance(r, entry.distance)}`;
+}

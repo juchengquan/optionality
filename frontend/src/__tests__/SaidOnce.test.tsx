@@ -180,8 +180,9 @@ for (const arrangement of ["desk", "phone"] as const) {
       // over its strike on the scale, and no longer in the line under it too
       expect(count(seen(strip), "Δ 0.330")).toBe(1);
       expect(strip.querySelector(".nxs-scale")!.textContent).toContain("Δ 0.330");
-      // the reader's line, which the scale is decoration to, keeps every figure
-      expect(strip.querySelector("figcaption")!.textContent).toMatch(/C7300 Δ 0\.330 · 399\.50 pts · 1\.00σ away/);
+      // the reader's line, which the scale is decoration to, keeps every figure — and a lone
+      // short strike is named by its own label over the scale, so the caption says only its Δ
+      expect(strip.querySelector("figcaption")!.textContent).toMatch(/Δ 0\.330 · 399\.50 pts · 1\.00σ away/);
       // and the distance, drawn on the scale since 2026-11-17, seen there once and not under it
       expect(count(seen(strip), "399.50 pts")).toBe(1);
       expect(strip.querySelector(".nxs-scale")!.textContent).toContain("399.50 pts");

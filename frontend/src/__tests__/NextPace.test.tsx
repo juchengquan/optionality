@@ -370,20 +370,22 @@ describe("the pace explained, in the phone's holding detail", () => {
   });
 
   for (const session of [true, false]) {
-    it(`draws the gap beside the cost on each holding's card, said in words, ${session ? "in" : "out of"} session (#374, 2026-11-16)`, () => {
+    it(`draws no pace gap on the card, the sheet's exit schedule keeping it labelled, with its words and colour (2026-12-23, ${session ? "in" : "out of"} session)`, async () => {
       drawPhone({ session });
-      for (const [id, drawn, words, outcome] of [
-        ["h-puts", "1.00 \u22120.50", "1.00, pace gap ahead by 0.50", "gain"],
-        ["h-calls", "4.40 +0.47", "4.40, pace gap behind by 0.47", "loss"],
-      ]) {
-        const dd = within(card(id!)).getByText("cost to close").nextElementSibling as HTMLElement;
-        const shown = dd.querySelector<HTMLElement>('[aria-hidden="true"]')!;
-        expect(shown.textContent).toBe(drawn);
-        expect(shown.title).toBe(words);
-        expect(dd.querySelector(".sr-only")!.textContent).toBe(words);
-        expect(shown.querySelector<HTMLElement>("[data-outcome]")!.dataset.outcome).toBe(outcome);
+      for (const [id, drawn] of [["h-puts", "1.00 / 2.00"], ["h-calls", "4.40 / 2.00"]] as const) {
+        const cost = card(id).querySelector<HTMLElement>(".nxp-hero-cost")!;
+        expect(cost.querySelector(":scope > [aria-hidden='true']")!.textContent, id).toBe(drawn);
+        expect(cost.querySelector("[data-outcome]"), id).not.toBeNull();
+        expect(within(card(id)).queryByText("pace gap"), id).toBeNull();
+        expect(card(id).textContent, id).not.toMatch(/behind by|ahead by/);
+        expect(card(id).querySelector(".nxp-facts"), id).toBeNull();
       }
-      expect(within(card("h-calls")).queryByText("pace gap")).toBeNull();
+      // the gap lives in the sheet's exit schedule, labelled
+      fireEvent.click(within(card("h-calls")).getByRole("button", { name: /details of 1218_C7300/ }));
+      const sheet = await screen.findByRole("dialog");
+      const gap = within(sheet).getByText("pace gap").nextElementSibling as HTMLElement;
+      expect(gap.textContent).toBe("behind by 0.47");
+      expect(gap.dataset.outcome).toBe("loss");
     });
   }
 });

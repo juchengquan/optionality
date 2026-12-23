@@ -13,7 +13,7 @@ import { DeskBook } from "../desk/DeskBook";
 import { COLUMNS, type DeskRow } from "../desk/columns";
 import { PhoneBook } from "../phone/PhoneBook";
 import { StrikeStrip } from "../StrikeStrip";
-import { cellWords, compactWords, distanceWords, joinStrips, nearest, scaleOf, stripOfEntry, stripOfHolding } from "../strip";
+import { cellWords, compactWords, distanceWords, joinStrips, nearest, scaleOf, stripOfEntry, stripOfHolding, type Strip } from "../strip";
 import { HOLDINGS, MONITORS, QUOTES, served } from "../testing/ownerBook";
 import { legMarks } from "../testing/legs";
 
@@ -168,6 +168,55 @@ describe("the strip as drawn", () => {
     expect(document.querySelector(".nxs")!.hasAttribute("data-compact")).toBe(true);
     expect(document.querySelector(".nxs-k[data-side=short]")!.textContent).toBe("");
     expect(document.querySelector(".nxs-spx")).toBeTruthy();
+    expect(document.querySelector(".nxs-spx-l")).toBeNull();
+  });
+
+  it("draws SPX over its dot, as a strike's label stands over its tick, and hides the caption's SPX words while it fits (2026-12-23)", () => {
+    render(<StrikeStrip strip={stripOfHolding(holding("h-puts"))!} />);
+    const fig = screen.getByRole("figure", { name: "strike strip" });
+    const label = fig.querySelector<HTMLElement>(".nxs-spx-l")!;
+    expect(label.querySelector("i")!.textContent).toBe("SPX");
+    expect(label.querySelector("b")!.textContent).toBe("6900.50");
+    expect(label.hasAttribute("data-stale")).toBe(false);
+    expect(label.hasAttribute("data-unfit")).toBe(false);
+    // centred on its dot, as a strike's label is on its tick
+    expect(label.style.left).toBe(fig.querySelector<HTMLElement>(".nxs-spx")!.style.left);
+    // the caption keeps SPX for a reader, hidden from view while the label stands over the dot
+    const words = fig.querySelector<HTMLElement>(".nxs-spx-words")!;
+    expect(words.className).toContain("sr-only");
+    expect(words.textContent).toBe("SPX 6900.50");
+    // the label is decoration to a reader, as the whole scale is
+    expect(label.closest(".nxs-scale")!.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("marks the dot's SPX label stale with its asterisk, and keeps the caption's SPX words for a reader (2026-12-23)", () => {
+    const strip: Strip = { ...stripOfHolding(holding("h-puts"))!, spx: 6900.5, reason: "index not computed overnight — the last close's level" };
+    render(<StrikeStrip strip={strip} reasonSaid />);
+    const fig = screen.getByRole("figure", { name: "strike strip" });
+    const label = fig.querySelector<HTMLElement>(".nxs-spx-l")!;
+    expect(label.hasAttribute("data-stale")).toBe(true);
+    expect(label.querySelector("b")!.textContent).toBe("6900.50*");
+    const words = fig.querySelector<HTMLElement>(".nxs-spx-words")!;
+    expect(words.className).toContain("sr-only");
+    expect(words.textContent).toBe("SPX 6900.50*");
+    expect(words.hasAttribute("data-stale")).toBe(true);
+    expect(fig.querySelector(".nxs-spx[data-stale]")).toBeTruthy();
+  });
+
+  it("says SPX's reason in the caption instead of a label in a detail, where the page has not said it (2026-12-23)", () => {
+    const strip: Strip = { ...stripOfHolding(holding("h-puts"))!, spx: 6900.5, reason: "index not computed overnight — the last close's level" };
+    render(<StrikeStrip strip={strip} />);
+    const fig = screen.getByRole("figure", { name: "strike strip" });
+    expect(fig.querySelector(".nxs-spx-l")).toBeNull();
+    const words = fig.querySelector<HTMLElement>(".nxs-spx-words")!;
+    expect(words.className).not.toContain("sr-only");
+    expect(words.textContent).toBe("SPX 6900.50 (index not computed overnight — the last close's level)");
+  });
+
+  it("draws no SPX label without a price", () => {
+    render(<StrikeStrip strip={stripOfHolding(bare(holding("h-puts")))!} />);
+    expect(document.querySelector(".nxs-spx-l")).toBeNull();
+    expect(document.querySelector(".nxs-spx")).toBeNull();
   });
 });
 
@@ -228,7 +277,7 @@ describe("on the desk (arrangement A)", () => {
     render(<DeskBook {...deskProps()} />);
     fireEvent.click(within(deskRow("w-dec18")).getByRole("button", { name: /./ }));
     const fig = within(screen.getByRole("complementary", { name: /inspector/ })).getByRole("figure", { name: "strike strip" });
-    expect(said(fig)).toContain("P7150 Δ −0.170 · 249.50 pts · 0.62σ past it");
+    expect(said(fig)).toContain("Δ −0.170 · 249.50 pts · 0.62σ past it");
     fireEvent.click(within(deskRow("w-lone")).getByRole("button", { name: /./ }));
     expect(within(screen.getByRole("complementary", { name: /inspector/ })).queryByRole("figure")).toBeNull();
   });
@@ -253,12 +302,41 @@ describe("on the phone (arrangement B)", () => {
     expect(within(await screen.findByRole("dialog")).queryByRole("figure")).toBeNull();
   });
 
-  it("draws the strip in the detail sheet", async () => {
+  it("draws the strip in the detail sheet, a lone short strike named by its label alone in the caption (2026-12-23)", async () => {
     render(<PhoneBook {...deskProps()} />);
     fireEvent.click(within(card("h-puts")).getByRole("button", { name: "details of 1218_P6400 held" }));
     const sheet = await screen.findByRole("dialog");
     const fig = within(sheet).getByRole("figure", { name: "strike strip" });
-    expect(said(fig)).toContain("P6400 Δ −0.210 · 500.50 pts · 1.25σ away");
+    // its one short strike's Δ is drawn over its label, so the caption starts at the Δ with no leg name
+    expect(said(fig)).toContain("Δ −0.210 · 500.50 pts · 1.25σ away");
+    expect(legMarks(fig.querySelector("figcaption")!)).toEqual([]);
+  });
+
+  it("marks the one short-strike caption's Δ alone where it is drawn (2026-12-23)", () => {
+    // a lone short strike's Δ is on the scale, drawn over its strike: the caption keeps it for a reader only
+    render(<StrikeStrip strip={stripOfEntry(quote("w-dec31"))!} />);
+    const fig = screen.getByRole("figure", { name: "strike strip" });
+    expect(fig.querySelector(".nxs-k[data-side=short] .nxs-l")!.textContent).toBe("7600Δ 0.060");
+    expect(said(fig)).toEqual(["SPX 6900.50", "Δ 0.060 · 699.50 pts · 1.75σ away"]);
+  });
+
+  it("names each short leg in the caption where two strikes crowd and the scale withholds their labels (2026-12-23)", () => {
+    const fly: Strip = {
+      shorts: [served("2026-12-18", "PUT", 7000, -0.48, 38, 6900.5),
+               served("2026-12-18", "CALL", 7000, 0.47, 38, 6900.5)],
+      longs: [{ option_type: "PUT", strike: 6950 }, { option_type: "CALL", strike: 7050 }],
+      spx: 6900.5, reason: null,
+    };
+    render(<StrikeStrip strip={fly} />);
+    const fig = screen.getByRole("figure", { name: "strike strip" });
+    expect(fig.querySelectorAll(".nxs-k[data-side=short] .nxs-l")).toHaveLength(0);
+    expect(legMarks(fig.querySelector("figcaption")!)).toEqual(["P7000 short PUT", "C7000 short CALL"]);
+    const lines = [...fig.querySelectorAll<HTMLElement>("[data-short-words]")];
+    expect(lines.map((l) => l.className)).toEqual(["", ""]);
+    expect(said(fig).slice(1)).toEqual([
+      "P7000 Δ −0.480 · 99.50 pts · 0.25σ past it",
+      "C7000 Δ 0.470 · 99.50 pts · 0.25σ away",
+    ]);
   });
 
   it("with no derived price, a card's strip keeps its strikes and Δ, and gives a dash marked for the book's one reason", () => {

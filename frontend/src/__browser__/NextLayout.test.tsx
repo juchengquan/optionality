@@ -6,7 +6,7 @@ import { commands, page } from "vitest/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Next } from "../Next";
-import { contrast, headerBottom, longBook, oklab, overflowsSideways, serveBook, settle, token } from "./nextBook";
+import { contrast, contrastInSitu, headerBottom, longBook, oklab, overflowsSideways, serveBook, settle, token } from "./nextBook";
 
 const root = () => document.querySelector<HTMLElement>(".nx")!;
 
@@ -369,6 +369,35 @@ describe("the ground, in flock's warm palette", () => {
     expect(getComputedStyle(cell).fontFamily).toMatch(/monospace$/);
   });
 });
+
+/** The held tag (2026-12-23): a grey tag with white ink by day (the owner: greyer), the page's ink
+ *  inverted at night as it was. Readable, not merely different, in both schemes. */
+for (const scheme of ["light", "dark"] as const) {
+  it(`draws the held tag readable on its fill, in the ${scheme} scheme`, async () => {
+    await commands.colorScheme(scheme);
+    await show();
+    const held = document.querySelector<HTMLElement>(".nx-held")!;
+    expect(held).toBeTruthy();
+    expect(contrastInSitu(held), "held tag ink on its fill").toBeGreaterThanOrEqual(4.5);
+    const fill = (css: string) => {
+      const probe = document.createElement("span");
+      probe.style.background = css;
+      root().append(probe);
+      const out = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return out;
+    };
+    const style = getComputedStyle(held);
+    if (scheme === "light") {
+      expect(style.backgroundColor).toBe(fill("oklch(0.54 0 0)"));
+      expect(style.color).toBe(fill("oklch(0.99 0 0)"));
+      expect(style.backgroundColor).not.toBe(fill("var(--foreground)"));
+    } else {
+      expect(style.backgroundColor).toBe(fill("var(--foreground)"));
+      expect(style.color).toBe(fill("var(--background)"));
+    }
+  });
+}
 
 describe("privacy, in a real browser", () => {
   it("leaves no money anywhere on the page, and keeps the share captured", async () => {

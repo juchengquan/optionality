@@ -110,7 +110,7 @@ describe("the cards", () => {
     await show();
     // its P&L, the part of the card a thumb lands on: what is under the thumb there is the
     // card's button, and a tap at that point (forced, since the figure itself takes no taps) opens it
-    const figure = card("h-calls").querySelector<HTMLElement>(".nxp-facts [data-money]")!;
+    const figure = card("h-calls").querySelector<HTMLElement>(".nxp-hero [data-money]")!;
     figure.scrollIntoView({ block: "center" });
     const r = figure.getBoundingClientRect();
     const under = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
@@ -155,6 +155,13 @@ describe("the detail sheet", () => {
     expect(r.left).toBe(0);
     expect(overflowsSideways()).toBe(false);
     expect(pastTheEdge(sheet)).toEqual([]);
+  });
+
+  it("keeps the sheet's hero at 2rem — 32px — where the card's P&L is 1.75rem (2026-12-23)", async () => {
+    const sheet = await openSheet("h-calls");
+    const money = sheet.querySelector<HTMLElement>(".nxp-hero [data-money]")!;
+    expect(money).toBeTruthy();
+    expect(parseFloat(getComputedStyle(money).fontSize)).toBe(32);
   });
 
   for (const [ref, what] of [["h-ic", "a held condor"], ["w-dec18", "a watched spread"]] as const) {
@@ -386,29 +393,58 @@ describe("the market-closed line on the phone", () => {
 /** Outside the session the Level chips say when the holding was valued (#354, #371), and got longer
  *  for it: measured on the cards, in the sheet and with the longest of the three Levels, at the
  *  iPhone's 390px. */
-/** The card's three figures (the owner, 2026-11-17): the P&L and its share, the Cost to close and
- *  the short Δ in one row at the iPhone's 390px for a two-leg spread, with a wide P&L (a 50-wide
- *  spread's whole loss on one contract, and a share far below nothing) — and a condor's two short
- *  legs' Δ, too wide for what is left, whole on the next, as a wider P&L's Δ would be. */
-describe("a held card's three figures", () => {
-  it("fit inside the card, each on one line, a two-leg spread's in one row, pushing nothing sideways", async () => {
+/** The hero (the owner, 2026-12-23): the P&L largest — 1.75rem, a step under the sheet's 2rem —
+ *  and the cost to close smaller at its right, one row; and a card whose name only spells out its
+ *  expiry and strikes draws its legs as the title without pushing anything sideways. */
+describe("a held card's hero", () => {
+  it("draws the P&L largest, the cost to close smaller at its right, inside the card on one row", async () => {
     const wide = HOLDINGS.map((h) => ({ ...h, pnl: -4528, captured: -2.5 }));
     await show(QUOTES, wide);
     for (const ref of ["h-calls", "h-puts", "h-ic"]) {
-      const figs = [...card(ref).querySelectorAll<HTMLElement>(".nxp-facts > div")];
-      expect(figs).toHaveLength(3);
-      const box = card(ref).getBoundingClientRect();
-      const tops = new Set(figs.map((f) => Math.round(f.getBoundingClientRect().top)));
-      expect(tops.size, `${ref}'s figures' rows`).toBe(ref === "h-ic" ? 2 : 1);
-      for (const f of figs) {
-        const dd = f.querySelector("dd")!;
-        const r = dd.getBoundingClientRect();
-        expect(r.left >= box.left && r.right <= box.right, `${ref}: ${dd.textContent} inside its card`).toBe(true);
-        // one line each: a figure wrapped over two is a row that reads as two
-        expect(r.height, `${ref}: ${dd.textContent} on one line`).toBeLessThan(parseFloat(getComputedStyle(dd).lineHeight) * 1.5);
+      const c = card(ref);
+      const box = c.getBoundingClientRect();
+      const hero = c.querySelector<HTMLElement>(".nxp-hero")!;
+      expect(hero, ref).toBeTruthy();
+      const money = hero.querySelector<HTMLElement>("[data-money]")!;
+      const cost = hero.querySelector<HTMLElement>(".nxp-hero-cost")!;
+      const mr = money.getBoundingClientRect();
+      const cr = cost.getBoundingClientRect();
+      // 1.75rem at the 16px root — a step under the sheet's hero — and larger than the cost beside it
+      expect(parseFloat(getComputedStyle(money).fontSize), `${ref} P&L size`).toBe(28);
+      expect(parseFloat(getComputedStyle(cost).fontSize), `${ref} cost size`).toBe(17);
+      expect(parseFloat(getComputedStyle(money).fontSize), `${ref} P&L over cost`)
+        .toBeGreaterThan(parseFloat(getComputedStyle(cost).fontSize));
+      for (const [what, r] of [["P&L", mr], ["cost", cr]] as const) {
+        expect(r.left >= box.left && r.right <= box.right, `${ref}: ${what} inside its card`).toBe(true);
       }
+      // the cost sits at the hero's right, to the right of the P&L, on the same row, and never wraps
+      expect(cr.left, `${ref}: cost right of the P&L`).toBeGreaterThan(mr.right);
+      expect(cr.height, `${ref}: cost on one line`)
+        .toBeLessThan(parseFloat(getComputedStyle(cost).lineHeight) * 1.5);
+      expect(hero.getBoundingClientRect().height, `${ref}: hero on one row`).toBeLessThan(40);
+      expect(c.querySelector(".nxp-hero-sub")!.textContent, ref).toMatch(/^· /);
     }
     expect(overflowsSideways()).toBe(false);
+  });
+
+  it("draws an auto-named card's legs as its title, with the held tag beside them, inside the card", async () => {
+    const auto = HOLDINGS.map((h, i) => ({
+      ...h,
+      name: ["20261218_P6400_P6350", "20261218_C7300_C7350", "20261231_C7400_C7450_P6300_P6250"][i]!,
+      pnl: -4528, captured: -2.5,
+    }));
+    await show(QUOTES, auto);
+    for (const ref of ["h-calls", "h-puts", "h-ic"]) {
+      const title = card(ref).querySelector<HTMLElement>(".nxp-name.nxp-title-legs")!;
+      expect(title, ref).toBeTruthy();
+      const box = card(ref).getBoundingClientRect();
+      const r = title.getBoundingClientRect();
+      expect(r.left >= box.left && r.right <= box.right, `${ref}: title inside its card`).toBe(true);
+      const held = card(ref).querySelector<HTMLElement>(".nx-held")!;
+      expect(held.getBoundingClientRect().right, `${ref}: held tag inside`).toBeLessThanOrEqual(box.right);
+    }
+    expect(overflowsSideways()).toBe(false);
+    expect(pastTheEdge(document.querySelector(".nx")!)).toEqual([]);
   });
 });
 
