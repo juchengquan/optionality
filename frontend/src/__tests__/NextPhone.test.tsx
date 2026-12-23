@@ -158,6 +158,23 @@ describe("the cards, on the owner's book", () => {
     expect(card("w-dec18").querySelector(".nx-rule-short")!.textContent).toBe("|value| ≥ 6.00   2.40  ↑3.60");
   });
 
+  it("drops the figure only from the holding's own rule, not from a second rule on the same card (2026-12-23)", () => {
+    // a second rule on h-calls, signed as a cost to close: the card draws 4.40 in its hero, so the
+    // rule's figure would equal it — but only the holding's own rule (r-calls, the oldest) leaves it out
+    const second = {
+      ...QUOTES.find((q) => q.id === "r-calls")!, id: "r-calls-extra",
+      compare: "signed", direction: "below", threshold: -5, watched: -4.4, distance: 0.6,
+    } as Entry;
+    const monitor = {
+      ...MONITORS[0]!, id: "r-calls-extra", code: "1218_C7300", strike_date: "2026-12-18",
+      field: "mid_price", compare: "signed", direction: "below", threshold: -5,
+    } as Monitor;
+    draw({ quotes: [...QUOTES, second], monitors: [...MONITORS, monitor] });
+    const lines = [...card("h-calls").querySelectorAll<HTMLElement>(".nxp-rules .nx-rule-short")]
+      .map((l) => l.textContent);
+    expect(lines).toEqual(["|value| ≥ 4.00   ▲ past 0.40", "close ≥ 5.00   4.40  ↑0.60"]);
+  });
+
   it("draws the cost to close tinted against the entry, and says both to a reader (2026-12-23)", () => {
     const shown = (entry: number | null, cost: number | null) => {
       const h = { ...HOLDINGS[0]!, entry, cost_to_close: cost };

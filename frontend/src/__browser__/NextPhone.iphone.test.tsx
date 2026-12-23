@@ -157,6 +157,13 @@ describe("the detail sheet", () => {
     expect(pastTheEdge(sheet)).toEqual([]);
   });
 
+  it("keeps the sheet's hero at 2rem — 32px — where the card's P&L is 1.75rem (2026-12-23)", async () => {
+    const sheet = await openSheet("h-calls");
+    const money = sheet.querySelector<HTMLElement>(".nxp-hero [data-money]")!;
+    expect(money).toBeTruthy();
+    expect(parseFloat(getComputedStyle(money).fontSize)).toBe(32);
+  });
+
   for (const [ref, what] of [["h-ic", "a held condor"], ["w-dec18", "a watched spread"]] as const) {
     it(`draws ${what}'s payoff at expiry inside the screen, scrolling nothing sideways (#291)`, async () => {
       const sheet = await openSheet(ref);

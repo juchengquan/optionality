@@ -312,12 +312,31 @@ describe("on the phone (arrangement B)", () => {
     expect(legMarks(fig.querySelector("figcaption")!)).toEqual([]);
   });
 
-  it("marks the one short-strike caption's Δ alone where it is drawn, and names the leg in words where two crowd", () => {
+  it("marks the one short-strike caption's Δ alone where it is drawn (2026-12-23)", () => {
     // a lone short strike's Δ is on the scale, drawn over its strike: the caption keeps it for a reader only
     render(<StrikeStrip strip={stripOfEntry(quote("w-dec31"))!} />);
     const fig = screen.getByRole("figure", { name: "strike strip" });
     expect(fig.querySelector(".nxs-k[data-side=short] .nxs-l")!.textContent).toBe("7600Δ 0.060");
     expect(said(fig)).toEqual(["SPX 6900.50", "Δ 0.060 · 699.50 pts · 1.75σ away"]);
+  });
+
+  it("names each short leg in the caption where two strikes crowd and the scale withholds their labels (2026-12-23)", () => {
+    const fly: Strip = {
+      shorts: [served("2026-12-18", "PUT", 7000, -0.48, 38, 6900.5),
+               served("2026-12-18", "CALL", 7000, 0.47, 38, 6900.5)],
+      longs: [{ option_type: "PUT", strike: 6950 }, { option_type: "CALL", strike: 7050 }],
+      spx: 6900.5, reason: null,
+    };
+    render(<StrikeStrip strip={fly} />);
+    const fig = screen.getByRole("figure", { name: "strike strip" });
+    expect(fig.querySelectorAll(".nxs-k[data-side=short] .nxs-l")).toHaveLength(0);
+    expect(legMarks(fig.querySelector("figcaption")!)).toEqual(["P7000 short PUT", "C7000 short CALL"]);
+    const lines = [...fig.querySelectorAll<HTMLElement>("[data-short-words]")];
+    expect(lines.map((l) => l.className)).toEqual(["", ""]);
+    expect(said(fig).slice(1)).toEqual([
+      "P7000 Δ −0.480 · 99.50 pts · 0.25σ past it",
+      "C7000 Δ 0.470 · 99.50 pts · 0.25σ away",
+    ]);
   });
 
   it("with no derived price, a card's strip keeps its strikes and Δ, and gives a dash marked for the book's one reason", () => {

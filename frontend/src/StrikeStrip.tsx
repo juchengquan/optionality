@@ -42,12 +42,13 @@ const touch = (a: DOMRect, b: DOMRect) =>
  *  fit (`unfit`, 2026-11-17), and whether the SPX label over its dot does (`spxFits`).
  *
  *  The short strikes whose distance, drawn on the scale, would not fit (2026-11-17): its label wider
- *  than the gap it measures, past the strip's edge, or over a strike's label, the SPX label's, or
- *  another distance's — or its measure through a strike's label. Measured, not guessed — what
- *  fits turns on the strip's width and the reader's text size — and again whenever the strip's width
- *  changes. A distance that does not fit is said in the line under the scale instead, as it was
- *  before it moved onto the scale. Measured with every distance laid out (an unfit one is hidden,
- *  not removed), so a strip that widens gets its distances back.
+ *  than the gap it measures, past the strip's edge, over a strike's label or another distance's —
+ *  or its measure through a strike's label. Measured, not guessed — what fits turns on the strip's
+ *  width and the reader's text size — and again whenever the strip's width changes. A distance that
+ *  does not fit is said in the line under the scale instead, as it was before it moved onto the
+ *  scale. Measured with every distance laid out (an unfit one is hidden, not removed), so a strip
+ *  that widens gets its distances back. The SPX label, wholly above the axis where the distances'
+ *  labels are wholly below it, never meets a distance.
  *
  *  SPX's label over its dot (2026-12-23): it fits while it stays inside the strip and touches no
  *  strike's label (a hidden one still lays out, so it can be measured again when the strip widens).
@@ -70,8 +71,6 @@ function useFit(fig: React.RefObject<HTMLElement | null>, key: string):
       const spxFits = !spxMeasured
         || (spxLabel.left >= box.left - 0.5 && spxLabel.right <= box.right + 0.5
             && !struck.some((l) => touch(l, spxLabel)));
-      // the SPX label stands to the distances as the strikes' labels do, where it is drawn
-      const over = spxMeasured && spxFits ? [...struck, spxLabel] : struck;
       const gaps = [...el.querySelectorAll<HTMLElement>(".nxs-gap")];
       const rects = gaps.map((g) => g.querySelector<HTMLElement>(".nxs-gap-l")!.getBoundingClientRect());
       const out = new Set<string>();
@@ -82,7 +81,7 @@ function useFit(fig: React.RefObject<HTMLElement | null>, key: string):
         const lineBox = new DOMRect(line.left, line.top - 2, line.width, 4);
         // a label wider than its gap would hang past the measure it names
         if (r.width > line.width + 0.5 || r.left < box.left - 0.5 || r.right > box.right + 0.5
-            || over.some((l) => touch(l, r) || touch(l, lineBox))
+            || struck.some((l) => touch(l, r) || touch(l, lineBox))
             || rects.some((o, j) => j !== i && touch(o, r))) out.add(g.dataset.gap!);
       });
       setFit((prev) => (prev.spxFits === spxFits
