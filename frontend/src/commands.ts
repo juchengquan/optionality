@@ -164,9 +164,9 @@ export interface PaletteAction {
 }
 
 const ARRANGEMENTS: [ActionKey, ArrangementChoice, string][] = [
-  ["arrange-desk", "desk", "Arrangement: desk"],
-  ["arrange-phone", "phone", "Arrangement: phone"],
-  ["arrange-auto", "auto", "Arrangement: by the screen's width"],
+  ["arrange-desk", "desk", "Layout: desktop"],
+  ["arrange-phone", "phone", "Layout: phone"],
+  ["arrange-auto", "auto", "Layout: automatic"],
 ];
 
 /** The palette's actions. Two act on the selected row and are closed, with the reason, when the
@@ -175,7 +175,7 @@ export function paletteActions(s: {
   choice: ArrangementChoice; selected: DeskRow | null;
   /** what holds the desk (`holdOnDesk`): a form whose draft a jump or another form would discard */
   hold?: Hold;
-  /** whether "by the screen's width" would make this screen the phone, which unmounts the desk */
+  /** whether "Layout: automatic" would make this screen the phone, which unmounts the desk */
   autoIsPhone?: boolean;
 }): PaletteAction[] {
   const kind = s.selected?.kind ?? null;

@@ -357,7 +357,7 @@ export function Next({ base = import.meta.env.BASE_URL }: {
     else if (a.key === "arrange-phone") {
       chooseArrangement("phone");
       // the phone has no palette, so the way back is said where it will be seen
-      toast.add({ title: "the phone arrangement: Settings switches it back", type: "success" });
+      toast.add({ title: "the phone layout: Settings switches it back", type: "success" });
     }
     else if (a.key === "arrange-auto") chooseArrangement("auto");
   }, [adding, panelId, desk.id, setDesk, chooseArrangement]);

@@ -10,8 +10,10 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
  *
  *  Only what a setting MEANS goes in here. A refusal, or a state that is wrong now, stays in sight.
  *  The button is beside the label and not in it, or pressing it would press the control too. */
-export function InfoLabel({ htmlFor, label, children }: {
+export function InfoLabel({ htmlFor, label, sample, children }: {
   htmlFor: string; label: string;
+  /** what the choice in force looks like, at the row's end: for the eye, since the control says it */
+  sample?: React.ReactNode;
   /** the note: one paragraph, or several in `<p>`s of their own */
   children: React.ReactNode;
 }) {
@@ -28,6 +30,7 @@ export function InfoLabel({ htmlFor, label, children }: {
           {children}
         </PopoverContent>
       </Popover>
+      {sample ? <span className="nx-sample" aria-hidden="true">{sample}</span> : null}
     </div>
   );
 }

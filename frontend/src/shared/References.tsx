@@ -40,10 +40,10 @@ export function References({
 
   return (
     <section data-testid="references">
-      <h3 className="text-sm font-semibold mb-1">On the page</h3>
+      <h3 className="text-sm font-semibold mb-1">References</h3>
       {pending ? <p className="meta" role="status">refreshing references…</p> : null}
       {references.length === 0 ? (
-        <p className="meta">nothing kept — the pills at the top of the page stay away until there are</p>
+        <p className="meta">none yet: the ones you add show at the top of the page</p>
       ) : (
         <ul className="meta">
           {references.map((r) => (
@@ -90,39 +90,25 @@ export function References({
       >
         <Field>
           <InfoLabel htmlFor="r-code" label="code">
-            A raw code, not an expiry and a strike: a Reference is any Security the Provider can
-            quote. The service probes it live before it agrees to remember it, so a code nothing
-            can price is refused here rather than becoming a permanent dash.
+            The code as the source writes it, such as US.SPY. It's checked with that source before it's
+            added.
           </InfoLabel>
           <Input id="r-code" aria-label="code" value={code} placeholder="US.SPY" required
                  onChange={(e) => setCode(e.target.value)} />
         </Field>
         <Field>
-          <FieldLabel htmlFor="r-label">call it</FieldLabel>
-          <Input id="r-label" aria-label="call it" value={label} placeholder="SPX"
+          <FieldLabel htmlFor="r-label">name (optional)</FieldLabel>
+          <Input id="r-label" aria-label="name (optional)" value={label} placeholder="SPX"
                  onChange={(e) => setLabel(e.target.value)} />
         </Field>
         <Field>
-          <InfoLabel htmlFor="r-source" label="from">
-            <p>
-              Which vendor answers for this code. Named outright and not "the Provider", so the page
-              can say where the figure came from — the only reason a Reference is allowed a source
-              the rest of the service does not use. A vendor this build cannot reach is refused here
-              too, with that reason.
-            </p>
-            <p>
-              Only some vendors say how fresh a figure is. <strong>ibkr</strong> reports which data
-              tier served it, and <strong>yahoo</strong> reports how many minutes late it is — so
-              the page can say those. Where an <strong>ibkr</strong> index sends only its last
-              close, as it does overnight, the service shows that close and marks it last known
-              itself. <strong>moomoo</strong> reports nothing of the kind, so a
-              moomoo figure carries no freshness mark, and the absence of one there means "it never
-              said" rather than "it is live".
-            </p>
+          <InfoLabel htmlFor="r-source" label="source">
+            Who supplies the figure. ibkr and yahoo say when it's delayed. moomoo doesn't, so no mark
+            there doesn't mean it's live.
           </InfoLabel>
           <NativeSelect
             id="r-source"
-            aria-label="from"
+            aria-label="source"
             value={source}
             onChange={(e) => setSource(e.target.value as typeof source)}
           >
