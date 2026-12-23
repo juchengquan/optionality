@@ -482,6 +482,15 @@ describe("the detail sheet, beyond opening and closing", () => {
     expect(sheet.querySelectorAll("[role=progressbar], [role=meter], .nxp-progress, .nxd-fill, [data-fill]")).toHaveLength(0);
   });
 
+  it("keeps the rule's own figure in the sheet, where the card left it out (2026-12-23)", async () => {
+    draw();
+    expect(card("h-calls").querySelector(".nx-rule-short")!.textContent).toBe("|value| ≥ 4.00   ▲ past 0.40");
+    fireEvent.click(within(card("h-calls")).getByRole("button", { name: /details of/ }));
+    const sheet = await screen.findByRole("dialog");
+    expect(sheet.querySelector("[data-section='rules'] li .nx-rule-short")!.textContent)
+      .toBe("|value| ≥ 4.00   4.40  ▲ past 0.40");
+  });
+
   it("stays closed when what it showed goes away and comes back, and pushes no second entry", async () => {
     const pushed = vi.spyOn(window.history, "pushState");
     try {
