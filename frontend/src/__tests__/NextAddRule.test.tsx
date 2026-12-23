@@ -116,6 +116,8 @@ describe("what a new rule refuses before it is sent, and where the service's ref
     expect(copyWords(refusal, rule, typed, [there])).toBe("this rule already exists: |value| ≥ 6.00");
     expect(copyWords(refusal, rule, typed, [{ ...there, enabled: false, disabled_reason: "manual" }]))
       .toBe("this rule already exists: |value| ≥ 6.00. It is muted: switch it back on instead");
+    expect(copyWords(refusal, rule, typed, [{ ...there, enabled: false, disabled_reason: "expired" }]))
+      .toBe("this rule already exists: |value| ≥ 6.00. It has expired");
     // not found, or another refusal: the service's own words
     expect(copyWords(refusal, rule, typed, [])).toBe(refusal);
     expect(copyWords("the Provider is down", rule, typed, [there])).toBe("the Provider is down");
@@ -256,6 +258,28 @@ describe("adding a rule from a detail", () => {
     await user.keyboard("{Enter}");
     const form = await within(detail).findByRole("form", { name: "editing 1218_P7150 value" });
     expect(within(form).getByLabelText<HTMLInputElement>("threshold").value).toBe("3.25");
+  });
+
+  it("reads a holding's muted rule: a new one goes under its name, and a copy of it is said to be muted", async () => {
+    const refusal: [number, string] = [409, "holding '1218_C7300' already has the rule |value| ≥ 4.00 on (my-calls, mid_price)"];
+    const { writes, detail } = await open("desk", "1218_C7300 held", {
+      spreads: (b) => ((b as { spreads: { monitors: { threshold: number }[] }[] }).spreads[0]!.monitors[0]!.threshold === 4 ? refusal : null),
+    });
+    fireEvent.click(within(detail).getByRole("button", { name: "edit 1218_C7300 value" }));
+    const edit = within(detail).getByRole("form", { name: "editing 1218_C7300 value" });
+    fireEvent.change(within(edit).getByLabelText("name"), { target: { value: "my-calls" } });
+    fireEvent.click(within(edit).getByRole("button", { name: "save" }));
+    fireEvent.click(await within(detail).findByRole("button", { name: "mute my-calls value" }));
+    await waitFor(() => expect(within(detail).queryByRole("button", { name: /my-calls value/ })).toBeNull());
+    fireEvent.click(within(detail).getByRole("button", { name: "add rule to 1218_C7300" }));
+    threshold(within(detail).getByRole("form"), "4");
+    fireEvent.click(within(detail).getByRole("button", { name: "add" }));
+    expect((await within(detail).findByRole("alert")).textContent)
+      .toBe("this rule already exists: |value| ≥ 4.00. It is muted: switch it back on instead");
+    threshold(within(detail).getByRole("form"), "9");
+    fireEvent.click(within(detail).getByRole("button", { name: "add" }));
+    await waitFor(() => expect(within(detail).queryByRole("form")).toBeNull());
+    expect((writes.at(-1)!.body as { spreads: { name: string }[] }).spreads[0]!.name).toBe("my-calls");
   });
 
   it("follows a rename made while it is open", async () => {

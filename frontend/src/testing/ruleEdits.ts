@@ -120,6 +120,7 @@ export function serveRuleEdits(refuse: Refusals = {}, extra: Entry[] = [], reads
       }
       const change = name === undefined ? fields : { ...fields, code: name };
       Object.assign(m, change);
+      if ("enabled" in fields) m.disabled_reason = fields.enabled ? null : "manual";
       const q = quotes.find((r) => r.id === id);
       if (q) Object.assign(q, change);
       return reply(200, m);
@@ -243,7 +244,8 @@ export function serveRuleEdits(refuse: Refusals = {}, extra: Entry[] = [], reads
     }
 
     if (method === "GET") {
-      if (path === "/quotes") return reply(200, quotes);
+      // a rule switched off is in no `/quotes`, as the service serves it
+      if (path === "/quotes") return reply(200, quotes.filter((q) => monitors.find((m) => m.id === q.id)?.enabled !== false));
       if (path === "/monitors") return reads.monitorsFail ? reply(503, { detail: "monitors are not served" }) : reply(200, monitors);
       if (path === "/health") return reply(200, EDIT_HEALTH);
       if (path === "/positions/values") return reply(200, holdings);

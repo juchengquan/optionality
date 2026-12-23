@@ -119,7 +119,10 @@ export function copyWords(message: string, rule: Rule, d: Draft, monitors: reado
     && m.compare === d.compare && m.threshold === threshold);
   if (!twin) return message;
   const words = `this rule already exists: ${ruleWords(twin.field, Boolean(twin.legs), twin.compare, twin.direction, twin.threshold)}`;
-  return twin.enabled ? words : `${words}. It is ${twin.disabled_reason === "manual" ? "muted" : "switched off"}: switch it back on instead`;
+  if (twin.enabled) return words;
+  // nothing switches an expired one back on
+  if (twin.disabled_reason === "expired") return `${words}. It has expired`;
+  return `${words}. It is ${twin.disabled_reason === "manual" ? "muted" : "switched off"}: switch it back on instead`;
 }
 
 /** Where the service's refusal is said: a figure it will not sum beside what the rule watches; a
