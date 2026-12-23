@@ -213,5 +213,5 @@ export function freshnessWords(
     + (session ? ` · ${session}` : "")
     + (polledAt ? ` · screen updated ${polledAt}` : "")
     + (refreshSeconds ? ` · refreshes every ${refreshSeconds}s` : "")
-    + (sweepSeconds ? ` · service sweeps every ${sweepSeconds}s` : "");
+    + (sweepSeconds ? ` · alarms checked every ${sweepSeconds}s` : "");
 }

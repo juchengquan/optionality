@@ -112,7 +112,7 @@ describe("the status line", () => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-17T03:20:22Z") });
     draw();
     expect(document.querySelector(".nx-status")!.getAttribute("title"))
-      .toContain("fetched at 11:19:58 SGT · 22:19:58 ET · screen updated 11:20:10 SGT · refreshes every 15s · service sweeps every 15s");
+      .toContain("fetched at 11:19:58 SGT · 22:19:58 ET · screen updated 11:20:10 SGT · refreshes every 15s · alarms checked every 15s");
   });
 
   it("adds the session's short words where it is not the regular one, the whole of them on hover", () => {

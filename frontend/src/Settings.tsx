@@ -134,7 +134,7 @@ function GroupContent({ id, p }: { id: GroupId; p: SettingsProps }) {
               <Dot good={p.health ? p.health.provider.ok : null} />
               {p.health ? `${p.health.provider.name} ${p.health.provider.ok ? "up" : "down"}` : "provider unknown"}
               {p.health ? (
-                <>{" · "}<Dot good={!p.health.monitor.alarms.bad} />{`alarms ${p.health.monitor.alarms.label}`}</>
+                <>{" · "}<Dot good={p.health.monitor.last_sweep_at === null ? null : !p.health.monitor.alarms.bad} />{`alarms ${p.health.monitor.alarms.label}`}</>
               ) : null}
               {p.health?.monitor.last_sweep_at ? ` · last checked ${fetchedWords(p.health.monitor.last_sweep_at)}` : ""}
             </p>

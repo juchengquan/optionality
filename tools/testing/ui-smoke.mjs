@@ -39,7 +39,8 @@ const HEALTH = {
   db: true, provider: { name: "moomoo", ok: true },
   monitor: { last_sweep_at: SWEPT, last_sweep_ok: true, consecutive_failures: 0,
     alarms: { label: "active", bad: false }, fetched_at: SWEPT },
-  settings: { sweep_seconds: 15, expired_retention_days: 7, manage_by_dte: 21, display_tz: "Asia/Singapore" },
+  settings: { sweep_seconds: 15, expired_retention_days: 7, manage_by_dte: 21, display_tz: "Asia/Singapore",
+    sweep_source: "env", sweep_default_seconds: 15, sweep_presets: [5, 10, 15, 30, 60], sweep_refused: null },
 };
 const LISTS = {
   "/health": HEALTH, "/quotes": QUOTES, "/monitors": MONITORS, "/monitors/closes": [],

@@ -131,6 +131,13 @@ describe.each(arrangements)("on the %s, a sample", (arrangement) => {
     expect([...arrows].map((a) => a.getAttribute("data-direction"))).toEqual(["up", "down"]);
     // the very chip the book draws, which `data-entry` on the page recolours
     expect(sampleOf(sheet, "entry signal colour").querySelector('[data-attention="entry"]')).toBeTruthy();
+    // the samples sit inside what carries the page's choice, which its stylesheet colours by
+    const page = document.querySelector<HTMLElement>(".nx")!;
+    expect(page.dataset.up).toBe("green");
+    fireEvent.change(within(sheet).getByLabelText("up / down colours"), { target: { value: "red" } });
+    expect(page.dataset.up).toBe("red");
+    fireEvent.change(within(sheet).getByLabelText("entry signal colour"), { target: { value: "risk" } });
+    expect(page.dataset.entry).toBe("risk");
   });
 });
 
@@ -162,6 +169,16 @@ describe.each(arrangements)("on the %s, the service's line", (arrangement) => {
       ...was, provider: { ...was.provider, ok: provider },
       monitor: { ...was.monitor, alarms: { label: bad ? "degraded" : "active", bad } },
     };
+  });
+
+  it("draws a dot only once the alarms have been checked", async () => {
+    const { sheet } = await openSettings(arrangement, "Service", (svc) => svc.alter.set("/health", (h) => {
+      const health = h as { monitor: object };
+      return { ...health, monitor: { ...health.monitor, last_sweep_at: null, alarms: { label: "starting", bad: false } } };
+    }));
+    const line = within(sheet).getByText(/alarms starting/);
+    // the Provider's dot, then the alarms': nothing checked yet is no colour, not green
+    expect([...line.querySelectorAll(".nx-dot")].map((d) => d.getAttribute("data-dot"))).toEqual(["ok", "waiting"]);
   });
 
   it.each([

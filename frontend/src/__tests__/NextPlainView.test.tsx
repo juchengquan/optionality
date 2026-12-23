@@ -276,7 +276,7 @@ describe("the header block", () => {
     expect(view.lines.slice(0, 4)).toEqual([
       { label: "taken", text: "Mon 20261116 10:00 ET · Mon 20261116 23:00 SGT" },
       { label: "session", text: "in session" },
-      { label: "figures", text: "fetched at 23:00:05 SGT · 10:00:05 ET · screen updated 23:00:09 SGT · service sweeps every 15s" },
+      { label: "figures", text: "fetched at 23:00:05 SGT · 10:00:05 ET · screen updated 23:00:09 SGT · alarms checked every 15s" },
       { label: "References", text: "", items: ["S&P 500 (moomoo) 7612.25 +0.42%"] },
     ]);
     // every item named, in the line's order: a picture cannot be opened to read "+N more"

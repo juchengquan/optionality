@@ -42,13 +42,13 @@ describe("the freshness line", () => {
     expect(line).not.toContain("+08:00");
     expect(line, "the session time is missing").toContain("09:47:23 ET");
     expect(line).toContain("screen updated 21:48:14 SGT");
-    expect(line).toContain("sweeps every 15s");
+    expect(line).toContain("alarms checked every 15s");
   });
 
   it("says both cadences: how often this page refreshes, and how often the service sweeps (#442)", () => {
     // the owner's 5s page beside the service's 15s sweep — two knobs, set in two places
     expect(freshnessWords("2026-10-21 21:47:23+08:00", "21:48:14 SGT", 15, undefined, 5))
-      .toMatch(/ · screen updated 21:48:14 SGT · refreshes every 5s · service sweeps every 15s$/);
+      .toMatch(/ · screen updated 21:48:14 SGT · refreshes every 5s · alarms checked every 15s$/);
   });
 
   it("says it is waiting before the first sweep, and claims no session time", () => {
