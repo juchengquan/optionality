@@ -29,6 +29,7 @@ import { createContext, useContext, useEffect, useId, useRef, useState } from "r
 import { flushSync } from "react-dom";
 import { Bell, BellOff, NotebookPen, Pencil, Trash2 } from "lucide-react";
 
+import type { SpreadsBody } from "./add";
 import type { Entry, Holding, Monitor } from "./shared/api";
 import { Button } from "@/components/ui/button";
 import { DASH } from "./shared/format";
@@ -50,6 +51,9 @@ export interface MonitorActions {
   /** a change, then the page as the service now tells it; throws the service's refusal */
   patch: (id: string, body: PatchBody) => Promise<void>;
   remove: (id: string) => Promise<void>;
+  /** a rule added to what a detail is of (`add-rule.ts`), then the page as the service now tells it;
+   *  throws the service's refusal */
+  addRule?: (body: SpreadsBody) => Promise<void>;
   /** a total entry split across a rule's holdings (#336); throws the service's refusal */
   totalEntry?: (id: string, entry: number) => Promise<void>;
   /** "Record as held" (#408): the add form opened as "I hold it", prefilled from this watch rule */
@@ -293,8 +297,10 @@ function Ask({ label, yes, no, busy, destructive, onYes, onNo, children }: {
   );
 }
 
-function EditForm({ rule, label, draft, busy, error, onDraft, onSave, onCancel }: {
-  rule: Rule; label: string; draft: Draft; busy: boolean;
+/** @param adding a rule not made yet (`AddRule.tsx`): no name box, since a spread's rules share its name,
+ *  and "add" where an edit saves; while it is on its way it cannot be cancelled */
+export function EditForm({ rule, label, draft, busy, error, adding = false, onDraft, onSave, onCancel }: {
+  rule: Rule; label: string; draft: Draft; busy: boolean; adding?: boolean;
   error: { text: string; at: Spot } | null;
   onDraft: (d: Draft) => void; onSave: (e: React.FormEvent) => void; onCancel: () => void;
 }) {
@@ -308,7 +314,7 @@ function EditForm({ rule, label, draft, busy, error, onDraft, onSave, onCancel }
   const said = (spot: Spot) => error?.at === spot ? <Refusal id={`${id}-${spot}-error`} text={error.text} /> : null;
 
   return (
-    <form className="nx-mon-form" aria-label={`editing ${label}`} data-poll="hold" noValidate onSubmit={onSave}
+    <form className="nx-mon-form" aria-label={adding ? `adding a rule to ${label}` : `editing ${label}`} data-poll="hold" noValidate onSubmit={onSave}
           onKeyDown={(e) => {
             // Escape is the form's: it cancels the edit and goes no further, so the desk's
             // inspector, which closes on an Escape nobody handled, stays open
@@ -318,7 +324,7 @@ function EditForm({ rule, label, draft, busy, error, onDraft, onSave, onCancel }
         <ShortWords short={draftWords(rule, draft)} full={draftSentence(rule, draft)} />
       </p>
       <div className="nx-mon-fields">
-        {rule.combo ? (
+        {rule.combo && !adding ? (
           <div className="nx-mon-field nx-mon-name">
             <label htmlFor={`${id}-name`}>name</label>
             <input id={`${id}-name`} autoComplete="off" value={draft.name}
@@ -359,8 +365,8 @@ function EditForm({ rule, label, draft, busy, error, onDraft, onSave, onCancel }
       </div>
       {said("form")}
       <div className="nx-mon-actions">
-        <Button type="submit" size="sm" disabled={busy}>{busy ? "saving…" : "save"}</Button>
-        <Button type="button" size="sm" variant="ghost" onClick={onCancel}>cancel</Button>
+        <Button type="submit" size="sm" disabled={busy}>{adding ? (busy ? "adding…" : "add") : busy ? "saving…" : "save"}</Button>
+        <Button type="button" size="sm" variant="ghost" disabled={adding && busy} onClick={onCancel}>cancel</Button>
       </div>
     </form>
   );

@@ -70,7 +70,7 @@ export function DetailSheet({ subject, onClose, quotes, monitors, privacy, entry
             {shown.kind === "holding" ? (
               <HoldingDetail title={title} holding={shown.holding} rules={shown.rules} quotes={quotes} monitors={monitors}
                              privacy={privacy} session={session && !stale} writes={writes} stale={stale} />
-            ) : <RuleDetail title={title} entry={shown.entry} overlap={shown.overlap ?? null}
+            ) : <RuleDetail title={title} entry={shown.entry} quotes={quotes} overlap={shown.overlap ?? null}
                             session={session} />}
           </DetailBoundary>
         ) : null}
@@ -105,9 +105,9 @@ function HoldingDetail({ title, holding, rules, quotes, monitors, privacy, sessi
   );
 }
 
-function RuleDetail({ title, entry, overlap = null, session }: {
+function RuleDetail({ title, entry, quotes, overlap = null, session }: {
   title: RefObject<HTMLHeadingElement | null>;
-  entry: Entry; overlap?: string | null; session: boolean;
+  entry: Entry; quotes: Entry[]; overlap?: string | null; session: boolean;
 }) {
   return (
     <>
@@ -116,7 +116,7 @@ function RuleDetail({ title, entry, overlap = null, session }: {
         <DrawerDescription>{ruleMeta(entry)}</DrawerDescription>
       </DrawerHeader>
       <DrawerBody className="nxp-sheet-body">
-        <RuleSections surface="phone" entry={entry} overlap={overlap} session={session}
+        <RuleSections surface="phone" entry={entry} quotes={quotes} overlap={overlap} session={session}
                       ruleLine={(r, own) => <EditableLine key={r.id} entry={r} own={own} within={entryName(entry)} />} />
       </DrawerBody>
     </>

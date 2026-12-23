@@ -16,7 +16,9 @@ import { HoldingActions, type HoldingWrites } from "./HoldingActions";
 import { HoldingPayoff, WatchedPayoff } from "./Payoff";
 import { OnPaceNote, PaceExplained } from "./PaceExplained";
 import { manageBy, paceOutcome, paceWords } from "./pace";
-import { fieldWords } from "./needs";
+import { entryName, fieldWords } from "./needs";
+import { RulesWithAdd } from "./AddRule";
+import { structureOfEntry, structureOfHolding } from "./add-rule";
 import { useRecordAsHeld } from "./MonitorEdit";
 import { RuleFigures } from "./RuleFigures";
 import { HistoryOnDemand } from "./HistoryOnDemand";
@@ -163,12 +165,12 @@ export function HoldingSections({
     ),
     pace: s ? <PaceExplained holding={holding} /> : null,
     rules: (
-      <>
-        <Heading surface={surface} of="rules" />
+      <RulesWithAdd key={holding.id} heading={<Heading surface={surface} of="rules" />} on={structureOfHolding(holding, rules)}
+                    label={holding.name} holding={holding}>
         {rules.length > 0
           ? <ul className={c.rules}>{rules.map((r) => ruleLine(r, false))}</ul>
           : <p className={c.meta}>no rule on it</p>}
-      </>
+      </RulesWithAdd>
     ),
     actions: writes ? (
       <HoldingActions key={holding.id} holding={holding} monitors={monitors} rules={rules} privacy={privacy} writes={writes} />
@@ -181,10 +183,12 @@ export function HoldingSections({
 }
 
 export function RuleSections({
-  surface, entry, overlap, session, ruleLine,
+  surface, entry, quotes, overlap, session, ruleLine,
 }: {
   surface: Surface;
   entry: Entry;
+  /** every rule on, for the others on the same spread or contract */
+  quotes: Entry[];
   /** what a watchlist spread shares with a holding it partly overlaps (#346) */
   overlap: string | null;
   session: boolean;
@@ -193,6 +197,10 @@ export function RuleSections({
   const c = CLASSES[surface];
   const state = ruleState(entry);
   const record = useRecordAsHeld(entry);
+  // every rule on what this row watches: the book draws each as a row of its own, and one added here must
+  // be seen here. A combo name means one structure and a code one contract, so the code is enough
+  const beside = quotes.filter((q) => q.code === entry.code);
+  const rules = beside.some((q) => q.id === entry.id) ? beside : [entry, ...beside];
   // a combo drawn in the watchlist because it names a contract its holding does not hold is a
   // watched spread here too (#346): its note says what it shares, in place of "on something held"
   const watched = !entry.held || Boolean(overlap);
@@ -221,10 +229,10 @@ export function RuleSections({
       </>
     ),
     rules: (
-      <>
-        <Heading surface={surface} of="rules" />
-        <ul className={c.rules}>{ruleLine(entry, true)}</ul>
-      </>
+      <RulesWithAdd key={entry.id} heading={<Heading surface={surface} of="rules" />} on={structureOfEntry(entry)}
+                    label={entryName(entry)}>
+        <ul className={c.rules}>{rules.map((r) => ruleLine(r, r.id === entry.id))}</ul>
+      </RulesWithAdd>
     ),
     actions: record,
     // a watched row's daily closes (#402), opened as a holding's history is (#372)

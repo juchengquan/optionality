@@ -82,3 +82,11 @@ html[data-nx-arrangement="phone"] .nx-mon-form:has(.nx-mon-field > .nx-noted) { 
 :is(.nxp-rule, .nxd-monitor) > .nx-mon > [role="status"]:empty { display: none; }
 html[data-nx-arrangement="phone"] .nx-mon-icon { width: 44px; height: 2rem; }
 html[data-nx-arrangement="phone"] .nx-mon-icon svg { width: 1.125rem; height: 1.125rem; }
+
+/* "add rule" at the end of the Rules heading's own line, and its form under the rules (AddRule.tsx) */
+.nx-rules-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.nx-rules-add { display: inline-flex; align-items: center; gap: 0.25rem; }
+.nx-rules-add svg { width: 0.875rem; height: 0.875rem; }
+.nx-rules-new { margin-top: 0.5rem; }
+/* the first rule's icons are right under it, and each button's area reaches 6px past what is drawn */
+html[data-nx-arrangement="phone"] .nx-rules-head { margin-bottom: 0.75rem; }

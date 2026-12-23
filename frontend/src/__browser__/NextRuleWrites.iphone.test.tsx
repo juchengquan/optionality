@@ -104,6 +104,36 @@ describe("renaming a combo from the sheet", () => {
   });
 });
 
+describe("adding a rule from a sheet", () => {
+  for (const [card, name] of [["1218_P7150", "1218_P7150"], ["20261231 C8000", "20261231 C8000"], ["1218_C7300 held", "1218_C7300"]] as const) {
+    it(`adds one to ${card}: its button and form 44pt, 16px and inside the screen, a refusal on top`, async () => {
+      const writes = await show();
+      const sheet = await openSheet(card);
+      const button = within(sheet).getByRole("button", { name: `add rule to ${name}` });
+      expect(visible(button)).toBe(true);
+      const hit = hitBox(button);
+      expect([hit.width >= 44, hit.height >= 44]).toEqual([true, true]);
+      expect(button.getBoundingClientRect().right).toBeLessThanOrEqual(document.documentElement.clientWidth);
+      await userEvent.click(button);
+      const form = within(sheet).getByRole("form", { name: `adding a rule to ${name}` });
+      measured(sheet, form);
+      await userEvent.click(within(form).getByRole("button", { name: "add" }));
+      const alert = await within(form).findByRole("alert");
+      expect(alert.textContent).toBe("type a threshold");
+      expect(visible(alert)).toBe(true);
+      measured(sheet, form);
+      expect(writes).toEqual([]);
+      const lines = () => sheet.querySelectorAll('[data-section="rules"] li').length;
+      const before = lines();
+      await userEvent.fill(within(form).getByLabelText("threshold"), "9.5");
+      await userEvent.click(within(form).getByRole("button", { name: "add" }));
+      await waitFor(() => expect(lines()).toBe(before + 1));
+      expect(writes.map((w) => w.what)).toEqual(["POST /spreads"]);
+      expect(overflowsSideways()).toBe(false);
+    });
+  }
+});
+
 describe("splitting a total entry from a holding's sheet", () => {
   it("shows what each holding gets inside 390px, and the holding's Entry is the service's after", async () => {
     const writes = await show();

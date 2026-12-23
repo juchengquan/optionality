@@ -622,7 +622,7 @@ function Inspector({ id, row, session, privacy, partners, onSelect, onClose, quo
         {/* stale, its Level says which valuation it is from, as outside the session */}
         {row.kind === "holding" ? <HoldingDetail row={row} session={session && !stale} privacy={privacy} partners={partners}
                                                  onSelect={onSelect} quotes={quotes} monitors={monitors} writes={writes} />
-          : row.kind === "rule" ? <RuleDetail entry={row.entry} overlap={row.overlap ?? null}
+          : row.kind === "rule" ? <RuleDetail entry={row.entry} quotes={quotes} overlap={row.overlap ?? null}
                                               session={session} />
             : <QuarantinedDetail row={row} />}
       </DetailBoundary>
@@ -659,11 +659,11 @@ function InspectorStrip({ holding, partner }: { holding: Holding; partner: Holdi
   return strip ? <StrikeStrip strip={strip} /> : null;
 }
 
-function RuleDetail({ entry, overlap, session }: {
-  entry: Entry; overlap: string | null; session: boolean;
+function RuleDetail({ entry, quotes, overlap, session }: {
+  entry: Entry; quotes: Entry[]; overlap: string | null; session: boolean;
 }) {
   return (
-    <RuleSections surface="desk" entry={entry} overlap={overlap}
+    <RuleSections surface="desk" entry={entry} quotes={quotes} overlap={overlap}
                   session={session}
                   ruleLine={(e, own) => <RuleItem key={e.id} entry={e} own={own} />} />
   );

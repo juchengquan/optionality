@@ -3,8 +3,8 @@ import { ClipboardCopy, Eye, EyeOff, ImageDown, Landmark, Plus, RefreshCw, Searc
 
 import "./next.css";
 import {
-  addReference, chooseSweep, deleteMonitor, fetchCloses, fetchHealth, fetchHoldings, fetchMonitors, fetchPositions,
-  fetchQuotes, fetchReferences,
+  addReference, addSpreads, chooseSweep, deleteMonitor, fetchCloses, fetchHealth, fetchHoldings, fetchMonitors,
+  fetchPositions, fetchQuotes, fetchReferences,
   patchMonitor, removeReference, setTotalEntry,
   type Added, type Closes, type Entry, type Health, type Holding, type Monitor, type Reference,
   type SweepChoice,
@@ -265,6 +265,7 @@ export function Next({ base = import.meta.env.BASE_URL }: {
   const monitorActions = useMemo<MonitorActions>(() => ({
     patch: async (id, body) => { await patchMonitor(id, body as Record<string, unknown>); await reload(); },
     remove: async (id) => { await deleteMonitor(id); await reload(); },
+    addRule: async (body) => { await addSpreads(body); await reload(); },
     totalEntry: async (id, entry) => { await setTotalEntry(id, entry); await reload(); },
     recordAsHeld,
     book: { monitors: ruleMonitors, holdings, privacy },
