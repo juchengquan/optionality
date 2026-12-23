@@ -1,6 +1,8 @@
-/* The add form (#293): the body of the desk's Add side sheet and of the phone's Add sheet. Each
-   spread is its fields beside its payoff on a wide screen, and the payoff under them on a narrow
-   one — decided by the room the form has, not by a breakpoint on the page. */
+/* The add form (#293): the body of the desk's Add side sheet and of the phone's Add sheet. The
+   owner asked for it designed like the spread's page (2026-12-23), so it is cards: what to add,
+   hold or watch, the dates, then each spread as a card of its fields, a card of its rules and a
+   card of its payoff, which sits beside them when there is room (decided by the room the form has,
+   not by a breakpoint on the page). Save stays at the foot, in sight however far it is scrolled. */
 .nx-add {
   display: flex; flex-direction: column; gap: 0.75rem; min-width: 0;
   container-type: inline-size;
@@ -26,32 +28,42 @@
    without being one — a password box offers to save a contract count as a password */
 .nx-add input.nx-private { -webkit-text-security: disc; }
 
-.nx-seg { display: inline-flex; gap: 0.25rem; }
-.nx-seg button, .nx-add-toggle, .nx-add-switch, .nx-add-ghost {
-  padding: 0.125rem 0.75rem; border-radius: var(--radius-md); border: 1px solid var(--border);
-  font-size: 0.875rem; line-height: 1.25rem; /* 26px drawn, the page's control height (next.css) */
+/* a card, as the spread's page draws them: the sheet is the same ground, so the line is what parts
+   them */
+.nx-add-card {
+  min-width: 0; padding: 0.75rem 0.875rem;
+  border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card);
 }
-.nx-seg button[aria-pressed="true"] { background: var(--foreground); color: var(--background); }
-/* "I hold it" / "Watch it", each with what choosing it does under it (#408): two equal columns, the
-   buttons a control's height and the consequence beneath each in small type, outside the button
-   rather than inside it (2026-11-16), where it made the pair 62px; still its description */
-.nx-add-as {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto auto;
-  grid-auto-flow: column; column-gap: 0.25rem; row-gap: 0.125rem; width: min(100%, 30rem);
-}
-.nx-add-as button { text-align: left; font-weight: 600; }
-.nx-add-as small { font-size: 0.71875rem; line-height: 1.2; color: var(--muted-foreground); padding: 0 0.125rem; }
+/* the two dates side by side, each a share of the width */
+.nx-add-dates { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.5rem 0.75rem; }
+.nx-add-dates > .nx-add-field { flex: 1 1 8rem; }
+.nx-add-dates input { width: 100%; }
+/* a label with what it means behind an icon, which takes no height of its own */
+.nx-add-labelled { display: inline-flex; align-items: center; gap: 0.125rem; }
+.nx-add-labelled button { color: var(--muted-foreground); margin-block: -0.5rem; }
 
-.nx-add-spread {
-  border: 1px solid var(--border); border-radius: var(--radius-xl); padding: 0.75rem 0.875rem 0.875rem;
-  min-width: 0;
+/* each spread (or the one contract) as its cards: one column, and on the desk its payoff beside
+   them, level with the top of the first */
+.nx-add-spread-group, .nx-add-contract-group {
+  display: grid; gap: 0.75rem; grid-template-columns: minmax(0, 1fr); min-width: 0;
+  align-items: start;
 }
-.nx-add-spread legend { padding: 0 0.25rem; font-size: 0.75rem; color: var(--muted-foreground); }
-.nx-add-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
 @container (min-width: 44rem) {
-  .nx-add-split { grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem); }
+  .nx-add-spread-group, .nx-add-contract-group:has(.nx-add-payoff) {
+    grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem);
+    grid-template-rows: auto 1fr;
+  }
+  /* placed by line and not by a named area: a watched contract draws no payoff, and an area that is
+     not there put its two cards one over the other */
+  .nx-add-payoff { grid-column: 2; grid-row: 1 / span 2; }
 }
 .nx-add-fields { display: flex; flex-direction: column; gap: 0.5rem; min-width: 0; }
+
+/* a card's title, inside it: a legend sits on its fieldset's line unless it floats, which put the
+   spread's card a few pixels below the payoff's */
+.nx-add-h, .nx-add-spread legend { font-size: 0.8125rem; font-weight: 600; color: var(--muted-foreground); }
+.nx-add-spread legend { float: left; width: 100%; padding: 0; margin-bottom: 0.5rem; }
+.nx-add-spread legend + * { clear: both; }
 
 .nx-add-legs { display: flex; flex-direction: column; gap: 0.375rem; }
 /* side, quantity (#351), type, strike, and the leg's remove button once there are more than two (#334) */
@@ -62,9 +74,23 @@
 .nx-add-qty { width: 100%; min-width: 0; text-align: center; }
 .nx-add-unleg { display: inline-flex; align-items: center; justify-content: center; padding: 0.25rem 0.5rem; }
 .nx-add-unleg svg { width: 0.875rem; height: 0.875rem; }
+
+/* the form's controls, one look: a soft grey when chosen, never the page's ink. Only Save and a
+   short leg's − are black (the owner, 2026-12-23) */
+.nx-seg { display: inline-flex; gap: 0.25rem; }
+.nx-seg button, .nx-add-toggle, .nx-add-ghost {
+  padding: 0.125rem 0.75rem; border-radius: var(--radius-md); border: 1px solid var(--border);
+  font-size: 0.875rem; line-height: 1.25rem; /* 26px drawn, the page's control height (next.css) */
+}
+.nx-seg button[aria-pressed="true"] {
+  background: var(--muted); color: var(--foreground);
+  border-color: color-mix(in oklch, var(--foreground) 45%, var(--border));
+}
 /* a short leg and a long one look different at a glance, which is the mistake this form catches:
    by weight and a sign, never a hue (#391) — short solid with "−", long a dashed outline with "+"
-   (`SideSign`, hidden from a reader: the button's words are its name). */
+   (`SideSign`, hidden from a reader: the button's words are its name). The short side keeps the
+   page's ink, as Save does. */
+:is(.nx-add-toggle, .nx-seg button)[data-side="short"][aria-pressed="true"],
 .nx-add-toggle[data-side="short"] { background: var(--foreground); color: var(--background); }
 .nx-sign { font-weight: 800; margin-right: 0.25em; }
 :is(.nx-add-toggle, .nx-seg button)[data-side="long"] { border-style: dashed; }
@@ -78,13 +104,50 @@
 }
 .nx-seg button[data-type][aria-pressed="true"] { background: var(--type); color: var(--background); }
 
-.nx-add-monitors { display: flex; flex-direction: column; gap: 0.375rem; }
-.nx-add-monitor { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem 0.5rem; font-size: 0.875rem; }
-.nx-add-monitor input { width: 5.5rem; }
-.nx-add-switch { min-width: 3rem; }
-.nx-add-switch[aria-checked="true"] { background: var(--foreground); color: var(--background); }
+/* "I hold it" / "Watch it", two equal columns, what each does behind the icon beside them (#408,
+   2026-12-23) */
+.nx-add-as-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; min-width: 0; }
+.nx-add-as {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 0.25rem;
+  flex: 1 1 0; min-width: 0; max-width: 30rem;
+}
+.nx-add-as button { font-weight: 600; }
 
-.nx-add-ghost { display: inline-flex; align-items: center; gap: 0.25rem; align-self: flex-start; }
+/* the rules, one line each: its switch, the rule's name in the colour it fires in, then the rule */
+.nx-add-rules { display: flex; flex-direction: column; gap: 0.5rem; }
+.nx-add-monitor { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem 0.5rem; font-size: 0.875rem; }
+.nx-add-monitor input { width: 4.75rem; }
+.nx-add-figure { display: inline-flex; align-items: center; gap: 0.25rem; margin-left: auto; }
+/* the icon takes no height of its own, and on the phone, where its target is 44px wide, no more room
+   than it is drawn in (as `.nx-noted`, next.css) */
+.nx-add-monitor > [aria-haspopup="dialog"] { color: var(--muted-foreground); margin-block: -0.5rem; margin-inline: -0.375rem; }
+html[data-nx-arrangement="phone"] .nx-add-monitor > [aria-haspopup="dialog"] { margin-inline: -0.625rem; background: none; }
+html[data-nx-arrangement="phone"] .nx-add-labelled button { margin-inline-start: -0.625rem; background: none; }
+.nx-add-kind { font-size: 0.75rem; font-weight: 600; white-space: nowrap; color: var(--chip-text, var(--chip)); }
+.nx-add-monitor:not([data-on]) .nx-add-kind { color: var(--muted-foreground); }
+
+/* a switch, drawn: the track is the picture, and the words inside stay for a reader */
+.nx-add-switch {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  padding: 0; border: 0; background: none;
+}
+/* drawn at the card's edge, its 44px target reaching past it */
+html[data-nx-arrangement="phone"] .nx-add-switch { margin-inline: -0.5rem; }
+.nx-add-track {
+  position: relative; width: 1.75rem; height: 1rem; border-radius: 999px;
+  background: var(--muted); box-shadow: inset 0 0 0 1px var(--border);
+  transition: background-color 0.15s;
+}
+.nx-add-track::before {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 0.75rem; height: 0.75rem;
+  border-radius: 999px; background: var(--muted-foreground);
+  transition: transform 0.15s, background-color 0.15s;
+}
+.nx-add-switch[aria-checked="true"] .nx-add-track { background: var(--chip, var(--foreground)); box-shadow: none; }
+.nx-add-switch[aria-checked="true"] .nx-add-track::before { transform: translateX(0.75rem); background: var(--background); }
+@media (prefers-reduced-motion: reduce) { .nx-add-track, .nx-add-track::before { transition: none; } }
+
+.nx-add-ghost { display: inline-flex; align-items: center; gap: 0.25rem; align-self: flex-start; justify-self: start; }
 .nx-add-ghost svg { width: 0.875rem; height: 0.875rem; }
 
 /* a refusal is said where the owner is looking, in the form, in the attention family's fault
@@ -101,6 +164,24 @@
   background: color-mix(in oklch, var(--warn) 14%, var(--background)); font-size: 0.8125rem;
 }
 
+/* Save at the foot of the sheet, in sight however far the form is scrolled: opaque, over what
+   passes under it, reaching the sheet's edges (its body pads 1rem either side) */
+.nx-add-actions {
+  position: sticky; bottom: 0; z-index: 3;
+  display: flex; flex-direction: column; gap: 0.375rem;
+  /* over the sheet's own padding at the end of the scroll, which is the safe area's on the phone */
+  margin: 0 -1rem calc(-1 * max(1rem, env(safe-area-inset-bottom)));
+  padding: 0.5rem 1rem max(0.75rem, env(safe-area-inset-bottom));
+  background: var(--popover); border-top: 1px solid var(--border);
+}
+.nx-add-actions .nx-add-error { max-height: 30dvh; overflow-y: auto; }
+/* a box the focus scrolls to stops clear of it */
+[data-slot="sheet-content"]:has(.nx-add-actions) { scroll-padding-bottom: 7rem; }
+.nx-add-says { font-size: 0.6875rem; line-height: 1.2; }
+.nx-add-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+/* the phone's buttons reach 6px above and below their drawn height: a wrapped row keeps 12px */
+html[data-nx-arrangement="phone"] .nx-add-buttons { gap: 0.75rem 0.5rem; }
+
 /* on the phone every box is a 44pt target already (next.css); the legs' columns share the width
    rather than overflowing it, the strike taking what the toggles and the remove button leave */
 html[data-nx-arrangement="phone"] .nx-add-leg { grid-template-columns: 44px 3rem 4.5rem minmax(0, 1fr) auto; }
@@ -116,7 +197,6 @@ html[data-nx-arrangement="phone"] .nx-add-name { flex: 1 1 auto; }
   padding: 0.25rem 0.625rem; line-height: 1.25rem; background: var(--background); color: var(--foreground);
 }
 .nx-add [aria-invalid="true"] { border-color: var(--fault); }
-.nx-add-rule { display: flex; flex-direction: column; gap: 0.375rem; min-width: 0; }
 .nx-add-sentence { font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .nx-add-rule-fields {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 0.5rem 0.75rem;

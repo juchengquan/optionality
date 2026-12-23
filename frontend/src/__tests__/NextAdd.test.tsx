@@ -149,19 +149,22 @@ describe("the add form", () => {
   it("words a held credit's stop as its cost to close, and a watched spread's as its value", () => {
     open();
     const line = () => screen.getByRole("switch", { name: "spread 1 value rule" }).parentElement!.textContent;
-    expect(line()).toMatch(/^on\s*cost to close ≥/);
+    expect(line()).toMatch(/^on\s*stop\s*cost to close ≥/);
     fireEvent.click(screen.getByRole("button", { name: "Watch it" }));
-    expect(line()).toMatch(/^on\s*\|/);
+    expect(line()).toMatch(/^on\s*entry\s*\|/);
     expect(line()).toContain(`|${fieldWords("mid_price")}|`);
   });
 
-  it("starts a debit spread's stop switched off, and says why", () => {
+  it("starts a debit spread's stop switched off, and says why", async () => {
     open();
     type("spread 1, leg 1 strike", "7150");
     type("spread 1, leg 2 strike", "7100");
     type("spread 1 entry", "-1.50");
     expect(screen.getByRole("switch", { name: "spread 1 value rule" }).getAttribute("aria-checked")).toBe("false");
-    expect(screen.getByText("a debit spread's stop is a fall in its value: at or below")).toBeTruthy();
+    // why, behind the rule's icon (2026-12-23)
+    fireEvent.click(screen.getByRole("button", { name: "about spread 1 value rule" }));
+    expect((await screen.findByRole("dialog", { name: "about spread 1 value rule" })).textContent)
+      .toBe("a debit spread's stop is a fall in its value: at or below");
   });
 
   it("warns, and keeps it on, when a credit's stop can never fire — from the payoff served", async () => {
@@ -479,7 +482,7 @@ describe("nothing said twice (2026-11-16)", () => {
     expect(side(2).title).toBe("short");
   });
 
-  it("says no hint under a watched spread's rules that repeats what Watch it says of them", () => {
+  it("says no hint under a watched spread's rules that repeats what Watch it says of them", async () => {
     open();
     fireEvent.click(screen.getByRole("button", { name: "Watch it" }));
     const form = screen.getByRole("form", { name: "add a spread" });
@@ -488,7 +491,10 @@ describe("nothing said twice (2026-11-16)", () => {
     expect(form.textContent!.split("entry signals")).toHaveLength(2);
     // a held spread's hints say something the choice does not, and stay
     fireEvent.click(screen.getByRole("button", { name: "I hold it" }));
-    expect(form.textContent).toContain("2× the Entry: the stop");
+    expect(form.textContent).not.toContain("2× the Entry: the stop");
+    fireEvent.click(screen.getByRole("button", { name: "about spread 1 value rule" }));
+    expect((await screen.findByRole("dialog", { name: "about spread 1 value rule" })).textContent)
+      .toBe("2× the Entry: the stop");
   });
 
   it("says only \"type the strikes\" under the payoff's own heading", () => {
@@ -533,7 +539,7 @@ describe("a spread's rules at or above, or at or below (#405)", () => {
     const { onSaved } = open();
     fireEvent.click(screen.getByRole("button", { name: "Watch it" }));
     const line = screen.getByRole("switch", { name: "spread 1 value rule" }).parentElement!;
-    expect(line.textContent).toMatch(/^on\s*\|/);
+    expect(line.textContent).toMatch(/^on\s*entry\s*\|/);
     expect(line.textContent).toContain(`|${fieldWords("mid_price")}|`);
     type("expiry", "2026-12-18");
     type("spread 1, leg 1 strike", "7150");
@@ -554,7 +560,7 @@ describe("a spread's rules at or above, or at or below (#405)", () => {
     type("spread 1, leg 2 strike", "7100");
     type("spread 1 entry", "1.50");
     const line = screen.getByRole("switch", { name: "spread 1 value rule" }).parentElement!;
-    expect(line.textContent).toMatch(/^on\s*cost to close ≥/);
+    expect(line.textContent).toMatch(/^on\s*stop\s*cost to close ≥/);
     expect(screen.queryByRole("group", { name: "spread 1 value direction" })).toBeNull();
     press("delta", "≤ at or below");
     fireEvent.click(screen.getByRole("button", { name: "Record holding + 2 rules" }));

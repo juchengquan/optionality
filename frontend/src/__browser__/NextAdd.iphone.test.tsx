@@ -221,7 +221,7 @@ describe("combos of 3 to 6 legs on the phone (#334)", () => {
 });
 
 describe("what each choice does, said on it (#408)", () => {
-  it("draws both consequences in full on the iPhone, 44pt, side by side, inside the sheet — in both forms", async () => {
+  it("draws the pair on the iPhone, 44pt, side by side, inside the sheet, each still described — in both forms", async () => {
     await openPhone();
     const sheet = await openSheet();
     for (const form of ["a spread", "one contract"]) {
@@ -241,10 +241,8 @@ describe("what each choice does, said on it (#408)", () => {
         expect(w.top).toBeGreaterThanOrEqual(box.top - 0.5);
         expect(w.bottom).toBeLessThanOrEqual(box.bottom + 0.5);
         expect(w.right).toBeLessThanOrEqual(box.right + 0.5);
-        expect(said(b).getBoundingClientRect().height).toBeGreaterThan(0);
-        // drawn a phone button's 32px (2026-11-16), where it was 62, its consequence under it
+        // drawn a phone button's 32px (2026-11-16), where it was 62
         expect(b.getBoundingClientRect().height).toBeLessThanOrEqual(32.5);
-        expect(said(b).getBoundingClientRect().top).toBeGreaterThanOrEqual(b.getBoundingClientRect().bottom - 0.5);
       }
       expect(said(hold!).textContent).toBe("records a holding; its rules become a stop and risk");
       expect(said(watch!).textContent).toBe("rules only, as entry signals");

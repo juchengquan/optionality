@@ -22,6 +22,7 @@ import { ShortWords } from "./RuleWords";
 import { DraftPreview } from "./Payoff";
 import { DirectionPair } from "./DirectionPair";
 import { HoldOrWatch } from "./HoldOrWatch";
+import { InfoNote } from "./shared/InfoLabel";
 import { TakeOver } from "./TakeOver";
 import { ALL_OR_NONE, type HeldLegs } from "./add";
 import { rawError } from "./shared/errors";
@@ -62,6 +63,12 @@ export function AddContract({
     if (autoFocus) (prefilled && draft.held ? entry : expiry).current?.focus();
     // on opening only
   }, [autoFocus]);
+  // a refusal said beside its box is brought into sight: Save, at the sheet's foot, may be pressed with
+  // the box scrolled away
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (error) form.current?.querySelector(".nx-add-error")?.scrollIntoView?.({ block: "nearest" });
+  }, [error]);
   const set = (change: Partial<ContractDraft>) => { setDraft({ ...draft, ...change }); setError(null); };
 
   const save = async (e: React.FormEvent) => {
@@ -104,32 +111,34 @@ export function AddContract({
     + ruleWords(draft.field, false, draft.compare, draft.direction, typed);
   const preview = contractPreview(draft);
   return (
-    <form className="nx-add nx-add-contract" aria-label="add one contract" onSubmit={(e) => void save(e)}
+    <form ref={form} className="nx-add nx-add-contract" aria-label="add one contract" onSubmit={(e) => void save(e)}
           data-poll="hold" noValidate>
       <div className="nx-add-row">
         <HoldOrWatch held={held} onHeld={(h) => set({ held: h })} />
       </div>
-      <div className="nx-add-row">
+      <div className="nx-add-card nx-add-dates">
         <label className="nx-add-field">
           <span>expiry</span>
           <input ref={expiry} type="date" aria-label="expiry" value={draft.expiry} {...tie("expiry")}
                  onChange={(e) => set({ expiry: e.target.value })} />
         </label>
         {held ? (
-          <label className="nx-add-field">
-            <span>opened</span>
+          <div className="nx-add-field">
+            <span className="nx-add-labelled">
+              opened
+              <InfoNote about="opened">the New York trading day</InfoNote>
+            </span>
             <input type="date" aria-label="opened" value={draft.opened} {...tie("opened")}
                    onChange={(e) => set({ opened: e.target.value })} />
-            <small className="nx-meta">the New York trading day</small>
-          </label>
+          </div>
         ) : null}
       </div>
       {said("expiry")}
       {said("opened")}
 
-      <fieldset className="nx-add-spread">
-        <legend>the contract</legend>
-        <div className="nx-add-split">
+      <div className="nx-add-contract-group">
+        <fieldset className="nx-add-card nx-add-spread">
+          <legend>the contract</legend>
           <div className="nx-add-fields">
             <div className="nx-add-row">
               <div className="nx-seg" role="group" aria-label="type">
@@ -180,68 +189,76 @@ export function AddContract({
                 {said("name")}
               </>
             ) : null}
-
-            <div className="nx-add-rule" role="group" aria-label="its rule" data-on={ruleOn ? "" : undefined}>
-              {held ? (
-                <div className="nx-add-monitor">
-                  {/* says what it switches, its words its name (review of #415): with the line beside
-                      it gone, "on" alone said nothing of what was on */}
-                  <button type="button" role="switch" aria-checked={draft.rule}
-                          className="nx-add-switch" onClick={() => set({ rule: !draft.rule })}>
-                    {draft.rule ? "rule on" : "rule off"}
-                  </button>
-                </div>
-              ) : null}
-              <p className="nx-add-sentence" data-testid="contract-draft" aria-live="polite">{ruleOn ? <ShortWords short={words} full={wordsFull} /> : "no rule: the holding alone"}</p>
-              <div className="nx-add-rule-fields">
-                <label className="nx-add-field">
-                  <span>what it watches</span>
-                  <select aria-label="what it watches" disabled={!ruleOn} value={draft.field} {...tie("field")}
-                          onChange={(e) => set({ field: e.target.value })}>
-                    {CONTRACT_FIELDS.map((f) => <option key={f} value={f}>{fieldWords(f)}</option>)}
-                  </select>
-                </label>
-                {/* a pair, as the spread form's rules choose it (#405) */}
-                <div className="nx-add-field">
-                  <span aria-hidden="true">direction</span>
-                  <DirectionPair aria-label="direction" value={draft.direction} disabled={!ruleOn}
-                                 onChange={(d) => set({ direction: d })} />
-                </div>
-                <label className="nx-add-field">
-                  <span>compare</span>
-                  <select aria-label="compare" disabled={!ruleOn} value={draft.compare}
-                          onChange={(e) => set({ compare: e.target.value as ContractDraft["compare"] })}>
-                    <option value="abs">its size, |x|</option>
-                    <option value="signed">signed</option>
-                  </select>
-                </label>
-                <label className="nx-add-field">
-                  <span>threshold</span>
-                  <input aria-label="threshold" disabled={!ruleOn} inputMode="decimal" value={draft.threshold} autoComplete="off"
-                         {...thresholdTie} onChange={(e) => set({ threshold: e.target.value })} />
-                </label>
-              </div>
-              {said("field")}
-              {error?.at === "threshold" ? said("threshold")
-                : fault && ruleOn ? <p id={`${id}-fault`} className="nx-add-warn" role="status">{fault}</p> : null}
-              <TakeOver held={held} kept={keeping.kept} attached={keeping.attached} taking={contractTakesOver(draft, monitors, holdings)} />
-            </div>
           </div>
-          {held ? (
+        </fieldset>
+
+        <div className="nx-add-card nx-add-rules" role="group" aria-label="its rule" data-on={ruleOn ? "" : undefined}>
+          <h4 className="nx-add-h">rule</h4>
+          <div className="nx-add-monitor" data-kind={held ? "alarm" : "entry"}>
+            {held ? (
+              <button type="button" role="switch" aria-checked={draft.rule}
+                      className="nx-add-switch" onClick={() => set({ rule: !draft.rule })}>
+                <span className="nx-add-track" aria-hidden="true" />
+                {/* its name, said to a reader: "on" alone said nothing of what was on (review of #415) */}
+                <span className="sr-only">{draft.rule ? "rule on" : "rule off"}</span>
+              </button>
+            ) : null}
+            <p className="nx-add-sentence" data-testid="contract-draft" aria-live="polite">{ruleOn ? <ShortWords short={words} full={wordsFull} /> : "no rule: the holding alone"}</p>
+          </div>
+          <div className="nx-add-rule-fields">
+            <label className="nx-add-field">
+              <span>what it watches</span>
+              <select aria-label="what it watches" disabled={!ruleOn} value={draft.field} {...tie("field")}
+                      onChange={(e) => set({ field: e.target.value })}>
+                {CONTRACT_FIELDS.map((f) => <option key={f} value={f}>{fieldWords(f)}</option>)}
+              </select>
+            </label>
+            {/* a pair, as the spread form's rules choose it (#405) */}
+            <div className="nx-add-field">
+              <span aria-hidden="true">direction</span>
+              <DirectionPair aria-label="direction" value={draft.direction} disabled={!ruleOn}
+                             onChange={(d) => set({ direction: d })} />
+            </div>
+            <label className="nx-add-field">
+              <span>compare</span>
+              <select aria-label="compare" disabled={!ruleOn} value={draft.compare}
+                      onChange={(e) => set({ compare: e.target.value as ContractDraft["compare"] })}>
+                <option value="abs">its size, |x|</option>
+                <option value="signed">signed</option>
+              </select>
+            </label>
+            <label className="nx-add-field">
+              <span>threshold</span>
+              <input aria-label="threshold" disabled={!ruleOn} inputMode="decimal" value={draft.threshold} autoComplete="off"
+                     {...thresholdTie} onChange={(e) => set({ threshold: e.target.value })} />
+            </label>
+          </div>
+          {said("field")}
+          {error?.at === "threshold" ? said("threshold")
+            : fault && ruleOn ? <p id={`${id}-fault`} className="nx-add-warn" role="status">{fault}</p> : null}
+          <TakeOver held={held} kept={keeping.kept} attached={keeping.attached} taking={contractTakesOver(draft, monitors, holdings)} />
+        </div>
+
+        {held ? (
+          <div className="nx-add-card nx-add-payoff">
             <DraftPreview subject={`${id}-contract`} draft={preview} spx={spx} spxReason={spxReason}
                           blank="type the strike"
                           note={contractNote(draft)} />
-          ) : null}
-        </div>
-      </fieldset>
-
-      {said("form")}
-      <div className="nx-add-row nx-add-actions">
-        <Button type="submit" disabled={saving}>{saving ? "saving…" : contractSaveWords(draft)}</Button>
-        <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
+          </div>
+        ) : null}
       </div>
-      {/* the one footer, held or watched: "Watch it" already says a watched one records no holding */}
-      <p id={footerId} className="nx-meta">{ALL_OR_NONE}</p>
+
+      {/* in sight however far the form is scrolled: Save, a refusal of it, and what the sheet is
+          described by stay at the sheet's foot (the owner, 2026-12-23) */}
+      <div className="nx-add-actions">
+        {said("form")}
+        {/* the one footer, held or watched: "Watch it" already says a watched one records no holding */}
+        <p id={footerId} className="nx-meta nx-add-says">{ALL_OR_NONE}</p>
+        <div className="nx-add-buttons">
+          <Button type="submit" disabled={saving}>{saving ? "saving…" : contractSaveWords(draft)}</Button>
+          <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
+        </div>
+      </div>
     </form>
   );
 }

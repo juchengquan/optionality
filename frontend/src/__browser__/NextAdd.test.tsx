@@ -240,13 +240,13 @@ describe("what each choice does, said on it (#408)", () => {
   const pairOf = () => ["I hold it", "Watch it"].map((name) => {
     const b = within(panel()).getByRole("button", { name });
     const r = b.getBoundingClientRect();
-    // its consequence, under it in its column since 2026-11-16, and still its description
+    // its consequence, behind the icon beside the pair since 2026-12-23, and still its description
     const small = document.getElementById(b.getAttribute("aria-describedby")!)!;
     return { r, clipped: b.scrollWidth > b.clientWidth + 0.5 || b.scrollHeight > b.clientHeight + 0.5, small };
   });
 
   for (const width of [900, 1440]) {
-    it(`draws both consequences in full, side by side and inside the panel, at ${width}px — in both forms`, async () => {
+    it(`draws the pair side by side, both consequences behind the icon beside it, at ${width}px — in both forms`, async () => {
       await openDesk(width);
       await userEvent.click(screen.getByRole("button", { name: "add" }));
       for (const form of ["a spread", "one contract"]) {
@@ -257,20 +257,22 @@ describe("what each choice does, said on it (#408)", () => {
         for (const b of [hold!, watch!]) {
           expect(b.clipped).toBe(false);
           expect(b.r.right).toBeLessThanOrEqual(box.right + 0.5);
-          expect(b.small.getBoundingClientRect().height).toBeGreaterThan(0);
-          // a control's height (2026-11-16), where its two lines of small type made it 62px; its
-          // words under it, inside its column
+          // a control's height (2026-11-16), where its two lines of small type made it 62px
           expect(b.r.height).toBeLessThanOrEqual(26.5);
-          const said = b.small.getBoundingClientRect();
-          expect(said.top).toBeGreaterThanOrEqual(b.r.bottom - 0.5);
-          expect(said.left).toBeGreaterThanOrEqual(b.r.left - 0.5);
-          expect(said.right).toBeLessThanOrEqual(b.r.right + 0.5);
         }
         expect(hold!.small.textContent).toBe("records a holding; its rules become a stop and risk");
         expect(watch!.small.textContent).toBe("rules only, as entry signals");
         // one row, the same width each
         expect(Math.abs(hold!.r.top - watch!.r.top)).toBeLessThan(1);
         expect(Math.abs(hold!.r.width - watch!.r.width)).toBeLessThan(1);
+        const icon = within(panel()).getByRole("button", { name: "about I hold it or Watch it" });
+        expect(Math.abs(icon.getBoundingClientRect().top - hold!.r.top)).toBeLessThan(2);
+        await userEvent.click(icon);
+        const note = await screen.findByRole("dialog", { name: "about I hold it or Watch it" });
+        expect(note.textContent).toContain("records a holding; its rules become a stop and risk");
+        expect(note.textContent).toContain("rules only, as entry signals");
+        await userEvent.click(icon);
+        await waitFor(() => expect(screen.queryByRole("dialog", { name: "about I hold it or Watch it" })).toBeNull());
         expect(overflowsSideways()).toBe(false);
       }
     });

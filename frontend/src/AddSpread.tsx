@@ -39,6 +39,7 @@ export type AddInitial =
   | { kind: "contract"; draft: ContractDraft };
 import { DraftPreview } from "./Payoff";
 import { DirectionPair, type Direction } from "./DirectionPair";
+import { InfoNote } from "./shared/InfoLabel";
 import { fieldWords } from "./needs";
 import "./add.css";
 import { rawError } from "./shared/errors";
@@ -152,19 +153,23 @@ function SpreadForm({
       <div className="nx-add-row">
         <HoldOrWatch held={held} onHeld={(h) => change({ ...draft, held: h })} />
       </div>
-      <div className="nx-add-row">
+
+      <div className="nx-add-card nx-add-dates">
         <label className="nx-add-field">
           <span>expiry</span>
           <input ref={expiry} type="date" aria-label="expiry" value={draft.expiry}
                  onChange={(e) => change({ ...draft, expiry: e.target.value })} />
         </label>
         {held ? (
-          <label className="nx-add-field">
-            <span>opened</span>
+          <div className="nx-add-field">
+            <span className="nx-add-labelled">
+              opened
+              {/* what it means behind its icon, as Settings says a note (2026-12-23) */}
+              <InfoNote about="opened">the New York trading day</InfoNote>
+            </span>
             <input type="date" aria-label="opened" value={draft.opened}
                    onChange={(e) => change({ ...draft, opened: e.target.value })} />
-            <small className="nx-meta">the New York trading day</small>
-          </label>
+          </div>
         ) : null}
       </div>
 
@@ -177,18 +182,23 @@ function SpreadForm({
 
       <div className="nx-add-row nx-add-more" role="group" aria-label="add another">
         {(["put", "call", "condor"] as Preset[]).map((p) => (
-          <button key={p} type="button" className="nx-add-ghost" onClick={() => change(addSpread(draft, p))}>
-            <Plus aria-hidden="true" />{PRESET_WORDS[p]}
+          <button key={p} type="button" className="nx-add-ghost" aria-label={PRESET_WORDS[p]} title={PRESET_WORDS[p]}
+                  onClick={() => change(addSpread(draft, p))}>
+            <Plus aria-hidden="true" />{p}
           </button>
         ))}
       </div>
 
-      {error ? <div className="nx-add-error" role="alert"><ErrorWords raw={error} /></div> : null}
-      <div className="nx-add-row nx-add-actions">
-        <Button type="submit" disabled={saving}>{saving ? "saving…" : saveWords(draft)}</Button>
-        <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
+      {/* in sight however far the form is scrolled: Save, a refusal of it, and what the sheet is
+          described by stay at the sheet's foot (the owner, 2026-12-23) */}
+      <div className="nx-add-actions">
+        {error ? <div className="nx-add-error" role="alert"><ErrorWords raw={error} /></div> : null}
+        <p id={footerId} className="nx-meta nx-add-says">{ALL_OR_NONE}</p>
+        <div className="nx-add-buttons">
+          <Button type="submit" disabled={saving}>{saving ? "saving…" : saveWords(draft)}</Button>
+          <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
+        </div>
       </div>
-      <p id={footerId} className="nx-meta">{ALL_OR_NONE}</p>
     </form>
   );
 }
@@ -229,15 +239,10 @@ function SpreadFields({ index, spread: s, draft, privacy, id, keeping, taking, t
     setFocusAdd(false);
   }, [focusAdd]);
   return (
-    <fieldset className="nx-add-spread" data-spread={n}>
-      <legend>{`spread ${n}`}</legend>
-      <div className="nx-add-split">
+    <div className="nx-add-spread-group" data-spread={n}>
+      <fieldset className="nx-add-card nx-add-spread">
+        <legend>{`spread ${n}`}</legend>
         <div className="nx-add-fields">
-          <label className="nx-add-field nx-add-name">
-            <span>name</span>
-            <input aria-label={`spread ${n} name`} value={s.name} placeholder={derivedName(draft.expiry, s.legs)}
-                   onChange={(e) => set({ name: e.target.value })} />
-          </label>
           <ol className="nx-add-legs">
             {s.legs.map((l, j) => (
               <li key={l.key} className="nx-add-leg" data-side={l.side}>
@@ -292,28 +297,11 @@ function SpreadFields({ index, spread: s, draft, privacy, id, keeping, taking, t
               </label>
             </div>
           ) : null}
-          <div className="nx-add-monitors" role="group" aria-label={`spread ${n}'s rules`}>
-            {/* a held credit's stop is the cost to close at or above its figure, and offers no
-                choice; anything else is its value's size, at or above or at or below (#405) */}
-            <MonitorLine on={valueOn} onToggle={() => set({ valueOn: !valueOn })} label={`spread ${n} value rule`}
-                         words={isCreditStop(held, s) ? "cost to close ≥" : `|${fieldWords("mid_price")}|`}
-                         direction={valueChoosable(held, s)
-                           ? { value: valueDirectionShown(held, s), onChange: (d) => set(valueDirectionChange(held, d)), label: `spread ${n} value direction` }
-                           : null}
-                         hint={valueHint(held, s)}
-                         value={valueShown(held, s)} onValue={(v) => set(valueChange(held, v))}
-                         inputLabel={`spread ${n} value threshold`} />
-            <MonitorLine on={deltaOn} onToggle={() => set({ deltaOn: !deltaOn })} label={`spread ${n} delta rule`}
-                         words={`short leg${shorts === 1 ? "'s" : "s'"} |Δ|`}
-                         direction={{ value: s.deltaDirection, onChange: (d) => set({ deltaDirection: d }), label: `spread ${n} delta direction` }}
-                         // nothing under a watched one's: "Watch it" says its rules are entry signals
-                         hint={shorts === 0 ? "no short leg to watch" : !held ? ""
-                           // a held short leg's delta falling is the spread gone cheap to close, not a risk
-                           : s.deltaDirection === "below" ? "close-cheap signal" : "risk"}
-                         value={deltaShown(held, s)} onValue={(v) => set({ deltaAt: v })}
-                         inputLabel={`spread ${n} delta threshold`} />
-          </div>
-          {warning ? <p className="nx-add-warn" role="status" aria-label={`spread ${n}'s stop`}>{warning}</p> : null}
+          <label className="nx-add-field nx-add-name">
+            <span>name</span>
+            <input aria-label={`spread ${n} name`} value={s.name} placeholder={derivedName(draft.expiry, s.legs)}
+                   onChange={(e) => set({ name: e.target.value })} />
+          </label>
           {held && taken.includes(name) ? (
             <p className="nx-add-warn" role="status" aria-label={`spread ${n}'s name`}>
               {`A holding named ${name} is already on record, closed ones included, so saving under this name is refused. `
@@ -322,38 +310,87 @@ function SpreadFields({ index, spread: s, draft, privacy, id, keeping, taking, t
                   ? `: the watch rule ${name} is then kept, linked to the new holding.` : ".")}
             </p>
           ) : null}
-          <TakeOver held={held} kept={keeping.kept} attached={keeping.attached} taking={taking} />
-          {onRemove ? (
-            <button type="button" className="nx-add-ghost" aria-label={`remove spread ${n}`} onClick={onRemove}>
-              <X aria-hidden="true" />remove
-            </button>
-          ) : null}
         </div>
+      </fieldset>
+
+      <div className="nx-add-card nx-add-rules" role="group" aria-label={`spread ${n}'s rules`}>
+        <h4 className="nx-add-h">rules</h4>
+        {/* a held credit's stop is the cost to close at or above its figure, and offers no
+            choice; anything else is its value's size, at or above or at or below (#405) */}
+        <MonitorLine on={valueOn} onToggle={() => set({ valueOn: !valueOn })} label={`spread ${n} value rule`}
+                     held={held}
+                     // a held debit's value RISING is no stop
+                     kind={!held ? "entry" : isCreditStop(held, s) || valueDirectionShown(held, s) === "below" ? "stop" : "signal"}
+                     words={isCreditStop(held, s) ? "cost to close ≥" : `|${fieldWords("mid_price")}|`}
+                     direction={valueChoosable(held, s)
+                       ? { value: valueDirectionShown(held, s), onChange: (d) => set(valueDirectionChange(held, d)), label: `spread ${n} value direction` }
+                       : null}
+                     hint={valueHint(held, s)}
+                     value={valueShown(held, s)} onValue={(v) => set(valueChange(held, v))}
+                     inputLabel={`spread ${n} value threshold`} />
+        <MonitorLine on={deltaOn} onToggle={() => set({ deltaOn: !deltaOn })} label={`spread ${n} delta rule`}
+                     words={shorts > 1 ? "each short |Δ|" : "short |Δ|"}
+                     direction={{ value: s.deltaDirection, onChange: (d) => set({ deltaDirection: d }), label: `spread ${n} delta direction` }}
+                     // a held short leg's delta falling is the spread gone cheap to close, not a risk
+                     held={held} kind={!held ? "entry" : s.deltaDirection === "below" ? "close-cheap signal" : "risk"}
+                     // in sight, since it is why the rule does nothing
+                     state={shorts === 0 ? "no short leg to watch" : null}
+                     value={deltaShown(held, s)} onValue={(v) => set({ deltaAt: v })}
+                     inputLabel={`spread ${n} delta threshold`} />
+        {warning ? <p className="nx-add-warn" role="status" aria-label={`spread ${n}'s stop`}>{warning}</p> : null}
+        <TakeOver held={held} kept={keeping.kept} attached={keeping.attached} taking={taking} />
+      </div>
+
+      <div className="nx-add-card nx-add-payoff">
         <DraftPreview subject={`${id}-${s.key}`} draft={preview} spx={spx} spxReason={spxReason} onDrawn={setDrawn}
                       blank="type the strikes"
                       note={`at ${Math.abs(credit).toFixed(2)} ${credit < 0 ? "debit" : "credit"}${held ? "" : ": the value it watches for"}`} />
       </div>
-    </fieldset>
+
+      {onRemove ? (
+        <button type="button" className="nx-add-ghost" aria-label={`remove spread ${n}`} onClick={onRemove}>
+          <X aria-hidden="true" />remove spread {n}
+        </button>
+      ) : null}
+    </div>
   );
 }
 
-function MonitorLine({ on, onToggle, label, words, direction, hint, value, onValue, inputLabel }: {
-  on: boolean; onToggle: () => void; label: string; words: string;
+function MonitorLine({ on, onToggle, label, held, kind, words, direction, hint, state, value, onValue, inputLabel }: {
+  on: boolean; onToggle: () => void; label: string;
+  /** whose rule it is, which is the colour it is named in: the one the book gives it when it fires,
+   *  ringing on something held and an entry signal on something watched (needs.ts) */
+  held: boolean;
+  /** what the rule is, in a word */
+  kind: string;
+  words: string;
   /** the ≥ / ≤ pair beside the threshold, or null where the direction is fixed and in `words` */
   direction: { value: Direction; onChange: (d: Direction) => void; label: string } | null;
-  hint: string;
+  /** what the rule means, behind its icon */
+  hint?: string;
+  /** something that will not work now, in sight */
+  state?: string | null;
   value: string; onValue: (v: string) => void; inputLabel: string;
 }) {
   return (
-    <div className="nx-add-monitor" data-on={on ? "" : undefined}>
-      <button type="button" role="switch" aria-checked={on} aria-label={label} className="nx-add-switch"
-              onClick={onToggle}>{on ? "on" : "off"}</button>
+    <div className="nx-add-monitor" data-on={on ? "" : undefined} data-kind={held ? "alarm" : "entry"}>
+      {/* a switch, drawn: the track is the picture and the words stay for a reader, where "on" alone
+          said nothing of what was on (review of #415) */}
+      <button type="button" role="switch" aria-checked={on} aria-label={label} className="nx-add-switch" onClick={onToggle}>
+        <span className="nx-add-track" aria-hidden="true" />
+        <span className="sr-only">{on ? "on" : "off"}</span>
+      </button>
+      <small className="nx-add-kind">{kind}</small>
+      {hint ? <InfoNote about={label}>{hint}</InfoNote> : null}
       <span>{words}</span>
-      {direction ? <DirectionPair aria-label={direction.label} value={direction.value} disabled={!on}
-                                  onChange={direction.onChange} /> : null}
-      <input aria-label={inputLabel} inputMode="decimal" value={value} disabled={!on}
-             onChange={(e) => onValue(e.target.value)} />
-      {hint ? <small className="nx-meta">{hint}</small> : null}
+      {/* together, at the line's end: where a line has no room for them they go under it as one */}
+      <span className="nx-add-figure">
+        {direction ? <DirectionPair aria-label={direction.label} value={direction.value} disabled={!on}
+                                    onChange={direction.onChange} /> : null}
+        <input aria-label={inputLabel} inputMode="decimal" value={value} disabled={!on}
+               onChange={(e) => onValue(e.target.value)} />
+      </span>
+      {state ? <small className="nx-meta">{state}</small> : null}
     </div>
   );
 }
