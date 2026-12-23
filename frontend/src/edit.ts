@@ -57,6 +57,13 @@ export function ruleOfMonitor(m: Monitor): Rule {
 /** How a rule is named on every control about it: two rules on one contract differ by their field. */
 export const ruleLabel = (r: Rule) => `${r.name} ${fieldWords(r.field)}`;
 
+/** ...and two on one FIELD of it by the whole rule: "edit 1218_P7150 value" twice in one list told
+ *  nobody, by ear, which of them it was about (review of #552). */
+export function ruleLabelAmong(r: Rule, monitors: readonly Pick<Monitor, "id" | "code" | "field">[]): string {
+  const twin = monitors.some((m) => m.id !== r.id && m.code === r.code && m.field === r.field);
+  return twin ? `${r.name} ${ruleWords(r.field, r.combo, r.compare, r.direction, r.threshold)}` : ruleLabel(r);
+}
+
 /** The draft holds the threshold as TYPED, so "0." and "-" survive between keystrokes. */
 export interface Draft {
   /** a combo's name as typed (#336); a single contract's code is its contract's, and never sent */

@@ -171,9 +171,15 @@ describe("adding a rule from a detail", () => {
       await waitFor(() => expect(rulesOf(detail)).toBe(2));
       expect(writes.map((w) => w.what)).toEqual(["POST /spreads"]);
       expect(within(detail).queryByRole("form")).toBeNull();
-      expect(within(detail).getAllByRole("button", { name: "edit 1218_P7150 value" })).toHaveLength(2);
+      // two on one figure are told apart by the whole rule, on every control and in the question
+      expect(within(detail).getAllByRole("button", { name: /^edit / }).map((b) => b.getAttribute("aria-label")))
+        .toEqual(["edit 1218_P7150 |value| ≥ 6.00", "edit 1218_P7150 |value| ≥ 3.50"]);
       expect(document.activeElement).toBe(add);
       expect(within(detail).getByText("rule added")).toBeTruthy();
+      fireEvent.click(within(detail).getByRole("button", { name: "delete 1218_P7150 |value| ≥ 3.50" }));
+      expect(within(detail).getByRole("group", { name: "delete 1218_P7150 |value| ≥ 3.50?" }).textContent)
+        .toContain("Delete the rule |value| ≥ 3.50 for good?");
+      fireEvent.click(within(detail).getByRole("button", { name: "keep it" }));
     });
 
     it(`adds a rule to a holding on the ${surface}, linked to it, and records no holding`, async () => {
@@ -256,7 +262,7 @@ describe("adding a rule from a detail", () => {
     await user.keyboard("{Control>}k{/Control}");
     await user.type(within(await screen.findByRole("dialog", { name: "commands" })).getByRole("combobox"), "edit the selected");
     await user.keyboard("{Enter}");
-    const form = await within(detail).findByRole("form", { name: "editing 1218_P7150 value" });
+    const form = await within(detail).findByRole("form", { name: "editing 1218_P7150 |value| ≥ 3.25" });
     expect(within(form).getByLabelText<HTMLInputElement>("threshold").value).toBe("3.25");
   });
 

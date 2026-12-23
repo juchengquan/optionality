@@ -35,10 +35,10 @@ import { Button } from "@/components/ui/button";
 import { DASH } from "./shared/format";
 import {
   deletesOn, draftOf, draftSentence, draftWords, fieldsFor, patchOf, QUARANTINE_WHY, quarantineFound, recordOffered, renameNote,
-  ruleLabel, ruleOfEntry, splitCounts, splitOffered, splitPreview, spotOf, stateOf, totalOf,
+  ruleLabel, ruleLabelAmong, ruleOfEntry, splitCounts, splitOffered, splitPreview, spotOf, stateOf, totalOf,
   type Draft, type PatchBody, type Rule, type Spot,
 } from "./edit";
-import { fieldWords } from "./needs";
+import { fieldWords, ruleWords } from "./needs";
 import { ShortWords } from "./RuleWords";
 import { DirectionPair } from "./DirectionPair";
 import { writtenDate } from "./shared/times";
@@ -108,7 +108,7 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
   const editButton = useRef<HTMLButtonElement>(null);
   const splitButton = useRef<HTMLButtonElement>(null);
   const root = useRef<HTMLDivElement>(null);
-  const label = ruleLabel(rule);
+  const label = ruleLabelAmong(rule, actions.book?.monitors ?? []);
   const now = actions.now?.() ?? new Date();
   const state = stateOf(rule, now.toISOString().slice(0, 10));
   const book = actions.book;
@@ -218,7 +218,8 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
       {doing === "deleting" ? (
         <Ask label={`delete ${label}?`} yes="delete it" no="keep it" busy={busy} destructive
              onYes={() => void run(() => actions.remove(rule.id), () => to("idle"), true)} onNo={close}>
-          Delete this rule for good? The service forgets it; a holding it watched is kept.
+          {`Delete the rule ${ruleWords(rule.field, rule.combo, rule.compare, rule.direction, rule.threshold)} for good? `
+            + "The service forgets it; a holding it watched is kept."}
         </Ask>
       ) : null}
       {doing === "enabling" && why !== null ? (
