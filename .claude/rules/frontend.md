@@ -54,11 +54,13 @@ paths:
   screen on both arrangements and each a bottom sheet on the phone (#410, which retired the phone's
   tab bar and the market-closed line's own refresh), the closed trades fold at the bottom of the
   book. Settings is drawn in groups after Flock's Settings (2026-12-21): on the desk a tablist of four
-  (Needs you, Service, Look, This device) down the left beside one pane that keeps every group
+  (Needs you, Service, Look, Refresh) down the left beside one pane that keeps every group
   mounted, the unopened ones inert, moved by the arrow keys, Home and End; on the phone Flock's
   list, one row a group with a chevron, opening that group under a back arrow, one group at a time.
-  A choice of a few values is a segmented pill row (native radios), with a muted note under it, and
-  the sheet ends with what is kept where and Done. New York's session (`src/session.ts`) decides only: what is FETCHED; the
+  A choice of a few values is a native drop-down (the refresh one also offering the cadence in
+  force when it is none of its presets), its label beside an info icon that opens what it means in
+  a popover (a refusal, or a value the service would not use, stays in sight under the box), and a
+  sample of the choice in force at the row's end; the sheet ends with what is saved where and Done. New York's session (`src/session.ts`) decides only: what is FETCHED; the
   market-closed line; whether a figure (a Level chip, a Reference) says when it was read; what the
   needs-you line states (holdings' Levels only in session); whether a holding's history starts
   open (outside the session) in the desk's inspector and the phone's sheet; and the saved

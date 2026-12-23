@@ -274,20 +274,26 @@ for (const arrangement of ["desk", "phone"] as const) {
       expect(within(sheet).queryByText(/^per contract/)).toBeNull();
     });
 
-    it("says in Settings once what privacy keeps, and once that a refused source is no dash", async () => {
+    it("says what privacy keeps, and what a source is, behind their icons and nowhere else in Settings", async () => {
       await openPage(arrangement);
       fireEvent.click(screen.getByRole("button", { name: "settings" }));
       await settle();
       const panel = screen.getAllByRole("dialog").at(-1)!;
       openGroup(panel, "Look");
-      const privacy = within(panel).getByRole("group", { name: "money" });
-      expect(within(privacy).getAllByRole("radio").map((o) => (o as HTMLInputElement).value))
-        .toEqual(["shown", "hidden"]);
-      expect(panel.textContent).toContain("%, Δ, DTE and figures in points per contract — cost to close, entry, the pace gap, the payoff — stay");
-      // the References' note is with the References, another group
+      const amounts = within(panel).getByLabelText<HTMLSelectElement>("dollar amounts");
+      expect([...amounts.options].map((o) => o.value)).toEqual(["shown", "hidden"]);
+      const note = async (label: string) => {
+        fireEvent.click(within(panel).getByRole("button", { name: `about ${label}` }));
+        return (await screen.findByRole("dialog", { name: `about ${label}` })).textContent!;
+      };
+      const kept = "Percentages, Δ, DTE and prices in points stay.";
+      expect(count(await note("dollar amounts"), kept)).toBe(1);
+      expect(count(panel.textContent!, kept)).toBe(0);
+      // the References' notes are with the References, another group
       openGroup(panel, "Service");
-      expect(count(panel.textContent!, "permanent dash")).toBe(1);
-      expect(panel.textContent).toContain("A vendor this build cannot reach is refused here too, with that reason.");
+      const unmarked = "moomoo doesn't, so no mark there doesn't mean it's live.";
+      expect(count(await note("source"), unmarked)).toBe(1);
+      expect(count(panel.textContent!, unmarked)).toBe(0);
     });
   });
 }

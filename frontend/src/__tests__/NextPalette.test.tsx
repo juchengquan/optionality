@@ -296,8 +296,8 @@ describe("its actions", () => {
 
   it("forces the arrangement through the page's own setting", async () => {
     const { user } = await open();
-    await run(user, "arrangement: by the screen");
-    // jsdom has no width, so by the screen's width this is the phone
+    await run(user, "layout: automatic");
+    // jsdom has no width, so automatic is the phone
     await waitFor(() => expect(document.querySelector(".nx")!.getAttribute("data-arrangement")).toBe("phone"));
     expect(document.cookie).toMatch(/ui_arrangement=auto/);
   });
@@ -323,7 +323,7 @@ describe("the phone gets nothing new", () => {
 
   it("drops the chord the moment the desk becomes the phone", async () => {
     const { user } = await open();
-    await run(user, "arrangement: phone");
+    await run(user, "layout: phone");
     await waitFor(() => expect(document.querySelector(".nx")!.getAttribute("data-arrangement")).toBe("phone"));
     expect(fireEvent.keyDown(document.body, { key: "k", ctrlKey: true })).toBe(true);
     expect(screen.queryByRole("dialog", { name: "commands" })).toBeNull();
@@ -402,7 +402,7 @@ describe("after review (#329)", () => {
   });
 
   it("will not carry a draft off: finds, and the phone, wait until the open form is done", async () => {
-    // a desk-wide screen, so "by the screen's width" stays the desk: jsdom's own clientWidth is 0
+    // a desk-wide screen, so "automatic" stays the desk: jsdom's own clientWidth is 0
     vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(1280);
     const { user } = await open();
     await run(user, "1218_C7300 holding");
@@ -419,14 +419,14 @@ describe("after review (#329)", () => {
     expect(within(palette()).getByTestId("refusal").textContent)
       .toBe("1218_P7150: finish or cancel the open form first");
     await user.clear(box());
-    await user.type(box(), "arrangement: phone");
+    await user.type(box(), "layout: phone");
     expect(options()[0]!.getAttribute("aria-disabled")).toBe("true");
-    // "by the screen's width" keeps the desk at 1280px (past DESK_FROM's 900), so it keeps the
+    // "automatic" keeps the desk at 1280px (past DESK_FROM's 900), so it keeps the
     // form: it is offered, it really changes the choice, and the form is still there after
     expect(document.cookie).toMatch(/ui_arrangement=desk/);
     await user.clear(box());
-    await user.type(box(), "arrangement: by the screen");
-    expect(options()[0]!.textContent).toMatch(/by the screen's width/);
+    await user.type(box(), "layout: automatic");
+    expect(options()[0]!.textContent).toMatch(/Layout: automatic/);
     expect(options()[0]!.getAttribute("aria-disabled")).toBeNull();
     await user.keyboard("{Enter}");
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "commands" })).toBeNull());
@@ -457,11 +457,11 @@ describe("after review (#329)", () => {
     const { user } = await open();
     await run(user, "1231_IC holding");
     await waitFor(() => expect(inspector()).not.toBeNull());
-    await run(user, "arrangement: phone");
+    await run(user, "layout: phone");
     await screen.findByText(/Settings switches it back/);
     await user.click(screen.getByRole("button", { name: "settings" }));
     await user.click(within(await screen.findByRole("dialog", { name: "Settings" })).getByRole("button", { name: "Look" }));
-    await user.click(await screen.findByLabelText("desk"));
+    await user.selectOptions(await screen.findByLabelText("layout"), "desk");
     await waitFor(() => expect(document.querySelector(".nx")!.getAttribute("data-arrangement")).toBe("desk"));
     // back on the desk: nothing selected, no inspector reopened on the old row
     await waitFor(() => expect(document.querySelector(".nxd")).not.toBeNull());

@@ -25,7 +25,7 @@ async function openSettings(arrangement: "phone" | "desk"): Promise<HTMLElement>
   return screen.findByRole("dialog", { name: "Settings" });
 }
 
-const groupNames = ["Needs you", "Service", "Look", "This device"];
+const groupNames = ["Needs you", "Service", "Look", "Refresh"];
 
 describe("Settings' groups", () => {
   it("on the phone lists the four groups, and one opens under a back arrow", async () => {
@@ -34,22 +34,22 @@ describe("Settings' groups", () => {
     const rows = within(list).getAllByRole("button");
     expect(rows.map((b) => b.textContent)).toEqual(groupNames);
     // nothing of a group is shown until one is opened
-    expect(within(sheet).queryByRole("group", { name: "money" })).toBeNull();
+    expect(within(sheet).queryByLabelText("dollar amounts")).toBeNull();
 
     fireEvent.click(within(list).getByRole("button", { name: "Look" }));
     expect(within(sheet).getByRole("heading", { name: "Look" })).toBeTruthy();
-    expect(within(sheet).getByRole("group", { name: "money" })).toBeTruthy();
+    expect(within(sheet).getByLabelText("dollar amounts")).toBeTruthy();
     // the button that had the focus is unmounted, so focus moves with the view: to the way back
     expect(document.activeElement).toBe(within(sheet).getByRole("button", { name: "back to Settings" }));
 
     fireEvent.click(within(sheet).getByRole("button", { name: "back to Settings" }));
     expect(within(sheet).getByRole("navigation", { name: "Settings groups" })).toBeTruthy();
-    expect(within(sheet).queryByRole("group", { name: "money" })).toBeNull();
+    expect(within(sheet).queryByLabelText("dollar amounts")).toBeNull();
     // and back again to the row that opened it
     expect(document.activeElement).toBe(within(sheet).getByRole("button", { name: "Look" }));
 
-    fireEvent.click(within(sheet).getByRole("button", { name: "This device" }));
-    expect(within(sheet).getByRole("group", { name: "refresh every" })).toBeTruthy();
+    fireEvent.click(within(sheet).getByRole("button", { name: "Refresh" }));
+    expect(within(sheet).getByLabelText("this page refreshes every")).toBeTruthy();
   });
 
   it("on the desk lists the groups in a tablist down the left and draws only the chosen one", async () => {
@@ -77,7 +77,7 @@ describe("Settings' groups", () => {
     expect(current()).toEqual(["false", "false", "true", "false"]);
 
     // the other groups stay MOUNTED, so a control is in the document whichever is showing
-    expect(within(sheet).getByRole("group", { name: "refresh every" })).toBeTruthy();
+    expect(within(sheet).getByLabelText("this page refreshes every")).toBeTruthy();
   });
 
   it("moves along the desk's tabs by Up and Down, Home and End, and keeps one tab stop", async () => {
@@ -106,7 +106,7 @@ describe("Settings' groups", () => {
 
   it("ends with what is kept where and a Done that closes it", async () => {
     const sheet = await openSettings("phone");
-    expect(within(sheet).getByText("Kept in this browser, except the service's sweep.")).toBeTruthy();
+    expect(within(sheet).getByText("Saved in this browser, except what's under Service.")).toBeTruthy();
     fireEvent.click(within(sheet).getByRole("button", { name: "Done" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull());
   });

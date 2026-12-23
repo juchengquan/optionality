@@ -1564,3 +1564,36 @@ change on a preview page:
 Held by `NextPhone.test.tsx`, `NextStrip.test.tsx`, `NextRuleShort.test.ts`, `Format.test.ts`,
 `NextPhone.iphone.test.tsx`, `StrikeStrip*.test.tsx`, `NextLayout.test.tsx` (the held tag's
 contrast and colours, the palette's floors) and `NextReadable*.test.tsx`.
+
+## Amended 2026-12-23 (later still): Settings' notes behind icons, its choices drop-downs
+
+The owner, reading Settings live: "The descriptions in settings, can we hold them in an info icon?",
+"Can we make it as a drop-down?", "can we take a close at the option and description? some we can use
+with better and more pricise names", and "for some we can also add some icons/colors?".
+
+- **A note is behind an icon** beside its label (`shared/InfoLabel.tsx`): a ghost `icon-sm` button
+  named `about <label>`, opening the note in a popover (pressed, not hovered: a phone has no hover).
+  Only what a setting MEANS goes there; a refusal, or a stored value the service would not use,
+  stays in sight under the box. The notes were then shortened and put in plainer words.
+- **Every choice of a few values is a native `<select>`** (`Choice`), the phone's own picker on a
+  phone; the refresh one adds the cadence in force to its presets when it is none of them, which a
+  plain list would have shown as its first option.
+- **The names, shortened:** the groups are Needs you, Service, Look and Refresh (the id `device`
+  kept), each with an icon; "up / down colours", "entry signal colour", "dollar amounts", "layout"
+  and "this page refreshes every" (the service's own is "alarms are checked every"); the
+  References' boxes are "code", "name (optional)" and "source"; the palette's actions are
+  "Layout: desktop / phone / automatic".
+- **A sample of the choice in force** sits at each Look row's end (the arrows, the entry chip, an
+  eye or a struck-through one, a monitor or a phone), drawn with the page's own tokens.
+- **The service's line carries a dot** before the Provider's state and before the alarms': green,
+  red, or an outline before the first read, the words saying it too.
+- Three texts that were wrong were put right: the foot (References are kept by the service), the
+  "code" note (a new code is checked with the source named beside it), and "layout" (not chosen by
+  width alone).
+
+Held by `__tests__/NextSettingsNotes.test.tsx` (each note opens and closes with Settings left
+open; an icon inside the References form sends nothing from it; each sample follows its choice; a
+cadence that is no preset is the one shown; a down Provider or bad alarms draws its dot red),
+`__browser__/NextSettingsNotes.test.tsx` and `.iphone.test.tsx` (each note inside the window at
+1440px, at 390px and at 320px, closing by Escape at once, by Escape, and by its icon again; the
+icons 44pt on a phone), and `NextReadable*.test.tsx`, which measures every note's contrast.

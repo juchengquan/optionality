@@ -2,8 +2,8 @@
  *  (`__browser__/weakText.ts`): what the walk of the whole page opens (`pageWalk.tsx`), and the
  *  states it does not — the switched-off rules' own buttons and questions, a holding's three forms,
  *  a closed trade's delete, a row in every state it is tinted for, a holding that cannot be read,
- *  each group of Settings, a Reference's removal, a write refused in each kind of form, a toast,
- *  figures kept after a refresh failed (a holding's and the account's), and the account page. A state
+ *  each group of Settings and the note behind each icon, a Reference's removal, a write refused in
+ *  each kind of form, a toast, figures kept after a refresh failed (a holding's and the account's), and the account page. A state
  *  not in that list is not held: add it here when one is drawn. */
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { commands } from "vitest/browser";
@@ -17,6 +17,7 @@ import { openCombos, showAccount, STATES } from "./accountPage";
 import { holdingService } from "./holdingService";
 import { HOLDINGS } from "./ownerBook";
 import { openPage, settle, walkDesk, walkPhone } from "./pageWalk";
+import { icons, NOTES } from "./settingsNotes";
 import { TINTED_STATES, tintedBookService } from "./tintedBook";
 
 export type Arrangement = "desk" | "phone";
@@ -123,20 +124,33 @@ async function unreadable(arrangement: Arrangement, read: Read): Promise<void> {
   read("a holding that cannot be read, its delete asked");
 }
 
-/** each group of Settings: the desk keeps the unopened ones transparent, the phone undrawn */
+/** each group of Settings, and the note behind each of its icons: the desk keeps the unopened groups
+ *  transparent, the phone undrawn */
 async function settings(arrangement: Arrangement, read: Read): Promise<void> {
   await openPage(arrangement);
   await press(screen.getByRole("button", { name: "settings" }), "settings");
   const groups = () => buttons(arrangement === "desk" ? ".nx-settings-nav" : ".nx-settings-list");
   const names = groups().map((b) => b.textContent!);
   expect(names.length, "Settings' groups").toBeGreaterThan(3);
+  const notes: string[] = [];
   for (const [i, name] of names.entries()) {
     await press(groups()[i], name);
     read(`Settings, ${name}`);
+    for (const at of icons().keys()) {
+      const icon = icons()[at]!;
+      const about = icon.getAttribute("aria-label")!;
+      await press(icon, about);
+      expect(screen.getByRole("dialog", { name: about })).toBeTruthy();
+      read(`Settings, ${about}`);
+      notes.push(about);
+      await press(icon, `${about}: shut again`);
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: about })).toBeNull());
+    }
     if (arrangement === "phone") {
       await press(screen.getByRole("button", { name: "back to Settings" }), "the way back");
     }
   }
+  expect(notes, "the notes read").toEqual(Object.values(NOTES).flat());
 }
 
 /** the one question asked in a dialog: a Reference taken off the page */

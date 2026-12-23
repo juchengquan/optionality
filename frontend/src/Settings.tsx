@@ -1,14 +1,19 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import {
+  Bell, ChevronLeft, ChevronRight, Eye, EyeOff, Monitor, Palette, RefreshCw, Server, Smartphone, TrendingDown,
+  TrendingUp,
+} from "lucide-react";
 
 import type { Health, Reference } from "./shared/api";
 import { ErrorWords } from "./shared/ErrorWords";
 import type { Source } from "backend/schemas";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Field } from "@/components/ui/field";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Button } from "@/components/ui/button";
 import type { ArrangementChoice, EntryStyle, UpColour } from "./shared/prefs";
+import { InfoLabel } from "./shared/InfoLabel";
 import { References } from "./shared/References";
+import { Chip } from "./Book";
 import { Glyph } from "./NeedsLine";
 import { fetchedWords } from "./shared/format";
 import type { Need } from "./needs";
@@ -16,32 +21,39 @@ import type { Need } from "./needs";
 /** The cadences offered, as the old page's Service panel offered them. */
 const REFRESH_PRESETS = [5, 10, 15, 30, 60, 120];
 
+/** The presets, and the cadence in force where it is none of them (the service's own sweep, until a
+ *  viewer chooses): a drop-down whose value it does not offer shows its first option instead. */
+function refreshOptions(inForce: number) {
+  return [...new Set([...REFRESH_PRESETS, inForce])].sort((a, b) => a - b)
+    .map((n) => ({ value: String(n), label: `${n}s` }));
+}
+
 /** Settings' groups (as Flock's are), chosen as tabs: the desk's down the left beside one pane, the
  *  phone's across the top of the sheet over one group's card. What a viewer prefers, then what the
  *  service says of itself, each under the switch or reading it belongs to. */
 const GROUPS = [
-  { id: "needs", label: "Needs you" },
-  { id: "service", label: "Service" },
-  { id: "look", label: "Look" },
-  { id: "device", label: "This device" },
+  { id: "needs", label: "Needs you", Icon: Bell },
+  { id: "service", label: "Service", Icon: Server },
+  { id: "look", label: "Look", Icon: Palette },
+  { id: "device", label: "Refresh", Icon: RefreshCw },
 ] as const;
 type GroupId = (typeof GROUPS)[number]["id"];
 
 const UP_OPTIONS = [
-  { value: "green", label: "green" },
-  { value: "red", label: "red" },
+  { value: "green", label: "green up / red down" },
+  { value: "red", label: "red up / green down" },
 ] as const;
 const ENTRY_OPTIONS = [
-  { value: "opportunity", label: "opportunity" },
-  { value: "risk", label: "alarm" },
+  { value: "opportunity", label: "blue (its own)" },
+  { value: "risk", label: "same as alarms" },
 ] as const;
 const MONEY_OPTIONS = [
   { value: "shown", label: "shown" },
   { value: "hidden", label: "hidden" },
 ] as const;
 const ARRANGEMENT_OPTIONS = [
-  { value: "auto", label: "by width" },
-  { value: "desk", label: "desk" },
+  { value: "auto", label: "automatic" },
+  { value: "desk", label: "desktop" },
   { value: "phone", label: "phone" },
 ] as const;
 
@@ -119,9 +131,12 @@ function GroupContent({ id, p }: { id: GroupId; p: SettingsProps }) {
         <>
           <section data-testid="service">
             <p className="nx-meta">
+              <Dot good={p.health ? p.health.provider.ok : null} />
               {p.health ? `${p.health.provider.name} ${p.health.provider.ok ? "up" : "down"}` : "provider unknown"}
-              {p.health ? ` · alarms ${p.health.monitor.alarms.label}` : ""}
-              {p.health?.monitor.last_sweep_at ? ` · last sweep ${fetchedWords(p.health.monitor.last_sweep_at)}` : ""}
+              {p.health ? (
+                <>{" · "}<Dot good={p.health.monitor.last_sweep_at === null ? null : !p.health.monitor.alarms.bad} />{`alarms ${p.health.monitor.alarms.label}`}</>
+              ) : null}
+              {p.health?.monitor.last_sweep_at ? ` · last checked ${fetchedWords(p.health.monitor.last_sweep_at)}` : ""}
             </p>
           </section>
           <ServiceSweep health={p.health} onSweep={p.onSweep} />
@@ -132,88 +147,71 @@ function GroupContent({ id, p }: { id: GroupId; p: SettingsProps }) {
     case "look":
       return (
         <>
-          <Setting>
-            <Segments legend="prices go up in" name="nx-up" value={p.up} options={UP_OPTIONS}
-                      onChange={(v) => p.onUp(v)} />
-            <Note>
-              Prices and P&L follow this. Alarms, faults and entry signals never do: they keep their own
-              colour and a glyph, so a ringing row cannot be read as the market moving.
-            </Note>
-          </Setting>
+          <Choice label="up / down colours" id="nx-up" value={p.up} options={UP_OPTIONS}
+                  sample={<><TrendingUp data-direction="up" /><TrendingDown data-direction="down" /></>}
+                  onChange={(v) => p.onUp(v)}>
+            Used for price moves and P&L. Alarms, faults and entry signals keep their own colours.
+          </Choice>
 
-          <Setting>
-            <Segments legend="a fired entry signal" name="nx-entry" value={p.entryStyle}
-                      options={ENTRY_OPTIONS} onChange={(v) => p.onEntryStyle(v)} />
-            <Note>
-              A watchlist rule that fires says a spread is worth selling — good news, not a risk on
-              something held.
-            </Note>
-          </Setting>
+          <Choice label="entry signal colour" id="nx-entry" value={p.entryStyle} options={ENTRY_OPTIONS}
+                  sample={<Chip state="entry" />} onChange={(v) => p.onEntryStyle(v)}>
+            An entry signal is a watchlist rule that has fired: a spread may be worth selling. It isn't
+            a risk to something you hold.
+          </Choice>
 
-          <Setting>
-            <Segments legend="money" name="nx-privacy" value={p.privacy ? "hidden" : "shown"}
-                      options={MONEY_OPTIONS} onChange={(v) => p.onPrivacy(v === "hidden")} />
-            <Note>
-              For a screen somebody else can see. Dollars and the count of contracts are hidden; %, Δ, DTE
-              and figures in points per contract — cost to close, entry, the pace gap, the payoff — stay,
-              since none says how big a trade is.
-            </Note>
-          </Setting>
+          <Choice label="dollar amounts" id="nx-privacy" value={p.privacy ? "hidden" : "shown"}
+                  options={MONEY_OPTIONS} sample={p.privacy ? <EyeOff /> : <Eye />}
+                  onChange={(v) => p.onPrivacy(v === "hidden")}>
+            Hide these when others can see your screen. Contract counts are hidden too. Percentages, Δ,
+            DTE and prices in points stay.
+          </Choice>
 
-          <Setting>
-            <Segments legend="arrangement" name="nx-arrangement" value={p.choice}
-                      options={ARRANGEMENT_OPTIONS} onChange={(v) => p.onChoice(v)} />
-            <Note>For this device only.</Note>
-          </Setting>
+          <Choice label="layout" id="nx-arrangement" value={p.choice} options={ARRANGEMENT_OPTIONS}
+                  sample={p.phone ? <Smartphone /> : <Monitor />} onChange={(v) => p.onChoice(v)}>
+            Automatic uses the phone layout on phones and narrow windows, and the desktop layout
+            otherwise.
+          </Choice>
         </>
       );
     case "device":
       return (
-        <Setting>
-          <Segments legend="refresh every" name="nx-refresh" value={String(p.refresh)}
-                    options={REFRESH_PRESETS.map((n) => ({ value: String(n), label: `${n}s` }))}
-                    onChange={(v) => p.onRefresh(Number(v))} />
-          <Note>
-            How often this page asks, on this device. Each poll is a live call, so faster is not free
-            (ADR 0010).
-          </Note>
-        </Setting>
+        <Choice label="this page refreshes every" id="nx-refresh" value={String(p.refresh)}
+                options={refreshOptions(p.refresh)}
+                onChange={(v) => p.onRefresh(Number(v))}>
+          How often this page asks for new figures. It doesn't affect alarms. Faster uses more of the
+          market-data limit.
+        </Choice>
       );
   }
 }
 
-/** A row of pill choices, Flock's segmented control: one native radio per choice, the row a
- *  fieldset named by its legend, so a label, a keyboard and a screen reader all still find it. */
-function Segments<T extends string>({ legend, name, value, options, onChange }: {
-  legend: string; name: string; value: T;
+/** Whether what follows is well, as the status line's dot colours it. The words say it too, so it is
+ *  drawn for the eye alone. */
+function Dot({ good }: { good: boolean | null }) {
+  const dot = good === null ? "waiting" : good ? "ok" : "failed";
+  return <span className="nx-dot" data-dot={dot} aria-hidden="true" />;
+}
+
+/** One choice of a few values, and what it means behind the icon beside its label: a drop-down, the
+ *  service's sweep's own (the owner, 2026-12-23, for the rows of pills these were). Native, so a
+ *  phone opens its own picker. */
+function Choice<T extends string>({ label, id, value, options, sample, onChange, children }: {
+  label: string; id: string; value: T;
   options: readonly { value: T; label: string }[];
+  /** the choice in force as the page draws it: a drop-down's own options can carry no colour or icon
+   *  on a phone, whose picker is the system's */
+  sample?: React.ReactNode;
   onChange: (value: T) => void;
+  children: React.ReactNode;
 }) {
   return (
-    <fieldset className="nx-choice">
-      <legend className="nx-choice-legend">{legend}</legend>
-      <div className="nx-choice-row">
-        {options.map((o) => (
-          <label key={o.value} className="nx-choice-item">
-            <input type="radio" name={name} value={o.value} checked={o.value === value}
-                   onChange={() => onChange(o.value)} />
-            <span>{o.label}</span>
-          </label>
-        ))}
-      </div>
-    </fieldset>
+    <Field>
+      <InfoLabel htmlFor={id} label={label} sample={sample}>{children}</InfoLabel>
+      <NativeSelect id={id} value={value} onChange={(e) => onChange(e.target.value as T)}>
+        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </NativeSelect>
+    </Field>
   );
-}
-
-/** What a choice means, under its row, in the muted small ink Flock's descriptions use. */
-function Note({ children }: { children: React.ReactNode }) {
-  return <p className="nx-choice-note">{children}</p>;
-}
-
-/** One choice and what it means, as one item: the rule between settings is drawn on this wrapper,
- *  never on the fieldset itself, whose legend sits on the border. */
-function Setting({ children }: { children: React.ReactNode }) {
-  return <div className="nx-setting">{children}</div>;
 }
 
 /** One group's settings, one under another, a rule between them. */
@@ -238,7 +236,7 @@ function TabList({ chosen, onChoose }: {
   };
   return (
     <div role="tablist" aria-label="Settings groups" aria-orientation="vertical" className="nx-settings-nav">
-      {GROUPS.map(({ id, label }, at) => (
+      {GROUPS.map(({ id, label, Icon }, at) => (
         <button key={id} type="button" role="tab" id={`settings-tab-${id}`}
                 aria-selected={chosen === id} aria-controls={`settings-panel-${id}`}
                 tabIndex={chosen === id ? 0 : -1}
@@ -249,6 +247,7 @@ function TabList({ chosen, onChoose }: {
                   else if (e.key === "Home") { e.preventDefault(); pick(0); }
                   else if (e.key === "End") { e.preventDefault(); pick(GROUPS.length - 1); }
                 }}>
+          <Icon aria-hidden className="nx-settings-icon" />
           {label}
         </button>
       ))}
@@ -304,11 +303,12 @@ function PhoneGroups({ p, chosen, onChoose }: {
     return (
       <nav aria-label="Settings groups" className="nx-settings-list">
         <ul>
-          {GROUPS.map(({ id, label }) => (
+          {GROUPS.map(({ id, label, Icon }) => (
             <li key={id}>
               <button type="button"
                       ref={(el) => { if (el) rows.current.set(id, el); else rows.current.delete(id); }}
                       onClick={() => { onChoose(id); setOpen(true); }}>
+                <Icon aria-hidden className="nx-settings-icon" />
                 {label}
                 <ChevronRight aria-hidden className="nx-settings-chevron" />
               </button>
@@ -337,7 +337,7 @@ function PhoneGroups({ p, chosen, onChoose }: {
 function Footer({ onDone }: { onDone: () => void }) {
   return (
     <div className="nx-settings-footer">
-      <span className="nx-meta">Kept in this browser, except the service's sweep.</span>
+      <span className="nx-meta">Saved in this browser, except what's under Service.</span>
       <Button size="sm" onClick={onDone}>Done</Button>
     </div>
   );
@@ -366,18 +366,16 @@ function ServiceSweep({ health, onSweep }: {
   };
   return (
     <Field>
-      <FieldLabel htmlFor="nx-sweep">service sweeps every</FieldLabel>
+      <InfoLabel htmlFor="nx-sweep" label="alarms are checked every">
+        How often the service reads the market and checks every rule, whether or not this page is open.
+        Faster uses more of the market-data limit. It doesn't shorten the wait before a failing rule is
+        switched off.
+      </InfoLabel>
       <NativeSelect id="nx-sweep" value={inForce} disabled={saving}
                     onChange={(e) => void choose(e.target.value)}>
-        <option value="default">{`default (.env, ${sweep.sweep_default_seconds}s)`}</option>
+        <option value="default">{`default (${sweep.sweep_default_seconds}s)`}</option>
         {sweep.sweep_presets.map((n) => <option key={n} value={String(n)}>{n}s</option>)}
       </NativeSelect>
-      <FieldDescription>
-        How often the service itself reads the market and checks every rule, for every page and the
-        alarms alike, from its next sweep. Each sweep is one Provider call, shared with every page's
-        polls, so nothing under 5s. A limit counted in sweeps keeps its time: a faster sweep checks
-        more often and never judges sooner.
-      </FieldDescription>
       {refused !== null
         ? <p className="nx-meta" role="alert"><ErrorWords raw={refused} /></p>
         : null}
@@ -385,7 +383,7 @@ function ServiceSweep({ health, onSweep }: {
           not read (#442's review): the box says "default", and this says why */}
       {sweep.sweep_refused
         ? <p className="nx-meta">{`the stored choice (${sweep.sweep_refused}) is not one of these, so the `
-            + `service sweeps at .env's ${sweep.sweep_default_seconds}s`}</p>
+            + `default, ${sweep.sweep_default_seconds}s, is in force`}</p>
         : null}
     </Field>
   );

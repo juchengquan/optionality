@@ -939,7 +939,7 @@ describe("one page at every hour (#375)", () => {
       const sheet = await screen.findByRole("dialog", { name: "Settings" });
       expect(sheet.getAttribute("data-side")).toBe("bottom");
       fireEvent.click(within(sheet).getByRole("button", { name: "Look" }));
-      expect(within(sheet).getByRole("group", { name: "prices go up in" })).toBeTruthy();
+      expect(within(sheet).getByLabelText("up / down colours")).toBeTruthy();
       expect(screen.getByRole("region", { name: "Book", hidden: true })).toBeTruthy();
       fireEvent.click(within(sheet).getByRole("button", { name: "close sheet" }));
       await waitFor(() => expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull());
@@ -1053,9 +1053,9 @@ describe("the book", () => {
     // the one setting: Settings says it, and turning it back there unpresses the eye
     fireEvent.click(screen.getByRole("button", { name: "settings" }));
     reveal(screen.getByRole("dialog", { name: "Settings" }), "Look");
-    const moneyGroup = screen.getByRole("group", { name: "money" });
-    expect(within(moneyGroup).getByLabelText<HTMLInputElement>("hidden").checked).toBe(true);
-    fireEvent.click(within(moneyGroup).getByLabelText("shown"));
+    const amounts = screen.getByLabelText<HTMLSelectElement>("dollar amounts");
+    expect(amounts.value).toBe("hidden");
+    fireEvent.change(amounts, { target: { value: "shown" } });
     expect(eye.getAttribute("aria-pressed")).toBe("false");
     expect(money()).toBe("+$180");
     expect(document.cookie).toMatch(/(^|; )ui_privacy=off(;|$)/);
@@ -1146,7 +1146,7 @@ describe("settings", () => {
       fireEvent.click(screen.getByRole("button", { name: "settings" }));
       expect(pushed).toHaveBeenCalledTimes(1);
       reveal(screen.getByRole("dialog", { name: "Settings" }), "Look");
-      fireEvent.click(screen.getByLabelText(to === "desk" ? "desk" : "phone"));
+      fireEvent.change(screen.getByLabelText("layout"), { target: { value: to } });
       expect(document.querySelector(".nx")!.getAttribute("data-arrangement")).toBe(to);
       await waitFor(() => expect(screen.getAllByRole("dialog", { name: "Settings" })).toHaveLength(1));
       expect(pushed, "a second entry for the same Settings").toHaveBeenCalledTimes(1);
@@ -1164,7 +1164,7 @@ describe("settings", () => {
     await open();
     fireEvent.click(screen.getByRole("button", { name: "settings" }));
     fireEvent.click(within(screen.getByRole("dialog", { name: "Settings" })).getByRole("button", { name: "Look" }));
-    fireEvent.click(screen.getByLabelText("red"));
+    fireEvent.change(screen.getByLabelText("up / down colours"), { target: { value: "red" } });
     expect(document.querySelector(".nx")!.getAttribute("data-up")).toBe("red");
     expect(document.cookie).toContain("ui_up=red");
   });
@@ -1174,7 +1174,7 @@ describe("settings", () => {
     await open();
     fireEvent.click(screen.getByRole("button", { name: "settings" }));
     fireEvent.click(within(screen.getByRole("dialog", { name: "Settings" })).getByRole("button", { name: "Look" }));
-    fireEvent.click(screen.getByLabelText("alarm"));
+    fireEvent.change(screen.getByLabelText("entry signal colour"), { target: { value: "risk" } });
     expect(document.querySelector(".nx")!.getAttribute("data-entry")).toBe("risk");
     expect(document.cookie).toContain("ui_entry=risk");
   });
@@ -1185,7 +1185,7 @@ describe("settings", () => {
     expect(document.querySelector(".nx")!.getAttribute("data-arrangement")).toBe("phone");
     fireEvent.click(screen.getByRole("button", { name: "settings" }));
     fireEvent.click(within(screen.getByRole("dialog", { name: "Settings" })).getByRole("button", { name: "Look" }));
-    fireEvent.click(screen.getByLabelText("desk"));
+    fireEvent.change(screen.getByLabelText("layout"), { target: { value: "desk" } });
     expect(document.querySelector(".nx")!.getAttribute("data-arrangement")).toBe("desk");
     // still open, now as the desk's panel over the page — whose "add" is behind it
     expect(screen.getByRole("dialog", { name: "Settings" })).toBeTruthy();

@@ -93,7 +93,7 @@ The full text of these invariants — user-ratified in design sessions; do not "
 - Config: behavior knobs live in `.env` (which mirrors `.env.example`'s structure — active lines are overrides,
   commented lines show defaults); viewer preferences (dashboard refresh) live in browser cookies. No DB config
   layer — with ONE exception, by name (ADR 0025, the owner's decision of 2026-11-17, #442): the SWEEP'S
-  INTERVAL, set from the page's Settings ("service sweeps every": 5, 10, 15, 30 or 60s, or "default"),
+  INTERVAL, set from the page's Settings ("alarms are checked every": 5, 10, 15, 30 or 60s, or "default"),
   stored in `sweep_interval` (one row at most; none means `.env`'s `MONITOR_INTERVAL_SECONDS`, which stays
   the default), written by `PATCH /settings`, served in force by `/health` (`sweep_seconds`,
   `sweep_source`, `sweep_refused`), and READ at every tick so a choice applies at the next sweep with no
