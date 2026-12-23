@@ -89,5 +89,5 @@ rule is otherwise unchanged.
 ## Amended 2026-12-23: the setting's name
 
 The setting is labelled **"alarms are checked every"** (it was "service sweeps every"), its default
-option reading "default (15s)"; the decision above is otherwise unchanged (README of the page's
-Settings in ADR 0023, amended the same day).
+option reading "default (15s)". The decision above is otherwise unchanged. ADR 0023, amended the
+same day, says how Settings is drawn.

@@ -1574,7 +1574,7 @@ with better and more pricise names", and "for some we can also add some icons/co
 - **A note is behind an icon** beside its label (`shared/InfoLabel.tsx`): a ghost `icon-sm` button
   named `about <label>`, opening the note in a popover (pressed, not hovered: a phone has no hover).
   Only what a setting MEANS goes there; a refusal, or a stored value the service would not use,
-  stays in sight under the box. The note's text is unchanged by this.
+  stays in sight under the box. The notes were then shortened and put in plainer words.
 - **Every choice of a few values is a native `<select>`** (`Choice`), the phone's own picker on a
   phone; the refresh one adds the cadence in force to its presets when it is none of them, which a
   plain list would have shown as its first option.

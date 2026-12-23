@@ -8,7 +8,14 @@ import { userEvent } from "vitest/browser";
 import { Next } from "../Next";
 import { serveBook, settle } from "../__browser__/nextBook";
 
-export const GROUPS = ["Service", "Look", "Refresh"] as const;
+/** every note there is, by its group: one gone from the page, or not listed here, fails */
+export const NOTES = {
+  Service: ["about alarms are checked every", "about code", "about source"],
+  Look: ["about up / down colours", "about entry signal colour", "about dollar amounts", "about layout"],
+  Refresh: ["about this page refreshes every"],
+} as const;
+export type Group = keyof typeof NOTES;
+export const GROUPS = Object.keys(NOTES) as Group[];
 
 export async function openGroup(arrangement: "desk" | "phone", group: string): Promise<HTMLElement> {
   serveBook();
@@ -29,10 +36,10 @@ export const icons = () =>
 const note = (about: string) => screen.queryByRole("dialog", { name: about });
 
 /** Every note of the group open: what is wrong with where it is drawn or how it closes. */
-export async function faultsOfNotes(sheet: HTMLElement): Promise<string[]> {
+export async function faultsOfNotes(sheet: HTMLElement, group: Group): Promise<string[]> {
   const faults: string[] = [];
   const names = icons().map((b) => b.getAttribute("aria-label")!);
-  expect(names.length).toBeGreaterThan(0);
+  expect(names).toEqual(NOTES[group]);
   const icon = (about: string) => screen.getByRole("button", { name: about });
   const open = async (about: string) => {
     await userEvent.click(icon(about));

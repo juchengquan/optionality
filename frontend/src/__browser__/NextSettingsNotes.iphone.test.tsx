@@ -20,6 +20,6 @@ describe.each([[390, 664], [320, 568]] as const)("a note on a phone %s wide", (w
     const sheet = await openGroup("phone", group);
     expect(document.documentElement.clientWidth).toBe(width);
     expect(tooSmall(icons())).toEqual([]);
-    expect(await faultsOfNotes(sheet)).toEqual([]);
+    expect(await faultsOfNotes(sheet, group)).toEqual([]);
   }, 60_000);
 });
