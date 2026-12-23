@@ -274,7 +274,8 @@ procedure is the skills'.
 - **Go live:** build in the round's worktree into `~/_repository/optionality-live/<sha>`, and point the
   link `~/_repository/optionality-live/current` at it, which `com.optionality.ui` serves during a
   round; `/opt/` and `/opt/account` on the tailnet address must return `current/index.html`'s bytes.
-  Back: point `current` at the build before. The deploy tree again: as the rule file says.
+  Back: point `current` at the build before; from a round's first update, serve the deploy tree
+  again. The deploy tree again: as the rule file says.
 - **Deploy:** from `~/_repository/optionality`, `make deploy`; then the command its last line
   prints on success, `next: make deploy-check SINCE="<when the deploy began>"` with that time filled
   in (#493; a failed deploy prints none) — `tools/deploy-check.mjs`, #488 — read-only, one PASS or FAIL
