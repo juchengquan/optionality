@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Entry, Holding } from "../shared/api";
 import { Next } from "../Next";
 import { StrikeStrip } from "../StrikeStrip";
-import type { Strip } from "../strip";
+import { stripOfHolding, type Strip } from "../strip";
 import { HOLDINGS, MONITORS, payoffAnswer, QUOTES, samplesAnswer, volAnswer, served } from "../testing/ownerBook";
 import { overflowsSideways, settle } from "./nextBook";
 
@@ -86,7 +86,7 @@ function faults(fig: HTMLElement, box: HTMLElement): string[] {
   if (!inside(f, box.getBoundingClientRect())) out.push(`strip ${f.left}–${f.right} outside its box`);
   if (f.left < 0 || f.right > edge + 0.5) out.push(`strip ${f.left}–${f.right} past the screen`);
   // a strike's label, and each distance drawn on the scale (2026-11-17): the same rules hold for both
-  const labels = [...fig.querySelectorAll<HTMLElement>(".nxs-l, .nxs-gap:not([data-unfit]) .nxs-gap-l")];
+  const labels = [...fig.querySelectorAll<HTMLElement>(".nxs-l, .nxs-spx-l:not([data-unfit]), .nxs-gap:not([data-unfit]) .nxs-gap-l")];
   if (labels.length === 0) out.push("no labels drawn");
   for (const l of labels) {
     if (!inside(l.getBoundingClientRect(), f)) out.push(`label ${l.textContent} outside the strip`);
@@ -239,7 +239,9 @@ describe("two short strikes close together (review of #423)", () => {
     const fig = screen.getByRole("figure", { name: "strike strip" });
     const gap = fig.querySelector<HTMLElement>(".nxs-gap")!;
     expect(gap.hasAttribute("data-unfit")).toBe(true);
-    expect(getComputedStyle(gap).visibility).toBe("hidden");
+    // only its label hides: the bar stays drawn (2026-12-23)
+    expect(getComputedStyle(gap).visibility).toBe("visible");
+    expect(getComputedStyle(gap.querySelector(".nxs-gap-l")!).visibility).toBe("hidden");
     const line = fig.querySelector<HTMLElement>("[data-short-words]")!;
     expect(line.className).not.toContain("sr-only");
     expect(line.textContent).toMatch(/15\.00 pts/);
@@ -254,6 +256,97 @@ describe("two short strikes close together (review of #423)", () => {
     render(<div style={{ width: "358px" }}><StrikeStrip strip={{ ...FAR, shorts: [FAR.shorts[1]!] }} /></div>);
     const fig = screen.getByRole("figure", { name: "strike strip" });
     expect(fig.querySelector(".nxs-k[data-side=short] .nxs-l")!.textContent).toBe("8050Δ 0.040");
-    expect(fig.querySelector("[data-short-words] .sr-only")!.textContent).toBe(" Δ 0.040 ·");
+    expect(fig.querySelector("[data-short-words] .sr-only")!.textContent).toBe("Δ 0.040 ·");
+  });
+});
+
+describe("the SPX label over its dot (2026-12-23)", () => {
+  /** SPX between the strikes, well clear of both: the label it wears over its dot is a strike's. */
+  const CENTRED: Strip = {
+    shorts: [served("2026-12-18", "PUT", 6800, -0.3, 38, 7000), served("2026-12-18", "CALL", 7200, 0.3, 38, 7000)],
+    longs: [{ option_type: "PUT", strike: 6750 }, { option_type: "CALL", strike: 7250 }],
+    spx: 7000, reason: null,
+  };
+
+  for (const size of ["", "24px"]) {
+    it(`draws SPX over its dot inside the strip${size ? ` at a ${size} text size` : ""}, and hides the caption's SPX words`, () => {
+      document.documentElement.style.fontSize = size;
+      try {
+        render(<div style={{ width: "358px" }} data-testid="box"><StrikeStrip strip={CENTRED} /></div>);
+        const fig = screen.getByRole("figure", { name: "strike strip" });
+        const label = fig.querySelector<HTMLElement>(".nxs-spx-l")!;
+        expect(label.hasAttribute("data-unfit")).toBe(false);
+        expect(label.querySelector("i")!.textContent).toBe("SPX");
+        expect(label.querySelector("b")!.textContent).toBe("7000.00");
+        expect(label.getBoundingClientRect().width).toBeGreaterThan(0);
+        // hidden from view but kept for a reader
+        expect(fig.querySelector(".nxs-spx-words")!.className).toContain("sr-only");
+        expect(faults(fig, screen.getByTestId("box"))).toEqual([]);
+        expect(overflowsSideways()).toBe(false);
+      } finally {
+        document.documentElement.style.fontSize = "";
+      }
+    });
+  }
+
+  it("hides the label where it would touch a strike's label, and the caption says SPX again", () => {
+    const under: Strip = {
+      shorts: [served("2026-12-18", "PUT", 6900, -0.3, 38, 6900.5)],
+      longs: [{ option_type: "PUT", strike: 6850 }],
+      spx: 6900.5, reason: null,
+    };
+    render(<div style={{ width: "358px" }} data-testid="box"><StrikeStrip strip={under} /></div>);
+    const fig = screen.getByRole("figure", { name: "strike strip" });
+    const label = fig.querySelector<HTMLElement>(".nxs-spx-l")!;
+    expect(label.hasAttribute("data-unfit")).toBe(true);
+    expect(getComputedStyle(label).visibility).toBe("hidden");
+    const words = fig.querySelector<HTMLElement>(".nxs-spx-words")!;
+    expect(words.className).not.toContain("sr-only");
+    expect(words.textContent).toMatch(/^SPX 6900\.50/);
+    expect(faults(fig, screen.getByTestId("box"))).toEqual([]);
+  });
+
+  it("hides the label where it would leave the strip, and the caption says SPX again", () => {
+    // SPX is the outermost mark, at the scale's edge: at 24px its label hangs past the box
+    document.documentElement.style.fontSize = "24px";
+    try {
+      const edge: Strip = {
+        shorts: [served("2026-12-18", "CALL", 8050, 0.4, 38, 8035)],
+        longs: [{ option_type: "CALL", strike: 8100 }],
+        spx: 8035, reason: null,
+      };
+      render(<div style={{ width: "358px" }} data-testid="box"><StrikeStrip strip={edge} /></div>);
+      const fig = screen.getByRole("figure", { name: "strike strip" });
+      const label = fig.querySelector<HTMLElement>(".nxs-spx-l")!;
+      expect(label.hasAttribute("data-unfit")).toBe(true);
+      const words = fig.querySelector<HTMLElement>(".nxs-spx-words")!;
+      expect(words.className).not.toContain("sr-only");
+      expect(words.textContent).toMatch(/^SPX 8035\.00/);
+      expect(faults(fig, screen.getByTestId("box"))).toEqual([]);
+    } finally {
+      document.documentElement.style.fontSize = "";
+    }
+  });
+});
+
+describe("a whole strip is drawn bolder (2026-12-23)", () => {
+  it("draws 16px strike figures, a 4px axis line and gap bar, and a 16px SPX dot, the desk's compact scale as it was", () => {
+    render(<div style={{ width: "358px" }}><StrikeStrip strip={stripOfHolding(HOLDINGS[1]!)!} /></div>);
+    const whole = screen.getByRole("figure", { name: "strike strip" });
+    expect(getComputedStyle(whole.querySelector(".nxs-line")!).height).toBe("4px");
+    expect(getComputedStyle(whole.querySelector(".nxs-k[data-side=short] .nxs-l > b")!).fontSize).toBe("16px");
+    expect(getComputedStyle(whole.querySelector(".nxs-spx")!).width).toBe("16px");
+    const gap = whole.querySelector<HTMLElement>(".nxs-gap")!;
+    expect(getComputedStyle(gap).height).toBe("4px");
+    expect(getComputedStyle(gap).visibility).toBe("visible");
+    expect(getComputedStyle(gap, "::before").backgroundColor).toBe(
+      getComputedStyle(whole.querySelector(".nxs-k[data-side=short]")!, "::before").backgroundColor);
+    cleanup();
+
+    render(<StrikeStrip strip={stripOfHolding(HOLDINGS[1]!)!} compact />);
+    const compact = document.querySelector<HTMLElement>(".nxs[data-compact]")!;
+    expect(parseFloat(getComputedStyle(compact.querySelector(".nxs-scale")!).height)).toBeCloseTo(14.4, 1);
+    expect(getComputedStyle(compact.querySelector(".nxs-line")!).height).toBe("1px");
+    expect(getComputedStyle(compact.querySelector(".nxs-spx")!).width).toBe("8px");
   });
 });

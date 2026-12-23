@@ -6,6 +6,20 @@
 .nxs-scale { position: relative; height: 3.5rem; }
 .nxs[data-compact] { display: inline-block; vertical-align: middle; width: 9ch; margin-right: 1ch; --axis: 0.45rem; }
 .nxs[data-compact] .nxs-scale { height: 0.9rem; }
+/* a WHOLE strip — a card's, a sheet's, the desk inspector's — is drawn bolder (the owner,
+   2026-12-23): a taller scale, larger strike figures, the spread a solid block, the SPX dot
+   larger, and the room between SPX and each short strike a thick bar with its distance written
+   on it. No new colour: ink and grey only. The compact row scale above keeps its old size. */
+.nxs:not([data-compact]) { --axis: 2.75rem; margin: 0.625rem 0 0.25rem; }
+.nxs:not([data-compact]) .nxs-scale { height: 4.5rem; }
+.nxs[data-gaps] .nxs-scale { height: 5.375rem; }
+.nxs:not([data-compact]) .nxs-line { height: 0.25rem; margin-top: -0.125rem; border-radius: 999px; opacity: 0.22; }
+.nxs:not([data-compact]) .nxs-wing { top: calc(var(--axis) - 0.4375rem); height: 0.875rem; opacity: 0.5; }
+.nxs:not([data-compact]) .nxs-k::before { top: calc(var(--axis) - 0.5625rem); height: 1.125rem; }
+.nxs:not([data-compact]) .nxs-k[data-side="short"]::before { left: -2px; width: 4px; border-radius: 2px; }
+.nxs:not([data-compact]) .nxs-k[data-side="short"] .nxs-l { bottom: calc(100% - var(--axis) + 0.75rem); font-size: 0.75rem; }
+.nxs:not([data-compact]) .nxs-k[data-side="short"] .nxs-l > b { font-size: 1rem; font-weight: 700; }
+.nxs:not([data-compact]) .nxs-k[data-side="long"] .nxs-l { top: calc(var(--axis) + 0.6875rem); font-size: 0.75rem; }
 
 .nxs-line {
   position: absolute; left: 0; right: 0; top: var(--axis); height: 1px;
@@ -45,10 +59,26 @@
   background: var(--foreground); box-shadow: 0 0 0 2px var(--background);
 }
 .nxs[data-compact] .nxs-spx { width: 0.5rem; height: 0.5rem; box-shadow: 0 0 0 1.5px var(--background); }
+/* a whole strip's dot is larger, ringed in the card it sits on (2026-12-23) */
+.nxs:not([data-compact]) .nxs-spx { z-index: 1; width: 1rem; height: 1rem; box-shadow: 0 0 0 2px var(--card); }
 /* SPX at the last close's level, outside the regular session (#416): a hollow dot, never drawn as
    the current price */
 .nxs-spx[data-stale] { background: var(--background); border: 2px solid var(--muted-foreground); }
+.nxs:not([data-compact]) .nxs-spx[data-stale] { background: var(--card); border: 3px solid var(--foreground); }
 .nxs-spx-words[data-stale] { color: var(--muted-foreground); font-weight: 400; }
+
+/* SPX's price over its dot, in the strike labels' shape (2026-12-23): muted "SPX" over its figure,
+   stale marked with an asterisk. Hidden where it would touch a strike's label or leave the strip
+   (`useFit`); the caption says SPX again then */
+.nxs-spx-l {
+  position: absolute; bottom: calc(100% - var(--axis) + 0.75rem); transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center;
+  font-size: 0.75rem; line-height: 1.15; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.nxs-spx-l > i { font-style: normal; color: var(--muted-foreground); }
+.nxs-spx-l > b { font-weight: 600; }
+.nxs-spx-l[data-stale] > b { color: var(--muted-foreground); font-weight: 500; }
+.nxs-spx-l[data-unfit] { visibility: hidden; }
 
 .nxs-words {
   display: flex; flex-wrap: wrap; column-gap: 0.9rem; row-gap: 0.1rem; margin-top: 0.15rem;
@@ -58,25 +88,25 @@
 .nxs-spx-words { color: var(--foreground); font-weight: 600; }
 
 /* each short strike's distance from SPX (2026-11-17): a measure under the axis across the gap from
-   SPX's dot to the strike, its end ticks at both, and the points over the σ centred under it, as a
-   strike's label is its strike over its Δ. Below the axis, where the long strikes' labels sit — at
-   the far side of their short strike, outside the gap, for a credit spread; where one is not, the
-   strip finds the clash and says the distance under the scale instead (`useUnfit`), hiding this one
-   rather than removing it so it can be measured again when the strip widens */
-.nxs[data-gaps] .nxs-scale { height: 5rem; }
+   SPX's dot to the strike — a thick bar since 2026-12-23 — with the points over the σ centred under
+   it, as a strike's label is its strike over its Δ. Below the axis, where the long strikes' labels
+   sit — at the far side of their short strike, outside the gap, for a credit spread; where one is
+   not, the strip finds the clash and says the distance under the scale instead (`useFit`),
+   hiding only its label rather than removing it — the bar stays drawn — so it can be measured
+   again when the strip widens */
 .nxs-gap {
-  position: absolute; top: calc(var(--axis) + 0.75rem); height: 0;
-  border-top: 1px solid var(--muted-foreground);
+  position: absolute; top: calc(var(--axis) - 0.125rem); height: 0.25rem;
+  visibility: visible;
 }
-.nxs-gap::before, .nxs-gap::after {
-  content: ""; position: absolute; top: -0.2rem; width: 1px; height: 0.4rem; background: var(--muted-foreground);
-}
-.nxs-gap::before { left: 0; }
-.nxs-gap::after { right: 0; }
-.nxs-gap[data-unfit] { visibility: hidden; }
+/* the bar is drawn by the pseudo-element, not as the box's own fill: the distance's words are a
+   child of the box, and a fill under them would be read as their ground (NextReadable, 2026-12-23) */
+.nxs-gap::before { content: ""; position: absolute; inset: 0; background: var(--foreground); }
+.nxs-gap::after { content: none; }
 .nxs-gap-l {
-  position: absolute; top: 0.25rem; left: 50%; transform: translateX(-50%);
+  position: absolute; top: 0.875rem; left: 50%; transform: translateX(-50%);
   display: flex; flex-direction: column; align-items: center;
-  font-size: 0.72rem; line-height: 1.15; white-space: nowrap; font-variant-numeric: tabular-nums;
+  font-size: 0.75rem; line-height: 1.15; white-space: nowrap; font-variant-numeric: tabular-nums;
 }
+.nxs-gap-l > span { font-size: 0.875rem; font-weight: 650; }
 .nxs-gap-l > i { font-style: normal; color: var(--muted-foreground); }
+.nxs-gap[data-unfit] .nxs-gap-l { visibility: hidden; }

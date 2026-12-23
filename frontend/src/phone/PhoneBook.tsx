@@ -89,12 +89,12 @@ export function PhoneBook({
                     {row.length === 2 ? (
                       <Condor row={row} privacy={privacy}>
                         {row.map((p) => (
-                          <HoldingCard key={p.holding.id} placed={p} quotes={quotes} monitors={monitors}
+                          <HoldingCard key={p.holding.id} placed={p}
                                        privacy={privacy} session={session} onOpen={() => setOpenId(p.holding.id)} spxSaid={spxSaid} />
                         ))}
                       </Condor>
                     ) : row.map((p) => (
-                      <HoldingCard key={p.holding.id} placed={p} quotes={quotes} monitors={monitors}
+                      <HoldingCard key={p.holding.id} placed={p}
                                    privacy={privacy} session={session} onOpen={() => setOpenId(p.holding.id)} spxSaid={spxSaid} />
                     ))}
                   </li>

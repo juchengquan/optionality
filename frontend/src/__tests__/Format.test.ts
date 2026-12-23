@@ -10,7 +10,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { contractName, heldLeg, legText, marketDay, shortFirst, shortStamp, signedLeg } from "../shared/format";
+import { contractName, heldLeg, legText, marketDay, namesItsLegs, shortFirst, shortStamp, signedLeg } from "../shared/format";
 
 describe("legs, short as the true minus (#351, 2026-11-16)", () => {
   it("writes a quantity between the sign and the contract, and a quantity of one not at all", () => {
@@ -106,5 +106,32 @@ describe("a structure's legs, short first (2026-11-16)", () => {
     ];
     expect(shortFirst(legs).map((l) => legText(l, "signs")).join(" ")).toBe("−P6300 −C7400 +P6250 +C7450");
     expect(shortFirst<{ short?: boolean; option_type: string; strike: number }>([{ option_type: "CALL", strike: 8000 }]).map((l) => legText(l, "signs"))).toEqual(["C8000"]);
+  });
+});
+
+describe("a card's name that only spells out its expiry and strikes (2026-12-23)", () => {
+  const legs = [{ option_type: "PUT", strike: 6200 }, { option_type: "PUT", strike: 6150 }];
+  const condor = [
+    { option_type: "PUT", strike: 6900 }, { option_type: "PUT", strike: 6850 },
+    { option_type: "CALL", strike: 7700 }, { option_type: "CALL", strike: 7750 },
+  ];
+
+  it("names its legs when every part after the expiry is one of them, in any order", () => {
+    expect(namesItsLegs("20270129_P6200_P6150", legs)).toBe(true);
+    expect(namesItsLegs("20270129_P6150_P6200", legs)).toBe(true);
+    // the expiry may be written with six digits too
+    expect(namesItsLegs("270129_P6200_P6150", legs)).toBe(true);
+    expect(namesItsLegs("20261231_P6900_P6850_C7700_C7750", condor)).toBe(true);
+  });
+
+  it("does not when the name is a chosen one, names the wrong legs, or counts one leg twice", () => {
+    expect(namesItsLegs("1231_IC", legs)).toBe(false);
+    expect(namesItsLegs("20270129_P6200_P6150", condor)).toBe(false);
+    expect(namesItsLegs("20270129_C6200_P6150", legs)).toBe(false); // the type is the leg's own
+    expect(namesItsLegs("20270129_P6200", legs)).toBe(false); // one leg named, two held
+    expect(namesItsLegs("20270129_P6200_P6200", legs)).toBe(false); // the strike is not in the legs
+    expect(namesItsLegs("20270129_P6150_P6150", legs)).toBe(false); // one leg counted twice is not two
+    expect(namesItsLegs("1612_P6200_P6150", legs)).toBe(false); // no six-digit expiry
+    expect(namesItsLegs("20270129", legs)).toBe(false);
   });
 });

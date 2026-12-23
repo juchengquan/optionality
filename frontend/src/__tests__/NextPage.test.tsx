@@ -1026,7 +1026,7 @@ describe("the book", () => {
     expect(money.length).toBeGreaterThan(0);
     for (const m of money) expect(m.textContent).not.toMatch(/\d/);
     const card = document.querySelector<HTMLElement>('[data-ref="p1"]')!;
-    expect(within(card).getByText("P&L · captured").nextSibling!.textContent).toBe("$••• · 60%");
+    expect(card.querySelector(".nxp-hero-sub")!.textContent).toBe("· 60%");
   });
 
   it("shows the money otherwise", async () => {

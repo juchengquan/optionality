@@ -32,20 +32,20 @@ body { margin: 0; }
 /* `.nx-tokens` is a surface drawn in a portal outside the page — the desk's Settings panel — and
    carries the same tokens, so its glyphs are in their kinds' colours too */
 :is(.nx, .nx-tokens) {
-  /* 0.535, not 0.55 (the owner, 2026-12-17, #505): on flock's cream page 0.55 was 4.31:1, under
-     the 4.5:1 small text needs; this is 4.57:1 there, 4.82:1 on a white card, and still 0.085
-     lighter than alarm and entry */
-  --green: oklch(0.535 0.15 150);
-  --red: oklch(0.56 0.19 27);
+  /* the owner, 2026-12-23: deeper in the light scheme — the light colours read a little pale,
+     and the chips' text a step darker to stay 4.5:1 on its fill and 0.08 apart in lightness from
+     the direction colours. The dark scheme's up and down are below. */
+  --green: oklch(0.485 0.145 150);
+  --red: oklch(0.5 0.195 26);
   --up: var(--green);
   --down: var(--red);
   --gain: var(--up);
   --loss: var(--down);
 
-  --alarm: oklch(0.45 0.2 340);
-  --warn: oklch(0.42 0.09 70);
-  --fault: oklch(0.42 0.17 300);
-  --entry: oklch(0.45 0.11 230);
+  --alarm: oklch(0.4 0.18 340);
+  --warn: oklch(0.39 0.085 70);
+  --fault: oklch(0.39 0.165 300);
+  --entry: oklch(0.4 0.095 230);
   --chip-ink: oklch(0.99 0 0);
   --warn-ink: oklch(0.99 0 0);
   /* the same four as WORDS on the page rather than a chip's fill: these at night were 3.5:1, under
@@ -56,8 +56,8 @@ body { margin: 0; }
   --fault-text: var(--fault);
   --entry-text: var(--entry);
 
-  --call: oklch(0.49 0.1 195);
-  --put: oklch(0.52 0.15 50);
+  --call: oklch(0.45 0.115 196);
+  --put: oklch(0.51 0.155 52);
 }
 .nx {
   --nx-gutter: 1.5rem;
@@ -69,8 +69,8 @@ body { margin: 0; }
 /* the dark ground is the one this is read on, at night, in the US session */
 @media (prefers-color-scheme: dark) {
   :is(.nx, .nx-tokens) {
-    --green: oklch(0.76 0.15 152);
-    --red: oklch(0.7 0.17 27);
+    --green: oklch(0.71 0.145 152);
+    --red: oklch(0.705 0.145 27);
     --alarm: oklch(0.54 0.2 340);
     --warn: oklch(0.86 0.14 80);
     --fault: oklch(0.54 0.17 300);
@@ -120,13 +120,17 @@ svg .nx-leg[data-side="short"] { font-weight: 600; }
    did, by 416px, once the inspector became the only place it is said (2026-11-17) */
 .nx-overlap { min-width: 0; overflow-wrap: anywhere; }
 /* "held" after a holding's name, as a chip (the owner, 2026-11-17: it was small muted text, and a
-   holding is the thing on the page that stands out). The page's own ink as its fill, never a state's
-   colour: green, amber and red each already mean something on a row, and this is a fact, not news */
+   holding is the thing on the page that stands out). Never a state's colour: green, amber and red
+   each already mean something on a row, and this is a fact, not news. Grey by day (the owner,
+   2026-12-23: a step greyer than the ink), the page's ink inverted at night. */
 .nx-held {
   display: inline-flex; align-items: center; vertical-align: 0.1em;
   padding: 0.05rem 0.45rem; border-radius: 999px;
-  background: var(--foreground); color: var(--background);
+  background: oklch(0.54 0 0); color: oklch(0.99 0 0);
   font-size: 0.75rem; font-weight: 600; line-height: 1.25; white-space: nowrap;
+}
+@media (prefers-color-scheme: dark) {
+  .nx-held { background: var(--foreground); color: var(--background); }
 }
 /* inside a chip the glyph is drawn in the chip's ink, not in the fill it sits on */
 .nx-chip .nx-glyph { color: inherit; margin-right: 0; }

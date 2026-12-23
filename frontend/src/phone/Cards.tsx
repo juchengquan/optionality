@@ -6,19 +6,17 @@ import { Fragment } from "react";
 import { OctagonAlert } from "lucide-react";
 
 import type { Entry, Holding, Monitor } from "../shared/api";
-import { heldLeg, signedLeg } from "../shared/format";
+import { heldLeg, namesItsLegs, signedLeg } from "../shared/format";
 import { Leg, Legs } from "../shared/Legs";
 import { Chip, Money } from "../Book";
 import { LEVEL_WORDS, levelWords } from "../levels";
-import { costAndPace, paceOutcome } from "../pace";
 import { Glyph } from "../NeedsLine";
-import { entryName, fieldWords, monitorName } from "../needs";
+import { entryName, fieldWords, monitorName, type CardFigure } from "../needs";
 import { reasonWhy } from "../shared/groups";
 import { RuleWords } from "../RuleWords";
 import { alsoWords, drawnUnder, ownRule, type Elsewhere, type PlacedHolding } from "../placement";
 import { mutedWords, shortDeltas, shortDeltaWords } from "./figures";
-import { percent } from "../shared/numbers";
-import { SHORT_DELTA } from "../shared/words";
+import { percent, points } from "../shared/numbers";
 import { ruleState } from "./state";
 import { HoldingStrip, StrikeStrip } from "../StrikeStrip";
 import { MonitorControls } from "../MonitorEdit";
@@ -53,7 +51,7 @@ export function LevelChip({ holding, session, short = false }: {
 }
 
 /** One rule as a line: what it watches in its own sentence, and its state's chip when it has one. */
-export function RuleLine({ entry, marked = true, own = false, within, children }: {
+export function RuleLine({ entry, marked = true, own = false, within, children, drawn }: {
   entry: Entry;
   /** the name of the card or sheet the line sits in: a rule's name is not drawn where it is that
    *  name — "1231_8050" under 1231_8050's own heading (2026-11-17) — and stays where it is a leg's */
@@ -66,12 +64,15 @@ export function RuleLine({ entry, marked = true, own = false, within, children }
   /** whether a banner may lead here: on the page yes, in the sheet no, or a banner tapped while
    *  the sheet is open would find the copy in the sheet rather than the card */
   marked?: boolean;
+  /** the figures the card itself draws of this rule's field: the line leaves one of them out when
+   *  it is the rule's own current figure (`cardShortSentence`, 2026-12-23). The sheet passes none. */
+  drawn?: readonly CardFigure[];
 }) {
   const state = ruleState(entry);
   return (
     <li className="nxp-rule" data-ref={marked ? entry.id : undefined} data-state={state ?? "calm"}>
       {entryName(entry) === within ? null : <span className="nxp-rule-name">{entryName(entry)}</span>}
-      <span className="nxp-sentence"><RuleWords entry={entry} /></span>
+      <span className="nxp-sentence"><RuleWords entry={entry} drawn={drawn} /></span>
       {state && !own ? <Chip state={state} /> : null}
       {entry.error && !own ? <span className="nxp-error">{entry.error}</span> : null}
       {children}
@@ -79,8 +80,8 @@ export function RuleLine({ entry, marked = true, own = false, within, children }
   );
 }
 
-export function HoldingCard({ placed, quotes, monitors, privacy, session, onOpen, spxSaid = false }: {
-  placed: PlacedHolding; quotes: Entry[]; monitors: Monitor[]; privacy: boolean; session: boolean;
+export function HoldingCard({ placed, privacy, session, onOpen, spxSaid = false }: {
+  placed: PlacedHolding; privacy: boolean; session: boolean;
   onOpen: () => void;
   /** the page says why SPX is not current, once (the SPX pill's asterisk, `ReferencePills`): the strip marks it rather than says it */
   spxSaid?: boolean;
@@ -89,6 +90,9 @@ export function HoldingCard({ placed, quotes, monitors, privacy, session, onOpen
   // its own rule first, then the rest drawn here: one drawn under an earlier holding is a note
   const own = ownRule(holding, rules);
   const lines = [...(own ? [own] : []), ...drawnUnder(rules, placed.elsewhere, own)];
+  // a name that only spells out its expiry and strikes draws the legs themselves as its title
+  // (the owner, 2026-12-23)
+  const legsTitle = namesItsLegs(holding.name, holding.legs);
   // the most serious of its Level, its own rule and every other rule drawn on the card (the owner,
   // 2026-11-17): the card is all of them at once, where the desk gives each other rule its own row
   const state = lines.reduce((worst, r) => moreSerious(worst, ruleState(r) ?? "calm"),
@@ -98,39 +102,58 @@ export function HoldingCard({ placed, quotes, monitors, privacy, session, onOpen
       {/* "held" in its name, to a reader as on screen: the one book draws watches beside it (2026-11-17) */}
       <OpenCard name={`${holding.name} ${HELD}`} onOpen={onOpen} />
       <header className="nxp-head">
-        <span className="nxp-name">{holding.name}{" "}<span className="nx-held" data-held="">{HELD}</span></span>
-        <span className="nxp-legs"><Legs legs={holding.legs.map(heldLeg)} /></span>
+        {legsTitle
+          ? <><span className="nxp-name nxp-title-legs"><Legs legs={holding.legs.map(heldLeg)} /></span>{" "}
+              <span className="nx-held" data-held="">{HELD}</span></>
+          : <span className="nxp-name">{holding.name}{" "}<span className="nx-held" data-held="">{HELD}</span></span>}
         {/* no DTE here: its expiry's heading says it, once (part K) */}
         {/* its Level in its head, as a watched card's state (the owner, 2026-11-17) */}
         <LevelChip holding={holding} session={session} short />
+        {legsTitle ? null : <span className="nxp-legs nxp-legs-line"><Legs legs={holding.legs.map(heldLeg)} /></span>}
       </header>
-      {/* three figures of one size (the owner, 2026-11-17): the P&L no longer a large figure of its own */}
-      <dl className="nxp-facts nxp-held-figs">
-        <div><dt>P&amp;L · captured</dt><dd><Money value={holding.pnl} privacy={privacy} />{` · ${percent(holding.captured)}`}</dd></div>
-        {/* the Cost to close with its pace gap beside it, one field as the desk's value column draws
-            it (the owner, 2026-11-16) — the gap on the card since #374, said in words to a reader */}
-        <div><dt>cost to close</dt><dd><CostAndPace holding={holding} /></dd></div>
-        <div><dt>{SHORT_DELTA}</dt><dd><ShortDeltaWords holding={holding} quotes={quotes} monitors={monitors} /></dd></div>
-      </dl>
+      {/* the P&L as the hero, its captured share beside it and the cost to close smaller at its right
+          (the owner, 2026-12-23): the short Δ lives on the strip's labels and the pace gap in the sheet */}
+      <div className="nxp-hero">
+        <Money value={holding.pnl} privacy={privacy} />
+        <span className="nxp-hero-sub">{`· ${percent(holding.captured)}`}</span>
+        <HeroCost holding={holding} />
+      </div>
       <HoldingStrip holding={holding} reasonSaid={spxSaid} />
-      {lines.length > 0 ? <ul className="nxp-rules">{lines.map((r) => <RuleLine key={r.id} entry={r} within={holding.name} />)}</ul> : null}
+      {lines.length > 0 ? <ul className="nxp-rules">{lines.map((r) => (
+        <RuleLine key={r.id} entry={r} within={holding.name}
+                  drawn={r === own ? [{ field: "mid_price", text: points(holding.cost_to_close) }] : undefined} />
+      ))}</ul> : null}
       <AlsoNotes elsewhere={placed.elsewhere} />
     </article>
   );
 }
 
-/** "3.05 −1.57": the Cost to close, and its pace gap signed and in its outcome's colour, said in
- *  words to a pointer and a reader ("3.05, pace gap behind by 1.57"). */
-function CostAndPace({ holding }: { holding: Holding }) {
-  const v = costAndPace(holding);
-  if (v.gap === null) return <>{v.text}</>;
-  return (
-    <>
-      <span className="sr-only">{v.words}</span>
-      <span title={v.words} aria-hidden="true">
-        {v.cost}{" "}<span data-outcome={paceOutcome(holding.schedule?.pace_gap)}>{v.gap}</span>
+/** The cost to close, smaller at the hero's right: against the entry as `4.40 / 2.00`, the cost
+ *  tinted gain or loss against it and the entry muted — no "close / entry" words on screen — or
+ *  `4.40 to close` where no entry was recorded; a dash where the service could not price it
+ *  (the owner, 2026-12-23). Said in words to a reader either way. */
+function HeroCost({ holding }: { holding: Holding }) {
+  const cost = points(holding.cost_to_close);
+  if (holding.entry === null) {
+    const words = `cost to close ${cost}`;
+    return (
+      <span className="nxp-hero-cost" title={words}>
+        <span className="sr-only">{words}</span>
+        <span aria-hidden="true">{cost}{" "}<span className="nxp-cost-words">to close</span></span>
       </span>
-    </>
+    );
+  }
+  const entry = points(holding.entry);
+  const words = `cost to close ${cost}, entry ${entry}`;
+  const diff = holding.cost_to_close === null ? null : holding.entry - holding.cost_to_close;
+  const outcome = diff === null || diff === 0 ? undefined : diff > 0 ? "gain" : "loss";
+  return (
+    <span className="nxp-hero-cost" title={words}>
+      <span className="sr-only">{words}</span>
+      <span aria-hidden="true">
+        <span data-outcome={outcome}>{cost}</span><span className="nxp-entry">{` / ${entry}`}</span>
+      </span>
+    </span>
   );
 }
 
@@ -146,13 +169,18 @@ export function RuleCard({ entry, overlap = null, onOpen, spxSaid = false }: {
 }) {
   const state = ruleState(entry);
   const cells = ruleCells(entry, overlap);
+  const name = entryName(entry);
+  const legsTitle = entry.legs ? namesItsLegs(name, entry.legs) : false;
   return (
     <article className="nxp-card nxp-watch" data-ref={entry.id} data-state={state ?? "calm"}>
-      <OpenCard name={entryName(entry)} onOpen={onOpen} />
+      <OpenCard name={name} onOpen={onOpen} />
       <header className="nxp-head">
-        <span className="nxp-name">{entryName(entry)}</span>
-        {entry.legs ? <span className="nxp-legs"><Legs legs={entry.legs.map(signedLeg)} /></span> : null}
+        {legsTitle
+          ? <span className="nxp-name nxp-title-legs"><Legs legs={entry.legs!.map(signedLeg)} /></span>
+          : <span className="nxp-name">{name}</span>}
         {state ? <Chip state={state} /> : null}
+        {entry.legs && !legsTitle
+          ? <span className="nxp-legs nxp-legs-line"><Legs legs={entry.legs.map(signedLeg)} /></span> : null}
       </header>
       <dl className="nxp-facts nxp-watch-figs">
         <div data-value=""><dt>{heldSpreadValue(entry, overlap) ? "cost to close" : "value"}</dt><dd>{cells.value}</dd></div>
@@ -163,7 +191,8 @@ export function RuleCard({ entry, overlap = null, onOpen, spxSaid = false }: {
           2026-11-17): its own, so the chip stays in the head, and unmarked, so a banner still leads
           to the card, the rule's one place */}
       <ul className="nxp-rules">
-        <RuleLine entry={entry} own marked={false} within={entryName(entry)}>
+        <RuleLine entry={entry} own marked={false} within={name}
+                  drawn={[{ field: "mid_price", text: cells.value }, { field: "option_delta", text: cells.delta }]}>
           {entry.error ? <span className="nxp-error">{entry.error}</span> : null}
         </RuleLine>
       </ul>

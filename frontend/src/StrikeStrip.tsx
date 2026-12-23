@@ -17,6 +17,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import type { Holding } from "./shared/api";
 import { deltaWords, distanceWords, gapWords, scaleOf, spxStripWords, stripDraws, stripOfHolding, type Strip } from "./strip";
 import { Leg } from "./shared/Legs";
+import { spx } from "./shared/numbers";
 import "./StrikeStrip.css";
 
 /** @param reasonSaid the page says why SPX is not current, once — under the book's heading until
@@ -37,21 +38,40 @@ export function StrikeStrip({ strip, compact = false, reasonSaid = false }: { st
 const touch = (a: DOMRect, b: DOMRect) =>
   a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
 
-/** The short strikes whose distance, drawn on the scale, would not fit (2026-11-17): its label wider
- *  than the gap it measures, past the strip's edge, or over a strike's label or another distance's —
- *  or its measure through a strike's label. Measured, not guessed — what
+/** What the strip measures about itself (2026-12-23): which short strikes' distances would not
+ *  fit (`unfit`, 2026-11-17), and whether the SPX label over its dot does (`spxFits`).
+ *
+ *  The short strikes whose distance, drawn on the scale, would not fit (2026-11-17): its label wider
+ *  than the gap it measures, past the strip's edge, or over a strike's label, the SPX label's, or
+ *  another distance's — or its measure through a strike's label. Measured, not guessed — what
  *  fits turns on the strip's width and the reader's text size — and again whenever the strip's width
  *  changes. A distance that does not fit is said in the line under the scale instead, as it was
  *  before it moved onto the scale. Measured with every distance laid out (an unfit one is hidden,
- *  not removed), so a strip that widens gets its distances back. */
-function useUnfit(fig: React.RefObject<HTMLElement | null>, key: string): ReadonlySet<string> {
-  const [unfit, setUnfit] = useState<ReadonlySet<string>>(new Set());
+ *  not removed), so a strip that widens gets its distances back.
+ *
+ *  SPX's label over its dot (2026-12-23): it fits while it stays inside the strip and touches no
+ *  strike's label (a hidden one still lays out, so it can be measured again when the strip widens).
+ *  Where it does not, it is hidden and the caption says SPX again. */
+function useFit(fig: React.RefObject<HTMLElement | null>, key: string):
+  { unfit: ReadonlySet<string>; spxFits: boolean } {
+  const [fit, setFit] = useState<{ unfit: ReadonlySet<string>; spxFits: boolean }>(
+    { unfit: new Set(), spxFits: true });
   useLayoutEffect(() => {
     const el = fig.current;
     if (!el) return;
     const check = () => {
       const box = el.getBoundingClientRect();
       const labels = [...el.querySelectorAll<HTMLElement>(".nxs-l")].map((l) => l.getBoundingClientRect());
+      // a label with no layout (a test's DOM, width 0) fits, so both are drawn and the caption is
+      // the reader's alone
+      const struck = labels.filter((l) => l.width > 0);
+      const spxLabel = el.querySelector<HTMLElement>(".nxs-spx-l")?.getBoundingClientRect() ?? null;
+      const spxMeasured = spxLabel !== null && spxLabel.width > 0;
+      const spxFits = !spxMeasured
+        || (spxLabel.left >= box.left - 0.5 && spxLabel.right <= box.right + 0.5
+            && !struck.some((l) => touch(l, spxLabel)));
+      // the SPX label stands to the distances as the strikes' labels do, where it is drawn
+      const over = spxMeasured && spxFits ? [...struck, spxLabel] : struck;
       const gaps = [...el.querySelectorAll<HTMLElement>(".nxs-gap")];
       const rects = gaps.map((g) => g.querySelector<HTMLElement>(".nxs-gap-l")!.getBoundingClientRect());
       const out = new Set<string>();
@@ -62,24 +82,29 @@ function useUnfit(fig: React.RefObject<HTMLElement | null>, key: string): Readon
         const lineBox = new DOMRect(line.left, line.top - 2, line.width, 4);
         // a label wider than its gap would hang past the measure it names
         if (r.width > line.width + 0.5 || r.left < box.left - 0.5 || r.right > box.right + 0.5
-            || labels.some((l) => touch(l, r) || touch(l, lineBox))
+            || over.some((l) => touch(l, r) || touch(l, lineBox))
             || rects.some((o, j) => j !== i && touch(o, r))) out.add(g.dataset.gap!);
       });
-      setUnfit((prev) => (prev.size === out.size && [...out].every((k) => prev.has(k)) ? prev : out));
+      setFit((prev) => (prev.spxFits === spxFits
+        && prev.unfit.size === out.size && [...out].every((k) => prev.unfit.has(k)) ? prev : { unfit: out, spxFits }));
     };
     check();
     const watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(check);
     watch?.observe(el);
     return () => watch?.disconnect();
   }, [fig, key]);
-  return unfit;
+  return fit;
 }
 
 function Drawn({ strip, compact, reasonSaid }: { strip: Strip; compact: boolean; reasonSaid: boolean }) {
   const fig = useRef<HTMLElement>(null);
   // each short strike's distance, drawn on the scale where SPX has a price (2026-11-17)
   const gapOf = (k: Strip["shorts"][number]) => (strip.spx === null ? null : gapWords(k));
-  const unfit = useUnfit(fig, JSON.stringify(strip));
+  // SPX's label over its dot (2026-12-23): where the page has said why SPX is not current, or there
+  // is no reason — a detail's one strip, with no page above it, says the reason in its caption
+  // instead and draws no label
+  const showSpxLabel = !compact && strip.spx !== null && (reasonSaid || !strip.reason);
+  const { unfit, spxFits } = useFit(fig, `${JSON.stringify(strip)}:${showSpxLabel}`);
   const drawnGap = (k: Strip["shorts"][number]) => gapOf(k) !== null && !unfit.has(k.code);
   const at = scaleOf(strip);
   // each short strike's wing runs to the long strike of its own type nearest it
@@ -114,6 +139,15 @@ function Drawn({ strip, compact, reasonSaid }: { strip: Strip; compact: boolean;
       ))}
       {strip.spx !== null
         ? <span className="nxs-spx" data-stale={strip.reason ? "" : undefined} style={{ left: pct(at(strip.spx)) }} /> : null}
+      {/* SPX's price over its dot, in the strike labels' shape (the owner, 2026-12-23): muted "SPX"
+          over its figure, stale marked with an asterisk; hidden where it would touch a strike's
+          label or leave the strip, and its caption says SPX again */}
+      {showSpxLabel && strip.spx !== null ? (
+        <span className="nxs-spx-l" data-stale={strip.reason ? "" : undefined}
+              data-unfit={spxFits ? undefined : ""} style={{ left: pct(at(strip.spx)) }}>
+          <i>SPX</i><b>{spx(strip.spx)}{strip.reason ? "*" : ""}</b>
+        </span>
+      ) : null}
       {/* the distance from SPX to each short strike, under the axis across the gap between them:
           the points over the σ (2026-11-17), where the line under the scale said it */}
       {compact || strip.spx === null ? null : strip.shorts.map((k) => {
@@ -137,18 +171,22 @@ function Drawn({ strip, compact, reasonSaid }: { strip: Strip; compact: boolean;
             data-gaps={strip.shorts.some(drawnGap) ? "" : undefined}>
       {scale}
       <figcaption className="nxs-words">
-        <span className="nxs-spx-words" data-stale={strip.spx !== null && strip.reason ? "" : undefined}>
+        <span className={`nxs-spx-words${showSpxLabel && spxFits ? " sr-only" : ""}`}
+              data-stale={strip.spx !== null && strip.reason ? "" : undefined}>
           {reasonSaid && strip.reason
             ? <>{spxStripWords({ ...strip, reason: null }).replace(/ no price$/, "")}<span aria-hidden="true" data-spx-mark="">*</span></>
             : spxStripWords(strip)}
         </span>
         {/* each short strike's Δ is drawn on the scale, over its strike: said here to a reader only,
             to whom the scale is decoration (2026-11-17) — and with no SPX to measure from, the line
-            has nothing else to say, so all of it is the reader's */}
+            has nothing else to say, so all of it is the reader's. A lone short strike's label is its
+            own, so the caption says only its Δ (2026-12-23); two or more name each leg, as the
+            crowded pair whose labels the scale withholds do */}
         {strip.shorts.map((k) => (
           <span key={k.code} className={(strip.spx === null || drawnGap(k)) && !crowded ? "sr-only" : undefined} data-short-words="">
-            <Leg leg={{ short: true, option_type: k.option_type, strike: k.strike }} form="name" />
-            <span className={crowded ? undefined : "sr-only"}>{` ${deltaWords(k.delta)}${strip.spx === null ? "" : " ·"}`}</span>
+            {strip.shorts.length > 1
+              ? <Leg leg={{ short: true, option_type: k.option_type, strike: k.strike }} form="name" /> : null}
+            <span className={crowded ? undefined : "sr-only"}>{`${strip.shorts.length > 1 ? " " : ""}${deltaWords(k.delta)}${strip.spx === null ? "" : " ·"}`}</span>
             {strip.spx === null ? "" : drawnGap(k) ? <span className="sr-only">{` ${distanceWords(k)}`}</span> : ` ${distanceWords(k)}`}
           </span>
         ))}

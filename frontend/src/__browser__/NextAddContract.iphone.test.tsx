@@ -128,9 +128,11 @@ describe("a lone contract held, on the phone", () => {
     expect(writes.map((w) => w.what)).toEqual(["POST /spreads"]);
     expect((writes[0]!.body as { spreads: object[] }).spreads[0])
       .toMatchObject({ held: true, entry: -5.2, legs: [{ side: "long", option_type: "PUT", strike: 7150 }] });
-    // the book read again: the holding is a card of it, by the name the form gave it
-    const name = await screen.findByText("20261218_P7150");
-    expect(name.closest(".nx-main")).not.toBeNull();
+    // the book read again: the holding is a card of it — a name that only spells out its expiry and
+    // strike draws the leg itself as the title (2026-12-23), the holding's name still the card's target
+    const open = await screen.findByRole("button", { name: "details of 20261218_P7150 held" });
+    expect(open.closest(".nx-main")).not.toBeNull();
+    expect(open.closest("article")!.querySelector(".nxp-title-legs")!.textContent).toBe("+P7150");
   });
 });
 

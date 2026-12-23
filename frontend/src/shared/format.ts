@@ -48,6 +48,31 @@ export const signedLeg = (l: Leg): WrittenLeg =>
 export const heldLeg = (l: { side: string; option_type: string; strike: number; qty?: number }): WrittenLeg =>
   ({ short: l.side === "short", option_type: l.option_type, strike: l.strike, qty: l.qty });
 
+/** Whether a card's name only spells out its expiry and its legs' strikes — `20270129_P6200_P6150`
+ *  for −P6200 +P6150 — so the card can draw the legs themselves as its title (2026-12-23). A name the
+ *  owner chose (`1231_IC`) does not: its legs stay a line of their own under it.
+ *
+ *  Every part after the first must be one `[CP]<strike>`, each naming one of the spread's own legs
+ *  (as a multiset: one leg never counts twice, whatever order the name writes them in), and the
+ *  first is the expiry — eight digits as the page writes a date, or six as a code does. Anything
+ *  else, a rule's single contract included, is a chosen name. */
+export function namesItsLegs(
+  name: string, legs: readonly { option_type: string; strike: number }[],
+): boolean {
+  const [expiry, ...parts] = name.split("_");
+  if (expiry === undefined || !/^\d{6}(\d{2})?$/.test(expiry)) return false;
+  if (legs.length === 0 || parts.length !== legs.length) return false;
+  const wanted = legs.map((l) => `${l.option_type[0]}${l.strike}`);
+  const used = new Set<number>();
+  for (const part of parts) {
+    if (!/^[CP]\d+$/.test(part)) return false;
+    const i = wanted.findIndex((w, j) => !used.has(j) && w === part);
+    if (i < 0) return false;
+    used.add(i);
+  }
+  return used.size === legs.length;
+}
+
 /** A contract as the owner reads it everywhere — the page, `/monitors`, every alarm: an SPXW code
  *  `US.SPXW261218P6800000` as `20261218 P6800`, its letter before its strike as a leg's is
  *  (`−P6800`), and anything else by `name` (the provider's name, or the code itself).

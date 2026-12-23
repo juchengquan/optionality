@@ -38,7 +38,7 @@ favour of the rule's arrowed distance (last section). **Amended 2026-11-17: one 
 and watches together under each expiry, held spreads first, a "held" tag, a holding's own rule on
 its row; it supersedes "holdings first and then the watchlist" on every surface and the saved
 picture's Holdings and Watchlist sections (last section). **Amended 2026-12-22 (#533):** a phone
-turned sideways stays on the phone arrangement (last section). Decided by the owner on 2026-11-09 and 2026-11-10, in the design session that
+turned sideways stays on the phone arrangement (last section). **Amended 2026-12-23: the phone's cards, the strike strip and the palette** (last section): a card's auto-name draws its legs as its title, a held card's hero is its P&L with the cost to close at its right, the strip is bolder with SPX labelled over its dot, and the palette is deeper by day. Decided by the owner on 2026-11-09 and 2026-11-10, in the design session that
 opened the redesign. It started from five research reports (commercial platforms, open source,
 design patterns, an audit of the dashboard as it stood, and a map of what the backend can supply),
 went through a grilling, and ended with a three-way prototype the owner tried on both screens:
@@ -1527,3 +1527,40 @@ P&L and Level with the legs and the strike strip, the exit schedule with its pac
 others alone. A group is a card in the phone's sheet, after Flock's, with a holding's own buttons a
 plain row between two; in the desk's inspector, which is one card already, a hairline parts them. A
 closed trade's detail is drawn the same way on both.
+
+## Amended 2026-12-23: the phone's cards, the strike strip and the palette
+
+The owner's reading of a held card's screenshot (a 20270129_P6200_P6150 condor), agreed change by
+change on a preview page:
+
+- **A name that only spells out its expiry and strikes draws its legs as the title.**
+  `20270129_P6200_P6150` is `−P6200 +P6150`, short first, then the held tag and the Level chip;
+  anything the owner chose (`1231_IC`) stays the title, its legs on a line of their own under it
+  (`.nxp-legs-line`). Watched spreads the same.
+- **A held card's hero is its P&L** at 1.75rem (the sheet's stays 2rem), its share captured beside
+  it (`· 83%`), the cost to close smaller at its right: `0.75 / 4.47` — the cost tinted gain or
+  loss against the entry, the entry muted, no "close / entry" words on screen — or `0.75 to close`
+  where no entry was recorded, a dash where unvalued. Said whole to a reader (`cost to close 0.75,
+  entry 4.47`).
+- **The held card drops what now lives elsewhere**: the short Δ (on the strip's labels; a crowded
+  condor's caption names both legs) and the pace gap (labelled in the sheet's exit schedule and on
+  the desk). The card's own rule leaves its `now` figure out where that is the figure the card
+  draws beside it (`close ≥ 4.11   ↑3.36`), the full sentence still its title and a reader's words.
+- **The strike strip is bolder**, whole (the phone's cards and sheet, the desk inspector; a row's
+  compact scale keeps its size): a taller scale, larger strike figures, a 4px axis and distance
+  bar with 0.875rem points, a 16px SPX dot, and a gap's bar stays drawn where its label does not
+  fit.
+- **SPX is labelled over its dot** as a strike is: muted `SPX` over its figure, stale with an
+  asterisk. Where it would touch a strike's label or leave the strip it hides and the caption says
+  SPX again (a detail's out-of-session strip draws no label, keeping the reason visible). A lone
+  short strike's caption says only its Δ; two or more name each leg. In the caption SPX's words
+  are `sr-only` while the label fits; the label itself is decoration inside the scale.
+- **The palette** is deeper by day and calmer at night (owner, 2026-12-23): light `--green`
+  0.485/0.145/150, `--red` 0.5/0.195/26, `--alarm` 0.4/0.18/340, `--warn` 0.39/0.085/70,
+  `--fault` 0.39/0.165/300, `--entry` 0.4/0.095/230, `--call` 0.45/0.115/196, `--put`
+  0.51/0.155/52; `--muted-foreground` 0.47 by day and 0.88 at night; the held tag a grey pill
+  (`oklch(0.54 0 0)` with white ink) by day, the page's ink inverted at night as before.
+
+Held by `NextPhone.test.tsx`, `NextStrip.test.tsx`, `NextRuleShort.test.ts`, `Format.test.ts`,
+`NextPhone.iphone.test.tsx`, `StrikeStrip*.test.tsx`, `NextLayout.test.tsx` (the held tag's
+contrast and colours, the palette's floors) and `NextReadable*.test.tsx`.
