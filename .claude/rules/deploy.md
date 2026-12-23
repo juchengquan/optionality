@@ -80,3 +80,42 @@ paths:
   unset (only the plist sets it); blanking the token additionally stops a local sweep from messaging
   you. Port 31417, not 31415, and IB client id 31417 for the same reason: the gateway allows one
   connection per client id, and a local run on the live service's would displace it in silence.
+
+## A fast-track round
+
+Relay's `iterate-live` mode, for the page only. `com.optionality.ui` serves a link,
+`~/_repository/optionality-live/current`, in place of the deploy tree's `frontend/dist`, and each
+update moves the link. Everything here is run by the session that holds the round, with
+`/opt/homebrew/bin` on `PATH` (`command -v caddy` first: `make launchd-ui-install` refuses without it,
+by when the old agent is already gone).
+
+- **The backup**, in the deploy tree: `make deploy-backup`, then rename the copy it names to
+  `data/optionality-ts.db.bak-pre-fast-track-<stamp>`. Check it with
+  `sqlite3 -readonly "file:<copy>?immutable=1" "pragma integrity_check; select count(*) from positions"`:
+  without `immutable` it cannot open the copy, `restore.ts --check` reads only the nightly `.gz`, and an
+  empty file prints `ok` too, which is what the count is for.
+- **Each build**, in the round's `frontend/`:
+  `VITE_BASE=/opt/ bun run build --outDir ~/_repository/optionality-live/<sha> --emptyOutDir`. Without
+  `VITE_BASE` the page asks for its files at the tailnet's root and is blank; `make build-ui` writes to
+  `frontend/dist`, not here.
+- **Each update, and the way back**: `ln -sfn ~/_repository/optionality-live/<sha>
+  ~/_repository/optionality-live/current`, with no restart. With `-sf` alone, once `current` exists, the
+  link lands INSIDE the old build and nothing changes.
+- **The first update of a round**, once `current` exists: point the installed agent at it,
+  `plutil -replace EnvironmentVariables.OPTIONALITY_UI_ROOT -string "$HOME/_repository/optionality-live/current" ~/Library/LaunchAgents/com.optionality.ui.plist`,
+  `plutil -lint` it, and reload it (below). Never `make launchd-ui-install` in the round's worktree: it
+  installs THAT tree's `frontend/dist` and Caddyfile. `make launchd-ui-restart` is not enough:
+  `kickstart` keeps the plist launchd already holds.
+- **Reload**: `launchctl bootout gui/$(id -u)/com.optionality.ui`; wait until
+  `launchctl print gui/$(id -u)/com.optionality.ui` fails, because `bootout` returns before the agent is
+  gone and a bootstrap that races it fails; then
+  `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.optionality.ui.plist`. If that fails,
+  nothing serves the page: run the bootstrap again.
+- **The deploy tree again**: nothing to do when the installed plist's `OPTIONALITY_UI_ROOT` is already
+  its `frontend/dist`. Otherwise, from the deploy tree: `bootout` and wait as above,
+  `make launchd-ui-install`, then `/opt/` must return its `frontend/dist/index.html`'s bytes.
+- **A deploy during a round**: `make deploy` moves the tree and the API but not the page, so the page
+  can be older than the API, and `make deploy-check` FAILs `bundle matches dist`. So "deploy and check"
+  takes the round's page down: tell the owner that first, serve the deploy tree again before
+  `make deploy-check`, and comment the deployed commit on the round's PR, which must bring it in before
+  its next update.
