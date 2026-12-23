@@ -1,22 +1,34 @@
+import { useState } from "react";
 import { Info } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { FieldLabel } from "@/components/ui/field";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
-/** What something means, behind an icon beside it: `about` names it to a screen reader. */
+/** What something means, behind an icon beside it: `about` names it to a screen reader.
+ *
+ *  An open note's Escape shuts the note and goes no further: it is drawn elsewhere on the page, but
+ *  React hands its keys to the form the icon is in, where Escape cancels and loses what was typed. */
 export function InfoNote({ about, children }: {
   about: string;
   /** the note: one paragraph, or several in `<p>`s of their own */
   children: React.ReactNode;
 }) {
+  const [open, setOpen] = useState(false);
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key !== "Escape" || !open) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setOpen(false);
+  };
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
+        onKeyDown={onKeyDown}
         render={<Button variant="ghost" size="icon-sm" aria-label={`about ${about}`}><Info aria-hidden /></Button>}
       />
       {/* no taller or wider than the screen has room for: the longest note scrolls inside it */}
-      <PopoverContent align="start" aria-label={`about ${about}`}
+      <PopoverContent align="start" aria-label={`about ${about}`} onKeyDown={onKeyDown}
                       className="nx-info max-h-(--available-height) max-w-(--available-width) overflow-y-auto">
         {children}
       </PopoverContent>

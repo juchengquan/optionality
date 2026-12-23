@@ -334,7 +334,7 @@ describe("the owner's book, drawn once per width, session and row inspected", ()
       if (PAYOFF.includes(id) && inSession && SIDEWAYS.includes(width)) {
         // its chart is drawn at the inspector's measured width: every piece of it inside the
         // inspector's own box, and the inspector scrolling nothing sideways (#291)
-        const svg = insp.querySelector<SVGSVGElement>(".nx-payoff svg");
+        const svg = insp.querySelector<SVGSVGElement>(".nx-payoff-chart svg");
         // worth nothing unless the chart is there to be measured, at a usable size
         expect(svg, say("the payoff chart")).toBeTruthy();
         expect.soft(svg!.getBoundingClientRect().width, say("the payoff's width")).toBeGreaterThan(200);

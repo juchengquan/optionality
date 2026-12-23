@@ -66,7 +66,7 @@ describe("in the detail sheet", () => {
       const sheet = await screen.findByRole("dialog");
       await animationsDone();
       const payoff = await payoffIn(sheet);
-      expect(payoff.querySelector("svg")!.getBoundingClientRect().width).toBeGreaterThan(300);
+      expect(payoff.querySelector(".nx-payoff-chart svg")!.getBoundingClientRect().width).toBeGreaterThan(300);
       expect(chartFaults(payoff).join(" | ")).toBe("");
       await tapAt(payoff, payoff.querySelector(`[data-breakeven='${be}'] circle`)!);
       expect(shown(payoff)).toMatch(new RegExp(`^SPX ${Number(be).toFixed(2).replace(".", "\\.")} \\| .* \\| 0\\.00 pts`));
@@ -101,7 +101,7 @@ describe("in the Add sheet's preview", () => {
     const strikes = () => [...payoff.querySelectorAll("[data-strikes]")].map((t) => t.textContent).join(" ");
     // in strike order, as the axis runs, a label joining several strikes' legs included
     await expect.poll(strikes).toBe("+P6950 +P7000 +P7050 +P7100 −P7150 +P7700");
-    expect(payoff.querySelector("svg")!.getBoundingClientRect().width).toBeGreaterThan(300);
+    expect(payoff.querySelector(".nx-payoff-chart svg")!.getBoundingClientRect().width).toBeGreaterThan(300);
     expect(chartFaults(payoff).join(" | ")).toBe("");
     await tapAt(payoff, payoff.querySelector("[data-strike='7150']")!);
     expect(shown(payoff)).toMatch(/^SPX 7150\.00 \| /);

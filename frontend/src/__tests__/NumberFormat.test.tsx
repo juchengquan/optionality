@@ -121,7 +121,7 @@ describe("no figure signed with a hyphen-minus (the owner, 2026-11-16)", () => {
       fireEvent.click(screen.getAllByRole("button", { name: heldOrNot(name) }).find((b) => b.classList.contains("nxd-name"))!);
       await settle();
       const insp = screen.getByRole("complementary", { name: `inspector: ${name}` });
-      charts += insp.querySelectorAll(".nx-hist-chart, .nx-payoff svg").length;
+      charts += insp.querySelectorAll(".nx-hist-chart, .nx-payoff-chart svg").length;
       said.push(...hyphenSigns(insp).map((s) => `${name}: ${s}`));
     }
     expect(names.length).toBeGreaterThan(8);

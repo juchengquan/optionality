@@ -58,6 +58,7 @@ import { closeWords, payoffAt } from "./watchhistory";
 import "./payoff.css";
 import { rawError } from "./shared/errors";
 import { ErrorWords } from "./shared/ErrorWords";
+import { InfoNote } from "./shared/InfoLabel";
 
 /** One spread nobody holds: one contract, in points, and no money to hide. */
 /** One spread nobody holds, in points per contract as a holding's are said (part L): it is one
@@ -249,7 +250,12 @@ function PayoffFigure({ state, unit, legs, spx, spxReason, spxSaid = false, blan
   return (
     <section className="nx-payoff" role="group" aria-label="payoff at expiry" aria-busy={state?.updating && state.payoff ? true : undefined}
              data-updating={blank === null && state?.updating && state.payoff ? "" : undefined}>
-      <h4 className="nx-payoff-h">Payoff at expiry</h4>
+      <div className="nx-noted">
+        <h4 className="nx-payoff-h">Payoff at expiry</h4>
+        <InfoNote about="the payoff chart">
+          Point at a price, tap one, or use the arrow keys, for the P&amp;L there if SPX expires at it.
+        </InfoNote>
+      </div>
       {body}
     </section>
   );
@@ -468,9 +474,10 @@ function Chart({ payoff, unit, legs, spx }: { payoff: Payoff; unit: PayoffUnit; 
       {/* a polite live region, announced when a key or a finger chooses a price and never as a mouse
           passes over (its figures are the tooltip's). A live region rather than `role="status"`: the
           inspector's `status` lines are the holding's actions' and the burndown's, and the tests and
-          tools that find "the status" of a holding's actions by role would find two */}
-      <p className="nx-payoff-said" aria-live="polite" aria-atomic="true" data-said="">
-        {chosen && said ? said.words : "point at a price, or use the arrow keys, for the P&L there"}
+          tools that find "the status" of a holding's actions by role would find two. Not drawn: the
+          tooltip shows the same to the eye */}
+      <p className="sr-only" aria-live="polite" aria-atomic="true" data-said="">
+        {chosen && said ? said.words : ""}
       </p>
     </>
   );

@@ -76,7 +76,7 @@ describe.each(arrangements)("on the %s", (arrangement) => {
 
     const home = await detail(arrangement, name);
     const payoff = await within(home).findByRole("group", { name: "payoff at expiry" });
-    await waitFor(() => expect(payoff.querySelector("svg")).toBeTruthy());
+    await waitFor(() => expect(payoff.querySelector(".nx-payoff-chart svg")).toBeTruthy());
     expect(within(home).queryByRole("alert")).toBeNull();
   });
 

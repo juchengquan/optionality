@@ -10,6 +10,8 @@
   font-size: 0.875rem; line-height: 1.25rem; /* 26px, the page's control height (next.css) */
 }
 .nx-hold button[aria-expanded="true"] { background: var(--muted); }
+/* a note's icon is no button of the form's: bare, as it is everywhere else */
+:is(.nx-hold, .nx-closed, .nx-trade) .nx-noted > button { border: 0; padding: 0; }
 .nx-hold .nx-hold-primary, .nx-closed .nx-hold-primary { background: var(--foreground); color: var(--background); }
 /* deleting is the destructive red everywhere on the page (the owner, 2026-12-22; it was the fault's
    purple): red words where it asks a question first, a solid red button where it does it */
@@ -57,6 +59,15 @@
 html[data-nx-arrangement="phone"] .nx-hold-field { flex: 1 1 9rem; }
 html[data-nx-arrangement="phone"] .nx-hold-field input { width: 100%; }
 html[data-nx-arrangement="phone"] .nx-hold-link { min-height: 44px; }
+/* a note's icon among the boxes: its line takes the icon's whole height and the lines stand far enough
+   apart that its 44pt target lies over no box and no other target. Every label in its row is as tall,
+   so the boxes beside each other stay level */
+html[data-nx-arrangement="phone"] .nx-hold-form { gap: 0.75rem; }
+html[data-nx-arrangement="phone"] .nx-hold-form .nx-noted > button { margin-block: 0; }
+html[data-nx-arrangement="phone"] .nx-hold-row:has(.nx-noted) > .nx-hold-field { gap: 0.5rem; }
+html[data-nx-arrangement="phone"] .nx-hold-row:has(.nx-noted) > .nx-hold-field > span {
+  display: flex; align-items: center; min-height: 2rem;
+}
 
 /* each leg's quantity, correctable in place (#359): a group of small boxes, wrapping as the
    other rows do */

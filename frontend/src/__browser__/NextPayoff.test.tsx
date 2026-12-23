@@ -73,7 +73,7 @@ describe("in the desk's inspector", () => {
       it(`${what}'s, at ${width}px: on visx, every label clear, the readout by mouse inside the chart`, async () => {
         const insp = await inspector(width, id);
         const payoff = await payoffIn(insp);
-        const svg = payoff.querySelector<SVGSVGElement>("svg")!;
+        const svg = payoff.querySelector<SVGSVGElement>(".nx-payoff-chart svg")!;
         expect(svg.getBoundingClientRect().width).toBeGreaterThan(200);
         expect(chartFaults(payoff).join(" | ")).toBe("");
         // a real mouse over the breakeven's dot lands on the breakeven: nothing made, nothing lost

@@ -44,6 +44,7 @@ import { writtenDate } from "./shared/times";
 import "./monitor-edit.css";
 import { rawError } from "./shared/errors";
 import { ErrorWords } from "./shared/ErrorWords";
+import { InfoNote } from "./shared/InfoLabel";
 
 export interface MonitorActions {
   /** a change, then the page as the service now tells it; throws the service's refusal */
@@ -411,13 +412,21 @@ function SplitForm({ rule, label, book, busy, error, onError, onSave, onCancel }
           onSubmit={save} onKeyDown={escapeCancels(onCancel, busy)}>
       <div className="nx-mon-fields">
         <div className="nx-mon-field">
-          <label htmlFor={`${id}-total`}>total entry, per contract</label>
+          <div className="nx-noted">
+            <label htmlFor={`${id}-total`}>total entry, per contract</label>
+            <InfoNote about="total entry">
+              <p>Signed as an Entry is: received positive, paid negative.</p>
+              <p>
+                The service writes one holding: the one no rule watches alone takes the total less the
+                others&apos; Entries, so each holding&apos;s own Entry stays the one record of what it took in.
+              </p>
+            </InfoNote>
+          </div>
           <input ref={box} id={`${id}-total`} inputMode="decimal" autoComplete="off" value={text}
                  placeholder="credit +, debit −" aria-invalid={error ? true : undefined}
-                 aria-describedby={error ? `${id}-error ${id}-hint` : `${id}-hint`}
+                 aria-describedby={error ? `${id}-error` : undefined}
                  onChange={(e) => { setText(e.target.value); onError(null); }} />
           {error ? <Refusal id={`${id}-error`} text={error.text} /> : null}
-          <small id={`${id}-hint`} className="nx-meta">signed as an Entry: received positive, paid negative</small>
         </div>
       </div>
       <table className="nx-mon-split">
@@ -438,10 +447,6 @@ function SplitForm({ rule, label, book, busy, error, onError, onSave, onCancel }
       {preview.why ? (
         <p className="nx-mon-note" data-testid="split-why">{`The service will refuse this: ${preview.why}.`}</p>
       ) : null}
-      <p className="nx-meta">
-        The service writes one holding: the one no rule watches alone takes the total less the others&apos;
-        Entries, so each holding&apos;s own Entry stays the one record of what it took in.
-      </p>
       <div className="nx-mon-actions">
         <Button type="submit" size="sm" disabled={busy}>{busy ? "saving…" : "save the split"}</Button>
         <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={onCancel}>cancel</Button>

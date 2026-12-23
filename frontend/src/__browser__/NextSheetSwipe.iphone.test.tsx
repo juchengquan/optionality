@@ -246,7 +246,7 @@ const FILLED: [string, () => Promise<Opened>, RegExp | null][] = [
   ["Add", SHEETS[0]![1], null],
   ["Settings", SHEETS[1]![1], /^Service/],
   ["a holding's detail", SHEETS[2]![1], null],
-  ["a closed trade's", SHEETS[3]![1], /correct/i],
+  ["a closed trade's", SHEETS[3]![1], /save correction/i],
 ];
 describe.each(FILLED)("the focus, in %s sheet", (_name, open, more) => {
   it("brings a control out from under what sticks at the top, wherever it was scrolled to", async () => {

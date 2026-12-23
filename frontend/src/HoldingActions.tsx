@@ -30,6 +30,7 @@ import "./holding.css";
 import { rawError } from "./shared/errors";
 import { writtenDate } from "./shared/times";
 import { ErrorWords } from "./shared/ErrorWords";
+import { InfoNote } from "./shared/InfoLabel";
 
 /** What a close answered, for the page to say. */
 export interface ClosedOutcome {
@@ -217,30 +218,33 @@ function EditForm({ id, holding: served, watching, privacy, now, monitors, onCan
                  className={privacy ? "nx-private" : undefined} data-private={privacy ? "" : undefined}
                  onChange={(e) => change({ contracts: e.target.value })} />
         </label>
-        <label className="nx-hold-field">
-          <span>opened</span>
+        <div className="nx-hold-field">
+          <Noted label="opened">the New York trading day</Noted>
           <input type="date" aria-label="opened" value={draft.opened} onChange={(e) => change({ opened: e.target.value })} />
           <small className="nx-meta">
-            {"the New York trading day · "}
             <button type="button" className="nx-hold-link" onClick={() => change({ opened: trading })}>
               {`today's: ${writtenDate(trading)}`}
             </button>
           </small>
-        </label>
+        </div>
       </div>
       <QuantityFields holding={holding} draft={draft} error={error?.at === "qty" ? error.text : null}
                       followers={followersOf(holding, monitors)}
                       onChange={(qty) => change({ qty })} />
-      <p className="nx-meta">
+      <div className="nx-meta nx-noted">
         {/* the quantities are the fields above it, so the note says nothing of them (2026-11-17) */}
-        {"The name, the contracts and their sides stay as recorded. "}
-        {"Keep a wrong name: the daily samples are worth more than it. "}
-        {"A wrong strike or side is a different holding: delete it and add it again — which deletes its daily samples "}
-        {"for good"}
-        {watching > 0
-          ? `; its ${watching} rule${watching === 1 ? " is" : "s are"} kept, and a holding added with the same contracts takes ${watching === 1 ? "it" : "them"} back.`
-          : "."}
-      </p>
+        <span>The name, the contracts and their sides stay as recorded</span>
+        <InfoNote about="what stays as recorded">
+          <p>Keep a wrong name: the daily samples are worth more than it.</p>
+          <p>
+            {"A wrong strike or side is a different holding: delete it and add it again — which deletes its "}
+            {"daily samples for good"}
+            {watching > 0
+              ? `; its ${watching} rule${watching === 1 ? " is" : "s are"} kept, and a holding added with the same contracts takes ${watching === 1 ? "it" : "them"} back.`
+              : "."}
+          </p>
+        </InfoNote>
+      </div>
       {error && error.at === null ? <div className="nx-hold-error" role="alert"><ErrorWords raw={error.text} /></div> : null}
       <div className="nx-hold-row">
         <button type="submit" className="nx-hold-primary" disabled={saving}>{saving ? "saving…" : "save"}</button>
@@ -279,16 +283,28 @@ function QuantityFields({ holding, draft, error, followers, onChange }: {
       {legs ? (
         <>
           <QuantityChange holding={holding} corrected={legs} />
-          <p className="nx-meta">
-            {"Its daily samples are kept as they are: each day's Cost to close was summed with the quantities "}
-            {"it had then, and its history marks the days before the correction; their IV, vega and delta are "}
-            {"one contract's and stay true. "}
-            {followers.length > 0
-              ? `${names} ${followers.length === 1 ? "values" : "value"} the whole structure, so ${followers.length === 1 ? "it takes" : "they take"} the new quantities and ${followers.length === 1 ? "starts" : "start"} unrung; ${followers.length === 1 ? "its name stays" : "their names stay"} as recorded. `
-              : "No rule values this structure as a whole, so no rule's legs change. "}
-            {"Any rule on it is given the scope it then has. The Cost to close, P&L and greeks are valued with "}
-            {"the new quantities from the next read."}
-          </p>
+          {/* what it does to the rules is this save's to say, in sight; what it leaves alone is behind
+              the icon */}
+          <div className="nx-meta nx-noted">
+            <span>
+              {followers.length > 0
+                ? `${names} ${followers.length === 1 ? "values" : "value"} the whole structure, so ${followers.length === 1 ? "it takes" : "they take"} the new quantities and ${followers.length === 1 ? "starts" : "start"} unrung`
+                : "No rule values this structure as a whole, so no rule's legs change"}
+            </span>
+            <InfoNote about="correcting a quantity">
+              <p>
+                {"Its daily samples are kept as they are: each day's Cost to close was summed with the quantities "}
+                {"it had then, and its history marks the days before the correction; their IV, vega and delta are "}
+                {"one contract's and stay true."}
+              </p>
+              <p>
+                {followers.length > 0
+                  ? `${names} ${followers.length === 1 ? "keeps its name" : "keep their names"} as recorded. ` : ""}
+                {"Any rule on it is given the scope it then has. The Cost to close, P&L and greeks are valued with "}
+                {"the new quantities from the next read."}
+              </p>
+            </InfoNote>
+          </div>
         </>
       ) : null}
     </fieldset>
@@ -390,11 +406,16 @@ function CloseForm({ id, holding, now, onCancel, onClosed }: {
   return (
     <form id={id} className="nx-hold-form" aria-label={`close ${holding.name}`} data-poll="hold" noValidate
           onSubmit={(e) => void save(e)}>
-      <p className="nx-meta">
-        It leaves the live book and is kept, with its legs, Entry, Opened and daily samples. Each rule
-        watching it is handed to an open holding that still holds its contracts, or switched off — the
-        service decides which, and says so once it is closed.
-      </p>
+      <div className="nx-meta nx-noted">
+        <span>Kept with its samples; its rules are handed on or switched off</span>
+        <InfoNote about="closing">
+          <p>It leaves the live book and is kept, with its legs, Entry, Opened and daily samples.</p>
+          <p>
+            Each rule watching it is handed to an open holding that still holds its contracts, or switched
+            off — the service decides which, and says so once it is closed.
+          </p>
+        </InfoNote>
+      </div>
       <div className="nx-hold-row">
         <ExitField inputRef={first} value={draft.exit} onChange={(exit) => change({ exit })}
                    served={prefilledFrom.served} valuedAt={prefilledFrom.at}
@@ -426,30 +447,41 @@ export function ExitField({ value, onChange, served, valuedAt, expired = false, 
 }) {
   const hint = useId();
   return (
-    <label className="nx-hold-field nx-hold-exit">
-      <span>exit, per contract</span>
+    <div className="nx-hold-field nx-hold-exit">
+      <Noted label="exit, per contract">
+        <p>
+          It is signed like the Cost to close: positive when closing cost you, negative when it paid you (a
+          long sold).
+        </p>
+        <p>Blank if you do not know it.</p>
+      </Noted>
       <input ref={inputRef} aria-label="exit, per contract" aria-describedby={hint} inputMode="decimal" value={value}
              placeholder="unknown" onChange={(e) => onChange(e.target.value)} />
       <small id={hint} className="nx-meta">
-        {"signed like the Cost to close: positive when closing cost you, negative when it paid you (a long sold). "}
+        {/* the sign in short stays in sight: a wrong one is a wrong record */}
+        {"+ when closing cost you, − when it paid you. "}
         {served === undefined ? "" : served === null
           ? "No Cost to close was served, so it starts blank. "
           : `Starts at the Cost to close as last valued${valuedAt ? `, at ${fetchedWords(valuedAt)}` : ""}. `}
-        {expired ? "Expired worthless? type 0. " : ""}
-        Blank if you do not know it.
+        {expired ? "Expired worthless? type 0." : ""}
       </small>
-    </label>
+    </div>
   );
 }
 
 export function DayField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (
-    <label className="nx-hold-field">
-      <span>closed on</span>
+    <div className="nx-hold-field">
+      <Noted label="closed on">the New York trading day</Noted>
       <input type="date" aria-label="closed on" value={value} onChange={(e) => onChange(e.target.value)} />
-      <small className="nx-meta">the New York trading day</small>
-    </label>
+    </div>
   );
+}
+
+/** A field's label with what it means behind an icon. The field is then no `<label>`, whose press
+ *  would open the note, and its box carries the name itself. */
+function Noted({ label, children }: { label: string; children: React.ReactNode }) {
+  return <span className="nx-noted">{label}<InfoNote about={label}>{children}</InfoNote></span>;
 }
 
 /** The question a delete asks first, of a held holding here and of a closed one in the closed trades

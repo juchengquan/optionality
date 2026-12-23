@@ -126,6 +126,16 @@ describe("splitting a total entry", () => {
     const form = screen.getByRole("form", { name: `split a total entry across ${LABEL}` });
     // the focus is in the box, and nothing has been worked out from nothing
     expect(document.activeElement).toBe(within(form).getByLabelText("total entry, per contract"));
+    // what the split writes, and how the total is signed, behind the icon beside its label
+    expect(form.textContent).not.toMatch(/The service writes one holding/);
+    const icon = within(form).getByRole("button", { name: "about total entry" });
+    fireEvent.click(icon);
+    const note = await screen.findByRole("dialog", { name: "about total entry" });
+    expect(note.textContent).toMatch(/received positive, paid negative.*The service writes one holding/);
+    // its Escape is the note's, not the form's
+    fireEvent.keyDown(note, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "about total entry" })).toBeNull());
+    expect(screen.getByRole("form", { name: `split a total entry across ${LABEL}` })).toBe(form);
     type(form, "total entry, per contract", "6.4");
     const rows = within(form).getAllByRole("row").slice(1).map((r) => r.textContent);
     expect(rows).toEqual([

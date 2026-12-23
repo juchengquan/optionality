@@ -18,6 +18,7 @@ import { DayField, ExitField, type ClosedOutcome } from "./HoldingActions";
 import { writtenDate } from "./shared/times";
 import { rawError } from "./shared/errors";
 import { ErrorWords } from "./shared/ErrorWords";
+import { InfoNote } from "./shared/InfoLabel";
 
 /** Brings the account into view and puts the focus on it — once the sheet it was closed from has
  *  gone. On the phone the close happens in a modal sheet, which locks the page's scroll and, as it
@@ -40,6 +41,10 @@ function sayWhenSettled(section: HTMLElement | null, heading: HTMLElement | null
 
 /** Entry and Exit as STORED — 1.225 is not 1.23 — with only a sum's float noise trimmed */
 const stored = (n: number | null) => (n === null ? null : storedWords(n));
+
+/** What "made" is, on a close's account and on a closed trade alike. */
+export const MADE_MEANS =
+  "Points, Entry less Exit across the contracts held: a closed holding has no quote to give it a dollar size.";
 
 export function ClosedResult({ outcome, privacy, onDone, onCorrected, served }: {
   outcome: ClosedOutcome;
@@ -80,11 +85,13 @@ export function ClosedResult({ outcome, privacy, onDone, onCorrected, served }: 
   return (
     <section ref={section} className="nx-closed" aria-label={`closed ${holding.name}`}>
       <h2 ref={heading} tabIndex={-1}>{`Closed ${holding.name}`}</h2>
-      <p>
-        {`closed on ${now.closed_on ? writtenDate(now.closed_on) : "—"} · entry ${stored(holding.entry) ?? "—"} → exit ${stored(now.exit) ?? "—"} · made `}
-        <strong data-testid="realized">{made}</strong>
-      </p>
-      <p className="nx-meta">Points, Entry less Exit across the contracts held: a closed holding has no quote to give it a dollar size.</p>
+      <div className="nx-noted">
+        <p>
+          {`closed on ${now.closed_on ? writtenDate(now.closed_on) : "—"} · entry ${stored(holding.entry) ?? "—"} → exit ${stored(now.exit) ?? "—"} · made `}
+          <strong data-testid="realized">{made}</strong>
+        </p>
+        <InfoNote about="made">{MADE_MEANS}</InfoNote>
+      </div>
       <h3>Its rules</h3>
       {fates === null ? (
         <div className="nx-hold-error">
@@ -165,8 +172,12 @@ export function Correction({ id, name, closedOn, exit, onSaved }: {
   return (
     <form className="nx-hold-form" aria-label={`correct the close of ${name}`} data-poll="hold" noValidate
           onSubmit={(e) => void save(e)} onKeyDown={cancel}>
-      <h3>Mistyped?</h3>
-      <p className="nx-meta">Correct the Exit or the day here; the holding and its samples are kept either way.</p>
+      <div className="nx-noted">
+        <h3>Mistyped?</h3>
+        <InfoNote about="correcting the close">
+          Correct the Exit or the day here; the holding and its samples are kept either way.
+        </InfoNote>
+      </div>
       <div className="nx-hold-row">
         <ExitField value={draft.exit} onChange={(v) => change({ exit: v })} />
         <DayField value={draft.closedOn} onChange={(v) => change({ closedOn: v })} />

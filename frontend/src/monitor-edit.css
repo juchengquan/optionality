@@ -21,7 +21,7 @@
 .nx-mon-draft { font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .nx-mon-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 0.5rem 0.75rem; }
 .nx-mon-field { display: flex; flex-direction: column; gap: 0.125rem; min-width: 0; }
-.nx-mon-field > :is(label, span) { color: var(--muted-foreground); font-size: 0.75rem; }
+.nx-mon-field > :is(label, span, .nx-noted) { color: var(--muted-foreground); font-size: 0.75rem; }
 .nx-mon-field :is(select, input) {
   min-width: 0; width: 100%; border: 1px solid var(--border); border-radius: var(--radius-md);
   padding: 0.25rem 0.5rem; background: var(--background); color: var(--foreground);
@@ -56,6 +56,10 @@
 /* the phone: one field per line, every box its 16px and 44pt (next.css) */
 html[data-nx-arrangement="phone"] .nx-mon-fields { grid-template-columns: minmax(0, 1fr); }
 html[data-nx-arrangement="phone"] .nx-mon { font-size: 0.9375rem; }
+/* a note's icon over a box: the label's line as tall as the icon, clear of the box (holding.css) */
+html[data-nx-arrangement="phone"] .nx-mon-field:has(> .nx-noted) { gap: 0.5rem; }
+html[data-nx-arrangement="phone"] .nx-mon-field > .nx-noted > button { margin-block: 0; }
+html[data-nx-arrangement="phone"] .nx-mon-form:has(.nx-mon-field > .nx-noted) { padding-top: 0.75rem; }
 
 /* a switched-off card is not one target (it opens no sheet), but its children are drawn
    pointer-events: none as every card's are (phone.css); its controls must take a tap */

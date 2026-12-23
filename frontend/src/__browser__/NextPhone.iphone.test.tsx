@@ -169,7 +169,7 @@ describe("the detail sheet", () => {
       const sheet = await openSheet(ref);
       const payoff = await within(sheet).findByRole("group", { name: "payoff at expiry" });
       const svg = await waitFor(() => {
-        const found = payoff.querySelector<SVGSVGElement>("svg");
+        const found = payoff.querySelector<SVGSVGElement>(".nx-payoff-chart svg");
         if (!found) throw new Error("no chart yet");
         return found;
       });

@@ -6,6 +6,10 @@
   font-size: 0.8125rem; font-weight: 650;
   color: var(--muted-foreground);
 }
+/* its icon drawn no taller than the heading, which opens a card: nothing over the card's first line */
+.nx-payoff > .nx-noted > button, html[data-nx-arrangement="phone"] .nx-payoff > .nx-noted > button {
+  height: 1.25rem; min-height: 0; margin-block: 0;
+}
 .nx-payoff-note, .nx-payoff-spx { font-size: 0.75rem; }
 /* measured, then drawn at that width: block and shrinkable, so it can never push its box wider.
    The chart on visx (#396) is drawn as the burndown is (history.css): its own classes here, so a
@@ -48,7 +52,6 @@
 .nx-payoff-tip-pnl { font-weight: 600; }
 .nx-payoff-tip-pnl[data-outcome="gain"] { color: var(--gain); }
 .nx-payoff-tip-pnl[data-outcome="loss"] { color: var(--loss); }
-.nx-payoff-said { font-size: 0.75rem; color: var(--muted-foreground); min-height: 2.5em; overflow-wrap: anywhere; }
 .nx-payoff-kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr)); gap: 0.25rem 1rem; }
 .nx-payoff-kv div { min-width: 0; }
 /* as the inspector's figures are labelled: as written, never in capitals (2026-11-16) */

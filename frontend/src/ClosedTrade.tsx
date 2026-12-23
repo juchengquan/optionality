@@ -13,13 +13,14 @@
 import { useEffect, useId, useRef, useState } from "react";
 
 import "./journal.css";
-import { Correction } from "./ClosedResult";
+import { Correction, MADE_MEANS } from "./ClosedResult";
 import { DeleteAsk } from "./HoldingActions";
 import { HoldingHistory } from "./History";
 import { madeWords, storedWords, type ClosedTrade } from "./journal";
 import { heldLeg } from "./shared/format";
 import { Legs } from "./shared/Legs";
 import { RawDetails } from "./shared/ErrorWords";
+import { InfoNote } from "./shared/InfoLabel";
 import { contractsWords } from "./phone/figures";
 import { writtenDate } from "./shared/times";
 
@@ -53,6 +54,7 @@ export function ClosedTradeDetail({ id, trade, privacy, onCorrected, onDeleted, 
     title.current?.scrollIntoView?.({ block: "nearest" });
     title.current?.focus({ preventScroll: true });
   }, [heading, trade.id]);
+  const known = trade.realized_points !== null;
   return (
     <section id={id} className="nx-trade" aria-label={`closed trade ${trade.name}`}>
       {heading ? <h3 ref={title} tabIndex={-1} className="nx-trade-h">{trade.name}</h3> : null}
@@ -67,7 +69,17 @@ export function ClosedTradeDetail({ id, trade, privacy, onCorrected, onDeleted, 
           <div><dt>closed on</dt><dd data-fig="closed">{writtenDate(trade.closed_on)}</dd></div>
           <div><dt>entry</dt><dd data-fig="entry">{storedWords(trade.entry)}</dd></div>
           <div><dt>exit</dt><dd data-fig="exit">{storedWords(trade.exit)}</dd></div>
-          <div><dt>made</dt><dd data-fig="made"><strong>{madeWords(trade.realized_points, privacy)}</strong></dd></div>
+          <div>
+            <dt className={known ? "nx-noted" : undefined}>
+              made
+              {known ? (
+                <InfoNote about="made">
+                  {madeSaid ? "A closed holding has no quote to give it a dollar size." : MADE_MEANS}
+                </InfoNote>
+              ) : null}
+            </dt>
+            <dd data-fig="made"><strong>{madeWords(trade.realized_points, privacy)}</strong></dd>
+          </div>
         </dl>
         {trade.unreadable ? (
           <div className="nx-meta" data-unreadable="">
@@ -75,12 +87,11 @@ export function ClosedTradeDetail({ id, trade, privacy, onCorrected, onDeleted, 
             <RawDetails plain="" raw={trade.unreadable} />
           </div>
         ) : null}
-        <p className="nx-meta">
-          {trade.realized_points === null
-            ? "What it made is unknown: its Exit or its Entry was not recorded. Correct the Exit below if you know it."
-            : madeSaid ? "A closed holding has no quote to give it a dollar size."
-              : "Points, Entry less Exit across the contracts held: a closed holding has no quote to give it a dollar size."}
-        </p>
+        {known ? null : (
+          <p className="nx-meta">
+            What it made is unknown: its Exit or its Entry was not recorded. Correct the Exit below if you know it.
+          </p>
+        )}
       </div>
       <div className="nx-group" data-group="history">
         <HoldingHistory key={`${trade.id}:${trade.closed_on}`} holding={trade} />
