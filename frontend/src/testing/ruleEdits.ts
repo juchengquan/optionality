@@ -183,11 +183,13 @@ export function serveRuleEdits(refuse: Refusals = {}, extra: Entry[] = [], reads
           }
         }
         const made = keyed.map((k) => {
-          const on = holdings.filter((h) => h.strike_date === sent.strike_date
-            && s.legs.every((l) => h.legs.some((x) => x.option_type === l.option_type && x.strike === l.strike)));
+          // a contract two holdings have links the rule to neither (`positionsHolding`)
+          const having = s.legs.map((l) => holdings.filter((h) => h.strike_date === sent.strike_date
+            && h.legs.some((x) => x.option_type === l.option_type && x.strike === l.strike)));
+          const on = having.some((h) => h.length > 1) ? [] : [...new Set(having.flat())];
           const row = { ...quotes[0]!, id: `m-added-${++added}`, code: k.code, field: k.field, threshold: k.n.threshold,
             direction: k.n.direction ?? "above", compare: k.n.compare ?? "abs", legs: k.legs, strike_date: sent.strike_date,
-            option_type: k.n.option_type ?? "CMB", triggered: false, error: undefined, held: on.length > 0,
+            option_type: k.n.option_type ?? "CMB", triggered: false, error: undefined, held: having.some((h) => h.length > 0),
             scope: on.length ? (on[0]!.legs.length === s.legs.length ? "all" : "leg") : null,
             positions: on.map((h) => ({ id: h.id, name: h.name })) } as Entry;
           quotes.push(row);

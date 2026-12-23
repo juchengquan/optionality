@@ -165,8 +165,8 @@ export function HoldingSections({
     ),
     pace: s ? <PaceExplained holding={holding} /> : null,
     rules: (
-      <RulesWithAdd key={holding.id} heading={<Heading surface={surface} of="rules" />} on={structureOfHolding(holding, rules)}
-                    label={holding.name} holding={holding}>
+      <RulesWithAdd key={holding.id} heading={<Heading surface={surface} of="rules" />} on={structureOfHolding(holding, rules, monitors)}
+                    label={holding.name} holding={holding} listed={rules.map((r) => r.id)}>
         {rules.length > 0
           ? <ul className={c.rules}>{rules.map((r) => ruleLine(r, false))}</ul>
           : <p className={c.meta}>no rule on it</p>}
@@ -198,9 +198,9 @@ export function RuleSections({
   const state = ruleState(entry);
   const record = useRecordAsHeld(entry);
   // every rule on what this row watches: the book draws each as a row of its own, and one added here must
-  // be seen here. A combo name means one structure and a code one contract, so the code is enough
-  const beside = quotes.filter((q) => q.code === entry.code);
-  const rules = beside.some((q) => q.id === entry.id) ? beside : [entry, ...beside];
+  // be seen here. A combo name means one structure and a code one contract, so the code is enough. This
+  // row's own is first: the palette's "Edit the selected rule" opens the first
+  const rules = [entry, ...quotes.filter((q) => q.code === entry.code && q.id !== entry.id)];
   // a combo drawn in the watchlist because it names a contract its holding does not hold is a
   // watched spread here too (#346): its note says what it shares, in place of "on something held"
   const watched = !entry.held || Boolean(overlap);
@@ -230,7 +230,7 @@ export function RuleSections({
     ),
     rules: (
       <RulesWithAdd key={entry.id} heading={<Heading surface={surface} of="rules" />} on={structureOfEntry(entry)}
-                    label={entryName(entry)}>
+                    label={entryName(entry)} listed={rules.map((r) => r.id)}>
         <ul className={c.rules}>{rules.map((r) => ruleLine(r, r.id === entry.id))}</ul>
       </RulesWithAdd>
     ),

@@ -9,7 +9,8 @@
 import { contractCode, type OptionType, type Side, type SpreadsBody } from "./add";
 import { contractName, contractOfCode, thresholdFault } from "./contract";
 import type { Draft, Rule, Spot } from "./edit";
-import type { Entry, Holding } from "./shared/api";
+import { ruleWords } from "./needs";
+import type { Entry, Holding, Monitor } from "./shared/api";
 import { readNumber } from "./shared/numbers";
 
 interface StructureLeg { side: Side; option_type: OptionType; strike: number; qty?: number }
@@ -24,7 +25,7 @@ const leg = (side: Side, l: { option_type: string; strike: number; qty?: number 
 /** A watched row's structure: a combo's legs, minus being short (ADR 0013), under its own name; or the
  *  one contract its code names, whose side nothing records and the route does not store. Null for a code
  *  that names no contract. */
-export function structureOfEntry(e: Pick<Entry, "code" | "strike_date" | "legs">): Structure | null {
+export function structureOfEntry(e: Pick<Entry, "code" | "strike_date"> & { legs?: Entry["legs"] | null }): Structure | null {
   if (e.legs) {
     return { name: e.code, strike_date: e.strike_date, legs: e.legs.map((l) => leg(l.sign < 0 ? "short" : "long", l)) };
   }
@@ -33,17 +34,21 @@ export function structureOfEntry(e: Pick<Entry, "code" | "strike_date" | "legs">
     : { name: contractName(e.strike_date, c.option_type, c.strike), strike_date: e.strike_date, legs: [leg("short", c)] };
 }
 
-const shape = (legs: readonly StructureLeg[]) =>
+/** Its legs and quantities, whatever their order. */
+export const shape = (legs: readonly StructureLeg[]) =>
   legs.map((l) => `${l.side} ${l.option_type} ${l.strike} ${l.qty ?? 1}`).sort().join("|");
 
 /** A holding's structure, under the name its rule on the whole of it already has — that rule may have
  *  been renamed, and one structure's rules read as one under one name — or the holding's own.
- *  @param rules the rules placed under it */
+ *  @param rules the rules placed under it
+ *  @param monitors every rule: one linked to it may be muted, and is then in no `/quotes` */
 export function structureOfHolding(
-  h: Pick<Holding, "name" | "strike_date" | "legs">, rules: readonly Pick<Entry, "code" | "strike_date" | "legs">[],
+  h: Pick<Holding, "id" | "name" | "strike_date" | "legs">, rules: readonly Pick<Entry, "code" | "strike_date" | "legs">[],
+  monitors: readonly Pick<Monitor, "code" | "strike_date" | "legs" | "positions">[] = [],
 ): Structure {
   const legs = h.legs.map((l) => leg(l.side as Side, l));
-  const named = rules.find((r) => r.legs && r.strike_date === h.strike_date && shape(structureOfEntry(r)!.legs) === shape(legs));
+  const linked = monitors.filter((m) => m.positions.some((p) => p.id === h.id));
+  const named = [...rules, ...linked].find((r) => r.legs && r.strike_date === h.strike_date && shape(structureOfEntry(r)!.legs) === shape(legs));
   return { name: named?.code ?? h.name, strike_date: h.strike_date, legs };
 }
 
@@ -103,6 +108,18 @@ export function addRuleBody(on: Structure, d: Draft): { body: SpreadsBody } | { 
       }],
     },
   };
+}
+
+/** The refusal of an exact copy in the owner's words, where the page has the rule it copies — which may
+ *  be muted, and so in no list beside the form — else the service's own. */
+export function copyWords(message: string, rule: Rule, d: Draft, monitors: readonly Monitor[]): string {
+  if (!/already exists|already has the rule/.test(message)) return message;
+  const threshold = readNumber(d.threshold);
+  const twin = monitors.find((m) => m.code === rule.code && m.field === d.field && m.direction === d.direction
+    && m.compare === d.compare && m.threshold === threshold);
+  if (!twin) return message;
+  const words = `this rule already exists: ${ruleWords(twin.field, Boolean(twin.legs), twin.compare, twin.direction, twin.threshold)}`;
+  return twin.enabled ? words : `${words}. It is ${twin.disabled_reason === "manual" ? "muted" : "switched off"}: switch it back on instead`;
 }
 
 /** Where the service's refusal is said: a figure it will not sum beside what the rule watches; a

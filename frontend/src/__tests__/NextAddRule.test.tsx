@@ -3,13 +3,17 @@
  *  the service's refusals look like, and that the rule is then in the list it was added to. Its size on
  *  a phone is the browser suite's (`__browser__/NextRuleWrites.iphone.test.tsx`). */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { SpreadsIn } from "backend/schemas";
-import { addRuleBody, addRuleSpot, heldTwiceWords, newRuleOn, structureOfEntry, structureOfHolding } from "../add-rule";
+import { addRuleBody, addRuleSpot, copyWords, heldTwiceWords, newRuleOn, structureOfEntry, structureOfHolding } from "../add-rule";
+import { RulesWithAdd } from "../AddRule";
+import { MonitorActionsContext } from "../MonitorEdit";
+import { holdOnDesk } from "../desk/keys";
 import { Next } from "../Next";
-import type { Entry } from "../shared/api";
-import { HOLDINGS, QUOTES } from "../testing/ownerBook";
+import type { Entry, Monitor } from "../shared/api";
+import { HOLDINGS, MONITORS, QUOTES } from "../testing/ownerBook";
 import { serveRuleEdits, type Refusals } from "../testing/ruleEdits";
 
 afterEach(cleanup);
@@ -66,6 +70,14 @@ describe("what a new rule is on", () => {
     expect(structureOfHolding(CALLS, []).legs).toEqual(CALLS.legs.map((l) => ({ side: l.side, option_type: l.option_type, strike: l.strike })));
   });
 
+  it("is under the name a muted rule of the holding has, which is in no quotes", () => {
+    const muted = { code: "my-calls", strike_date: CALLS.strike_date, enabled: false,
+      legs: quote("r-calls").legs!, positions: [{ id: CALLS.id, name: CALLS.name }] };
+    expect(structureOfHolding(CALLS, [], [muted]).name).toBe("my-calls");
+    // another holding's says nothing of this one
+    expect(structureOfHolding(CALLS, [], [{ ...muted, positions: [] }]).name).toBe("1218_C7300");
+  });
+
   it("is nothing for a code that names no contract", () => {
     expect(structureOfEntry({ ...LONE, code: "US.AAPL" })).toBeNull();
   });
@@ -95,6 +107,20 @@ describe("what a new rule refuses before it is sent, and where the service's ref
     expect(addRuleBody(on, { ...draft, threshold, compare })).toEqual({ error, at: "threshold" });
   });
 
+  it("says an exact copy in the owner's words, and that the one there is muted", () => {
+    const { rule } = newRuleOn(on, "x");
+    const there = { ...MONITORS[0]!, code: "1218_P7150", field: "mid_price", direction: "above", compare: "abs", threshold: 6,
+      legs: SPREAD.legs!, enabled: true, disabled_reason: null } as Monitor;
+    const refusal = "monitor for (1218_P7150, mid_price) already exists: |value| ≥ 6.00";
+    const typed = { ...draft, threshold: "6" };
+    expect(copyWords(refusal, rule, typed, [there])).toBe("this rule already exists: |value| ≥ 6.00");
+    expect(copyWords(refusal, rule, typed, [{ ...there, enabled: false, disabled_reason: "manual" }]))
+      .toBe("this rule already exists: |value| ≥ 6.00. It is muted: switch it back on instead");
+    // not found, or another refusal: the service's own words
+    expect(copyWords(refusal, rule, typed, [])).toBe(refusal);
+    expect(copyWords("the Provider is down", rule, typed, [there])).toBe("the Provider is down");
+  });
+
   it("files each refusal beside what would change it", () => {
     expect(addRuleSpot("monitor for (1218_P7150, mid_price) already exists: value ≥ 6.00")).toBe("threshold");
     expect(addRuleSpot("holding 'x' already has the rule value ≥ 6.00 on (x, mid_price): give this one a different threshold")).toBe("threshold");
@@ -106,17 +132,17 @@ describe("what a new rule refuses before it is sent, and where the service's ref
 });
 
 /** The page on the phone, or on the desk, with `name`'s detail open. */
-async function open(surface: "phone" | "desk", name: string, refuse: Refusals = {}) {
+async function open(surface: "phone" | "desk", name: string, refuse: Refusals = {}, extra: Entry[] = [], nth = 0) {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-10T15:00:00Z") });
   onTestFinished(() => { vi.useRealTimers(); });
   if (surface === "desk") {
     document.cookie = "ui_arrangement=desk;path=/";
     onTestFinished(() => { document.cookie = "ui_arrangement=;path=/;max-age=0"; });
   }
-  const writes = serveRuleEdits(refuse);
+  const writes = serveRuleEdits(refuse, extra);
   render(<Next />);
   if (surface === "desk") {
-    fireEvent.click(await screen.findByRole("button", { name }));
+    fireEvent.click((await screen.findAllByRole("button", { name }))[nth]!);
     return { writes, detail: screen.getByRole("complementary", { name: /^inspector/ }) };
   }
   fireEvent.click(await screen.findByRole("button", { name: `details of ${name}` }));
@@ -217,5 +243,92 @@ describe("adding a rule from a detail", () => {
     // opened again it starts blank
     fireEvent.click(add);
     expect(within(detail).getByLabelText<HTMLInputElement>("threshold").value).toBe("");
+  });
+
+  const SECOND = { ...SPREAD, id: "w-second", threshold: 3.25 } as Entry;
+
+  it("opens the SELECTED rule's editor from the palette where the spread has two", async () => {
+    const { detail } = await open("desk", "1218_P7150", {}, [SECOND], 1);
+    expect(rulesOf(detail)).toBe(2);
+    const user = userEvent.setup({ advanceTimers: () => undefined });
+    await user.keyboard("{Control>}k{/Control}");
+    await user.type(within(await screen.findByRole("dialog", { name: "commands" })).getByRole("combobox"), "edit the selected");
+    await user.keyboard("{Enter}");
+    const form = await within(detail).findByRole("form", { name: "editing 1218_P7150 value" });
+    expect(within(form).getByLabelText<HTMLInputElement>("threshold").value).toBe("3.25");
+  });
+
+  it("follows a rename made while it is open", async () => {
+    const { writes, detail } = await open("phone", "1218_P7150");
+    fireEvent.click(within(detail).getByRole("button", { name: "add rule to 1218_P7150" }));
+    threshold(within(detail).getByRole("form"), "3.5");
+    fireEvent.click(within(detail).getByRole("button", { name: "edit 1218_P7150 value" }));
+    const edit = within(detail).getByRole("form", { name: "editing 1218_P7150 value" });
+    fireEvent.change(within(edit).getByLabelText("name"), { target: { value: "dec-put" } });
+    fireEvent.click(within(edit).getByRole("button", { name: "save" }));
+    const form = await within(detail).findByRole("form", { name: "adding a rule to dec-put" });
+    expect(within(form).getByLabelText<HTMLInputElement>("threshold").value).toBe("3.5");
+    fireEvent.click(within(form).getByRole("button", { name: "add" }));
+    await waitFor(() => expect(rulesOf(detail)).toBe(2));
+    expect((writes.at(-1)!.body as { spreads: { name: string }[] }).spreads[0]!.name).toBe("dec-put");
+  });
+
+  /** "add rule" on its own, for what the page's service cannot be made to do. */
+  function alone(add: (body: unknown) => Promise<void>) {
+    const drawn = (on: typeof CALLS, holdings = [on], listed = ["r"]) => (
+      <MonitorActionsContext value={{ patch: () => Promise.resolve(), remove: () => Promise.resolve(), addRule: add,
+        book: { monitors: [], holdings, privacy: false }, retentionDays: null }}>
+        <div className="nxd"><aside className="nxd-inspector">
+          <RulesWithAdd heading={<h4>Rules</h4>} on={structureOfHolding(on, [])} label={on.name} holding={on} listed={listed}>rules</RulesWithAdd>
+        </aside></div>
+      </MonitorActionsContext>
+    );
+    const { rerender } = render(drawn(CALLS));
+    return (on: typeof CALLS, holdings?: (typeof CALLS)[], listed?: string[]) => rerender(drawn(on, holdings, listed));
+  }
+  const press = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+
+  it("is not taken by the palette for the selected rule's editor, where there is no rule yet", () => {
+    alone(() => Promise.resolve());
+    press(/^add rule/);
+    expect(holdOnDesk(document.querySelector(".nxd"))).toBe("other");
+  });
+
+  it("says that the quantities changed under it before it sends anything, then adds on the new ones", async () => {
+    const add = vi.fn<(body: unknown) => Promise<void>>(() => Promise.resolve());
+    const draw = alone(add);
+    press(/^add rule/);
+    threshold(screen.getByRole("form"), "9");
+    draw({ ...CALLS, legs: CALLS.legs.map((l, i) => (i === 0 ? { ...l, qty: 3 } : l)) });
+    press("add");
+    expect(screen.getByRole("alert").textContent).toBe("its quantities changed while this was open: check the threshold, then add again");
+    expect(add).not.toHaveBeenCalled();
+    press("add");
+    await waitFor(() => expect(add).toHaveBeenCalledTimes(1));
+    expect((add.mock.calls[0]![0] as { spreads: { legs: { qty?: number }[] }[] }).spreads[0]!.legs.map((l) => l.qty)).toEqual([3, undefined]);
+  });
+
+  it("tells the eye it was added where no line of its own comes", async () => {
+    const draw = alone(() => Promise.resolve());
+    press(/^add rule/);
+    threshold(screen.getByRole("form"), "9");
+    press("add");
+    const said = await screen.findByText("rule added: it is listed here once the page is read again");
+    expect(said.className).toBe("nx-meta");
+    // its line comes, and it is deleted later: the words do not come back
+    draw(CALLS, undefined, ["r", "new"]);
+    expect(said.className).toBe("sr-only");
+    draw(CALLS, undefined, ["r"]);
+    expect(said.className).toBe("sr-only");
+  });
+
+  it("draws, before and after, that a rule on a contract held twice goes to neither", async () => {
+    const draw = alone(() => Promise.resolve());
+    draw(CALLS, [CALLS, { ...CALLS, id: "h-roll", name: "1218_roll" }]);
+    press(/^add rule/);
+    expect(screen.getByText(/also in 1218_roll, so a rule on this is linked to neither holding/)).toBeTruthy();
+    threshold(screen.getByRole("form"), "9");
+    press("add");
+    expect(await screen.findByText(/^rule added: .*linked to neither holding/)).toBeTruthy();
   });
 });
