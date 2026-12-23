@@ -231,6 +231,7 @@ procedure is the skills'.
 - **Worktree setup:** `bun install --frozen-lockfile`; `uv sync --all-packages --locked -q`.
 - **Protected paths:** `~/_repository/optionality`, the live tree: Caddy serves its `frontend/dist`
   and the API runs its code. Only `make deploy` moves it; never build, pull or fast-forward there.
+  (During a fast-track round Caddy serves the round's build instead.)
 - **Generated files:** `testdata/golden/`, the vendor field corpus (`testdata/vendors/*-fields.json`
   and `testdata/vendors/ibkr-gateway/expected/`; the recordings beside them are inputs) and the
   golden stamps (`typescript/src/golden.ts`, `python/src/optionality/_ported.py`) via `make cases`;
@@ -259,6 +260,22 @@ procedure is the skills'.
   (`node backend/tools/backup/backup.ts <live db> <scratch copy>`, never `cp`; the one exception to
   reading the live database only through `sqlite3 -readonly`) in BOTH backends, and compare every
   row before and after.
+- **Fast track (`iterate-live`):** the page only (`frontend/`). In a round the owner has opened, the
+  orchestrating session may run *Go live* and reload `com.optionality.ui`, and no other agent, and
+  commits there need the *smoke check*, not `make check`, until exit. The API, the alarms, the
+  database and `make deploy`'s tree are never touched by it. The commands of the next three, and
+  what a deploy during a round does, are in `.claude/rules/deploy.md` under **A fast-track round**.
+- **Backup:** once, when a round opens (a page build writes no data): `make deploy-backup` in the
+  deploy tree, renamed `bak-pre-fast-track-<stamp>` so no deploy prunes it; whole when SQLite's
+  `integrity_check` prints `ok` and it holds as many `positions` as the live database.
+- **Smoke check:** type-check and build with `VITE_BASE=/opt/`, then open the book and the account
+  page from that build, served under `/opt/`, in Chromium, phone and desk, light and dark, on stub
+  data: no console error, nothing sideways.
+- **Go live:** build in the round's worktree into `~/_repository/optionality-live/<sha>`, and point the
+  link `~/_repository/optionality-live/current` at it, which `com.optionality.ui` serves during a
+  round; `/opt/` and `/opt/account` on the tailnet address must return `current/index.html`'s bytes.
+  Back: point `current` at the build before; from a round's first update, serve the deploy tree
+  again. The deploy tree again: as the rule file says.
 - **Deploy:** from `~/_repository/optionality`, `make deploy`; then the command its last line
   prints on success, `next: make deploy-check SINCE="<when the deploy began>"` with that time filled
   in (#493; a failed deploy prints none) — `tools/deploy-check.mjs`, #488 — read-only, one PASS or FAIL
