@@ -16,6 +16,13 @@ import type { Need } from "./needs";
 /** The cadences offered, as the old page's Service panel offered them. */
 const REFRESH_PRESETS = [5, 10, 15, 30, 60, 120];
 
+/** The presets, and the cadence in force where it is none of them (the service's own sweep, until a
+ *  viewer chooses): a drop-down whose value it does not offer shows its first option instead. */
+function refreshOptions(inForce: number) {
+  return [...new Set([...REFRESH_PRESETS, inForce])].sort((a, b) => a - b)
+    .map((n) => ({ value: String(n), label: `${n}s` }));
+}
+
 /** Settings' groups (as Flock's are), chosen as tabs: the desk's down the left beside one pane, the
  *  phone's across the top of the sheet over one group's card. What a viewer prefers, then what the
  *  service says of itself, each under the switch or reading it belongs to. */
@@ -132,88 +139,58 @@ function GroupContent({ id, p }: { id: GroupId; p: SettingsProps }) {
     case "look":
       return (
         <>
-          <Setting>
-            <Segments legend="prices go up in" name="nx-up" value={p.up} options={UP_OPTIONS}
-                      onChange={(v) => p.onUp(v)} />
-            <Note>
-              Prices and P&L follow this. Alarms, faults and entry signals never do: they keep their own
-              colour and a glyph, so a ringing row cannot be read as the market moving.
-            </Note>
-          </Setting>
+          <Choice label="prices go up in" id="nx-up" value={p.up} options={UP_OPTIONS}
+                  onChange={(v) => p.onUp(v)}>
+            Prices and P&L follow this. Alarms, faults and entry signals never do: they keep their own
+            colour and a glyph, so a ringing row cannot be read as the market moving.
+          </Choice>
 
-          <Setting>
-            <Segments legend="a fired entry signal" name="nx-entry" value={p.entryStyle}
-                      options={ENTRY_OPTIONS} onChange={(v) => p.onEntryStyle(v)} />
-            <Note>
-              A watchlist rule that fires says a spread is worth selling — good news, not a risk on
-              something held.
-            </Note>
-          </Setting>
+          <Choice label="a fired entry signal" id="nx-entry" value={p.entryStyle}
+                  options={ENTRY_OPTIONS} onChange={(v) => p.onEntryStyle(v)}>
+            A watchlist rule that fires says a spread is worth selling — good news, not a risk on
+            something held.
+          </Choice>
 
-          <Setting>
-            <Segments legend="money" name="nx-privacy" value={p.privacy ? "hidden" : "shown"}
-                      options={MONEY_OPTIONS} onChange={(v) => p.onPrivacy(v === "hidden")} />
-            <Note>
-              For a screen somebody else can see. Dollars and the count of contracts are hidden; %, Δ, DTE
-              and figures in points per contract — cost to close, entry, the pace gap, the payoff — stay,
-              since none says how big a trade is.
-            </Note>
-          </Setting>
+          <Choice label="money" id="nx-privacy" value={p.privacy ? "hidden" : "shown"}
+                  options={MONEY_OPTIONS} onChange={(v) => p.onPrivacy(v === "hidden")}>
+            For a screen somebody else can see. Dollars and the count of contracts are hidden; %, Δ, DTE
+            and figures in points per contract — cost to close, entry, the pace gap, the payoff — stay,
+            since none says how big a trade is.
+          </Choice>
 
-          <Setting>
-            <Segments legend="arrangement" name="nx-arrangement" value={p.choice}
-                      options={ARRANGEMENT_OPTIONS} onChange={(v) => p.onChoice(v)} />
-            <Note>For this device only.</Note>
-          </Setting>
+          <Choice label="arrangement" id="nx-arrangement" value={p.choice}
+                  options={ARRANGEMENT_OPTIONS} onChange={(v) => p.onChoice(v)}>For this device only.</Choice>
         </>
       );
     case "device":
       return (
-        <Setting>
-          <Segments legend="refresh every" name="nx-refresh" value={String(p.refresh)}
-                    options={REFRESH_PRESETS.map((n) => ({ value: String(n), label: `${n}s` }))}
-                    onChange={(v) => p.onRefresh(Number(v))} />
-          <Note>
-            How often this page asks, on this device. Each poll is a live call, so faster is not free
-            (ADR 0010).
-          </Note>
-        </Setting>
+        <Choice label="refresh every" id="nx-refresh" value={String(p.refresh)}
+                options={refreshOptions(p.refresh)}
+                onChange={(v) => p.onRefresh(Number(v))}>
+          How often this page asks, on this device. Each poll is a live call, so faster is not free
+          (ADR 0010).
+        </Choice>
       );
   }
 }
 
-/** A row of pill choices, Flock's segmented control: one native radio per choice, the row a
- *  fieldset named by its legend, so a label, a keyboard and a screen reader all still find it. */
-function Segments<T extends string>({ legend, name, value, options, onChange }: {
-  legend: string; name: string; value: T;
+/** One choice of a few values and what it means: a drop-down, the service's sweep's own (the owner,
+ *  2026-12-23, for the rows of pills these were). Native, so a phone opens its own picker. */
+function Choice<T extends string>({ label, id, value, options, onChange, children }: {
+  label: string; id: string; value: T;
   options: readonly { value: T; label: string }[];
   onChange: (value: T) => void;
+  children: React.ReactNode;
 }) {
   return (
-    <fieldset className="nx-choice">
-      <legend className="nx-choice-legend">{legend}</legend>
-      <div className="nx-choice-row">
-        {options.map((o) => (
-          <label key={o.value} className="nx-choice-item">
-            <input type="radio" name={name} value={o.value} checked={o.value === value}
-                   onChange={() => onChange(o.value)} />
-            <span>{o.label}</span>
-          </label>
-        ))}
-      </div>
-    </fieldset>
+    <Field>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <NativeSelect id={id} value={value} onChange={(e) => onChange(e.target.value as T)}>
+        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </NativeSelect>
+      <FieldDescription>{children}</FieldDescription>
+    </Field>
   );
-}
-
-/** What a choice means, under its row, in the muted small ink Flock's descriptions use. */
-function Note({ children }: { children: React.ReactNode }) {
-  return <p className="nx-choice-note">{children}</p>;
-}
-
-/** One choice and what it means, as one item: the rule between settings is drawn on this wrapper,
- *  never on the fieldset itself, whose legend sits on the border. */
-function Setting({ children }: { children: React.ReactNode }) {
-  return <div className="nx-setting">{children}</div>;
 }
 
 /** One group's settings, one under another, a rule between them. */
