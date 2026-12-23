@@ -386,8 +386,10 @@ html[data-nx-arrangement="desk"] .nx-info-label button { width: var(--nx-control
    so the row stays level with its neighbours */
 .nx-noted { display: flex; align-items: center; gap: 0.125rem; min-width: 0; }
 .nx-noted > button { color: var(--muted-foreground); margin-block: -0.5rem; }
-/* the phone's 44px-wide target is drawn as an icon in its middle: brought back beside its label */
-html[data-nx-arrangement="phone"] .nx-noted > button { margin-inline-start: -0.625rem; }
+/* the phone's 44px-wide target is drawn as an icon in its middle: brought back beside its label, which
+   its ground would then cover, so an open one is said by the icon's own colour instead */
+html[data-nx-arrangement="phone"] .nx-noted > button { margin-inline-start: -0.625rem; background: none; }
+html[data-nx-arrangement="phone"] .nx-noted > button[aria-expanded="true"] { color: var(--foreground); }
 
 /* ---- the controls' drawn height (the owner, 2026-11-16) ----
    One height for the page's buttons on the desk, 26px where they were 28 to 32: the header's, the
