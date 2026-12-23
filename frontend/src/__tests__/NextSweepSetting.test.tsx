@@ -1,5 +1,5 @@
-/** The service's sweep, set from Settings (#442, ADR 0025): distinct from this page's own "refresh
- *  every", stored by the service and in force at its next sweep. The owner's decisions: presets of
+/** The service's sweep, set from Settings (#442, ADR 0025) as "alarms are checked every": distinct from
+ *  "this page refreshes every", stored by the service and in force at its next sweep. The owner's decisions: presets of
  *  5, 10, 15, 30 and 60 seconds and a way back to `.env`'s default; the header saying both cadences.
  *
  *  The service is `servePage`'s, with `PATCH /settings` answered here as the route answers it and
@@ -82,14 +82,14 @@ async function openSettings(): Promise<HTMLElement> {
 }
 
 const sweepBox = (settings: HTMLElement) =>
-  within(settings).getByLabelText("service sweeps every") as HTMLSelectElement;
+  within(settings).getByLabelText("alarms are checked every") as HTMLSelectElement;
 
 describe("the service's sweep in Settings", () => {
   it("offers the presets and the way back to .env's, which is what is in force until one is chosen", async () => {
     await open();
     const box = sweepBox(await openSettings());
     expect([...box.options].map((o) => o.textContent))
-      .toEqual(["default (.env, 15s)", "5s", "10s", "15s", "30s", "60s"]);
+      .toEqual(["default (15s)", "5s", "10s", "15s", "30s", "60s"]);
     expect(box.value).toBe("default");
   });
 
@@ -99,13 +99,14 @@ describe("the service's sweep in Settings", () => {
     expect(sweepBox(settings)).toBeTruthy();
     // this page's refresh is another group, and its note speaks for this page only
     fireEvent.click(within(settings).getByRole("button", { name: "back to Settings" }));
-    fireEvent.click(within(settings).getByRole("button", { name: "This device" }));
-    expect(within(settings).getByRole("group", { name: "refresh every" })).toBeTruthy();
+    fireEvent.click(within(settings).getByRole("button", { name: "Refresh" }));
+    expect(within(settings).getByLabelText("this page refreshes every")).toBeTruthy();
     // the sweep's own box is not here: the two are never on one screen
-    expect(within(settings).queryByLabelText("service sweeps every")).toBeNull();
-    const note = within(settings).getByText(/Each poll is a live call/);
+    expect(within(settings).queryByLabelText("alarms are checked every")).toBeNull();
+    fireEvent.click(within(settings).getByRole("button", { name: "about this page refreshes every" }));
+    const note = await screen.findByRole("dialog", { name: "about this page refreshes every" });
     expect(note.textContent).toMatch(/this page/i);
-    expect(note.textContent, "the sweep has its own box now").not.toMatch(/sweeps every/);
+    expect(note.textContent, "it says the alarms are not its to set").toContain("It doesn't affect alarms.");
   });
 
   it("sends a choice to the service, then reads /health back and shows what is in force", async () => {
@@ -153,7 +154,7 @@ describe("a stored value the service refused (#442's review)", () => {
     const settings = await openSettings();
     expect(sweepBox(settings).value).toBe("default");
     expect(within(settings).getByText(/stored choice/).textContent)
-      .toBe("the stored choice (2) is not one of these, so the service sweeps at .env's 15s");
+      .toBe("the stored choice (2) is not one of these, so the default, 15s, is in force");
   });
 
   it("says nothing when nothing was refused", async () => {

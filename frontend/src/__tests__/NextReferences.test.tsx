@@ -102,8 +102,8 @@ describe.each(arrangements)("on the %s, keeping one", (arrangement) => {
     const svc = await open(arrangement, []);
     const refs = await panel(arrangement);
     fireEvent.change(within(refs).getByLabelText("code"), { target: { value: "US.SPY" } });
-    fireEvent.change(within(refs).getByLabelText("call it"), { target: { value: "SPX" } });
-    fireEvent.change(within(refs).getByLabelText("from"), { target: { value: "ibkr" } });
+    fireEvent.change(within(refs).getByLabelText("name (optional)"), { target: { value: "SPX" } });
+    fireEvent.change(within(refs).getByLabelText("source"), { target: { value: "ibkr" } });
     fireEvent.click(within(refs).getByRole("button", { name: "add reference" }));
     await waitFor(() => expect(svc.writes).toHaveLength(1));
     expect(svc.writes[0]).toEqual({
@@ -129,7 +129,7 @@ describe.each(arrangements)("on the %s, keeping one", (arrangement) => {
     // with nobody editing a form, and one removed leaves it
     await open(arrangement, []);
     const refs = await panel(arrangement);
-    const select = within(refs).getByLabelText("from") as HTMLSelectElement;
+    const select = within(refs).getByLabelText("source") as HTMLSelectElement;
     expect(Array.from(select.options).map((o) => o.value)).toEqual([...SOURCES]);
     expect(Array.from(select.options).map((o) => o.textContent)).toEqual([...SOURCES]);
   });
@@ -156,6 +156,6 @@ describe.each(arrangements)("on the %s, keeping one", (arrangement) => {
     fireEvent.click(confirm.getByRole("button", { name: "delete it" }));
     await waitFor(() => expect(svc.writes).toEqual([{ what: "DELETE /references/r1", body: null }]));
     // and the list is the service's again: nothing kept
-    await waitFor(() => expect(refs.textContent).toContain("nothing kept"));
+    await waitFor(() => expect(refs.textContent).toContain("none yet"));
   });
 });

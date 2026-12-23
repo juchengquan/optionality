@@ -156,7 +156,7 @@ describe("its actions", () => {
   it("offers every one, in a stable order", () => {
     expect(paletteActions({ choice: "auto", selected: null }).map((a) => a.label)).toEqual([
       "Add a spread or contract", "Edit the selected rule", "Close the selected holding", "Save the view as an image",
-      "Copy the view as text", "Arrangement: desk", "Arrangement: phone", "Arrangement: by the screen's width",
+      "Copy the view as text", "Layout: desktop", "Layout: phone", "Layout: automatic",
     ]);
     // one page, with no switch (#375): nothing offers a mode, at any choice or selection
     for (const choice of ["auto", "desk", "phone"] as const) {

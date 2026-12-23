@@ -101,7 +101,7 @@ describe("every action, from the keyboard", () => {
 
   it("forces the phone, which has no palette", async () => {
     await openDesk();
-    await run("arrangement: phone");
+    await run("layout: phone");
     await waitFor(() => expect(document.querySelector(".nx")!.getAttribute("data-arrangement")).toBe("phone"));
     // the phone has no palette: the chord is the browser's again
     await chord();
@@ -110,9 +110,9 @@ describe("every action, from the keyboard", () => {
 
   it("forces the desk, and hands it back to the screen's width", async () => {
     await openDesk();
-    await run("arrangement: desk");
+    await run("layout: desktop");
     expect(document.cookie).toMatch(/ui_arrangement=desk/);
-    await run("arrangement: by the screen");
+    await run("layout: automatic");
     expect(document.cookie).toMatch(/ui_arrangement=auto/);
     // 1440px wide: by the width, still the desk
     expect(document.querySelector(".nx")!.getAttribute("data-arrangement")).toBe("desk");

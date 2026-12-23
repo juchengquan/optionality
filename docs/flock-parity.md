@@ -103,8 +103,9 @@ Already Flock's structure since #529/#530 (desk tablist, phone drill-in). Gaps:
   slide-in-from-right`); header `border-b pr-12` with a ghost `icon-sm` back button.
 - Footer: `flex items-center gap-2 border-t pt-3`, note `text-xs text-muted-foreground`, Done
   `Button size="sm"`.
-- Choices (`Segments`): Flock's segmented skin, native radios kept for a11y; notes
-  `text-xs text-muted-foreground`.
+- Choices: a native drop-down since 2026-12-23 (the segmented pill row before it), its label
+  beside a ghost `icon-sm` info button whose note (`text-xs text-muted-foreground`) opens in a
+  popover, and a sample of the choice in force at the row's end.
 
 ### Add sheets (`AddSpread.tsx`, `AddContract.tsx`, `add.css`)
 

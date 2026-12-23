@@ -416,21 +416,23 @@ describe("the Settings sheet", () => {
     const open = (name: string) => fireEvent.click(within(list()).getByRole("button", { name }));
     const back = () => fireEvent.click(within(sheet).getByRole("button", { name: "back to Settings" }));
     expect(within(list()).getAllByRole("button").map((b) => b.textContent))
-      .toEqual(["Needs you", "Service", "Look", "This device"]);
+      .toEqual(["Needs you", "Service", "Look", "Refresh"]);
     // the list's rows are targets, and so is each group once opened, and its way back
     expect(tooSmall()).toEqual([]);
     open("Service");
-    // the References form's boxes are selects still; each preference is a row of radio pills now
-    expect(sheet.querySelectorAll("select").length).toBeGreaterThanOrEqual(1);
+    // an icon beside a label is a control too: `tooSmall` measures it with the rest
+    expect(within(sheet).getAllByRole("button", { name: /^about / }).length).toBeGreaterThanOrEqual(2);
     expect(tooSmall()).toEqual([]);
     back();
     open("Look");
-    for (const name of ["prices go up in", "a fired entry signal", "money", "arrangement"])
-      expect(within(sheet).getByRole("group", { name })).toBeTruthy();
+    for (const name of ["up / down colours", "entry signal colour", "dollar amounts", "layout"]) {
+      expect(within(sheet).getByLabelText(name).tagName).toBe("SELECT");
+      expect(within(sheet).getByRole("button", { name: `about ${name}` })).toBeTruthy();
+    }
     expect(tooSmall()).toEqual([]);
     back();
-    open("This device");
-    expect(within(sheet).getByRole("group", { name: "refresh every" })).toBeTruthy();
+    open("Refresh");
+    expect(within(sheet).getByLabelText("this page refreshes every")).toBeTruthy();
     expect(tooSmall()).toEqual([]);
   });
 
