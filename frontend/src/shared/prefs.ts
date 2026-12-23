@@ -15,13 +15,19 @@
  *  below therefore validates rather than trusts.
  */
 
+/** The demo page (`.claude/rules/deploy.md`) is served from the same origin as the live one, so it
+ *  is built with a prefix of its own (`VITE_COOKIE_PREFIX=demo_`) and every preference below is read
+ *  and written under it: `demo_ui_up` beside the live `ui_up`, so a choice made trying something out
+ *  never changes the real page. The live build sets nothing, and its names are as they were. */
+const PREFIX = import.meta.env.VITE_COOKIE_PREFIX ?? "";
+
 /** A preference is read and written in exactly one place each. The attributes are the reason:
  *  spelled out at five call sites they were five chances to drop the `max-age` and quietly make a
  *  session cookie, which reads back correctly all day and is gone tomorrow. */
 function readCookie(name: string): string {
   const raw = document.cookie
     .split("; ")
-    .find((c) => c.startsWith(`${name}=`))
+    .find((c) => c.startsWith(`${PREFIX}${name}=`))
     ?.split("=")[1];
   // a value containing a comma comes back quoted, and the quotes stop it round-tripping
   return raw ? decoded(raw).replace(/^"|"$/g, "") : "";
@@ -39,7 +45,7 @@ function decoded(raw: string): string {
  *  served under a prefix and a cookie set on `/opt/` would not be read back beside it; `lax`
  *  because a viewer preference has no business travelling on a cross-site request. */
 function writeCookie(name: string, value: string, maxAge = 31536000): void {
-  document.cookie = `${name}=${value};path=/;max-age=${maxAge};samesite=lax`;
+  document.cookie = `${PREFIX}${name}=${value};path=/;max-age=${maxAge};samesite=lax`;
 }
 
 /** The columns the desk's book hides (ADR 0008, ADR 0023). The cookie stores what is HIDDEN, not

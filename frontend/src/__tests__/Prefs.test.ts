@@ -7,7 +7,7 @@
  *  the part that cannot be seen to be wrong: a missing `max-age` makes a session cookie, which
  *  reads back correctly all day and is gone tomorrow. One helper, asserted once.
  */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   clearInspectorWidth, readAccountFolded, readArrangement, readEntryStyle, readHidden, readInspectorWidth,
@@ -20,6 +20,8 @@ const NAMES = [
   "ui_account_folded", "ui_inspector_width",
 ];
 const clear = () => { for (const n of NAMES) document.cookie = `${n}=;path=/`; };
+// the demo page's own names (see below)
+const clearDemo = () => { for (const n of NAMES) document.cookie = `demo_${n}=;path=/`; };
 afterEach(clear);
 
 /** What a writer actually SET, attributes and all. jsdom's `document.cookie` gives a reader back
@@ -249,5 +251,20 @@ describe("the page's own preferences", () => {
     document.cookie = "ui_arrangement=tablet;path=/";
     expect([readUp(), readEntryStyle(), readPrivacy(), readArrangement()])
       .toEqual(["green", "opportunity", false, "auto"]);
+  });
+});
+
+describe("the demo page's build", () => {
+  afterEach(() => { vi.unstubAllEnvs(); vi.resetModules(); clearDemo(); });
+
+  it("keeps its preferences under its own prefix, apart from the live page's", async () => {
+    vi.stubEnv("VITE_COOKIE_PREFIX", "demo_");
+    vi.resetModules();
+    const demo = await import("../shared/prefs");
+    demo.writeUp("red");
+    expect(document.cookie).toContain("demo_ui_up=red");
+    // and the live page neither sees it nor is changed by it
+    expect(readUp()).toBe("green");
+    expect(demo.readUp()).toBe("red");
   });
 });

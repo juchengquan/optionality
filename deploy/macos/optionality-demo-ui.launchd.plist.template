@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- The DEMO page's web server: Caddy on deploy/Caddyfile.demo, the page built for /opt-demo/
+         and the made-up API behind it. Installed by `make demo-install`. -->
+    <key>Label</key>
+    <string>com.optionality.demo-ui</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>__CADDY__</string>
+        <string>run</string>
+        <string>--config</string>
+        <string>__REPO__/deploy/Caddyfile.demo</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>__REPO__</string>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PATH</key>
+        <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+        <key>OPTIONALITY_DEMO_ROOT</key>
+        <string>__DEMO_ROOT__</string>
+        <key>DEMO_API_PORT</key>
+        <string>__DEMO_API_PORT__</string>
+        <key>DEMO_UI_PORT</key>
+        <string>__DEMO_UI_PORT__</string>
+        <key>XDG_DATA_HOME</key>
+        <string>__HOME__/Library/Application Support</string>
+    </dict>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>StandardOutPath</key>
+    <string>__HOME__/Library/Logs/optionality-demo-ui.log</string>
+    <key>StandardErrorPath</key>
+    <string>__HOME__/Library/Logs/optionality-demo-ui.log</string>
+</dict>
+</plist>

@@ -16,51 +16,22 @@
  *  In `testing/` because it reads test support (`check-test-support`). It is no substitute for the
  *  suites: those are what a round owes. */
 import { existsSync, mkdtempSync } from "node:fs";
-import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { chromium, devices } from "playwright";
 
-import { ACCOUNT } from "../../frontend/src/testing/account.ts";
-import { HOLDINGS, MONITORS, payoffAnswer, QUOTES, samplesAnswer, volAnswer, watchSamplesAnswer } from "../../frontend/src/testing/ownerBook.ts";
 import { DIST, serveDashboard } from "./dashboard.mjs";
+import { stubApi } from "./stubApi.mjs";
 
 const BASE = "/opt/";
-/** 10:14 in New York on a Tuesday: the instant the stub's last sweep ran. */
+/** 10:14 in New York on a Tuesday: where the browser's clock starts, so the page draws the fixtures
+ *  as a test expects them, whatever the hour here is. */
 const NOW = "2026-11-10T15:14:06Z";
-const SWEPT = "2026-11-10 23:14:05+08:00";
 const { defaultBrowserType: _, ...IPHONE } = devices["iPhone 13"];
 const SIZES = { desk: { viewport: { width: 1440, height: 900 } }, iphone: IPHONE };
 const PAGES = { book: BASE, account: `${BASE}account` };
 const SCHEMES = ["light", "dark"];
-
-const HEALTH = {
-  db: true, provider: { name: "moomoo", ok: true },
-  monitor: { last_sweep_at: SWEPT, last_sweep_ok: true, consecutive_failures: 0,
-    alarms: { label: "active", bad: false }, fetched_at: SWEPT },
-  settings: { sweep_seconds: 15, expired_retention_days: 7, manage_by_dte: 21, display_tz: "Asia/Singapore",
-    sweep_source: "env", sweep_default_seconds: 15, sweep_presets: [5, 10, 15, 30, 60], sweep_refused: null },
-};
-const LISTS = {
-  "/health": HEALTH, "/quotes": QUOTES, "/monitors": MONITORS, "/monitors/closes": [],
-  "/positions/values": HOLDINGS, "/positions": [], "/references": [], "/account/ibkr": ACCOUNT,
-};
-
-/** The stub API on a free port: the reads above, a 404 for any other, and no write but the draft
- *  payoff, which is a read sent as a POST. */
-function stubApi() {
-  const server = createServer((req, res) => {
-    const path = req.url.split("?")[0];
-    const read = payoffAnswer(path) ?? (req.method === "GET"
-      ? samplesAnswer(path) ?? volAnswer(path) ?? watchSamplesAnswer(path) ?? LISTS[path] ?? null : null);
-    res.writeHead(read === null ? 404 : 200, { "Content-Type": "application/json" });
-    res.end(JSON.stringify(read ?? { detail: `the smoke check serves no ${req.method} ${path}` }));
-  });
-  return new Promise((done) => server.listen(0, "127.0.0.1", () => done({
-    port: server.address().port, close: () => { server.closeAllConnections(); server.close(); },
-  })));
-}
 
 const listed = (items) => `${items.slice(0, 5).join(" | ")}${items.length > 5 ? ` | … (${items.length})` : ""}`;
 

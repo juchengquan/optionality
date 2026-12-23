@@ -2,6 +2,7 @@
 	launchd-api-install launchd-api-restart launchd-api-uninstall api-logs \
 	serve build-ui check-ui check-served-root resolve-ui deploy deploy-verify deploy-after-pull deploy-backup deploy-check use \
 	launchd-ui-install launchd-ui-restart launchd-ui-uninstall ui-logs \
+	demo-build demo-install demo-restart demo-uninstall demo-logs \
 	backup restore launchd-backup-install launchd-backup-uninstall backup-logs rotate-logs \
 	test-tools playwright-chromium py-cut py-tag ibkr-fake-gateway check-py-backend check-workspace-links check-js test-ui-layout-if-page-changed
 
@@ -586,3 +587,51 @@ launchd-ui-uninstall:
 
 ui-logs:
 	tail -f $(HOME)/Library/Logs/optionality-ui.log
+
+# The DEMO page (.claude/rules/deploy.md, **The demo deployment**): a second, fully separate page for
+# trying changes out, on made-up data, never touching the service, its database or the live page.
+DEMO_BASE ?= /opt-demo/
+DEMO_ROOT ?= $(HOME)/_repository/optionality-demo/dist
+DEMO_API_PORT ?= 31418
+DEMO_UI_PORT ?= 31419
+DEMO_API_LABEL = com.optionality.demo-api
+DEMO_UI_LABEL = com.optionality.demo-ui
+DEMO_API_PLIST = $(HOME)/Library/LaunchAgents/$(DEMO_API_LABEL).plist
+DEMO_UI_PLIST = $(HOME)/Library/LaunchAgents/$(DEMO_UI_LABEL).plist
+
+# out of the tree, always: frontend/dist is the live page's, and this is not it. The cookie prefix is
+# what keeps a choice made here from changing the live page, served from the same origin.
+demo-build:
+	$(JS_INSTALL) && cd frontend && VITE_BASE=$(DEMO_BASE) VITE_COOKIE_PREFIX=demo_ \
+		bunx vite build --outDir $(DEMO_ROOT) --emptyOutDir
+
+demo-install: demo-build
+	@test -n "$(CADDY_BIN)" || { echo "caddy not found — brew install caddy"; exit 1; }
+	mkdir -p $(HOME)/Library/LaunchAgents $(HOME)/Library/Logs
+	sed -e 's|__NODE__|$(NODE_BIN)|g' -e 's|__REPO__|$(CURDIR)|g' -e 's|__HOME__|$(HOME)|g' \
+		-e 's|__DEMO_API_PORT__|$(DEMO_API_PORT)|g' \
+		deploy/macos/optionality-demo-api.launchd.plist.template > $(DEMO_API_PLIST)
+	sed -e 's|__CADDY__|$(CADDY_BIN)|g' -e 's|__REPO__|$(CURDIR)|g' -e 's|__HOME__|$(HOME)|g' \
+		-e 's|__DEMO_ROOT__|$(DEMO_ROOT)|g' -e 's|__DEMO_API_PORT__|$(DEMO_API_PORT)|g' \
+		-e 's|__DEMO_UI_PORT__|$(DEMO_UI_PORT)|g' \
+		deploy/macos/optionality-demo-ui.launchd.plist.template > $(DEMO_UI_PLIST)
+	plutil -lint $(DEMO_API_PLIST) $(DEMO_UI_PLIST)
+	OPTIONALITY_DEMO_ROOT=$(DEMO_ROOT) DEMO_API_PORT=$(DEMO_API_PORT) DEMO_UI_PORT=$(DEMO_UI_PORT) \
+		$(CADDY_BIN) validate --config deploy/Caddyfile.demo
+	-launchctl bootout gui/$$(id -u)/$(DEMO_API_LABEL) 2>/dev/null
+	-launchctl bootout gui/$$(id -u)/$(DEMO_UI_LABEL) 2>/dev/null
+	launchctl bootstrap gui/$$(id -u) $(DEMO_API_PLIST)
+	launchctl bootstrap gui/$$(id -u) $(DEMO_UI_PLIST)
+	@echo "the demo page: https://<tailnet name>$(DEMO_BASE) once `tailscale serve --set-path $(patsubst %/,%,$(DEMO_BASE)) http://127.0.0.1:$(DEMO_UI_PORT)` is added (once; reveille restores the live routes at boot, so it may need adding there too)"
+
+demo-restart:
+	-launchctl kickstart -k gui/$$(id -u)/$(DEMO_API_LABEL)
+	-launchctl kickstart -k gui/$$(id -u)/$(DEMO_UI_LABEL)
+
+demo-uninstall:
+	-launchctl bootout gui/$$(id -u)/$(DEMO_API_LABEL)
+	-launchctl bootout gui/$$(id -u)/$(DEMO_UI_LABEL)
+	rm -f $(DEMO_API_PLIST) $(DEMO_UI_PLIST)
+
+demo-logs:
+	tail -f $(HOME)/Library/Logs/optionality-demo-api.log $(HOME)/Library/Logs/optionality-demo-ui.log

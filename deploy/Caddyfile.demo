@@ -1,0 +1,45 @@
+# The DEMO page's web server (`.claude/rules/deploy.md`, **The demo deployment**): the page built
+# for `/opt-demo/`, and the made-up API behind it. Never the live one: deploy/Caddyfile is that.
+#
+# `tailscale serve --set-path /opt-demo http://127.0.0.1:31419` strips the prefix before proxying,
+# as it does for /opt, so `/opt-demo/api/health` arrives here as `/api/health` and the one route
+# covers both the page and its API.
+#
+# Ports and the page's folder come from the launchd plist (or the shell that runs it), so this file
+# stays committed and machine-independent, as deploy/Caddyfile does.
+{
+	auto_https off
+	admin off
+}
+
+:{$DEMO_UI_PORT:31419} {
+	bind 127.0.0.1
+
+	# the made-up API: tools/testing/demo-api.mjs, which serves the tests' fixtures and refuses writes.
+	# handle_path, because the API answers at its root (/health), as the live one does behind
+	# `tailscale serve --set-path /opt/api`, which strips the prefix there.
+	handle_path /api/* {
+		reverse_proxy 127.0.0.1:{$DEMO_API_PORT:31418}
+	}
+
+	handle {
+		root * {$OPTIONALITY_DEMO_ROOT}
+		try_files {path} /index.html
+		file_server
+
+		# as the live Caddyfile: hashed filenames never go stale, the HTML naming them is never kept
+		header /assets/* Cache-Control "public, max-age=31536000, immutable"
+		@html not path /assets/*
+		header @html Cache-Control "no-store"
+
+		encode {
+			zstd best
+			gzip
+		}
+	}
+
+	log {
+		output stderr
+		format console
+	}
+}

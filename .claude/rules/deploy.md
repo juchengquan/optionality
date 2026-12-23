@@ -126,3 +126,37 @@ by when the old agent is already gone).
   takes the round's page down: tell the owner that first, serve the deploy tree again before
   `make deploy-check`, and comment the deployed commit on the round's PR, which must bring it in before
   its next update.
+
+Where the owner asks for it, a round publishes to **the demo page** instead of the live one (below):
+then nothing of the round is served to the live page at all, and a deploy during it leaves the demo
+alone.
+
+## The demo deployment
+
+A second page for trying changes out, at `/opt-demo/` on the tailnet, fully separate from the live
+one: it serves MADE-UP data, holds no database, and every write is refused. A fast-track round can
+publish here instead of to the live page, and the live page, the API and the alarms are untouched by
+anything done on it.
+
+- **Where it runs:** two agents, `com.optionality.demo-api` (node, `tools/testing/demo-api.mjs`,
+  127.0.0.1:31418) and `com.optionality.demo-ui` (Caddy, `deploy/Caddyfile.demo`, 127.0.0.1:31419),
+  from two plists of `deploy/macos/`. `make demo-install` builds the page, installs or replaces both,
+  `make demo-restart`, `make demo-uninstall`, `make demo-logs`. Neither agent reads `.env`, the
+  database, the IBKR account or the Provider.
+- **Its data** is the page tests' own fixtures (`frontend/src/testing/`), served through
+  `tools/testing/stubApi.mjs` (shared with the fast track's smoke check), every time the page prints
+  stamped with the read's own time, so a demo left running for days still reads as live. Writes are
+  refused, and the page says so.
+- **Its cookies are its own:** the demo is built with `VITE_COOKIE_PREFIX=demo_`
+  (`frontend/src/shared/prefs.ts`), so a colour or layout chosen there never changes the live page's,
+  which shares the origin. The live build sets nothing, and its cookie names are as they were.
+- **The build goes out of the tree**, into `DEMO_ROOT` (`~/_repository/optionality-demo/dist`), never
+  `frontend/dist`, which is the live page's: `make demo-build` builds it for `/opt-demo/`.
+- **The tailnet route**, once: `tailscale serve --set-path /opt-demo http://127.0.0.1:31419`. One route
+  covers page and API: the prefix is stripped (`/opt-demo/api/health` is `/api/health` here), and
+  `handle_path` in `deploy/Caddyfile.demo` sends it on to the demo API, stripped again as
+  `/opt/api` is for the live one. `tailscale serve status` shows it. reveille restores the live
+  routes at boot, so a reboot may drop this one until it is added there too -- that is the owner's
+  machine bootstrap, not this repository.
+- **Held by** `tools/demo.test.mjs`: the stub (the book served, stamped, a write refused) and the
+  Caddyfile (the page at `/` and any path, immutable assets, `/api` proxied and stripped).
