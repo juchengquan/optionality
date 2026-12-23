@@ -1,0 +1,33 @@
+import { Info } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import { FieldLabel } from "@/components/ui/field";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+
+/** A control's label, and what the control means behind an icon beside it (the owner, 2026-12-23: the
+ *  notes were a paragraph under each setting, read once and scrolled past ever after). Pressed, not
+ *  hovered, since a phone has no hover.
+ *
+ *  Only what a setting MEANS goes in here. A refusal, or a state that is wrong now, stays in sight.
+ *  The button is beside the label and not in it, or pressing it would press the control too. */
+export function InfoLabel({ htmlFor, label, children }: {
+  htmlFor: string; label: string;
+  /** the note: one paragraph, or several in `<p>`s of their own */
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="nx-info-label">
+      <FieldLabel htmlFor={htmlFor}>{label}</FieldLabel>
+      <Popover>
+        <PopoverTrigger
+          render={<Button variant="ghost" size="icon-sm" aria-label={`about ${label}`}><Info aria-hidden /></Button>}
+        />
+        {/* no taller or wider than the screen has room for: the longest note scrolls inside it */}
+        <PopoverContent align="start" aria-label={`about ${label}`}
+                        className="nx-info max-h-(--available-height) max-w-(--available-width) overflow-y-auto">
+          {children}
+        </PopoverContent>
+      </Popover>
+    </div>
+  );
+}

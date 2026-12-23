@@ -4,10 +4,11 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { Health, Reference } from "./shared/api";
 import { ErrorWords } from "./shared/ErrorWords";
 import type { Source } from "backend/schemas";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Field } from "@/components/ui/field";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Button } from "@/components/ui/button";
 import type { ArrangementChoice, EntryStyle, UpColour } from "./shared/prefs";
+import { InfoLabel } from "./shared/InfoLabel";
 import { References } from "./shared/References";
 import { Glyph } from "./NeedsLine";
 import { fetchedWords } from "./shared/format";
@@ -174,8 +175,9 @@ function GroupContent({ id, p }: { id: GroupId; p: SettingsProps }) {
   }
 }
 
-/** One choice of a few values and what it means: a drop-down, the service's sweep's own (the owner,
- *  2026-12-23, for the rows of pills these were). Native, so a phone opens its own picker. */
+/** One choice of a few values, and what it means behind the icon beside its label: a drop-down, the
+ *  service's sweep's own (the owner, 2026-12-23, for the rows of pills these were). Native, so a
+ *  phone opens its own picker. */
 function Choice<T extends string>({ label, id, value, options, onChange, children }: {
   label: string; id: string; value: T;
   options: readonly { value: T; label: string }[];
@@ -184,11 +186,10 @@ function Choice<T extends string>({ label, id, value, options, onChange, childre
 }) {
   return (
     <Field>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <InfoLabel htmlFor={id} label={label}>{children}</InfoLabel>
       <NativeSelect id={id} value={value} onChange={(e) => onChange(e.target.value as T)}>
         {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
       </NativeSelect>
-      <FieldDescription>{children}</FieldDescription>
     </Field>
   );
 }
@@ -343,18 +344,17 @@ function ServiceSweep({ health, onSweep }: {
   };
   return (
     <Field>
-      <FieldLabel htmlFor="nx-sweep">service sweeps every</FieldLabel>
+      <InfoLabel htmlFor="nx-sweep" label="service sweeps every">
+        How often the service itself reads the market and checks every rule, for every page and the
+        alarms alike, from its next sweep. Each sweep is one Provider call, shared with every page's
+        polls, so nothing under 5s. A limit counted in sweeps keeps its time: a faster sweep checks
+        more often and never judges sooner.
+      </InfoLabel>
       <NativeSelect id="nx-sweep" value={inForce} disabled={saving}
                     onChange={(e) => void choose(e.target.value)}>
         <option value="default">{`default (.env, ${sweep.sweep_default_seconds}s)`}</option>
         {sweep.sweep_presets.map((n) => <option key={n} value={String(n)}>{n}s</option>)}
       </NativeSelect>
-      <FieldDescription>
-        How often the service itself reads the market and checks every rule, for every page and the
-        alarms alike, from its next sweep. Each sweep is one Provider call, shared with every page's
-        polls, so nothing under 5s. A limit counted in sweeps keeps its time: a faster sweep checks
-        more often and never judges sooner.
-      </FieldDescription>
       {refused !== null
         ? <p className="nx-meta" role="alert"><ErrorWords raw={refused} /></p>
         : null}

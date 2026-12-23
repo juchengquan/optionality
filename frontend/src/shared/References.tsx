@@ -3,7 +3,7 @@ import { useState } from "react";
 import { SOURCES, type Source } from "backend/schemas/sources";
 
 import { Button } from "@/components/ui/button";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 
@@ -11,6 +11,7 @@ import type { Reference } from "./api";
 import { ConfirmDelete } from "./ConfirmDelete";
 import { RawDetails } from "./ErrorWords";
 import { rawReason } from "./errors";
+import { InfoLabel } from "./InfoLabel";
 import { referenceTitle } from "./readings";
 
 /** Which Securities are kept on the page, and the door for adding one (ADR 0018, 0019).
@@ -88,14 +89,13 @@ export function References({
         }}
       >
         <Field>
-          <FieldLabel htmlFor="r-code">code</FieldLabel>
-          <Input id="r-code" aria-label="code" value={code} placeholder="US.SPY" required
-                 onChange={(e) => setCode(e.target.value)} />
-          <FieldDescription>
+          <InfoLabel htmlFor="r-code" label="code">
             A raw code, not an expiry and a strike: a Reference is any Security the Provider can
             quote. The service probes it live before it agrees to remember it, so a code nothing
             can price is refused here rather than becoming a permanent dash.
-          </FieldDescription>
+          </InfoLabel>
+          <Input id="r-code" aria-label="code" value={code} placeholder="US.SPY" required
+                 onChange={(e) => setCode(e.target.value)} />
         </Field>
         <Field>
           <FieldLabel htmlFor="r-label">call it</FieldLabel>
@@ -103,7 +103,23 @@ export function References({
                  onChange={(e) => setLabel(e.target.value)} />
         </Field>
         <Field>
-          <FieldLabel htmlFor="r-source">from</FieldLabel>
+          <InfoLabel htmlFor="r-source" label="from">
+            <p>
+              Which vendor answers for this code. Named outright and not "the Provider", so the page
+              can say where the figure came from — the only reason a Reference is allowed a source
+              the rest of the service does not use. A vendor this build cannot reach is refused here
+              too, with that reason.
+            </p>
+            <p>
+              Only some vendors say how fresh a figure is. <strong>ibkr</strong> reports which data
+              tier served it, and <strong>yahoo</strong> reports how many minutes late it is — so
+              the page can say those. Where an <strong>ibkr</strong> index sends only its last
+              close, as it does overnight, the service shows that close and marks it last known
+              itself. <strong>moomoo</strong> reports nothing of the kind, so a
+              moomoo figure carries no freshness mark, and the absence of one there means "it never
+              said" rather than "it is live".
+            </p>
+          </InfoLabel>
           <NativeSelect
             id="r-source"
             aria-label="from"
@@ -115,21 +131,6 @@ export function References({
                 spelled was written out in four more places */}
             {SOURCES.map((s) => <option key={s} value={s}>{s}</option>)}
           </NativeSelect>
-          <FieldDescription>
-            Which vendor answers for this code. Named outright and not "the Provider", so the page
-            can say where the figure came from — the only reason a Reference is allowed a source
-            the rest of the service does not use. A vendor this build cannot reach is refused here
-            too, with that reason.
-          </FieldDescription>
-          <FieldDescription>
-            Only some vendors say how fresh a figure is. <strong>ibkr</strong> reports which data
-            tier served it, and <strong>yahoo</strong> reports how many minutes late it is — so
-            the page can say those. Where an <strong>ibkr</strong> index sends only its last
-            close, as it does overnight, the service shows that close and marks it last known
-            itself. <strong>moomoo</strong> reports nothing of the kind, so a
-            moomoo figure carries no freshness mark, and the absence of one there means "it never
-            said" rather than "it is live".
-          </FieldDescription>
         </Field>
         {/* "add", as what it does (part H); named in full, since the header's add is beside it */}
         <Button type="submit" size="sm" variant="secondary" disabled={pending} aria-label="add reference">add</Button>

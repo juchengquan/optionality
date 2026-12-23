@@ -305,8 +305,8 @@ html[data-nx-arrangement="desk"] { scroll-padding-top: calc(var(--nx-head-h, 0px
 .nx-figures, [data-money] { font-variant-numeric: tabular-nums; }
 
 /* ---- Settings, drawn after Flock's Settings (2026-12-21): a heading over each group, a choice as a
-   drop-down with a muted note under it (2026-12-23; rows of pills before), and a foot saying what is
-   kept where ---- */
+   drop-down with its note behind an icon beside the label (2026-12-23; rows of pills with the note
+   under them before), and a foot saying what is kept where ---- */
 .nx-settings { display: flex; flex-direction: column; gap: 1rem; }
 .nx-settings h3 { font-size: 0.9375rem; font-weight: 600; letter-spacing: -0.01em; }
 /* a group's heading in the desk's pane is Flock's muted micro-label (no capitals: Part H) */
@@ -324,7 +324,7 @@ html[data-nx-arrangement="desk"] { scroll-padding-top: calc(var(--nx-head-h, 0px
 .nx-settings-pane > section { grid-area: 1 / 1; display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; }
 .nx-settings-pane > section.nx-settings-unseen { opacity: 0; }
 .nx-settings-body { display: flex; flex-direction: column; gap: 0.75rem; }
-/* Flock's rows, one under another with a rule between: a choice and its note are one item */
+/* Flock's rows, one under another with a rule between: a label, its icon and its box are one item */
 .nx-settings-body > * + * { border-top: 1px solid var(--border); padding-top: 0.75rem; }
 .nx-settings-phone { display: flex; flex-direction: column; gap: 0.75rem; animation: nx-slide-in 0.2s ease-out; }
 @keyframes nx-slide-in { from { opacity: 0; transform: translateX(0.75rem); } to { opacity: 1; transform: none; } }
@@ -368,6 +368,13 @@ html[data-nx-arrangement="phone"] .nx-settings-open button { width: 44px; height
   border-top: 1px solid var(--border); padding-top: 0.75rem;
 }
 .nx-settings-footer .nx-meta { flex: 1; font-size: 0.75rem; }
+/* a label and the icon its note is behind (InfoLabel.tsx) */
+.nx-info-label { display: flex; align-items: center; gap: 0.125rem; }
+/* by element: a button that opens a popover carries the popover's data-slot and not `button`'s, so
+   the desk's one control height is said here too */
+.nx-info-label button { color: var(--muted-foreground); }
+html[data-nx-arrangement="desk"] .nx-info-label button { width: var(--nx-control-h); height: var(--nx-control-h); }
+.nx-info { font-size: 0.8125rem; line-height: 1.5; }
 
 /* ---- the controls' drawn height (the owner, 2026-11-16) ----
    One height for the page's buttons on the desk, 26px where they were 28 to 32: the header's, the
