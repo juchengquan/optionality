@@ -259,6 +259,20 @@ procedure is the skills'.
   (`node backend/tools/backup/backup.ts <live db> <scratch copy>`, never `cp`; the one exception to
   reading the live database only through `sqlite3 -readonly`) in BOTH backends, and compare every
   row before and after.
+- **Fast track (`iterate-live`):** the page only (`frontend/`). In a round the owner has opened, the
+  orchestrating session may run *Go live* and restart `com.optionality.ui`, and commits there need
+  the *smoke check*, not `make check`, until exit. The API, the alarms, the database and
+  `make deploy`'s tree are never touched by it.
+- **Backup:** `make deploy-backup` once, when a round opens (a page build writes no data); whole when
+  `sqlite3 -readonly "file:<copy>?immutable=1" "pragma integrity_check"` prints `ok` (without
+  `immutable` it cannot open the copy, and `restore.ts --check` reads only the nightly `.gz`).
+- **Smoke check:** type-check and build, then open the book and the account page from that build in
+  Chromium, phone and desk, light and dark, on stub data: no console error, nothing sideways.
+- **Go live:** build in the round's worktree into `~/_repository/optionality-live/<sha>`; point
+  `~/_repository/optionality-live/current` at it, which `com.optionality.ui` serves during a round;
+  check `/opt/` on the tailnet address. Back: point `current` at the build before. The deploy tree
+  again: `launchctl bootout` the agent, then `make launchd-ui-install` in the deploy tree. During a
+  round `make deploy` still updates the API, but the page stays the round's until exit.
 - **Deploy:** from `~/_repository/optionality`, `make deploy`; then the command its last line
   prints on success, `next: make deploy-check SINCE="<when the deploy began>"` with that time filled
   in (#493; a failed deploy prints none) — `tools/deploy-check.mjs`, #488 — read-only, one PASS or FAIL
