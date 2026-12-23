@@ -41,6 +41,7 @@ import { JournalFold } from "./JournalFold";
 import { rowId, tableRows } from "./desk/columns";
 import { holdOnDesk, NOTHING_SELECTED, type DeskSelection } from "./desk/keys";
 import { MonitorActionsContext, type MonitorActions } from "./MonitorEdit";
+import { alreadyGone } from "./watched";
 import { PhoneBook } from "./phone/PhoneBook";
 import { PhoneJournal } from "./phone/PhoneJournal";
 import { marketPhase, preOpen, servedWhen, sessionEdge, useSessionClock } from "./session";
@@ -265,6 +266,17 @@ export function Next({ base = import.meta.env.BASE_URL }: {
   const monitorActions = useMemo<MonitorActions>(() => ({
     patch: async (id, body) => { await patchMonitor(id, body as Record<string, unknown>); await reload(); },
     remove: async (id) => { await deleteMonitor(id); await reload(); },
+    // one at a time, and the page read once after, a refusal part way included: what went has gone
+    removeAll: async (ids, gone) => {
+      try {
+        for (const id of ids) {
+          try { await deleteMonitor(id); } catch (e: unknown) { if (!alreadyGone(rawError(e))) throw e; }
+          gone(id);
+        }
+      } finally {
+        await reload();
+      }
+    },
     addRule: async (body) => { await addSpreads(body); await reload(); },
     totalEntry: async (id, entry) => { await setTotalEntry(id, entry); await reload(); },
     recordAsHeld,

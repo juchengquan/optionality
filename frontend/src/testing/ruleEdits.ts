@@ -66,6 +66,7 @@ export interface Refusals {
   /** the service's refusal for a PATCH, as [status, words], or null to take it */
   patch?: (id: string, body: Record<string, unknown>) => [number, string] | null;
   totalEntry?: (id: string, body: { entry: number }) => [number, string] | null;
+  remove?: (id: string) => [number, string] | null;
   spreads?: (body: unknown) => [number, string] | null;
 }
 
@@ -124,6 +125,15 @@ export function serveRuleEdits(refuse: Refusals = {}, extra: Entry[] = [], reads
       const q = quotes.find((r) => r.id === id);
       if (q) Object.assign(q, change);
       return reply(200, m);
+    }
+
+    if (method === "DELETE" && id) {
+      if (!monitors.some((r) => r.id === id)) return reply(404, { detail: "monitor not found" });
+      const no = refused(refuse.remove?.(id));
+      if (no) return no;
+      monitors = monitors.filter((r) => r.id !== id);
+      quotes = quotes.filter((q) => q.id !== id);
+      return reply(204, null);
     }
 
     const total = /^\/monitors\/([^/]+)\/total-entry$/.exec(path)?.[1];

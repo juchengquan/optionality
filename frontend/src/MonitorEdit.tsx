@@ -27,15 +27,15 @@
 import { fixed } from "./shared/numbers";
 import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { Bell, BellOff, NotebookPen, Pencil, Trash2 } from "lucide-react";
+import { Bell, BellOff, Pencil, Trash2 } from "lucide-react";
 
 import type { SpreadsBody } from "./add";
 import type { Entry, Holding, Monitor } from "./shared/api";
 import { Button } from "@/components/ui/button";
 import { DASH } from "./shared/format";
 import {
-  deletesOn, draftOf, draftSentence, draftWords, fieldsFor, patchOf, QUARANTINE_WHY, quarantineFound, recordOffered, renameNote,
-  ruleLabel, ruleLabelAmong, ruleOfEntry, splitCounts, splitOffered, splitPreview, spotOf, stateOf, totalOf,
+  deletesOn, draftOf, draftSentence, draftWords, fieldsFor, patchOf, QUARANTINE_WHY, quarantineFound, renameNote,
+  ruleLabelAmong, splitCounts, splitOffered, splitPreview, spotOf, stateOf, totalOf,
   type Draft, type PatchBody, type Rule, type Spot,
 } from "./edit";
 import { fieldWords, ruleWords } from "./needs";
@@ -51,6 +51,9 @@ export interface MonitorActions {
   /** a change, then the page as the service now tells it; throws the service's refusal */
   patch: (id: string, body: PatchBody) => Promise<void>;
   remove: (id: string) => Promise<void>;
+  /** every rule of a watched spread (`watched.ts`), in this order, then the page as the service now tells
+   *  it; `gone` is told of each as it goes, and the first refusal stops it and is thrown */
+  removeAll?: (ids: string[], gone: (id: string) => void) => Promise<void>;
   /** a rule added to what a detail is of (`add-rule.ts`), then the page as the service now tells it;
    *  throws the service's refusal */
   addRule?: (body: SpreadsBody) => Promise<void>;
@@ -74,24 +77,6 @@ export const MonitorActionsContext = createContext<MonitorActions | null>(null);
 export function MonitorControls({ rule, expiredSaid = false }: { rule: Rule; expiredSaid?: boolean }) {
   const actions = useContext(MonitorActionsContext);
   return actions ? <Controls actions={actions} rule={rule} expiredSaid={expiredSaid} /> : null;
-}
-
-/** "Record as held" for a watched spread or contract, or null where it is not offered: what may be done to
- *  the SPREAD, so it is drawn under its rules, where a holding has its own bar, and not among one rule's
- *  icons (the owner, 2026-12-23: the spread's button was taken for the rule's). */
-export function useRecordAsHeld(served: Entry): React.ReactNode {
-  const record = useContext(MonitorActionsContext)?.recordAsHeld;
-  const rule = ruleOfEntry(served);
-  return record && recordOffered(rule) ? (
-    <div className="nx-hold">
-      <div className="nx-hold-actions nx-hold-bar">
-        <button type="button" aria-label={`record ${ruleLabel(rule)} as held`}
-                onClick={(e) => record(rule, served, e.currentTarget)}>
-          <NotebookPen aria-hidden="true" />record as held
-        </button>
-      </div>
-    </div>
-  ) : null;
 }
 
 type Doing = "idle" | "editing" | "deleting" | "enabling" | "splitting";
@@ -246,7 +231,7 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
 }
 
 /** The surface a rule's controls are drawn in: the phone's sheet, the desk's inspector, a section. */
-function homeOf(el: HTMLElement | null): HTMLElement | null {
+export function homeOf(el: HTMLElement | null): HTMLElement | null {
   return el?.closest<HTMLElement>('[role="dialog"], aside, details, section') ?? null;
 }
 
@@ -259,7 +244,7 @@ function homeOf(el: HTMLElement | null): HTMLElement | null {
  *  closed it during the write and went on, and where they went is theirs. (A sheet that is still
  *  open may have moved the focus itself when the rule's button left, so only a CLOSED surface
  *  says the focus is the owner's.) */
-function settleFocus(root: HTMLElement | null, edit: HTMLButtonElement | null, home: HTMLElement | null) {
+export function settleFocus(root: HTMLElement | null, edit: HTMLButtonElement | null, home: HTMLElement | null) {
   if (root?.isConnected && edit && !edit.disabled) { edit.focus(); return; }
   const active = document.activeElement;
   const closed = home !== null && !home.isConnected;

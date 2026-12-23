@@ -134,6 +134,37 @@ describe("adding a rule from a sheet", () => {
   }
 });
 
+describe("a watched row's own bar", () => {
+  for (const [card, name] of [["1218_P7150", "1218_P7150"], ["20261231 C8000", "20261231 C8000"]] as const) {
+    it(`asks before it deletes ${card}: 44pt, inside the screen and on top, then the row is gone`, async () => {
+      const writes = await show();
+      const sheet = await openSheet(card);
+      const targets = () => [...sheet.querySelectorAll<HTMLElement>('[data-section="actions"] button')];
+      const fits = () => {
+        const edge = document.documentElement.clientWidth;
+        for (const b of targets()) {
+          expect(visible(b), b.textContent!).toBe(true);
+          const hit = hitBox(b);
+          expect([b.textContent, hit.width >= 44, hit.height >= 44]).toEqual([b.textContent, true, true]);
+          expect(b.scrollWidth, b.textContent!).toBeLessThanOrEqual(b.clientWidth);
+        }
+        expect([...sheet.querySelectorAll<HTMLElement>('[data-section="actions"] *')]
+          .filter((el) => el.getBoundingClientRect().right > edge + 0.5)).toEqual([]);
+        expect(overflowsSideways()).toBe(false);
+      };
+      expect(targets()).toHaveLength(2);
+      fits();
+      await userEvent.click(within(sheet).getByRole("button", { name: "delete…" }));
+      expect(targets()).toHaveLength(4);
+      fits();
+      expect(visible(within(sheet).getByRole("group", { name: `delete ${name}?` }).querySelector("p")!)).toBe(true);
+      await userEvent.click(within(sheet).getByRole("button", { name: "delete it" }));
+      await waitFor(() => expect(screen.queryByRole("button", { name: `details of ${card}` })).toBeNull());
+      expect(writes.map((w) => w.what)).toEqual([`DELETE /monitors/${card === "1218_P7150" ? "w-dec18" : "w-lone"}`]);
+    });
+  }
+});
+
 describe("splitting a total entry from a holding's sheet", () => {
   it("shows what each holding gets inside 390px, and the holding's Entry is the service's after", async () => {
     const writes = await show();

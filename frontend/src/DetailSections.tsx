@@ -19,7 +19,7 @@ import { manageBy, paceOutcome, paceWords } from "./pace";
 import { entryName, fieldWords } from "./needs";
 import { RulesWithAdd } from "./AddRule";
 import { structureOfEntry, structureOfHolding } from "./add-rule";
-import { useRecordAsHeld } from "./MonitorEdit";
+import { useWatchedActions } from "./WatchedActions";
 import { RuleFigures } from "./RuleFigures";
 import { HistoryOnDemand } from "./HistoryOnDemand";
 import { ShortDeltaWords } from "./phone/Cards";
@@ -196,7 +196,7 @@ export function RuleSections({
 }) {
   const c = CLASSES[surface];
   const state = ruleState(entry);
-  const record = useRecordAsHeld(entry);
+  const actions = useWatchedActions(entry);
   // every rule on what this row watches: the book draws each as a row of its own, and one added here must
   // be seen here. A combo name means one structure and a code one contract, so the code is enough. This
   // row's own is first: the palette's "Edit the selected rule" opens the first
@@ -234,7 +234,7 @@ export function RuleSections({
         <ul className={c.rules}>{rules.map((r) => ruleLine(r, r.id === entry.id))}</ul>
       </RulesWithAdd>
     ),
-    actions: record,
+    actions,
     // a watched row's daily closes (#402), opened as a holding's history is (#372)
     history: watched ? <HistoryOnDemand watched={entry} defaultOpen={!session} /> : null,
   };
