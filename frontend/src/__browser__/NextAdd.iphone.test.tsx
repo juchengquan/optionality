@@ -71,6 +71,34 @@ function pastTheEdge(root: Element): string[] {
     .map((el) => `${el.tagName.toLowerCase()}.${el.className} right=${Math.round(el.getBoundingClientRect().right)}`);
 }
 
+describe("the dates, as iOS sizes them", () => {
+  /** What WebKit does on iOS to a date box that keeps the system's look, and only to one that does
+   *  (`adjustInputElementButtonStyle`, RenderThemeIOS.mm): its padding is added to its width. Chromium
+   *  under an iPhone's profile does not, which is how two overlapping boxes reached the owner's phone. */
+  function asIos(boxes: HTMLInputElement[]) {
+    for (const e of boxes.filter((b) => getComputedStyle(b).appearance !== "none")) {
+      e.style.setProperty("box-sizing", "content-box", "important");
+      e.style.setProperty("min-width", "95px", "important");
+    }
+  }
+
+  for (const what of ["a spread", "one contract"]) {
+    it(`keeps expiry and opened side by side, apart and inside their card: ${what}`, async () => {
+      await openPhone();
+      const sheet = await openSheet();
+      await userEvent.click(within(sheet).getByRole("button", { name: what }));
+      await userEvent.click(within(sheet).getByRole("button", { name: "I hold it" }));
+      const boxes = [...sheet.querySelectorAll<HTMLInputElement>('input[type="date"]')];
+      expect(boxes.map((b) => b.getAttribute("aria-label"))).toEqual(["expiry", "opened"]);
+      asIos(boxes);
+      const [expiry, opened] = boxes.map((b) => b.getBoundingClientRect());
+      expect(Math.abs(expiry!.top - opened!.top)).toBeLessThan(1);
+      expect(expiry!.right).toBeLessThan(opened!.left);
+      expect(opened!.right).toBeLessThan(boxes[1]!.closest(".nx-add-card")!.getBoundingClientRect().right);
+    });
+  }
+});
+
 describe("adding a condor on the phone", () => {
   it("takes 3 taps and 7 typed fields where the audit measured about 40 and 16, the expiry typed once", async () => {
     const sent = await openPhone();

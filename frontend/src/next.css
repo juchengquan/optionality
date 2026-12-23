@@ -452,6 +452,10 @@ html[data-nx-arrangement="phone"] :is(button, a:where([data-slot="button"]))::af
    other control's area, and nothing else of its layer, lies over it */
 html[data-nx-arrangement="phone"] :is(.nx-add-row, [data-slot="alert-dialog-footer"]) { row-gap: 0.75rem; }
 html[data-nx-arrangement="phone"] :is(select, input, textarea) { font-size: 16px; }
+/* A date box gives up the system's look: iOS sizes one that keeps it by its own rule, over the page's
+   — its padding added to its width, and 38px high — so expiry lay over opened on the owner's iPhone
+   (2026-12-24). Everywhere, not only on the phone's page: an iPad draws the desk's. */
+input[type="date"] { appearance: none; }
 /* A rule's short form (#388): its spaces separate the rule, the figure and the distance, so they are
    kept; it may still wrap at one on a narrow screen. */
 .nx-rule-short { white-space: pre-wrap; }
