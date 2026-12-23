@@ -10,7 +10,7 @@ import { useContext, useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { NotebookPen, Trash2 } from "lucide-react";
 
-import { recordOffered, ruleLabel, ruleOfEntry, type Rule } from "./edit";
+import { recordOffered, ruleLabel, ruleOfEntry } from "./edit";
 import { homeOf, MonitorActionsContext, settleFocus, type MonitorActions } from "./MonitorEdit";
 import { entryName } from "./needs";
 import type { Entry } from "./shared/api";
@@ -42,12 +42,15 @@ function WatchedActions({ entry, actions }: { entry: Entry; actions: MonitorActi
   const [asking, setAsking] = useState(false);
   // what the question lists, and so all that its yes may delete; null while there is nothing to say yes to
   const [now, setNow] = useState<WatchedNow | null>(null);
-  const [busy, setBusy] = useState(false);
+  // what its yes is doing: reading the rules once more, which may still be called off, or deleting
+  const [busy, setBusy] = useState<"checking" | "deleting" | null>(null);
   const [said, setSaid] = useState<Said | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
-  // which asking an answer is for: one closed before its rules arrived is not opened by them
+  // which asking an answer is for: one closed before its rules arrived is not opened by them. And the
+  // bar leaving ends it too: a row the page has learned is held is not deleted by an older answer
   const turn = useRef(0);
+  useEffect(() => () => { turn.current += 1; }, []);
   const id = useId();
   const { recordAsHeld, removeAll, readRules } = actions;
 
@@ -77,25 +80,29 @@ function WatchedActions({ entry, actions }: { entry: Entry; actions: MonitorActi
     if (found) setNow(found);
   };
   const close = () => {
-    if (busy) return;
+    if (busy === "deleting") return;
     turn.current += 1;
+    setBusy(null);
     setAsking(false);
     setNow(null);
     setSaid(null);
     button.current?.focus();
   };
-  const remove = async (listed: Rule[]) => {
-    setBusy(true);
+  const remove = async (listed: WatchedNow) => {
+    const mine = turn.current;
+    setBusy("checking");
     setSaid(null);
     const found = await read("Nothing was deleted");
-    if (!found || !sameRules(listed, found.going)) {
+    if (mine !== turn.current) return;
+    if (!found || !sameRules(listed, found)) {
       if (found) {
         setNow(found);
         setSaid({ words: "Nothing was deleted: its rules changed while this was open. Check the list, then delete again." });
       }
-      setBusy(false);
+      setBusy(null);
       return;
     }
+    setBusy("deleting");
     // where the focus goes once this row has left, found while it is still here
     const home = homeOf(root.current);
     const gone = new Set<string>();
@@ -103,10 +110,10 @@ function WatchedActions({ entry, actions }: { entry: Entry; actions: MonitorActi
       await removeAll!(found.going.map((r) => r.id), (one) => gone.add(one));
       // committed NOW, as a rule's own delete is (`MonitorEdit.tsx`, #350): the focus goes to a button
       // that is disabled until this is drawn
-      flushSync(() => { setBusy(false); setAsking(false); setNow(null); });
+      flushSync(() => { setBusy(null); setAsking(false); setNow(null); });
       setTimeout(() => settleFocus(root.current, button.current, home), 0);
     } catch (e: unknown) {
-      setBusy(false);
+      setBusy(null);
       setNow({ ...found, going: found.going.filter((r) => !gone.has(r.id)) });
       setSaid({ words: gone.size > 0 ? `${gone.size} of ${found.going.length} rules deleted, then: ` : "", raw: rawError(e) });
     }
@@ -117,13 +124,13 @@ function WatchedActions({ entry, actions }: { entry: Entry; actions: MonitorActi
          onKeyDown={(e) => { if (e.key === "Escape" && asking) { e.preventDefault(); e.stopPropagation(); close(); } }}>
       <div className="nx-hold-actions nx-hold-bar" role="group" aria-label={`change ${entryName(entry)}`}>
         {recordAsHeld ? (
-          <button type="button" aria-label={`record ${ruleLabel(ruleOfEntry(entry))} as held`} disabled={busy}
+          <button type="button" aria-label={`record ${ruleLabel(ruleOfEntry(entry))} as held`} disabled={busy !== null}
                   onClick={(e) => recordAsHeld(ruleOfEntry(entry), entry, e.currentTarget)}>
             <NotebookPen aria-hidden="true" />record as held
           </button>
         ) : null}
         {removeAll && readRules ? (
-          <button ref={button} type="button" className="nx-hold-danger" disabled={busy} aria-expanded={asking}
+          <button ref={button} type="button" className="nx-hold-danger" disabled={busy === "deleting"} aria-expanded={asking}
                   aria-controls={asking ? `${id}-ask` : undefined}
                   onClick={() => { if (asking) close(); else void ask(); }}>
             <Trash2 aria-hidden="true" />delete…
@@ -133,20 +140,26 @@ function WatchedActions({ entry, actions }: { entry: Entry; actions: MonitorActi
       {asking ? (
         <DeleteWatched id={`${id}-ask`} name={now?.name ?? entryName(entry)} now={now} busy={busy} said={said}
                        today={(actions.now?.() ?? new Date()).toISOString().slice(0, 10)}
-                       onYes={() => { if (now) void remove(now.going); }} onNo={close} />
+                       onYes={() => { if (now) void remove(now); }} onNo={close} />
       ) : null}
     </div>
   );
 }
 
 function DeleteWatched({ id, name, now, today, busy, said, onYes, onNo }: {
-  id: string; name: string; now: WatchedNow | null; today: string; busy: boolean; said: Said | null;
+  id: string; name: string; now: WatchedNow | null; today: string; busy: "checking" | "deleting" | null; said: Said | null;
   onYes: () => void; onNo: () => void;
 }) {
   const keep = useRef<HTMLButtonElement>(null);
   // the safe answer takes the focus, so Enter on arrival deletes nothing; and again with whatever is
-  // said, so an Enter pressed by habit does not say yes to a list that has just changed
-  useEffect(() => { if (!busy) keep.current?.focus(); }, [busy, said]);
+  // said, so an Enter pressed by habit does not say yes to a list that has just changed. Not from
+  // somewhere else on the page: a form being typed in keeps it
+  useEffect(() => { keep.current?.focus(); }, []);
+  useEffect(() => {
+    const at = document.activeElement;
+    const ours = at === null || at === document.body || Boolean(keep.current?.closest(".nx-hold")?.contains(at));
+    if (said && !busy && ours) keep.current?.focus();
+  }, [busy, said]);
   return (
     <div id={id} className="nx-hold-form nx-hold-ask" role="group" aria-label={`delete ${name}?`} data-poll="hold">
       {now ? (
@@ -169,9 +182,9 @@ function DeleteWatched({ id, name, now, today, busy, said, onYes, onNo }: {
       ) : null}
       <div className="nx-hold-row">
         {now ? (
-          <button type="button" className="nx-hold-danger" disabled={busy} onClick={onYes}>{busy ? "deleting…" : "delete it"}</button>
+          <button type="button" className="nx-hold-danger" disabled={busy !== null} onClick={onYes}>{busy ? `${busy}…` : "delete it"}</button>
         ) : null}
-        <button ref={keep} type="button" disabled={busy} onClick={onNo}>keep it</button>
+        <button ref={keep} type="button" disabled={busy === "deleting"} onClick={onNo}>keep it</button>
       </div>
     </div>
   );

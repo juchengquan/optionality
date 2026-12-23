@@ -13,6 +13,8 @@ import type { Entry, Monitor } from "./shared/api";
 export interface WatchedNow {
   /** what it is called now: its own rule may have been renamed since the row was drawn */
   name: string;
+  /** its expiry, legs and quantities, whatever their order */
+  structure: string;
   /** every rule on it, the muted and the switched-off ones included, which are in no `/quotes`: left
    *  behind, they would be a spread the owner had deleted. Its own rule is LAST: the detail is drawn
    *  from it, and has to be there still to say that another could not be deleted. None once held. */
@@ -39,6 +41,7 @@ export function watchedNow(entry: Entry, monitors: readonly Monitor[]): WatchedN
   const codes = new Set((on.legs ?? []).map((l) => contractCode(on.strike_date, l.option_type as OptionType, l.strike)));
   return {
     name: own ? monitorName(own) : entryName(entry),
+    structure: `${on.strike_date} ${legs ? shape(legs) : on.code}`,
     going: holders.length > 0 ? [] : rules.map(ruleOfMonitor),
     kept: monitors.filter((m) => !m.legs && codes.has(m.code))
       .map((m) => `${monitorName(m)} ${storedRuleWords(m.field, false, m.compare, m.direction, m.threshold)}`),
@@ -46,9 +49,9 @@ export function watchedNow(entry: Entry, monitors: readonly Monitor[]): WatchedN
   };
 }
 
-/** Whether two lists are the same rules, set the same: what was read out is what would go. */
-export function sameRules(a: readonly Rule[], b: readonly Rule[]): boolean {
-  const said = (rules: readonly Rule[]) => rules.map((r) => JSON.stringify(
+/** Whether two are the same rules, set the same, on the same thing: what was read out is what would go. */
+export function sameRules(a: WatchedNow, b: WatchedNow): boolean {
+  const said = (now: WatchedNow) => now.structure + now.going.map((r) => JSON.stringify(
     [r.id, r.code, r.field, r.direction, r.compare, r.threshold, r.enabled, r.disabled_reason])).sort().join();
   return said(a) === said(b);
 }

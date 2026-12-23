@@ -2,16 +2,18 @@
  *  place a holding has edit, close and delete. What a delete takes and what it leaves, that it asks first,
  *  and what is said when the service refuses part way. Its size on a phone is the browser suite's
  *  (`__browser__/NextRuleWrites.iphone.test.tsx`). */
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { holdOnDesk } from "../desk/keys";
 import { ruleLabelAmong, ruleOfMonitor } from "../edit";
+import { MonitorActionsContext, type MonitorActions } from "../MonitorEdit";
 import { Next } from "../Next";
 import type { Entry, Monitor } from "../shared/api";
 import { monitor, QUOTES } from "../testing/ownerBook";
 import { serveRuleEdits, type Reads, type Refusals } from "../testing/ruleEdits";
 import { alreadyGone, goingWords, sameRules, watchedNow } from "../watched";
+import { useWatchedActions } from "../WatchedActions";
 
 afterEach(cleanup);
 
@@ -58,14 +60,15 @@ describe("which rules go with a watched spread", () => {
     expect([now.name, now.going.map((r) => r.id)]).toEqual(["new", ["renamed", SPREAD.id]]);
   });
 
-  it("knows a list that changed: a rule more, a rule less, another threshold, a mute, a name", () => {
-    const now = (...m: Monitor[]) => watchedNow(SPREAD, m).going;
+  it("knows a list that changed: a rule more, a rule less, another threshold, a mute, a name, the quantities", () => {
+    const now = (...m: Monitor[]) => watchedNow(SPREAD, m);
+    const twice = SPREAD.legs!.map((l) => ({ ...l, qty: 2 }));
     const was = now(OWN, asRule({ id: "on" }));
     expect(sameRules(was, now(asRule({ id: "on" }), OWN))).toBe(true);
     for (const then of [
       now(OWN), now(OWN, asRule({ id: "on" }), asRule({ id: "more", threshold: 4 })), now(OWN, asRule({ id: "on", threshold: 4 })),
       now(OWN, asRule({ id: "on", enabled: false, disabled_reason: "manual" })),
-      now({ ...OWN, code: "new" }, asRule({ id: "on", code: "new" })),
+      now({ ...OWN, code: "new" }, asRule({ id: "on", code: "new" })), now({ ...OWN, legs: twice }, asRule({ id: "on", legs: twice })),
     ]) expect(sameRules(was, then)).toBe(false);
   });
 
@@ -318,5 +321,67 @@ describe("a watched spread's bar", () => {
   it("leaves a holding its own three", async () => {
     const { detail } = await open("desk", "1218_C7300 held");
     expect([...bar(detail)!.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["edit", "close…", "delete…"]);
+  });
+});
+
+/** The bar alone, each of its reads answered when the test says. */
+function alone() {
+  const reads: { answer: (rules: Monitor[]) => void; fail: (why: Error) => void }[] = [];
+  const value: MonitorActions = {
+    patch: vi.fn(), remove: vi.fn(), retentionDays: 7, now: () => new Date("2026-11-10T15:00:00Z"),
+    removeAll: vi.fn(async () => undefined),
+    readRules: () => new Promise((answer, fail) => { reads.push({ answer, fail }); }),
+  };
+  const Bar = ({ entry }: { entry: Entry }) => <>{useWatchedActions(entry)}</>;
+  const page = (entry: Entry) => (
+    <MonitorActionsContext.Provider value={value}><Bar entry={entry} /><input aria-label="elsewhere" /></MonitorActionsContext.Provider>
+  );
+  const { rerender } = render(page(SPREAD));
+  /** the question opened on `OWN` and answered yes, its second read on its way */
+  const yes = async () => {
+    press(document.body, "delete…");
+    reads.at(-1)!.answer([OWN]);
+    fireEvent.click(await screen.findByRole("button", { name: "delete it" }));
+  };
+  const settled = () => act(async () => { await new Promise((done) => { setTimeout(done, 20); }); });
+  return { reads, value, yes, settled, serve: (entry: Entry) => { rerender(page(entry)); } };
+}
+
+describe("a delete whose last read is still on its way", () => {
+  it("deletes nothing once the page has learned the row is held, whatever that read then says", async () => {
+    const { reads, value, yes, settled, serve } = alone();
+    await yes();
+    serve({ ...SPREAD, held: true });
+    expect(screen.queryByRole("button", { name: "delete…" })).toBeNull();
+    reads.at(-1)!.answer([OWN]);
+    await settled();
+    expect(value.removeAll).not.toHaveBeenCalled();
+  });
+
+  it("can be called off, and the next asking is its own", async () => {
+    const { reads, value, yes, settled } = alone();
+    await yes();
+    expect((screen.getByRole("button", { name: "checking…" }) as HTMLButtonElement).disabled).toBe(true);
+    press(document.body, "keep it");
+    press(document.body, "delete…");
+    reads[2]!.answer([OWN]);
+    fireEvent.click(await screen.findByRole("button", { name: "delete it" }));
+    // the answer called off arrives while the next one's is awaited: it neither deletes nor lets go
+    reads[1]!.answer([OWN]);
+    await settled();
+    expect(value.removeAll).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "checking…" })).toBeTruthy();
+    reads[3]!.answer([OWN]);
+    await waitFor(() => expect(value.removeAll).toHaveBeenCalledOnce());
+  });
+
+  it("leaves the focus where the owner has gone on to type, when it fails late", async () => {
+    const { reads } = alone();
+    press(document.body, "delete…");
+    const elsewhere = screen.getByRole("textbox", { name: "elsewhere" });
+    elsewhere.focus();
+    reads[0]!.fail(new Error("down"));
+    await screen.findByRole("alert");
+    expect(document.activeElement).toBe(elsewhere);
   });
 });

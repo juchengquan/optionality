@@ -15,6 +15,7 @@ import { Next } from "../Next";
 import { PhoneBook } from "../phone/PhoneBook";
 import { QUOTES } from "../testing/ownerBook";
 import { CONDOR, CS, serveRuleEdits, splitBook } from "../testing/ruleEdits";
+import { useWatchedActions } from "../WatchedActions";
 
 afterEach(cleanup);
 
@@ -48,6 +49,14 @@ function controls(entry: Entry, over: Partial<MonitorActions> = {}) {
       <MonitorControls rule={ruleOfEntry(entry)} />
     </MonitorActionsContext.Provider>,
   );
+  return a;
+}
+
+/** A watched row's own bar, which has "record as held" since the owner's 2026-12-24. */
+function bar(entry: Entry) {
+  const a = actions();
+  const Bar = () => <>{useWatchedActions(entry)}</>;
+  render(<MonitorActionsContext.Provider value={a.value}><Bar /></MonitorActionsContext.Provider>);
   return a;
 }
 
@@ -191,26 +200,35 @@ describe("splitting a total entry", () => {
 
 describe("Record as held (#408)", () => {
   it("is offered on a watched spread and a watched contract, and not on a rule on something held", () => {
-    controls(LONE);
+    bar(LONE);
     expect(screen.getByRole("button", { name: "record 20261231 C8000 Δ as held" }).textContent).toBe("record as held");
     cleanup();
-    controls(SPREAD);
+    bar(SPREAD);
     expect(screen.getByRole("button", { name: "record 1218_P7150 value as held" })).toBeTruthy();
     cleanup();
-    controls({ ...LONE, held: true });
+    bar({ ...LONE, held: true });
     expect(screen.queryByRole("button", { name: /as held$/ })).toBeNull();
     cleanup();
-    controls(HELD);
+    bar(HELD);
     expect(screen.queryByRole("button", { name: /as held$/ })).toBeNull();
   });
 
   it("retires #336's in-place form: the press hands the rule to the page, which opens the add form", () => {
-    const { sent, value } = controls(SPREAD);
+    const { sent, value } = bar(SPREAD);
     expect(screen.queryByRole("button", { name: /^I hold/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "record 1218_P7150 value as held" }));
     expect(value.recordAsHeld).toHaveBeenCalledOnce();
     expect(sent).toEqual([{ what: "RECORD", id: SPREAD.id }]);
     expect(screen.queryByRole("form")).toBeNull();
+  });
+});
+
+describe("deleting one rule", () => {
+  it("asks about a signed stop as its own line draws it, the cost to close", () => {
+    controls({ ...SPREAD, compare: "signed", direction: "below", threshold: -4.05 });
+    fireEvent.click(screen.getByRole("button", { name: "delete 1218_P7150 value" }));
+    expect(screen.getByRole("group", { name: "delete 1218_P7150 value?" }).textContent)
+      .toContain("Delete the rule cost to close ≥ 4.05 for good?");
   });
 });
 
