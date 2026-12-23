@@ -1,37 +1,62 @@
 /** What deleting a watched spread or contract takes with it (the owner, 2026-12-24). The service stores no
  *  "watched spread": it is the rules on it, so deleting it is deleting those, each by its own
- *  `DELETE /monitors/{id}`. Pure: `WatchedActions.tsx` draws the question and the page sends it. */
+ *  `DELETE /monitors/{id}`, which asks nothing: it takes a holding's rule as readily, its link with it.
+ *  So what goes is worked out here from `/monitors` as just read, never from the row drawn, which may be
+ *  older. Pure: `WatchedActions.tsx` reads, draws the question and sends the answer. */
 import { contractCode, type OptionType } from "./add";
 import { shape, structureOfEntry } from "./add-rule";
-import { ruleOfEntry, ruleOfMonitor, stateOf, type Rule } from "./edit";
-import { monitorName, ruleWords } from "./needs";
+import { ruleOfMonitor, stateOf, type Rule } from "./edit";
+import { entryName, monitorName, storedRuleWords } from "./needs";
 import type { Entry, Monitor } from "./shared/api";
 
-/** Every WATCH rule on what `entry` watches, the muted and the switched-off ones included, which are in no
- *  `/quotes`: left behind, they would be a spread the owner had deleted. Never one linked to a holding,
- *  and never one under the same name on other legs. The entry's own rule is LAST: the detail is drawn
- *  from it, and has to be there still to say that another could not be deleted. */
-export function rulesOnWatched(entry: Entry, monitors: readonly Monitor[]): Rule[] {
-  const on = structureOfEntry(entry);
+/** A watched spread or contract as the service has it now. */
+export interface WatchedNow {
+  /** what it is called now: its own rule may have been renamed since the row was drawn */
+  name: string;
+  /** every rule on it, the muted and the switched-off ones included, which are in no `/quotes`: left
+   *  behind, they would be a spread the owner had deleted. Its own rule is LAST: the detail is drawn
+   *  from it, and has to be there still to say that another could not be deleted. None once held. */
+  going: Rule[];
+  /** the rules on ONE of its contracts, which are rows of their own and stay, in words */
+  kept: string[];
+  /** the holdings one of its rules is linked to: any at all, and it is theirs, and nothing goes */
+  holders: string[];
+}
+
+/** @param monitors `/monitors`, as just read */
+export function watchedNow(entry: Entry, monitors: readonly Monitor[]): WatchedNow {
+  const own = monitors.find((m) => m.id === entry.id);
+  const on = own ?? entry;
+  const legs = structureOfEntry(on)?.legs;
+  // never one under the same name on other legs, quantities or another expiry
   const same = (m: Monitor) => {
-    if (m.code !== entry.code || m.strike_date !== entry.strike_date || Boolean(m.legs) !== Boolean(entry.legs)) return false;
-    const its = structureOfEntry(m);
-    return !m.legs || (its !== null && on !== null && shape(its.legs) === shape(on.legs));
+    if (m.code !== on.code || m.strike_date !== on.strike_date || Boolean(m.legs) !== Boolean(on.legs)) return false;
+    const its = structureOfEntry(m)?.legs;
+    return !m.legs || (its !== undefined && legs !== undefined && shape(its) === shape(legs));
   };
-  return [...monitors.filter((m) => m.id !== entry.id && m.positions.length === 0 && same(m)).map(ruleOfMonitor), ruleOfEntry(entry)];
+  const rules = [...monitors.filter((m) => m.id !== entry.id && same(m)), ...(own ? [own] : [])];
+  const holders = [...new Set(rules.flatMap((m) => m.positions.map((p) => p.name)))];
+  const codes = new Set((on.legs ?? []).map((l) => contractCode(on.strike_date, l.option_type as OptionType, l.strike)));
+  return {
+    name: own ? monitorName(own) : entryName(entry),
+    going: holders.length > 0 ? [] : rules.map(ruleOfMonitor),
+    kept: monitors.filter((m) => !m.legs && codes.has(m.code))
+      .map((m) => `${monitorName(m)} ${storedRuleWords(m.field, false, m.compare, m.direction, m.threshold)}`),
+    holders,
+  };
 }
 
-/** The rules on ONE of a watched spread's contracts, which are rows of their own and stay, in words. */
-export function keptOnLegs(entry: Entry, monitors: readonly Monitor[]): string[] {
-  const codes = new Set((entry.legs ?? []).map((l) => contractCode(entry.strike_date, l.option_type as OptionType, l.strike)));
-  return monitors.filter((m) => !m.legs && codes.has(m.code))
-    .map((m) => `${monitorName(m)} ${ruleWords(m.field, false, m.compare, m.direction, m.threshold)}`);
+/** Whether two lists are the same rules, set the same: what was read out is what would go. */
+export function sameRules(a: readonly Rule[], b: readonly Rule[]): boolean {
+  const said = (rules: readonly Rule[]) => rules.map((r) => JSON.stringify(
+    [r.id, r.code, r.field, r.direction, r.compare, r.threshold, r.enabled, r.disabled_reason])).sort().join();
+  return said(a) === said(b);
 }
 
-/** A rule that goes, in words, with what it is where it is not on. */
+/** A rule that goes, in the words its own line has, with what it is where it is not on. */
 export function goingWords(r: Rule, today: string): string {
   const state = stateOf(r, today);
-  const words = ruleWords(r.field, r.combo, r.compare, r.direction, r.threshold);
+  const words = storedRuleWords(r.field, r.combo, r.compare, r.direction, r.threshold);
   return state === "on" ? words : `${words} · ${state === "quarantined" ? "switched off by the service" : state}`;
 }
 

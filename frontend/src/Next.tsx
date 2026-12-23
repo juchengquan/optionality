@@ -277,6 +277,7 @@ export function Next({ base = import.meta.env.BASE_URL }: {
         await reload();
       }
     },
+    readRules: fetchMonitors,
     addRule: async (body) => { await addSpreads(body); await reload(); },
     totalEntry: async (id, entry) => { await setTotalEntry(id, entry); await reload(); },
     recordAsHeld,

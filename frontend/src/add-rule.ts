@@ -9,7 +9,7 @@
 import { contractCode, type OptionType, type Side, type SpreadsBody } from "./add";
 import { contractName, contractOfCode, thresholdFault } from "./contract";
 import type { Draft, Rule, Spot } from "./edit";
-import { ruleWords } from "./needs";
+import { storedRuleWords } from "./needs";
 import type { Entry, Holding, Monitor } from "./shared/api";
 import { readNumber } from "./shared/numbers";
 
@@ -118,7 +118,7 @@ export function copyWords(message: string, rule: Rule, d: Draft, monitors: reado
   const twin = monitors.find((m) => m.code === rule.code && m.field === d.field && m.direction === d.direction
     && m.compare === d.compare && m.threshold === threshold);
   if (!twin) return message;
-  const words = `this rule already exists: ${ruleWords(twin.field, Boolean(twin.legs), twin.compare, twin.direction, twin.threshold)}`;
+  const words = `this rule already exists: ${storedRuleWords(twin.field, Boolean(twin.legs), twin.compare, twin.direction, twin.threshold)}`;
   if (twin.enabled) return words;
   // nothing switches an expired one back on
   if (twin.disabled_reason === "expired") return `${words}. It has expired`;

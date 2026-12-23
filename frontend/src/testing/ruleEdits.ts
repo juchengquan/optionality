@@ -74,6 +74,8 @@ export interface Refusals {
 export interface Reads {
   /** `/monitors` fails: the page has the rows of `/quotes` and no rules from `/monitors` */
   monitorsFail?: boolean;
+  /** what `/monitors` answers in place of the book's rules: what changed elsewhere since `/quotes` */
+  rules?: (served: Monitor[]) => Monitor[];
   /** every holding's name on record, closed ones too, as `GET /positions` lists them */
   names?: string[];
 }
@@ -256,7 +258,7 @@ export function serveRuleEdits(refuse: Refusals = {}, extra: Entry[] = [], reads
     if (method === "GET") {
       // a rule switched off is in no `/quotes`, as the service serves it
       if (path === "/quotes") return reply(200, quotes.filter((q) => monitors.find((m) => m.id === q.id)?.enabled !== false));
-      if (path === "/monitors") return reads.monitorsFail ? reply(503, { detail: "monitors are not served" }) : reply(200, monitors);
+      if (path === "/monitors") return reads.monitorsFail ? reply(503, { detail: "monitors are not served" }) : reply(200, reads.rules?.(monitors) ?? monitors);
       if (path === "/health") return reply(200, EDIT_HEALTH);
       if (path === "/positions/values") return reply(200, holdings);
       if (path === "/references") return reply(200, []);

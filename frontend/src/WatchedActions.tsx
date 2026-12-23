@@ -1,7 +1,13 @@
 /** What may be done to a watched spread or contract, in one bar where a holding has its own (the owner,
  *  2026-12-24): record it as held, or delete it with every rule on it, after asking. Only what works is
- *  drawn: nothing owned means nothing to edit or close. */
+ *  drawn: nothing owned means nothing to edit or close.
+ *
+ *  The rules are read afresh when the question opens and again when it is answered (review of #552). An
+ *  open question holds the page's poll, so it can be as old as the owner leaves it, and a spread recorded
+ *  as held on the phone meanwhile had its holding's rule deleted from the desk. What is deleted is what
+ *  was listed: where the list has changed it is shown again, and nothing goes. */
 import { useContext, useEffect, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { NotebookPen, Trash2 } from "lucide-react";
 
 import { recordOffered, ruleLabel, ruleOfEntry, type Rule } from "./edit";
@@ -10,96 +16,161 @@ import { entryName } from "./needs";
 import type { Entry } from "./shared/api";
 import { rawError } from "./shared/errors";
 import { ErrorWords } from "./shared/ErrorWords";
-import { goingWords, keptOnLegs, rulesOnWatched } from "./watched";
+import { goingWords, sameRules, watchedNow, type WatchedNow } from "./watched";
 import "./holding.css";
+
+/** What is said in the question: the page's own words, then what was thrown, if anything was. */
+interface Said { words: string; raw?: string }
+
+/** Why nothing on it can be deleted, or null where something can. */
+function nothingGoes(now: WatchedNow): string | null {
+  if (now.holders.length > 0) {
+    const have = now.holders.length > 1 ? "have" : "has";
+    return `${now.holders.join(" and ")} ${have} it now. Its rules are changed on the holding.`;
+  }
+  return now.going.length === 0 ? "its rules are gone already, deleted elsewhere." : null;
+}
 
 /** The bar, or null where nothing in it is offered: on something held, whose rules are the holding's. */
 export function useWatchedActions(served: Entry): React.ReactNode {
   const actions = useContext(MonitorActionsContext);
-  const offered = recordOffered(ruleOfEntry(served)) && (actions?.recordAsHeld || actions?.removeAll);
+  const offered = recordOffered(ruleOfEntry(served)) && (actions?.recordAsHeld || (actions?.removeAll && actions.readRules));
   return actions && offered ? <WatchedActions key={served.id} entry={served} actions={actions} /> : null;
 }
 
 function WatchedActions({ entry, actions }: { entry: Entry; actions: MonitorActions }) {
-  // the rules as the question listed them: exactly those are deleted, whatever is added meanwhile
-  const [going, setGoing] = useState<Rule[] | null>(null);
+  const [asking, setAsking] = useState(false);
+  // what the question lists, and so all that its yes may delete; null while there is nothing to say yes to
+  const [now, setNow] = useState<WatchedNow | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [said, setSaid] = useState<Said | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  // which asking an answer is for: one closed before its rules arrived is not opened by them
+  const turn = useRef(0);
   const id = useId();
-  const name = entryName(entry);
-  const { recordAsHeld, removeAll } = actions;
-  const monitors = actions.book?.monitors ?? [];
+  const { recordAsHeld, removeAll, readRules } = actions;
 
-  const close = () => { if (busy) return; setGoing(null); setError(null); button.current?.focus(); };
-  const remove = async (rules: Rule[]) => {
+  /** The rules as the service has them now, or null, having said why nothing can be deleted.
+   *  @param lead what the reason follows: the question may be opening, or have been answered */
+  const read = async (lead: string): Promise<WatchedNow | null> => {
+    const mine = turn.current;
+    let found: WatchedNow | null = null;
+    let why: Said | null;
+    try {
+      found = watchedNow(entry, await readRules!());
+      const words = nothingGoes(found);
+      why = words === null ? null : { words: `${lead}: ${words}` };
+    } catch (e: unknown) {
+      why = { words: `${lead}: its rules could not be read. `, raw: rawError(e) };
+    }
+    if (mine !== turn.current) return null;
+    if (why === null) return found;
+    setNow(null);
+    setSaid(why);
+    return null;
+  };
+  const ask = async () => {
+    turn.current += 1;
+    setAsking(true);
+    const found = await read("Nothing here can be deleted");
+    if (found) setNow(found);
+  };
+  const close = () => {
+    if (busy) return;
+    turn.current += 1;
+    setAsking(false);
+    setNow(null);
+    setSaid(null);
+    button.current?.focus();
+  };
+  const remove = async (listed: Rule[]) => {
     setBusy(true);
-    setError(null);
+    setSaid(null);
+    const found = await read("Nothing was deleted");
+    if (!found || !sameRules(listed, found.going)) {
+      if (found) {
+        setNow(found);
+        setSaid({ words: "Nothing was deleted: its rules changed while this was open. Check the list, then delete again." });
+      }
+      setBusy(false);
+      return;
+    }
     // where the focus goes once this row has left, found while it is still here
     const home = homeOf(root.current);
     const gone = new Set<string>();
     try {
-      await removeAll!(rules.map((r) => r.id), (one) => gone.add(one));
-      setBusy(false);
-      setGoing(null);
+      await removeAll!(found.going.map((r) => r.id), (one) => gone.add(one));
+      // committed NOW, as a rule's own delete is (`MonitorEdit.tsx`, #350): the focus goes to a button
+      // that is disabled until this is drawn
+      flushSync(() => { setBusy(false); setAsking(false); setNow(null); });
       setTimeout(() => settleFocus(root.current, button.current, home), 0);
     } catch (e: unknown) {
       setBusy(false);
-      setGoing(rules.filter((r) => !gone.has(r.id)));
-      setError(`${gone.size > 0 ? `${gone.size} of ${rules.length} rules deleted, then: ` : ""}${rawError(e)}`);
+      setNow({ ...found, going: found.going.filter((r) => !gone.has(r.id)) });
+      setSaid({ words: gone.size > 0 ? `${gone.size} of ${found.going.length} rules deleted, then: ` : "", raw: rawError(e) });
     }
   };
 
   return (
     <div className="nx-hold" ref={root}
-         onKeyDown={(e) => { if (e.key === "Escape" && going) { e.preventDefault(); e.stopPropagation(); close(); } }}>
-      <div className="nx-hold-actions nx-hold-bar" role="group" aria-label={`change ${name}`}>
+         onKeyDown={(e) => { if (e.key === "Escape" && asking) { e.preventDefault(); e.stopPropagation(); close(); } }}>
+      <div className="nx-hold-actions nx-hold-bar" role="group" aria-label={`change ${entryName(entry)}`}>
         {recordAsHeld ? (
           <button type="button" aria-label={`record ${ruleLabel(ruleOfEntry(entry))} as held`} disabled={busy}
                   onClick={(e) => recordAsHeld(ruleOfEntry(entry), entry, e.currentTarget)}>
             <NotebookPen aria-hidden="true" />record as held
           </button>
         ) : null}
-        {removeAll ? (
-          <button ref={button} type="button" className="nx-hold-danger" disabled={busy} aria-expanded={going !== null}
-                  aria-controls={going ? `${id}-ask` : undefined}
-                  onClick={() => (going ? close() : setGoing(rulesOnWatched(entry, monitors)))}>
+        {removeAll && readRules ? (
+          <button ref={button} type="button" className="nx-hold-danger" disabled={busy} aria-expanded={asking}
+                  aria-controls={asking ? `${id}-ask` : undefined}
+                  onClick={() => { if (asking) close(); else void ask(); }}>
             <Trash2 aria-hidden="true" />delete…
           </button>
         ) : null}
       </div>
-      {going ? (
-        <DeleteWatched id={`${id}-ask`} name={name} going={going} kept={keptOnLegs(entry, monitors)} busy={busy} error={error}
+      {asking ? (
+        <DeleteWatched id={`${id}-ask`} name={now?.name ?? entryName(entry)} now={now} busy={busy} said={said}
                        today={(actions.now?.() ?? new Date()).toISOString().slice(0, 10)}
-                       onYes={() => void remove(going)} onNo={close} />
+                       onYes={() => { if (now) void remove(now.going); }} onNo={close} />
       ) : null}
     </div>
   );
 }
 
-function DeleteWatched({ id, name, going, kept, today, busy, error, onYes, onNo }: {
-  id: string; name: string; going: Rule[]; kept: string[]; today: string; busy: boolean; error: string | null;
+function DeleteWatched({ id, name, now, today, busy, said, onYes, onNo }: {
+  id: string; name: string; now: WatchedNow | null; today: string; busy: boolean; said: Said | null;
   onYes: () => void; onNo: () => void;
 }) {
   const keep = useRef<HTMLButtonElement>(null);
-  // the safe answer takes the focus, so Enter on arrival deletes nothing
-  useEffect(() => { keep.current?.focus(); }, []);
+  // the safe answer takes the focus, so Enter on arrival deletes nothing; and again with whatever is
+  // said, so an Enter pressed by habit does not say yes to a list that has just changed
+  useEffect(() => { if (!busy) keep.current?.focus(); }, [busy, said]);
   return (
     <div id={id} className="nx-hold-form nx-hold-ask" role="group" aria-label={`delete ${name}?`} data-poll="hold">
-      <p>
-        <strong>{`Stop watching ${name} and delete ${going.length === 1 ? "its rule" : `its ${going.length} rules`} for good?`}</strong>
-      </p>
-      <ul className="nx-hold-going" aria-label="rules that go">
-        {going.map((r) => <li key={r.id}>{goingWords(r, today)}</li>)}
-      </ul>
-      <p>
-        Its saved daily closes are kept.
-        {kept.length > 0 ? ` So ${kept.length === 1 ? "is the rule" : "are the rules"} on one contract alone: ${kept.join(", ")}.` : ""}
-      </p>
-      {error ? <div className="nx-hold-error" role="alert"><ErrorWords raw={error} /></div> : null}
+      {now ? (
+        <>
+          <p>
+            <strong>{`Stop watching ${name} and delete ${now.going.length === 1 ? "its rule" : `its ${now.going.length} rules`} for good?`}</strong>
+          </p>
+          <ul className="nx-hold-going" aria-label="rules that go">
+            {now.going.map((r) => <li key={r.id}>{goingWords(r, today)}</li>)}
+          </ul>
+          <p>
+            Its saved daily closes are kept.
+            {now.kept.length > 0
+              ? ` So ${now.kept.length === 1 ? "is the rule" : "are the rules"} on one contract alone: ${now.kept.join(", ")}.` : ""}
+          </p>
+        </>
+      ) : said === null ? <p role="status">Reading its rules…</p> : null}
+      {said ? (
+        <div className="nx-hold-error" role="alert">{said.words}{said.raw === undefined ? null : <ErrorWords raw={said.raw} />}</div>
+      ) : null}
       <div className="nx-hold-row">
-        <button type="button" className="nx-hold-danger" disabled={busy} onClick={onYes}>{busy ? "deleting…" : "delete it"}</button>
+        {now ? (
+          <button type="button" className="nx-hold-danger" disabled={busy} onClick={onYes}>{busy ? "deleting…" : "delete it"}</button>
+        ) : null}
         <button ref={keep} type="button" disabled={busy} onClick={onNo}>keep it</button>
       </div>
     </div>

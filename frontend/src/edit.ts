@@ -9,7 +9,7 @@ import { readNumber } from "./shared/numbers";
 import type { Added, Entry, Holding, Monitor } from "./shared/api";
 import { ruleWords as monitorWords } from "./add";
 import { contractOfCode } from "./contract";
-import { entryName, fieldWords, monitorName, ruleWords, shortRule } from "./needs";
+import { entryName, fieldWords, monitorName, ruleWords, shortRule, storedRuleWords } from "./needs";
 import { reasonWhy } from "./shared/groups";
 
 /** A rule as the editor needs it, from either door: a row of `/quotes` (on, with figures) or of
@@ -61,7 +61,7 @@ export const ruleLabel = (r: Rule) => `${r.name} ${fieldWords(r.field)}`;
  *  nobody, by ear, which of them it was about (review of #552). */
 export function ruleLabelAmong(r: Rule, monitors: readonly Pick<Monitor, "id" | "code" | "field">[]): string {
   const twin = monitors.some((m) => m.id !== r.id && m.code === r.code && m.field === r.field);
-  return twin ? `${r.name} ${ruleWords(r.field, r.combo, r.compare, r.direction, r.threshold)}` : ruleLabel(r);
+  return twin ? `${r.name} ${storedRuleWords(r.field, r.combo, r.compare, r.direction, r.threshold)}` : ruleLabel(r);
 }
 
 /** The draft holds the threshold as TYPED, so "0." and "-" survive between keystrokes. */

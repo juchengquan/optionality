@@ -5,12 +5,13 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
-import { ruleOfMonitor } from "../edit";
+import { holdOnDesk } from "../desk/keys";
+import { ruleLabelAmong, ruleOfMonitor } from "../edit";
 import { Next } from "../Next";
 import type { Entry, Monitor } from "../shared/api";
 import { monitor, QUOTES } from "../testing/ownerBook";
-import { serveRuleEdits, type Refusals } from "../testing/ruleEdits";
-import { alreadyGone, goingWords, keptOnLegs, rulesOnWatched } from "../watched";
+import { serveRuleEdits, type Reads, type Refusals } from "../testing/ruleEdits";
+import { alreadyGone, goingWords, sameRules, watchedNow } from "../watched";
 
 afterEach(cleanup);
 
@@ -18,7 +19,9 @@ const SPREAD = QUOTES.find((q) => q.id === "w-dec18")!;
 const SECOND = { ...SPREAD, id: "w-second", threshold: 3.25 } as Entry;
 const asRule = (over: Partial<Monitor>) => monitor("m", { code: SPREAD.code, strike_date: SPREAD.strike_date,
   legs: SPREAD.legs!, field: "mid_price", threshold: 9, ...over });
-const ids = (monitors: Monitor[], entry = SPREAD) => rulesOnWatched(entry, monitors).map((r) => r.id);
+const OWN = asRule({ id: SPREAD.id, threshold: SPREAD.threshold });
+const ids = (monitors: Monitor[], entry = SPREAD) => watchedNow(entry, monitors).going.map((r) => r.id);
+const HELD = [{ id: "h", name: "1218_P7150 held" }];
 
 describe("which rules go with a watched spread", () => {
   it("is every watch rule on it, off as well as on, its own last", () => {
@@ -26,10 +29,10 @@ describe("which rules go with a watched spread", () => {
       .toEqual(["on", "off", SPREAD.id]);
   });
 
-  it("is never a holding's rule, nor one of the same name on other legs or another expiry, nor another spread's", () => {
+  it("is never one of the same name on other legs or another expiry, nor another spread's", () => {
     const [first, second] = SPREAD.legs!;
     expect(ids([
-      asRule({ id: "linked", positions: [{ id: "h", name: "h" }] }),
+      OWN,
       asRule({ id: "wider", legs: [first!, { ...second!, strike: second!.strike - 50 }] }),
       asRule({ id: "ratio", legs: [first!, { ...second!, qty: 2 }] }),
       asRule({ id: "later", strike_date: "2026-12-31" }),
@@ -38,17 +41,43 @@ describe("which rules go with a watched spread", () => {
     ])).toEqual([SPREAD.id]);
   });
 
-  it("is its own alone where the rules have not been read", () => expect(ids([])).toEqual([SPREAD.id]));
+  it("is none at all once a holding has one of them, its own or another, and says which holding", () => {
+    for (const rules of [[{ ...OWN, positions: HELD }, asRule({ id: "on" })], [OWN, asRule({ id: "on", positions: HELD })]]) {
+      const now = watchedNow(SPREAD, rules);
+      expect([now.going, now.holders]).toEqual([[], ["1218_P7150 held"]]);
+    }
+  });
+
+  it("is only what the service still has: a rule gone from it is not listed from the row drawn", () => {
+    expect(ids([asRule({ id: "on" })])).toEqual(["on"]);
+    expect(ids([])).toEqual([]);
+  });
+
+  it("follows its own rule to a new name", () => {
+    const now = watchedNow(SPREAD, [{ ...OWN, code: "new" }, asRule({ id: "renamed", code: "new" }), asRule({ id: "old" })]);
+    expect([now.name, now.going.map((r) => r.id)]).toEqual(["new", ["renamed", SPREAD.id]]);
+  });
+
+  it("knows a list that changed: a rule more, a rule less, another threshold, a mute, a name", () => {
+    const now = (...m: Monitor[]) => watchedNow(SPREAD, m).going;
+    const was = now(OWN, asRule({ id: "on" }));
+    expect(sameRules(was, now(asRule({ id: "on" }), OWN))).toBe(true);
+    for (const then of [
+      now(OWN), now(OWN, asRule({ id: "on" }), asRule({ id: "more", threshold: 4 })), now(OWN, asRule({ id: "on", threshold: 4 })),
+      now(OWN, asRule({ id: "on", enabled: false, disabled_reason: "manual" })),
+      now({ ...OWN, code: "new" }, asRule({ id: "on", code: "new" })),
+    ]) expect(sameRules(was, then)).toBe(false);
+  });
 
   it("is, for one contract, every watch rule on that contract", () => {
     const lone = QUOTES.find((q) => q.id === "w-lone")!;
     const on = (id: string, code: string) => monitor(id, { code, strike_date: lone.strike_date });
-    expect(ids([on("same", lone.code), on("not", "US.SPXW261231C8050000")], lone)).toEqual(["same", "w-lone"]);
+    expect(ids([on("w-lone", lone.code), on("same", lone.code), on("not", "US.SPXW261231C8050000")], lone)).toEqual(["same", "w-lone"]);
   });
 
   it("names the rules on one of its contracts alone, which stay", () => {
     const leg = monitor("d", { code: "US.SPXW261218P7150000", option_type: "PUT", strike: 7150, threshold: 0.2 });
-    expect(keptOnLegs(SPREAD, [leg, asRule({})])).toEqual(["20261218 P7150 |Δ| ≥ 0.20"]);
+    expect(watchedNow(SPREAD, [OWN, leg, asRule({})]).kept).toEqual(["20261218 P7150 |Δ| ≥ 0.20"]);
   });
 
   it("says of each what it is, where it is not on", () => {
@@ -59,20 +88,26 @@ describe("which rules go with a watched spread", () => {
     expect(words({ enabled: false, disabled_reason: "expired" })).toBe("|value| ≥ 9.00 · expired");
   });
 
+  it("says a signed stop as the cost to close its line draws, in the list and on its buttons", () => {
+    const stop = asRule({ id: "stop", compare: "signed", direction: "below", threshold: -4.05 });
+    expect(goingWords(ruleOfMonitor(stop), "2026-11-10")).toBe("cost to close ≥ 4.05");
+    expect(ruleLabelAmong(ruleOfMonitor(stop), [stop, OWN])).toBe("1218_P7150 cost to close ≥ 4.05");
+  });
+
   it("knows a rule that is already gone from any other refusal", () => {
     expect([alreadyGone("monitor not found"), alreadyGone("the database is locked")]).toEqual([true, false]);
   });
 });
 
 /** The page on `surface` with `name`'s detail open. */
-async function open(surface: "phone" | "desk", name: string, refuse: Refusals = {}, extra: Entry[] = []) {
+async function open(surface: "phone" | "desk", name: string, refuse: Refusals = {}, extra: Entry[] = [], reads: Reads = {}) {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-10T15:00:00Z") });
   onTestFinished(() => { vi.useRealTimers(); });
   if (surface === "desk") {
     document.cookie = "ui_arrangement=desk;path=/";
     onTestFinished(() => { document.cookie = "ui_arrangement=;path=/;max-age=0"; });
   }
-  const writes = serveRuleEdits(refuse, extra);
+  const writes = serveRuleEdits(refuse, extra, reads);
   render(<Next />);
   if (surface === "desk") {
     fireEvent.click((await screen.findAllByRole("button", { name }))[0]!);
@@ -83,6 +118,12 @@ async function open(surface: "phone" | "desk", name: string, refuse: Refusals = 
 }
 const bar = (detail: HTMLElement) => detail.querySelector<HTMLElement>('[data-section="actions"] .nx-hold-bar');
 const press = (within_: HTMLElement, name: string) => fireEvent.click(within(within_).getByRole("button", { name }));
+/** the question, once it has read the rules and may be answered */
+const asked = async (detail: HTMLElement, name = "1218_P7150") => {
+  await within(detail).findByRole("button", { name: "delete it" });
+  return within(detail).getByRole("group", { name: `delete ${name}?` });
+};
+const listed = (ask: HTMLElement) => within(ask).getAllByRole("listitem").map((l) => l.textContent);
 
 describe("a watched spread's bar", () => {
   for (const surface of ["phone", "desk"] as const) {
@@ -95,7 +136,7 @@ describe("a watched spread's bar", () => {
     it(`deletes the spread with every rule on it, once asked, on the ${surface}`, async () => {
       const { writes, detail } = await open(surface, "1218_P7150", {}, [SECOND]);
       press(detail, "delete…");
-      const ask = within(detail).getByRole("group", { name: "delete 1218_P7150?" });
+      const ask = await asked(detail);
       expect(ask.textContent).toContain("Stop watching 1218_P7150 and delete its 2 rules for good?");
       expect(within(ask).getAllByRole("listitem").map((l) => l.textContent)).toEqual(["|value| ≥ 3.25", "|value| ≥ 6.00"]);
       expect(ask.textContent).toContain("So is the rule on one contract alone: 20261218 P7150");
@@ -131,6 +172,7 @@ describe("a watched spread's bar", () => {
       remove: (id) => (id === "w-dec18" && locked ? [500, "the database is locked"] : null),
     }, [SECOND]);
     press(detail, "delete…");
+    await asked(detail);
     press(detail, "delete it");
     const alert = await within(detail).findByRole("alert");
     expect(alert.textContent).toContain("1 of 2 rules deleted, then: the database is locked");
@@ -150,6 +192,7 @@ describe("a watched spread's bar", () => {
       remove: (id) => (id === "w-second" ? [404, "monitor not found"] : null),
     }, [SECOND]);
     press(detail, "delete…");
+    await asked(detail);
     press(detail, "delete it");
     await waitFor(() => expect(writes.map((w) => w.what)).toEqual(["DELETE /monitors/w-second", "DELETE /monitors/w-dec18"]));
   });
@@ -157,12 +200,122 @@ describe("a watched spread's bar", () => {
   it("deletes a watched contract with its rule", async () => {
     const { writes, detail } = await open("phone", "20261231 C8000");
     press(detail, "delete…");
+    await asked(detail, "20261231 C8000");
     expect(within(detail).getByText("Stop watching 20261231 C8000 and delete its rule for good?")).toBeTruthy();
     press(detail, "delete it");
     await waitFor(() => expect(writes.map((w) => w.what)).toEqual(["DELETE /monitors/w-lone"]));
   });
 
-  it("is not drawn on a holding, which has its own three", async () => {
+  it("deletes nothing where a holding took the rules while the question was open, and says which", async () => {
+    const reads: Reads = {};
+    const { writes, detail } = await open("desk", "1218_P7150", {}, [SECOND], reads);
+    press(detail, "delete…");
+    await asked(detail);
+    reads.rules = (served) => served.map((m) => (["w-dec18", "w-second"].includes(m.id) ? { ...m, positions: HELD } : m));
+    press(detail, "delete it");
+    const alert = await within(detail).findByRole("alert");
+    expect(alert.textContent).toBe("Nothing was deleted: 1218_P7150 held has it now. Its rules are changed on the holding.");
+    expect(within(detail).queryByRole("button", { name: "delete it" })).toBeNull();
+    // the button that had the focus has gone, and the safe one has it
+    expect(document.activeElement).toBe(within(detail).getByRole("button", { name: "keep it" }));
+    expect(writes).toEqual([]);
+  });
+
+  it("deletes nothing where a rule was added or changed meanwhile: it lists what there is now, and asks again", async () => {
+    const reads: Reads = {};
+    const { writes, detail } = await open("desk", "1218_P7150", {}, [SECOND], reads);
+    press(detail, "delete…");
+    const ask = await asked(detail);
+    reads.rules = (served) => [...served.map((m) => (m.id === "w-second" ? { ...m, threshold: 4 } : m)), asRule({ id: "w-third" })];
+    within(ask).getByRole("button", { name: "delete it" }).focus();
+    press(detail, "delete it");
+    expect((await within(detail).findByRole("alert")).textContent).toBe("Nothing was deleted: its rules changed while this was open. Check the list, then delete again.");
+    expect(listed(ask)).toEqual(["|value| ≥ 4.00", "|value| ≥ 9.00", "|value| ≥ 6.00"]);
+    // Enter now keeps it: the list is not the one said yes to
+    expect(document.activeElement).toBe(within(ask).getByRole("button", { name: "keep it" }));
+    expect(writes).toEqual([]);
+    press(detail, "delete it");
+    await waitFor(() => expect(writes.map((w) => w.what)).toEqual(
+      ["DELETE /monitors/w-second", "DELETE /monitors/w-third", "DELETE /monitors/w-dec18"]));
+  });
+
+  it("deletes nothing where the rules cannot be read again", async () => {
+    const reads: Reads = {};
+    const { writes, detail } = await open("desk", "1218_P7150", {}, [], reads);
+    press(detail, "delete…");
+    await asked(detail);
+    reads.monitorsFail = true;
+    press(detail, "delete it");
+    expect((await within(detail).findByRole("alert")).textContent).toContain("Nothing was deleted: its rules could not be read. the service failed (503)");
+    expect(writes).toEqual([]);
+  });
+
+  it("offers no delete where the rules have never been read, though the row is drawn", async () => {
+    const { writes, detail } = await open("desk", "1218_P7150", {}, [SECOND], { monitorsFail: true });
+    press(detail, "delete…");
+    expect((await within(detail).findByRole("alert")).textContent).toContain("its rules could not be read");
+    expect(within(detail).queryByRole("button", { name: "delete it" })).toBeNull();
+    expect(within(detail).getByRole("group", { name: "delete 1218_P7150?" }).textContent).not.toContain("Stop watching");
+    expect(writes).toEqual([]);
+  });
+
+  it("offers no delete where the service already links the row's own rule to a holding, though the row does not say so", async () => {
+    const { detail } = await open("desk", "1218_P7150", {}, [], {
+      rules: (served) => served.map((m) => (m.id === "w-dec18" ? { ...m, positions: HELD } : m)),
+    });
+    press(detail, "delete…");
+    expect((await within(detail).findByRole("alert")).textContent).toContain("1218_P7150 held has it now");
+    expect(within(detail).queryByRole("button", { name: "delete it" })).toBeNull();
+  });
+
+  it("is not opened again by rules that arrive after it was closed", async () => {
+    const { detail } = await open("desk", "1218_P7150");
+    press(detail, "delete…");
+    press(detail, "keep it");
+    press(detail, "delete…");
+    press(detail, "keep it");
+    await new Promise((done) => { setTimeout(done, 50); });
+    expect(within(detail).queryByRole("group", { name: "delete 1218_P7150?" })).toBeNull();
+    press(detail, "delete…");
+    // nor answered by them: this asking reads its own
+    expect(within(detail).queryByRole("button", { name: "delete it" })).toBeNull();
+    await asked(detail);
+  });
+
+  it("says so where every rule was deleted elsewhere meanwhile", async () => {
+    const { detail } = await open("desk", "1218_P7150", {}, [], { rules: (served) => served.filter((m) => m.id !== "w-dec18") });
+    press(detail, "delete…");
+    expect((await within(detail).findByRole("alert")).textContent).toBe("Nothing here can be deleted: its rules are gone already, deleted elsewhere.");
+  });
+
+  it("holds the desk's keys and its poll from the press, before the rules are read", async () => {
+    const { detail } = await open("desk", "1218_P7150");
+    const desk = document.querySelector(".nxd");
+    expect(holdOnDesk(desk)).toBeNull();
+    press(detail, "delete…");
+    expect(holdOnDesk(desk)).toBe("other");
+    await asked(detail);
+    expect(holdOnDesk(desk)).toBe("other");
+  });
+
+  it("draws the delete finished before it moves the focus, however soon that is (#350)", async () => {
+    const { detail } = await open("desk", "1218_P7150", {}, [SECOND]);
+    press(detail, "delete…");
+    await asked(detail);
+    const real = window.setTimeout;
+    const atFocus: boolean[] = [];
+    const spy = vi.spyOn(window, "setTimeout").mockImplementation(((run: () => void, ms?: number, ...rest: unknown[]) => {
+      if (ms === 0 && String(run).includes("settleFocus")) {
+        atFocus.push(screen.queryByRole("group", { name: "delete 1218_P7150?" }) !== null);
+      }
+      return real(run, ms, ...rest);
+    }) as typeof window.setTimeout);
+    onTestFinished(() => { spy.mockRestore(); });
+    press(detail, "delete it");
+    await waitFor(() => expect(atFocus).toEqual([false]));
+  });
+
+  it("leaves a holding its own three", async () => {
     const { detail } = await open("desk", "1218_C7300 held");
     expect([...bar(detail)!.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["edit", "close…", "delete…"]);
   });

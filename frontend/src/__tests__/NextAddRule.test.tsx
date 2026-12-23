@@ -118,6 +118,10 @@ describe("what a new rule refuses before it is sent, and where the service's ref
       .toBe("this rule already exists: |value| ≥ 6.00. It is muted: switch it back on instead");
     expect(copyWords(refusal, rule, typed, [{ ...there, enabled: false, disabled_reason: "expired" }]))
       .toBe("this rule already exists: |value| ≥ 6.00. It has expired");
+    // a signed stop as its own line draws it, not as it was typed
+    const stop = { ...there, compare: "signed", direction: "below", threshold: -4.05 };
+    expect(copyWords(refusal, rule, { ...typed, compare: "signed", direction: "below", threshold: "-4.05" }, [stop]))
+      .toBe("this rule already exists: cost to close ≥ 4.05");
     // not found, or another refusal: the service's own words
     expect(copyWords(refusal, rule, typed, [])).toBe(refusal);
     expect(copyWords("the Provider is down", rule, typed, [there])).toBe("the Provider is down");

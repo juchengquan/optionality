@@ -38,7 +38,7 @@ import {
   ruleLabelAmong, splitCounts, splitOffered, splitPreview, spotOf, stateOf, totalOf,
   type Draft, type PatchBody, type Rule, type Spot,
 } from "./edit";
-import { fieldWords, ruleWords } from "./needs";
+import { fieldWords, storedRuleWords } from "./needs";
 import { ShortWords } from "./RuleWords";
 import { DirectionPair } from "./DirectionPair";
 import { writtenDate } from "./shared/times";
@@ -54,6 +54,8 @@ export interface MonitorActions {
   /** every rule of a watched spread (`watched.ts`), in this order, then the page as the service now tells
    *  it; `gone` is told of each as it goes, and the first refusal stops it and is thrown */
   removeAll?: (ids: string[], gone: (id: string) => void) => Promise<void>;
+  /** `/monitors` read now, for a question about what is stored; throws where it cannot be read */
+  readRules?: () => Promise<Monitor[]>;
   /** a rule added to what a detail is of (`add-rule.ts`), then the page as the service now tells it;
    *  throws the service's refusal */
   addRule?: (body: SpreadsBody) => Promise<void>;
@@ -203,7 +205,7 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
       {doing === "deleting" ? (
         <Ask label={`delete ${label}?`} yes="delete it" no="keep it" busy={busy} destructive
              onYes={() => void run(() => actions.remove(rule.id), () => to("idle"), true)} onNo={close}>
-          {`Delete the rule ${ruleWords(rule.field, rule.combo, rule.compare, rule.direction, rule.threshold)} for good? `
+          {`Delete the rule ${storedRuleWords(rule.field, rule.combo, rule.compare, rule.direction, rule.threshold)} for good? `
             + "The service forgets it; a holding it watched is kept."}
         </Ask>
       ) : null}

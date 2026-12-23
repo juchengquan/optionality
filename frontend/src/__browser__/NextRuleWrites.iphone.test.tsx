@@ -155,7 +155,8 @@ describe("a watched row's own bar", () => {
       expect(targets()).toHaveLength(2);
       fits();
       await userEvent.click(within(sheet).getByRole("button", { name: "delete…" }));
-      expect(targets()).toHaveLength(4);
+      // the rules are read afresh first (`WatchedActions.tsx`)
+      await waitFor(() => expect(targets()).toHaveLength(4));
       fits();
       expect(visible(within(sheet).getByRole("group", { name: `delete ${name}?` }).querySelector("p")!)).toBe(true);
       await userEvent.click(within(sheet).getByRole("button", { name: "delete it" }));
