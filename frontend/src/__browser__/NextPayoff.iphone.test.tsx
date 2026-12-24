@@ -79,7 +79,9 @@ describe("the sheet, compact (2026-12-24)", () => {
       // one line on an iPhone; a condor's two breakevens may take a second at 320px
       if (width === 390) expect(new Set(tops).size).toBe(1);
       const cells = [...sheet.querySelectorAll<HTMLElement>('[data-section="figures"] dl:last-of-type > div')];
-      expect(cells.length).toBeGreaterThan(3);
+      // a watched row's value and Δ are its main line's, and not listed again
+      if (ref === "w-dec18") expect(cells.map((c) => c.dataset.figure)).toEqual(["option_gamma", "option_theta", "option_vega"]);
+      else expect(cells.length).toBeGreaterThan(3);
       expect(new Set(cells.map((c) => Math.round(c.getBoundingClientRect().left))).size).toBe(3);
       for (const c of [...cells, ...payoff.querySelectorAll<HTMLElement>(".nx-payoff-kv > div")]) {
         expect(c.scrollWidth, c.textContent!).toBeLessThanOrEqual(c.clientWidth);

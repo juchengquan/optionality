@@ -110,7 +110,10 @@ describe("a rule's figures in the sheet, at 390px", () => {
         const sheet = await screen.findByRole("dialog");
         await animationsDone();
         const figures = within(sheet).getByRole("group", { name: "figures" });
-        expect(figures.querySelectorAll("[data-figure]").length).toBe(id === "w-lone" ? 10 : 5);
+        // a contract's or a spread's own, less the value and Δ its main line says (the owner, 2026-12-24)
+        expect([...figures.querySelectorAll<HTMLElement>("[data-figure]")].map((f) => f.dataset.figure)).toEqual(id === "w-lone"
+          ? ["option_gamma", "option_theta", "option_vega", "option_implied_volatility", "bid_price", "ask_price", "last_price", "update_time"]
+          : ["option_gamma", "option_theta", "option_vega"]);
         // every dash has its reason: beside it where it is that dash's alone, and once, under the list,
         // naming its figures, where several share it (2026-11-17)
         const shared = [...figures.parentElement!.querySelectorAll<HTMLElement>("[data-figures-why]")];

@@ -236,10 +236,12 @@ for (const arrangement of ["desk", "phone"] as const) {
       const why = "a leg has no figure, and no sum is taken from part of them";
       expect(count(figures.textContent!, why)).toBe(1);
       expect(figures.querySelector("[data-figures-why]")!.textContent).toBe(`Δ Γ Θ ν: ${why}`);
-      // each figure still draws its dash
-      for (const k of ["option_delta", "option_gamma", "option_theta", "option_vega"]) {
+      // each figure still draws its dash, Δ in the main line over them and there alone (2026-12-24)
+      for (const k of ["option_gamma", "option_theta", "option_vega"]) {
         expect(figures.querySelector(`[data-figure='${k}'] dd`)!.textContent).toBe("—");
       }
+      expect(figures.querySelector("[data-figure='option_delta']")).toBeNull();
+      expect(d.querySelector(".nxp-watch-figs [data-delta] dd")!.textContent).toBe("—");
     });
 
     it("says what a quarantine found once, under a line that already ends in its clause", async () => {
