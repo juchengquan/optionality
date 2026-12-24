@@ -1686,8 +1686,8 @@ the words that decided it. Nothing here changes when a rule rings.
   every figure, as before.
 - **On the phone the payoff at expiry is one line** — max, loss, breakevens — with its chart folded away
   behind a "chart" button, and the figures are three to a row ("present this data in a more compact
-  form"). Every figure is kept. The desk, a phone wide enough to draw it and the add form keep the chart
-  open.
+  form"), or fewer where large text leaves a word no room. Every figure is kept. The desk, a phone
+  wide enough to draw it and the add form keep the chart open.
 - **An explanation is behind an icon beside its label** ("more descriptions can be put in info button"), as
   Settings' are: what "on pace" means, how the payoff's chart is read, what "made" counts, how a total
   entry is split and, in the edit and close forms, the dates, what stays as recorded, how a quantity is
@@ -1703,13 +1703,19 @@ the words that decided it. Nothing here changes when a rule rings.
   held", which was among the rule's buttons, and "delete…". The delete lists every rule that goes, the
   muted ones too, and what stays, and asks. The rules are read from the service when it opens, when it is
   answered and before each delete after the first: a holding on any of them, a list that changed or a read
-  that failed deletes nothing more, and says why.
+  that failed, or was not answered in 8 seconds, deletes nothing more, and says why and which rules went.
+  After such a stop the rules left are read once more, and "delete it" cannot be pressed until they are
+  drawn, nor at all where that read fails. A delete itself has no limit, since one given up on may
+  have been made.
 - **"add rule" stands in the Rules heading** of anything watched or held ("it seems we cannot add new
   rules"): a form under the rules, on the whole spread or the one contract. It is saved as a watched
   spread's rule is, through `POST /spreads`, so it records no holding, and an exact copy is refused. Where
-  two open holdings share a contract the service links a rule to neither, and the form says so first. A
-  watched row's detail lists every rule on the same spread or contract; two rules on one figure are told
-  apart by name on their buttons.
+  two open holdings share a contract the service links a rule to neither, and the form says so first, or
+  says that it could not check. Before it sends, the rules are read again, and for a holding the holdings
+  too: a rename, a corrected quantity, a close or a delete made elsewhere, or a read that failed, is said
+  and nothing is sent. A spread stored with one contract twice is refused, and the form says why as it
+  opens, since the service adds no rule to one. A watched row's detail lists every rule on the same spread
+  or contract; two rules on one figure are told apart by name on their buttons.
 
 ### Words
 

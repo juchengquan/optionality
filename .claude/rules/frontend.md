@@ -98,10 +98,14 @@ paths:
   away under its figures on one line (`folded`); the desk and the add form keep it open. A rule's edit,
   mute and delete are icons on its own line, a holding's actions one bar (`HoldingActions.tsx`), and a
   watched row's another (`WatchedActions.tsx`: "record as held", "delete…"), which reads the rules
-  again before each delete and stops where a holding has one. "add rule" in the Rules heading
-  (`AddRule.tsx`, `add-rule.ts`) saves through `POST /spreads` as watched, so it records no holding. An
-  explanation goes behind an icon (`shared/InfoLabel.tsx`); a refusal, a warning, a state and a delete's
-  question stay in sight.
+  again before each delete, stops where a holding has one or no answer comes in 8 seconds
+  (`shared/answered.ts`, for a READ only), and after a stop reads them once more before "delete it" can
+  be pressed. "add rule" in the Rules heading (`AddRule.tsx`, `add-rule.ts`) saves through `POST /spreads`
+  as watched, so it records no holding; it reads the book again before it sends, and sends nothing where
+  what it is about changed or could not be read. What scrolls under a phone sheet's title or over the add
+  form's foot stops clear of its measured height (`shared/keepHeight.ts`). An explanation goes
+  behind an icon (`shared/InfoLabel.tsx`); a refusal, a warning, a state and a delete's question stay in
+  sight.
   **The strike strip** draws the spread's band and its strikes' marks in its type's colour
   (`--call`/`--put`), everything else in ink, and slides a distance or SPX's label clear rather than add
   a line. Why SPX is not current is behind an icon beside "SPX" in a detail, not a line under the strip;
