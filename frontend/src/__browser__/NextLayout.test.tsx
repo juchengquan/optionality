@@ -6,12 +6,13 @@ import { commands, page } from "vitest/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Next } from "../Next";
-import { contrast, contrastInSitu, headerBottom, longBook, oklab, overflowsSideways, serveBook, settle, token } from "./nextBook";
+import { contrast, contrastInSitu, headerBottom, longBook, oklab, overflowsSideways, providerDown, serveBook, settle, token } from "./nextBook";
 
 const root = () => document.querySelector<HTMLElement>(".nx")!;
 
-async function show() {
+async function show(down = false) {
   serveBook();
+  if (down) providerDown();
   render(<Next />);
   await settle();
 }
@@ -414,7 +415,7 @@ describe("the desk's Settings panel, drawn outside the page", () => {
   for (const scheme of ["light", "dark"] as const) {
     it(`draws each glyph in its kind's colour, as the line does, in the ${scheme} scheme`, async () => {
       await commands.colorScheme(scheme);
-      await show();
+      await show(true);
       const onLine = document.querySelector('.nx-needs [data-kind="fault"] svg.nx-glyph')!;
       fireEvent.click(screen.getByRole("button", { name: "settings" }));
       const panel = await screen.findByRole("dialog", { name: "Settings" });

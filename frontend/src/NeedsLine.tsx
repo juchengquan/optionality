@@ -5,10 +5,6 @@ import type { Arrangement } from "./arrangement";
 import { toneOf, type Need, type NeedKind } from "./needs";
 import { unfolding } from "./unfold";
 
-/** How many the desk's line names before it counts the rest: a bad day must not become a
- *  paragraph, and a count without names makes you hunt (decided for the old page's top line, #301). */
-const NAMED = 3;
-
 /** Each kind's glyph. Attention is told apart from the "down" colour by its shape as well as its
  *  hue (ADR 0023), so every item carries one, wherever it is drawn. */
 const GLYPH: Record<NeedKind, typeof BellRing> = {
@@ -27,11 +23,15 @@ export function Glyph({ kind }: { kind: NeedKind }) {
  *  bar in its tone's colour). Each item is its glyph, its NAME bold and its STATE in its kind's
  *  colour, both as `needs.ts` gives them, never split out of its words.
  *
+ *  On the desk it says only what no row shows (the owner, 2026-12-24): the Provider down, the alarms
+ *  not running. Everything else is a row highlighted in its state's colour, or a chip on the heading
+ *  of the folded group the row is in, a quarantined rule and an unreadable holding in their own lists.
+ *
  *  It APPEARS rather than reports, as the old page's top line did, and for its reason: a line that is
  *  almost always the same becomes furniture and stops being read. So with nothing to say it is not
  *  drawn at all — and that is not an all-clear, which only Settings' full list can give.
  */
-export function NeedsLine({ items, arrangement, entryStyle, onReveal = reveal }: {
+export function NeedsLine({ items: all, arrangement, entryStyle, onReveal = reveal }: {
   items: Need[];
   arrangement: Arrangement;
   entryStyle: EntryStyle;
@@ -39,6 +39,7 @@ export function NeedsLine({ items, arrangement, entryStyle, onReveal = reveal }:
    *  Settings, where the book is not drawn */
   onReveal?: (ref: string) => void;
 }) {
+  const items = arrangement === "desk" ? all.filter((n) => n.service) : all;
   if (items.length === 0) return null;
   const tone = toneOf(items, entryStyle === "risk");
   // the index too: two items can say the same words about two rows, and a key must not
@@ -67,18 +68,15 @@ export function NeedsLine({ items, arrangement, entryStyle, onReveal = reveal }:
     );
   }
 
-  const named = items.slice(0, NAMED);
-  const rest = items.length - named.length;
   return (
     <div className="nx-needs nx-needs-line" role="status" aria-label="needs you" data-tone={tone}>
       {label}
       {/* a separator in the TEXT between items, so a reader and a copy hear them apart */}
-      {named.map((n, i) => (
+      {items.map((n, i) => (
         <span key={key(n, i)} className="nx-need" data-kind={n.kind}>
           {i > 0 ? <span className="nx-needs-sep">{" · "}</span> : null}<Item need={n} />
         </span>
       ))}
-      {rest > 0 ? <span className="nx-needs-more"><span className="nx-needs-sep">{" · "}</span>{`+${rest} more`}</span> : null}
     </div>
   );
 }

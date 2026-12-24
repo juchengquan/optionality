@@ -31,6 +31,9 @@ export interface Need {
   text: string;
   /** the row it is about — a watchlist entry's id or a holding's — so a banner can lead to it */
   ref?: string;
+  /** it is about the service itself, which no row of the book shows: all the desk's line says, since a
+   *  row that needs you is highlighted there (the owner, 2026-12-24) */
+  service?: true;
 }
 
 /** Faults lead because they qualify everything after them; then what is bad about something held;
@@ -96,10 +99,10 @@ export function needsYou(
     if (h.unreadable) out.push(need("fault", h.name, UNREADABLE_STATE, h.id));
   }
   if (health && !health.provider.ok) {
-    out.push(need("fault", health.provider.name, "down — the figures are stale"));
+    out.push({ ...need("fault", health.provider.name, "down — the figures are stale"), service: true });
   }
   if (health?.monitor.alarms.bad) {
-    out.push(need("fault", "alarms", health.monitor.alarms.label));
+    out.push({ ...need("fault", "alarms", health.monitor.alarms.label), service: true });
   }
   // A combo the book draws in Spreads because it only partly overlaps a holding (#346) does
   // not speak for that holding's Levels: the holding is drawn on its own, and says them itself.
