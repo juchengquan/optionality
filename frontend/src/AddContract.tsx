@@ -19,7 +19,7 @@ import { Plus } from "lucide-react";
 import { addSpreads, type Added, type Monitor } from "./shared/api";
 import {
   addRule, CONTRACT_FIELDS, contractBody, contractName, contractNote, contractKeeps, contractPreview, contractTakesOver,
-  contractSaveWords, deltaOn, deltaShown, priceChange, priceDirection, priceDirectionChange, priceHint, priceOn, priceShown,
+  contractSaveWords, deltaOn, deltaShown, flipContract, priceChange, priceDirection, priceDirectionChange, priceHint, priceOn, priceShown,
   refusalSpot, removeRule, rulesOf, setRule, spotNow, thresholdFault, type AddedRule, type ContractDraft, type ContractSpot, type RuleSpot,
 } from "./contract";
 import { ruleField, ruleWords } from "./needs";
@@ -171,7 +171,7 @@ export function AddContract({
           <div className="nx-add-fields">
             <ol className="nx-add-legs">
               <LegRow id={`${id}-strike`} legKey="strike" of="" offers={offers}
-                      side={draft.side} onFlip={held ? () => set({ side: draft.side === "short" ? "long" : "short" }) : undefined}
+                      side={draft.side} onFlip={held ? () => set(flipContract(draft)) : undefined}
                       type={draft.option_type} onType={(t) => set({ option_type: t })}
                       strike={draft.strike} given={draft.given} onStrike={(strike) => set({ strike })} tied={tie("strike")} />
             </ol>

@@ -12,8 +12,9 @@
  *    lines, a price and a |Δ|, each switched on or off, and any more added with "+ rule", where the
  *    field and the compare are chosen as well. Watched, both lines start on and blank. Held SHORT, the
  *    price at 2x the Entry, the stop, and the |Δ| at 0.30; held LONG, neither, and the price at or
- *    below once switched on. `rulesOf` is the one list of them: what is posted, counted and said to be
- *    kept beside or attached is read from it.
+ *    below once switched on. Switched from one to the other, a price typed goes (`flipContract`).
+ *    `rulesOf` is the one list of them: what is posted, counted and said to be kept beside or attached
+ *    is read from it.
  *  - A short's stop is its price AT OR ABOVE the figure, by size. Not the spread's stop, which is
  *    signed, below and minus the figure: a sold spread's value is negative, a contract's price never
  *    is, so that rule on one would never ring.
@@ -26,7 +27,7 @@ import { readNumber } from "./shared/numbers";
 import { strikeFault } from "./strikes";
 import type { DraftPayoff, Monitor } from "./shared/api";
 import {
-  attachedWords, besideOf, contractCode, derivedName, HELD_DELTA, type PlannedRule, ruleWords, takesOver, twiceEntry,
+  attachedWords, besideOf, contractCode, derivedName, heldDelta, type PlannedRule, ruleWords, takesOver, twiceEntry,
   type HeldLegs, type OptionType, type Side, type SpreadsBody,
 } from "./add";
 import { fieldWords, shortRule } from "./needs";
@@ -70,6 +71,9 @@ export interface ContractDraft {
   watchAt: string | null;
   valueDirection: Direction | null;
   watchDirection: Direction | null;
+  /** the price rule "Record as held" brought in, which nobody typed: a switch between sold and bought
+   *  keeps it (`flipContract`) */
+  recorded?: { at: string; direction: Direction };
   /** the |Δ| line; null follows the default (`deltaOn`, `deltaShown`) */
   deltaOn: boolean | null;
   deltaAt: string | null;
@@ -134,10 +138,25 @@ export const priceChange = (d: ContractDraft, at: string): Partial<ContractDraft
 export const priceDirectionChange = (d: ContractDraft, way: Direction): Partial<ContractDraft> =>
   (d.held ? { valueDirection: way } : { watchDirection: way });
 
+/** A held contract switched between sold and bought (the owner, 2026-12-24): the price typed for its rule
+ *  goes, with the ≥ or ≤ pressed for it, since a sold contract's stop means nothing for a bought one, and
+ *  the line shows what the new side starts with. A rule that was on by the figure typed stays on, its box
+ *  blank or not (#408). The rule "Record as held" brought in was not typed, and stays as it came until
+ *  another figure is typed over it. Nothing else changes: not the Entry, the |Δ|, another rule or what was typed while watching. */
+export function flipContract(d: ContractDraft): Partial<ContractDraft> {
+  const kept = d.recorded !== undefined && d.valueAt === d.recorded.at ? d.recorded : null;
+  return {
+    side: d.side === "short" ? "long" : "short",
+    valueOn: d.valueOn ?? (d.valueAt !== null ? true : null),
+    valueAt: kept?.at ?? null, valueDirection: kept?.direction ?? null, recorded: kept ?? undefined,
+  };
+}
+
 /** Whether the |Δ| line is on: as switched, or by default as the price line is — but one figure, held or
- *  watched, as the spread form's is. 0.30 is a SOLD contract's risk: a bought one's is typed. */
+ *  watched, as the spread form's is. 0.30 is a SOLD contract's risk, and only at or above: a bought one's,
+ *  or one at or below, is typed. */
 export const deltaOn = (d: ContractDraft) => d.deltaOn ?? (!heldLong(d) || d.deltaAt !== null);
-export const deltaShown = (d: ContractDraft) => d.deltaAt ?? (d.held && d.side === "short" ? HELD_DELTA : "");
+export const deltaShown = (d: ContractDraft) => d.deltaAt ?? (d.held && d.side === "short" ? heldDelta(d.deltaDirection) : "");
 
 let keys = 0;
 
@@ -209,7 +228,7 @@ export function contractFromWatch(
     given: String(c.strike), name: uniqueName(contractName(r.strike_date, c.option_type, c.strike), taken),
     valueOn: line === "price", deltaOn: line === "delta",
     // the watched figure too, so "Watch it" shows the rule it still is
-    ...(line === "price" ? { valueAt: at, watchAt: at, valueDirection: direction, watchDirection: direction } : {}),
+    ...(line === "price" ? { valueAt: at, watchAt: at, valueDirection: direction, watchDirection: direction, recorded: { at, direction } } : {}),
     ...(line === "delta" ? { deltaAt: at, deltaDirection: direction } : {}),
     rules: line === null ? [{ key: `r${++keys}`, field: r.field, direction, compare, threshold: at }] : [],
   };

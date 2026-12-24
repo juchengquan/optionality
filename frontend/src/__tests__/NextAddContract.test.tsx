@@ -602,6 +602,44 @@ describe("one contract as a spread of one leg (the owner, 2026-12-24)", () => {
     expect(await saved()).toEqual([put("mid_price", "below", 2.6)]);
   });
 
+  it("switched between sold and bought, clears the price typed for its rule, and Save asks for the new one (2026-12-24)", async () => {
+    open();
+    press("I hold it");
+    type("expiry", "2026-12-18");
+    type("strike", "7150");
+    type("entry", "2.40");
+    type("delta threshold", "0.15");
+    type("price threshold", "3.50");
+    const way = () => directionButton(document.body, "price direction").textContent;
+    press("side: short — flip");
+    expect([isOn("price"), way(), shown("price threshold")]).toEqual([true, "≤", ""]);
+    expect([shown("entry"), shown("contracts"), shown("strike"), shown("delta threshold")]).toEqual(["2.40", "1", "7150", "0.15"]);
+    press("Record holding + 2 rules");
+    expect(about("price threshold")!.textContent).toBe("type the price its rule watches for");
+    expect(writes()).toEqual([]);
+    // and back: a figure typed as a bought one's stop goes too
+    type("price threshold", "1.20");
+    press("side: long — flip");
+    expect([isOn("price"), way(), shown("price threshold")]).toEqual([true, "≥", "4.80"]);
+    press("Record holding + 2 rules");
+    expect(await saved()).toEqual([put("mid_price", "above", 4.8), put("option_delta", "above", 0.15)]);
+  });
+
+  it("blanks the 0.30 nobody typed at or below, refuses it at Save, and shows it again at or above (2026-12-24)", () => {
+    open();
+    press("I hold it");
+    type("expiry", "2026-12-18");
+    type("strike", "7150");
+    type("entry", "2.40");
+    setDirection(document.body, "below", "delta direction");
+    expect([isOn("delta"), shown("delta threshold")]).toEqual([true, ""]);
+    press("Record holding + 2 rules");
+    expect(about("delta threshold")!.textContent).toBe("type the delta its rule watches for");
+    expect(writes()).toEqual([]);
+    setDirection(document.body, "above", "delta direction");
+    expect(shown("delta threshold")).toBe("0.30");
+  });
+
   it("adds any other rule with + rule, and takes one out again, the others as they were", async () => {
     open();
     enterPut();

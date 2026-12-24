@@ -646,11 +646,17 @@ describe("a spread's rules at or above, or at or below (#405)", () => {
     expect(line.textContent).toMatch(/^on\s*stop\s*price ≥/);
     expect(screen.queryByRole("button", { name: /spread 1 value direction/ })).toBeNull();
     flip("delta");
+    // the 0.30 nobody typed is a risk at or above, so at or below the box is blank and asked for (2026-12-24)
+    expect((screen.getByLabelText("spread 1 delta threshold") as HTMLInputElement).value).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: "Record holding + 2 rules" }));
+    expect(screen.getByRole("alert").textContent).toBe("spread 1: type the delta its rule watches for");
+    expect(posted()).toEqual([]);
+    type("spread 1 delta threshold", "0.05");
     fireEvent.click(screen.getByRole("button", { name: "Record holding + 2 rules" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
     expect((posted()[0]!.body as { spreads: { monitors: unknown[] }[] }).spreads[0]!.monitors).toEqual([
       { threshold: -3, direction: "below", compare: "signed" },
-      { option_type: "PUT", strike: 7150, threshold: 0.3, direction: "below" },
+      { option_type: "PUT", strike: 7150, threshold: 0.05, direction: "below" },
     ]);
   });
 

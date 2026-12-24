@@ -1779,6 +1779,13 @@ the words that decided it. Nothing here changes when a rule rings.
   Watched, both lines start on and blank. Held short, the price at or above 2× the Entry and |Δ| at or
   above 0.30. Held long, both off, and the price at or below once switched on. "Record as held" keeps the
   rule it came from exactly and makes no other.
+- **A held contract switched between sold and bought loses the price typed for its rule**, and the ≥ or ≤
+  pressed for it: a sold contract's stop means nothing for a bought one. The line shows what the new side
+  starts with, and a rule that was on by the figure typed stays on, so a blank one is refused at Save rather
+  than dropped (#408). The Entry, the |Δ| and every other rule stay, and so does a price "Record as held"
+  brought in, which nobody typed. A leg of a spread switched changes no price: that one is the spread's.
+- **The |Δ| of 0.30 nobody typed is offered at or above alone**, in both forms: turned to at or below the
+  box is blank and asked for at Save, and turned back 0.30 is there again. One typed stays either way.
 
 ### A phone on its side
 

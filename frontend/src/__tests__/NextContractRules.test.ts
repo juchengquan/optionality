@@ -7,8 +7,8 @@ import { describe, expect, it } from "vitest";
 
 import { SpreadsIn } from "backend/schemas";
 import {
-  addRule, CONTRACT_FIELDS, contractBody, contractFromWatch, contractKeeps, contractSaveWords, contractTakesOver, deltaOn,
-  newContract, priceDirection, priceDirectionChange, priceOn, priceShown, refusalSpot, removeRule, setRule, type ContractDraft,
+  addRule, CONTRACT_FIELDS, contractBody, contractFromWatch, contractKeeps, contractSaveWords, contractTakesOver, deltaOn, deltaShown,
+  flipContract, newContract, priceDirection, priceDirectionChange, priceOn, priceShown, refusalSpot, removeRule, setRule, type ContractDraft,
 } from "../contract";
 import type { Monitor } from "../shared/api";
 
@@ -87,6 +87,59 @@ describe("what each new contract starts with", () => {
     const long = { ...watched, held: true, side: "long" as const };
     expect([priceOn(long), priceShown(long), deltaOn(long)]).toEqual([true, "", true]);
     expect(priceShown({ ...long, held: false })).toBe("1.80");
+  });
+});
+
+describe("a held contract switched between sold and bought (the owner, 2026-12-24)", () => {
+  const flipped = (d: ContractDraft): ContractDraft => ({ ...d, ...flipContract(d) });
+  const line = (d: ContractDraft) => [d.side, priceOn(d), priceDirection(d), priceShown(d)];
+
+  it("sold to bought, clears the price typed and its ≥, and leaves the rule on, at or below and blank", () => {
+    const d = flipped(held({ entry: "2.40", valueAt: "3.50", valueDirection: "above" }));
+    expect(line(d)).toEqual(["long", true, "below", ""]);
+    expect(refusal(d)).toEqual({ error: "type the price its rule watches for", at: "rule:price" });
+  });
+
+  it("bought to sold, clears the price typed and its ≤, and shows twice the Entry at or above", () => {
+    const d = flipped(held({ side: "long", entry: "5.20", valueOn: true, valueAt: "2.60", valueDirection: "below" }));
+    expect(line(d)).toEqual(["short", true, "above", "10.40"]);
+    expect(monitorsOf({ ...d, deltaOn: false })).toEqual([rule("mid_price", "above", 10.4)]);
+  });
+
+  it("clears a direction pressed with no figure typed, and starts as the new side does", () => {
+    expect(line(flipped(held({ entry: "2.40", valueDirection: "below" })))).toEqual(["long", false, "below", ""]);
+    expect(line(flipped(held({ side: "long", entry: "2.40", valueDirection: "below" })))).toEqual(["short", true, "above", "4.80"]);
+  });
+
+  it("leaves a price rule switched off by hand off, its figure gone", () => {
+    const d = flipped(held({ entry: "2.40", valueOn: false, valueAt: "3.50" }));
+    expect(line(d)).toEqual(["long", false, "below", ""]);
+    expect(line(flipped(d))).toEqual(["short", false, "above", "4.80"]);
+  });
+
+  it("leaves everything else as it was: the Entry, the contracts, the strike, the |Δ|, the other rules and what was typed while watching", () => {
+    const d = plus(held({
+      entry: "2.40", contracts: "3", name: "mine", valueAt: "3.50", valueDirection: "below", watchAt: "1.80", watchDirection: "below",
+      deltaAt: "0.15", deltaDirection: "below",
+    }), { field: "mid_price", direction: "below", threshold: "0.60" });
+    expect(flipped(d)).toEqual({ ...d, side: "long", valueAt: null, valueDirection: null, valueOn: true });
+  });
+});
+
+describe("the |Δ| nobody typed", () => {
+  it("is 0.30 on a sold contract at or above alone: blank at or below, asked for at Save, and back again", () => {
+    const d = held({ entry: "2.40" });
+    const below = { ...d, deltaDirection: "below" as const };
+    expect([deltaShown(d), deltaShown(below), deltaShown({ ...below, deltaDirection: "above" })]).toEqual(["0.30", "", "0.30"]);
+    expect(deltaOn(below)).toBe(true);
+    expect(refusal(below)).toEqual({ error: "type the delta its rule watches for", at: "rule:delta" });
+  });
+
+  it("is not a typed one, which stays whichever way it is turned", () => {
+    for (const deltaDirection of ["above", "below"] as const) {
+      const d = held({ valueOn: false, deltaAt: "0.30", deltaDirection });
+      expect(monitorsOf(d)).toEqual([rule("option_delta", deltaDirection, 0.3)]);
+    }
   });
 });
 
@@ -196,6 +249,33 @@ describe("\"Record as held\" from a watched contract's rule", () => {
     expect([priceOn(signed), deltaOn(signed), signed.rules.length]).toEqual([false, false, 1]);
     // still that rule when it is only watched after all
     expect(monitorsOf({ ...price, held: false })).toEqual([rule("mid_price", "below", 0.5)]);
+  });
+
+  it("keeps that rule through a switch between sold and bought: its figure was not typed", () => {
+    for (const direction of ["above", "below"] as const) {
+      let d: ContractDraft = { ...recorded({ field: "mid_price", direction, threshold: 0.5 }), entry: "2.40" };
+      for (const side of ["long", "short"]) {
+        d = { ...d, ...flipContract(d) };
+        expect(d.side).toBe(side);
+        expect(monitorsOf(d)).toEqual([rule("mid_price", direction, 0.5)]);
+      }
+      // a ≥ or ≤ pressed for the old side goes, back to the rule's own
+      const turned = { ...d, ...priceDirectionChange(d, direction === "above" ? "below" : "above") };
+      expect(monitorsOf({ ...turned, ...flipContract(turned) })).toEqual([rule("mid_price", direction, 0.5)]);
+    }
+    const delta = recorded({});
+    expect(monitorsOf({ ...delta, ...flipContract(delta) })).toEqual([rule("option_delta", "above", 0.1)]);
+  });
+
+  it("clears a figure typed over that rule's, as any typed", () => {
+    const typed = { ...recorded({ field: "mid_price", direction: "above", threshold: 0.5 }), entry: "2.40", valueAt: "3.50" };
+    const d = { ...typed, ...flipContract(typed) };
+    expect([priceOn(d), priceDirection(d), priceShown(d)]).toEqual([true, "below", ""]);
+    const back = { ...d, ...flipContract(d) };
+    expect(monitorsOf(back)).toEqual([rule("mid_price", "above", 4.8)]);
+    // the watch rule's own number typed after that is typed
+    const again = { ...d, valueAt: "0.5" };
+    expect(priceShown({ ...again, ...flipContract(again) })).toBe("4.80");
   });
 
   it("keeps an exempt strike exempt: the watch rule's own need be no multiple of 25", () => {
