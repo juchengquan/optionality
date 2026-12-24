@@ -265,6 +265,9 @@ procedure is the skills'.
   commits there need the *smoke check*, not `make check`, until exit. The API, the alarms, the
   database and `make deploy`'s tree are never touched by it. The commands of the next three, and
   what a deploy during a round does, are in `.claude/rules/deploy.md` under **A fast-track round**.
+  In a round, one background builder, kept for the whole round, builds each request in turn. The main
+  session passes on the owner's words and screenshots, checks the pictures and goes live. It builds
+  only one-line tweaks itself.
 - **Backup:** once, when a round opens (a page build writes no data): `make deploy-backup` in the
   deploy tree, renamed `bak-pre-fast-track-<stamp>` so no deploy prunes it; whole when SQLite's
   `integrity_check` prints `ok` and it holds as many `positions` as the live database.
