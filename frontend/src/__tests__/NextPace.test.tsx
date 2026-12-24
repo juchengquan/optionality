@@ -1,6 +1,6 @@
 /** The pace explained (#333, ADR 0011): the gap in words wherever the page shows it, and in the
- *  desk's inspector and the phone's holding detail the DTE at open, the √T working, the target on
- *  decay alone and the split of the gap that `/positions/{id}/vol` serves — read once when a
+ *  desk's inspector and the phone's holding detail the target on decay alone, the DTE at open and the √T
+ *  working behind the icon beside "on pace" (2026-12-23), and the split of the gap that `/positions/{id}/vol` serves — read once when a
  *  holding is opened, never polled, and never shown under another holding.
  *
  *  Every figure is the service's. The split's gap is the one at the last close (the route's `gap`),
@@ -86,6 +86,16 @@ const splitOf = async (root: HTMLElement) => {
   return pace.querySelector<HTMLElement>("[data-split]")!;
 };
 
+/** What a note behind an icon says (the owner, 2026-12-23): its icon, found by what it is about, pressed,
+ *  and the note's own box, which is drawn over the page and not in `root`. */
+async function noteOf(root: HTMLElement, about: string): Promise<HTMLElement> {
+  fireEvent.click(within(root).getByRole("button", { name: `about ${about}` }));
+  return screen.findByRole("dialog", { name: `about ${about}` });
+}
+/** a figure of the exit schedule, by its label: a label with a note's icon beside it is a word in its `dt` */
+const scheduleSays = (root: HTMLElement, label: string) =>
+  within(root.querySelector<HTMLElement>("[data-section='schedule']")!).getByText(label).closest("dt")!.nextElementSibling!.textContent;
+
 describe("the gap beside the cost in the desk's value column: signed, its words beside it for a pointer and a reader (#379, 2026-11-16)", () => {
   it("writes behind as + and ahead as −, in the outcome colour, and the cost alone without a schedule", () => {
     render(<DeskBook {...props()} />);
@@ -125,18 +135,21 @@ describe("a gap of nothing, to two places (review of #415)", () => {
 });
 
 describe("the pace explained, in the desk's inspector", () => {
-  it("says the DTE at open, the √T working and the target on decay alone, and the live gap once", async () => {
+  it("says the target on decay alone in the schedule, the DTE at open and the √T working behind an icon there, and the live gap once", async () => {
     render(<DeskBook {...props()} />);
     const insp = inspect("h-puts", "1218_P6400");
-    const pace = paceOf(insp);
-    expect(pace.textContent).toContain("opened at 45 DTE");
     // the live gap is the inspector's figure, in words, and said there and nowhere else in it
     expect(within(insp).getByText("pace gap").nextElementSibling!.textContent).toBe("ahead by 0.50");
     expect(insp.textContent!.split("ahead by 0.50")).toHaveLength(2);
+    expect(scheduleSays(insp, "on pace")).toBe("1.84");
+    expect(scheduleSays(insp, "target on decay alone")).toBe("11 DTE");
+    // what "on pace" means is behind its icon, and nowhere in sight until it is asked for
+    expect(document.body.textContent).not.toMatch(/opened at 45 DTE|A shape, not a price/);
+    const note = await noteOf(insp, "on pace");
+    expect(note.textContent).toContain("opened at 45 DTE");
     // the served on-pace with its working in the row's own served figures: Entry, DTE and D₀
-    expect(pace.textContent).toContain("on pace 1.84 = 2.00 × √(38 ÷ 45)");
-    expect(within(pace).getByText("target on decay alone").nextElementSibling!.textContent).toBe("11 DTE");
-    expect(pace.textContent).toMatch(/A shape, not a price/);
+    expect(note.textContent).toContain("on pace 1.84 = 2.00 × √(38 ÷ 45)");
+    expect(note.textContent).toMatch(/A shape, not a price/);
     await splitOf(insp);
   });
 
@@ -150,7 +163,9 @@ describe("the pace explained, in the desk's inspector", () => {
     // vol 0.31 hurt and the rest -0.73 helped, as served: a page subtracting from the live gap
     // would say the rest saved 0.81
     expect(split.textContent).toContain("vol cost you 0.31 · the rest saved you 0.73");
-    expect(split.textContent).toContain("over 6 days from 20261103 · position ν −0.86");
+    // the days it is over and the vega it is worked with, behind the icon beside it
+    expect(split.textContent).not.toMatch(/over 6 days/);
+    expect((await noteOf(split, "what vol did")).textContent).toBe("over 6 days from 20261103 · position ν −0.86");
     // the hypothetical is never shown beside a measurement
     expect(split.textContent).not.toMatch(/would cover/);
     expect(volAsked()).toEqual(["GET /positions/h-puts/vol"]);
@@ -258,9 +273,10 @@ describe("the pace explained, in the desk's inspector", () => {
       return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(payoffAnswer(path) ?? samplesAnswer(path)) });
     }));
     render(<DeskBook {...props()} />);
-    const pace = paceOf(inspect("h-puts", "1218_P6400"));
-    await waitFor(() => expect(pace.textContent).toMatch(/what vol did could not be read/));
-    expect(pace.textContent).toContain("opened at 45 DTE");
+    const insp = inspect("h-puts", "1218_P6400");
+    await waitFor(() => expect(paceOf(insp).textContent).toMatch(/what vol did could not be read/));
+    expect(scheduleSays(insp, "target on decay alone")).toBe("11 DTE");
+    expect((await noteOf(insp, "on pace")).textContent).toContain("opened at 45 DTE");
   });
 
   it.each([true, false])("reads it once and never polls it, in session: %s", async (session) => {
@@ -342,10 +358,10 @@ describe("the pace explained, in the phone's holding detail", () => {
     // said once in the sheet: the explanation beneath does not say it again
     await splitOf(sheet);
     expect(sheet.textContent!.split("behind by 0.47")).toHaveLength(2);
-    const pace = paceOf(sheet);
-    expect(pace.textContent).toContain("opened at 45 DTE");
-    expect(pace.textContent).toContain("on pace 1.84 = 2.00 × √(38 ÷ 45)");
-    expect(within(pace).getByText("target on decay alone").nextElementSibling!.textContent).toBe("11 DTE");
+    expect(scheduleSays(sheet, "target on decay alone")).toBe("11 DTE");
+    const note = await noteOf(sheet, "on pace");
+    expect(note.textContent).toContain("opened at 45 DTE");
+    expect(note.textContent).toContain("on pace 1.84 = 2.00 × √(38 ÷ 45)");
     const split = await splitOf(sheet);
     expect(split.textContent).toContain(`vol cannot be split out: ${VOLS["h-calls"]!.reason}`);
     expect(split.textContent).toContain("1.82 vol points would cover this gap");

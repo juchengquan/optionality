@@ -37,6 +37,10 @@ const buttons = (within: string) =>
 const called = (within: string, words: string) =>
   buttons(within).find((b) => b.textContent === words);
 
+/** a rule's own delete, an icon on its line since 2026-12-23, by what it is called: its words are gone */
+const ruleDelete = () => buttons(".nx-mon-actions")
+  .find((b) => b.getAttribute("aria-label")?.startsWith("delete "));
+
 async function press(b: HTMLElement | null | undefined, what: string): Promise<void> {
   expect(b, what).toBeTruthy();
   fireEvent.click(b!);
@@ -190,7 +194,7 @@ async function refused(arrangement: Arrangement, read: Read): Promise<void> {
 
   await open();
   await unfold();
-  await press(called(".nx-mon-actions", "delete…"), "a rule's delete…");
+  await press(ruleDelete(), "a rule's delete…");
   await press(called(".nx-mon-ask", "delete it"), "a rule's delete it");
   await said("a rule's delete", ".nx-mon-error");
 
@@ -247,10 +251,11 @@ async function keptAccount(read: Read): Promise<void> {
   read("the account, its last figures kept");
 }
 
-/** where figures kept after a failed refresh are drawn */
+/** where figures kept after a failed refresh are drawn: a holding's chip in its head, over the rest
+ *  (2026-12-24), whose title stays in ink */
 const KEPT = {
-  desk: ".nxd-inspector[data-stale] :is(.nxd-hero, .nxd-kv, .nxs)",
-  phone: ".nxp-sheet[data-stale] :is(.nxp-hero, .nxp-facts, .nxs)",
+  desk: ".nxd-inspector[data-stale] :is(.nxd-hero, .nxd-kv, .nxs, .nxp-head .nx-chip)",
+  phone: ".nxp-sheet[data-stale] :is(.nxp-hero, .nxp-facts, .nxs, .nxp-head .nx-chip)",
   account: ".nx-acct-view[data-stale]",
 };
 
@@ -269,7 +274,7 @@ export async function keptInks(
     expect(words.length, what).toBeGreaterThan(5);
     out[what] = {
       inks: [...new Set(words.map((el) => getComputedStyle(el).color))],
-      chips: [...new Set([...document.querySelectorAll(`${place} .nx-chip`)]
+      chips: [...new Set([...document.querySelectorAll(`${place}, ${place} *`)].filter((el) => el.matches(".nx-chip"))
         .map((el) => getComputedStyle(el).backgroundColor))],
       marks: [...new Set([
         ...[...document.querySelectorAll(`${place} .nxs-spx`)].map((el) => getComputedStyle(el)),
@@ -302,8 +307,8 @@ export async function deleteColours(
 
   await openPage(arrangement);
   await unfold();
-  await press(called(".nx-mon-actions", "delete…"), "a rule's delete…");
-  look("a rule's delete…", called(".nx-mon-actions", "delete…"));
+  await press(ruleDelete(), "a rule's delete…");
+  look("a rule's delete…", ruleDelete());
   look("a rule's delete it", called(".nx-mon-ask", "delete it"));
   clearPage();
 

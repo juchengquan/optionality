@@ -523,7 +523,10 @@ describe("one column set, in session and out of it (#372)", () => {
       fireEvent.click(within(row("h-calls")).getByRole("button", { name: "1218_C7300 held" }));
       let insp = screen.getByRole("complementary", { name: /inspector/ });
       const terms = () => [...insp.querySelectorAll(".nxd-kv dt")].map((d) => d.textContent);
-      expect(within(insp).getByText("on pace").nextElementSibling!.textContent).toBe("1.23");
+      // its label has an icon beside it, which says what it means (2026-12-23)
+      const onPace = within(insp).getByText("on pace").closest("dt")!;
+      expect(onPace.nextElementSibling!.textContent).toBe("1.23");
+      expect(within(onPace).getByRole("button", { name: "about on pace" })).toBeTruthy();
       expect(within(insp).getByText("pace gap").nextElementSibling!.textContent).toBe("behind by 0.47");
       // beside the pace gap it is the plan of, and its two parts each said once
       expect(terms().indexOf("pace gap") - terms().indexOf("on pace")).toBe(1);

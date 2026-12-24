@@ -304,7 +304,7 @@ describe("the pace explained, in a holding's sheet (#333)", () => {
 
   // the call spread's split is declined with the route's longest sentence and what would cover it;
   // the put spread's is split whole
-  for (const ref of ["h-calls", "h-puts"]) {
+  for (const [ref, icons] of [["h-calls", []], ["h-puts", ["about what vol did"]]] as const) {
     it(`fits ${ref}'s inside the screen, scrolling nothing sideways`, async () => {
       await show(QUOTES, scheduled);
       await userEvent.click(within(card(ref)).getByRole("button", { name: /details of/ }));
@@ -314,13 +314,22 @@ describe("the pace explained, in a holding's sheet (#333)", () => {
       await waitFor(() => expect(pace.querySelector("[data-split]")).toBeTruthy());
       // worth nothing unless it is there to be measured, across the sheet rather than squeezed
       expect(pace.getBoundingClientRect().width).toBeGreaterThan(300);
-      expect(pace.textContent).toMatch(/opened at 45 DTE/);
+      expect(pace.textContent).toMatch(/at the 20261109 close/);
       expect(pastTheEdge(sheet)).toEqual([]);
       expect(sheet.scrollWidth).toBeLessThanOrEqual(sheet.clientWidth);
       expect(overflowsSideways()).toBe(false);
-      // it adds no control, and leaves every one on the sheet a finger's width
-      expect(pace.querySelectorAll("button, a, input, select")).toHaveLength(0);
+      // it adds no control but a note's icon, and leaves every one on the sheet a finger's width
+      expect([...pace.querySelectorAll("button, a, input, select")].map((el) => el.getAttribute("aria-label"))).toEqual(icons);
       expect(tooSmall()).toEqual([]);
+      // what "on pace" means is behind its icon (2026-12-23), whole on the screen when it is opened
+      await userEvent.click(within(sheet).getByRole("button", { name: "about on pace" }));
+      const note = await screen.findByRole("dialog", { name: "about on pace" });
+      await animationsDone();
+      expect(note.textContent).toMatch(/opened at 45 DTE/);
+      const r = note.getBoundingClientRect();
+      expect(r.left >= 0 && r.right <= window.innerWidth && r.top >= 0 && r.bottom <= window.innerHeight, "note on the screen").toBe(true);
+      expect(note.scrollWidth).toBeLessThanOrEqual(note.clientWidth);
+      expect(overflowsSideways()).toBe(false);
     });
   }
 });
