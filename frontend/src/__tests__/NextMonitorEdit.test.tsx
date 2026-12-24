@@ -376,8 +376,7 @@ describe("mute, unmute and delete", () => {
     // recorded as held on another screen, after this one asked
     taken.set(DELTA.id, [{ id: "h-1", name: "dec-condor" }]);
     fireEvent.click(within(sheet).getByRole("button", { name: "delete it" }));
-    expect((await within(sheet).findByRole("alert")).textContent)
-      .toBe("this rule watches the holding 'dec-condor': it was not deleted");
+    await screen.findByText("20261218 P7150 Δ: this rule watches the holding 'dec-condor': it was not deleted");
     expect(writes).toEqual([{ what: `DELETE /monitors/${DELTA.id}`, body: null }]);
   });
 
@@ -394,8 +393,7 @@ describe("mute, unmute and delete", () => {
     // that one closed on the phone, and the rule handed to another
     taken.set(HELD.id, [{ id: "h-2", name: "dec-condor" }]);
     fireEvent.click(within(sheet).getByRole("button", { name: "delete it" }));
-    expect((await within(sheet).findByRole("alert")).textContent)
-      .toBe("this rule watches the holding 'dec-condor': it was not deleted");
+    await screen.findByText("1218_C7300 price: this rule watches the holding 'dec-condor': it was not deleted");
     expect(writes).toEqual([{ what: `DELETE /monitors/${HELD.id}?held=${HELD.positions[0]!.id}`, body: null }]);
     expect(within(sheet).getByRole("button", { name: "delete 1218_C7300 price" })).toBeTruthy();
   });

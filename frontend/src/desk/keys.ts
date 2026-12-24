@@ -52,9 +52,15 @@ function holding(desk: Element | null, selector: string): Element[] {
   return [...(desk?.querySelectorAll(selector) ?? [])].filter((el) => el.closest(FOLD) === null);
 }
 
+/** Whether a dialog is open. A toast is one by its role alone: it owns no key, and one that stays until it is
+ *  dismissed (#565) would leave the desk without its keys and its palette for as long. */
+export function dialogOpen(): boolean {
+  return document.querySelector(':is([role="dialog"], [role="alertdialog"]):not([data-slot="toast"])') !== null;
+}
+
 /** Whether something else owns the keyboard now: a dialog, or a form open on the desk. */
 function keysAreElsewhere(desk: Element | null): boolean {
-  if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return true;
+  if (dialogOpen()) return true;
   return holding(desk, 'form, [data-poll="hold"]').length > 0;
 }
 

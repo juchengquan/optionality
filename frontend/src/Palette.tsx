@@ -16,6 +16,7 @@ import { Dialog } from "@base-ui/react/dialog";
 
 import type { EntryStyle, UpColour } from "./shared/prefs";
 import { isPaletteChord, matching, onMac, tokens, type Findable, type PaletteAction } from "./commands";
+import { dialogOpen } from "./desk/keys";
 import { Legs } from "./shared/Legs";
 import "./palette.css";
 
@@ -64,7 +65,7 @@ export function Palette({ open, onOpenChange, found, findWhy, actions, onChoose,
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || !isPaletteChord(e, mac)) return;
       e.preventDefault();
-      if (!isOpen.current && document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+      if (!isOpen.current && dialogOpen()) return;
       change.current(!isOpen.current);
     };
     document.addEventListener("keydown", onKey);

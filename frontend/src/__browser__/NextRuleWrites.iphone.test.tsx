@@ -4,8 +4,9 @@
  *  sheet, on screen and on top; every box 16px so iOS does not zoom, every control 44pt, nothing
  *  pushed sideways at 390px; and the count hidden under privacy. Runs in the `iphone` instance only.
  */
+/// <reference types="@vitest/browser-playwright" />
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
-import { page, userEvent } from "vitest/browser";
+import { cdp, page, userEvent } from "vitest/browser";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Next } from "../Next";
@@ -188,25 +189,62 @@ describe("a rule's delete the service refused (#565)", () => {
     const sheet = await openSheet(card);
     await userEvent.click(within(sheet).getByRole("button", { name: `delete ${rule}` }));
     await userEvent.click(within(sheet).getByRole("button", { name: "delete it" }));
-    return sheet;
+    const said = await screen.findByText(`${rule}: ${refusalOf(now)}`);
+    await animationsDone();
+    return { sheet, said };
   }
+  /** a finger put down on the middle of `el`, moved `by` px down and lifted: Chrome's own touch */
+  async function finger(el: Element, by = 0) {
+    const r = el.getBoundingClientRect(), x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2);
+    const send = (type: "touchStart" | "touchMove" | "touchEnd", at?: number) =>
+      cdp().send("Input.dispatchTouchEvent", { type, touchPoints: at === undefined ? [] : [{ x, y: at }] });
+    await send("touchStart", y);
+    for (let moved = 10; moved <= by; moved += 10) {
+      await new Promise((f) => { requestAnimationFrame(f); });
+      await send("touchMove", y + moved);
+    }
+    await new Promise((f) => { requestAnimationFrame(f); });
+    await send("touchEnd");
+  }
+  const closeButton = () => document.querySelector<HTMLElement>('[data-slot="toast-close"]')!;
 
-  it("says it under the rule, on screen and on top, its question closed", async () => {
-    const sheet = await refused("20261218 C7300", LEG_RULE, PASSED, B.name);
-    const alert = await within(sheet).findByRole("alert");
-    expect(alert.textContent).toBe(refusalOf(B.name));
-    expect(visible(alert)).toBe(true);
-    expect(within(sheet).queryByRole("button", { name: "keep it" })).toBeNull();
-    expect(overflowsSideways()).toBe(false);
-  });
+  // still drawn under its sheet; and its sheet kept open without it, since the holdings could not be valued
+  for (const [what, card, rule, then] of [
+    ["the rule still in it", "20261218 C7300", LEG_RULE, PASSED],
+    ["the rule gone from it, the holdings not valued", "1218_C7300 held", "1218_C7300 price", { ...PASSED, valuesFail: true }],
+  ] as const) {
+    for (const [way, dismiss] of [
+      ["its button tapped", () => finger(closeButton())],
+      ["it swiped down", () => finger(document.querySelector('[data-slot="toast"]')!, 80)],
+      ["Escape pressed on it", async () => { closeButton().focus(); await userEvent.keyboard("{Escape}"); }],
+    ] as const) {
+      it(`is said in front of the open sheet, ${what}, and dismissed there with ${way}, the sheet left open`, async () => {
+        const { sheet, said } = await refused(card, rule, then, B.name);
+        expect(sheet.isConnected && !sheet.hasAttribute("data-closed")).toBe(true);
+        expect(within(sheet).queryAllByRole("button", { name: `delete ${rule}` })).toHaveLength(rule === LEG_RULE ? 1 : 0);
+        expect(within(sheet).queryByRole("button", { name: "keep it" })).toBeNull();
+        expect(visible(said)).toBe(true);
+        expect(said.scrollHeight).toBeLessThanOrEqual(said.closest<HTMLElement>('[data-slot="toast-content"]')!.clientHeight);
+        // a reader is told: nothing it is in is hidden from one by the sheet
+        expect(said.closest('[aria-hidden="true"], [inert]')).toBeNull();
+        expect(overflowsSideways()).toBe(false);
+        await dismiss();
+        await waitFor(() => expect(said.isConnected).toBe(false));
+        await animationsDone();
+        expect(sheet.isConnected && !sheet.hasAttribute("data-closed")).toBe(true);
+        // and the sheet is used as before
+        await userEvent.click(within(sheet).getByRole("button", { name: "close sheet" }));
+        await waitFor(() => expect(sheet.isConnected).toBe(false));
+      });
+    }
+  }
 
   for (const [what, card, rule, then, now] of [
     ["its holding closed elsewhere", "1218_C7300 held", "1218_C7300 price", PASSED, B.name],
     ["it was watched, and is held elsewhere since", "1218_P7150", "1218_P7150 price", TAKEN, TAKER.name],
   ] as const) {
-    it(`says it on the page, on screen and on top, its sheet gone, where ${what}`, async () => {
-      const sheet = await refused(card, rule, then, now);
-      const said = await screen.findByText(`${rule}: ${refusalOf(now)}`);
+    it(`stays, on screen and on top, its sheet gone, where ${what}`, async () => {
+      const { sheet, said } = await refused(card, rule, then, now);
       await waitFor(() => expect(sheet.isConnected).toBe(false));
       await animationsDone();
       expect(visible(said)).toBe(true);

@@ -45,13 +45,16 @@ read of the rules and its delete, and the rule being deleted is the holding's by
 7. **The guard is in the two doors' shared `deleteRule`, not in the query under it.** The sweep's expiry
    clean-up uses `deleteMonitorRow` for linked rules too, and a refusal there would throw inside every
    sweep (#81).
-8. **After a refusal the page is read again, the question closes and the refusal stays** (the owner,
-   2026-12-25, #565), so "delete…" pressed again names the holding the rule watches now. Left open, the
-   question named the holding it began with, and its yes was refused each time. The reading is waited for 8
-   seconds at most, and the refusal is said whether or not it came. It is said under the rule; where the
-   reading took the rule's detail away, or the owner closed it meanwhile, the page says it, until it is
-   dismissed. Only for a 4xx: a delete that failed any other way may have been made, and a 404 says the
-   rule has gone, so those leave the question as it was.
+8. **After a refusal the page is read again, the question closes, and a toast says the refusal** (the owner,
+   2026-12-25, #565), so "delete…" pressed again names the holding the rule watches now: `/monitors`' word
+   for it where that was read later than `/quotes`. Left open, the question named the holding it began with,
+   and its yes was refused each time. The reading is waited for 8 seconds at most, and the refusal is said
+   whether or not it came. It is said in that ONE place, never under the rule, whose detail may go with what
+   is read, at once or later. The toast names the rule, is drawn in front of everything, the phone's open
+   sheet included, and stays until it is dismissed, "delete…" is pressed on that rule again, wherever it is
+   drawn by then, or the page deletes the rule. There is one a rule at most. Only for a refused DELETE, and
+   only a 4xx: a delete that failed any other way may have been made, and a 404 says the rule has gone, so
+   those leave the question as it was, and so does another write refused while it is open.
 
 The holding is named from its row, its legs never read, so one that cannot be read (#422) still
 protects its rules.

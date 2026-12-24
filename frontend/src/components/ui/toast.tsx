@@ -17,10 +17,12 @@ function ToastPortal({ ...props }: ToastPrimitive.Portal.Props) {
 
 function ToastViewport({ className, ...props }: ToastPrimitive.Viewport.Props) {
   return (
+    // z-60: over the sheets, dialogs and popovers, all portals at z-50 and mounted after this one (#565).
+    // An open sheet hides nothing with an `aria-live` from a reader, and takes no press here for its own
     <ToastPrimitive.Viewport
       data-slot="toast-viewport"
       className={cn(
-        "pointer-events-none fixed inset-x-4 bottom-4 z-50 mx-auto w-auto max-w-sm outline-none sm:right-4 sm:left-auto sm:mx-0 sm:w-full",
+        "pointer-events-none fixed inset-x-4 bottom-4 z-60 mx-auto w-auto max-w-sm outline-none sm:right-4 sm:left-auto sm:mx-0 sm:w-full",
         className
       )}
       {...props}
@@ -32,6 +34,8 @@ function Toast({ className, ...props }: ToastPrimitive.Root.Props) {
   return (
     <ToastPrimitive.Root
       data-slot="toast"
+      // an Escape pressed on it dismisses it, and never the sheet it is in front of as well (#565)
+      onKeyDown={(e) => { if (e.key === "Escape") e.stopPropagation() }}
       className={cn(
         "group/toast pointer-events-auto absolute right-0 bottom-0 z-[calc(1000-var(--toast-index))] w-full origin-bottom rounded-xl border bg-popover text-[13.5px] text-popover-foreground shadow-lg will-change-transform outline-none select-none motion-reduce:transition-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
         "[--gap:0.75rem] [--height:var(--toast-frontmost-height,var(--toast-height))] [--offset-y:calc(var(--toast-offset-y)*-1+calc(var(--toast-index)*var(--gap)*-1)+var(--toast-swipe-movement-y))] [--peek:0.75rem] [--scale:calc(max(0,1-(var(--toast-index)*0.1)))] [--shrink:calc(1-var(--scale))]",
