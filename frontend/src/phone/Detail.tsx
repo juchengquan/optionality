@@ -7,6 +7,7 @@ import { useRef, type RefObject } from "react";
 import type { Entry, Holding, Monitor } from "../shared/api";
 import { Drawer, DrawerBody, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { readUp, type EntryStyle } from "../shared/prefs";
+import { keepHeight } from "../shared/keepHeight";
 import { useDismissOnBack } from "../shared/useDismissOnBack";
 import type { HoldingWrites } from "../HoldingActions";
 import { DetailBoundary } from "../DetailBoundary";
@@ -21,6 +22,13 @@ import { ruleOfEntry } from "../edit";
 export type Subject =
   | { kind: "holding"; holding: Holding; rules: Entry[] }
   | { kind: "rule"; entry: Entry; overlap?: string | null };
+
+/** Its title's height, on the sheet that scrolls under it, as the page's header's is on the document:
+ *  a long name in large text makes it half the sheet (phone.css: scroll-padding-top). */
+const keepHead = (el: HTMLElement | null) => {
+  const sheet = el?.closest<HTMLElement>(".nxp-sheet");
+  return el && sheet ? keepHeight(el, sheet, "--nxp-head-h") : undefined;
+};
 
 export function DetailSheet({ subject, onClose, quotes, monitors, privacy, entryStyle, writes, session, stale = false }: {
   /** what is open, from the figures as they are NOW, or null for nothing */
@@ -89,7 +97,7 @@ function HoldingDetail({ title, holding, rules, quotes, monitors, privacy, sessi
 }) {
   return (
     <>
-      <DrawerHeader className="nxp-sheet-head">
+      <DrawerHeader ref={keepHead} className="nxp-sheet-head">
         <HoldingHead holding={holding} rules={rules} heading={(className, words) => (
           <DrawerTitle ref={title} tabIndex={-1} className={className}>{words}</DrawerTitle>
         )} />
@@ -113,7 +121,7 @@ function RuleDetail({ title, entry, quotes, overlap = null, session }: {
 }) {
   return (
     <>
-      <DrawerHeader className="nxp-sheet-head">
+      <DrawerHeader ref={keepHead} className="nxp-sheet-head">
         <RuleHead entry={entry} heading={(className, words) => (
           <DrawerTitle ref={title} tabIndex={-1} className={className}>{words}</DrawerTitle>
         )} />

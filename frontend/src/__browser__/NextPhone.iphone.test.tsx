@@ -7,7 +7,7 @@
  *  button laid over it), Back closes the sheet and leaves the page where it was, and a holding's
  *  history fits the sheet, shut in session and open from the start outside it (#374).
  */
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -17,7 +17,11 @@ import { HOLDINGS, MONITORS, payoffAnswer, QUOTES, samplesAnswer, volAnswer } fr
 import { hitBox } from "./targets";
 import { openPayoffCharts } from "../testing/payoffChart";
 
-afterEach(cleanup);
+afterEach(async () => {
+  cleanup();
+  document.documentElement.style.fontSize = "";
+  await page.viewport(390, 664);
+});
 
 /** The owner-shaped book (`testing/ownerBook.ts`), the same fixture the desk's table is held to,
  *  so "the same book as A" is a fact about the data rather than a claim. Served from this file
@@ -252,6 +256,35 @@ describe("the detail sheet", () => {
     // the entry it pushed was taken back off: the page is on the entry it was on before
     await waitFor(() => expect(history.state?.before).toBe("the sheet"));
   });
+});
+
+describe("a sheet's title, held at its top", () => {
+  const LONG = "20261231 the condor with a longer name of its own";
+  const named = HOLDINGS.map((h) => (h.id === "h-ic" ? { ...h, name: LONG } : h));
+  for (const [width, size] of [[390, ""], [320, ""], [390, "24px"], [320, "24px"]] as const) {
+    it(`leaves every control the focus comes back up to clear of it, however tall a long name makes it, at ${width}px${size && ` with ${size} text`}`, async () => {
+      document.documentElement.style.fontSize = size;
+      await page.viewport(width, 664);
+      await show(QUOTES, named);
+      await userEvent.click(within(card("h-ic")).getByRole("button", { name: /details of/ }));
+      const sheet = await screen.findByRole("dialog");
+      await animationsDone();
+      const head = sheet.querySelector<HTMLElement>(".nxp-sheet-head")!;
+      const controls = [...sheet.querySelectorAll<HTMLElement>(".nxp-sheet-body :is(button, input, select, a, [tabindex='0'])")]
+        .filter((el) => el.getClientRects().length > 0 && !el.matches(":disabled"));
+      // worth nothing unless there are some to come back up to, and the last is under the fold
+      expect(controls.length).toBeGreaterThan(5);
+      controls.at(-1)!.focus();
+      expect(sheet.scrollTop).toBeGreaterThan(200);
+      const under: string[] = [];
+      for (const el of controls.reverse()) {
+        el.focus();
+        const over = head.getBoundingClientRect().bottom - el.getBoundingClientRect().top;
+        if (over > 0.5) under.push(`${el.getAttribute("aria-label") ?? el.textContent} by ${Math.round(over)}px`);
+      }
+      expect(under).toEqual([]);
+    });
+  }
 });
 
 describe("a holding's history in its sheet: on demand in session (#353), open outside it (#374)", () => {

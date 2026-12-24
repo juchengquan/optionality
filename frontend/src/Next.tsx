@@ -59,6 +59,7 @@ import { useSaveImage } from "./snapshot/useSaveImage";
 import { copyView } from "./snapshot/copyText";
 import { plainError, rawError } from "./shared/errors";
 import { ErrorWords } from "./shared/ErrorWords";
+import { keepHeight } from "./shared/keepHeight";
 import { useScrolled } from "./shared/useScrolled";
 
 /** Where the phone's header takes the eye beside its six controls, each a 44pt target: at the
@@ -308,11 +309,6 @@ export function Next({ base = import.meta.env.BASE_URL }: {
     if (settingsOpen && !sessionNow.current) void Promise.all([loadHoldings(), loadReferences()]);
   }, [settingsOpen, loadHoldings, loadReferences]);
 
-  // the page's header is held at the top of the screen (#410): its height, on the document, so
-  // that a row brought into view — by a banner, the palette, j and k, a sheet's closing — lands
-  // below it (next.css: scroll-padding-top), and what sticks under it sticks at its bottom edge
-  const header = useHeaderHeight();
-
   // The desk's selection, kept here so the palette (#299) can read it and land on a row; the table
   // moves it itself, by a click, j and k, or the price map.
   const deskSelection = useState<DeskSelection>(NOTHING_SELECTED);
@@ -465,8 +461,10 @@ export function Next({ base = import.meta.env.BASE_URL }: {
     <MonitorActionsContext.Provider value={monitorActions}>
     <div className="nx" data-arrangement={arrangement} data-up={up}
          data-entry={entryStyle}>
-      {/* held at the top while the page scrolls, on both arrangements, clear of the notch (#410) */}
-      <header ref={header} className="nx-head">
+      {/* held at the top while the page scrolls, on both arrangements, clear of the notch (#410): its height
+          goes on the document, so that a row brought into view — by a banner, the palette, j and k, a
+          sheet's closing — lands below it, and what sticks under it sticks at its bottom edge */}
+      <header ref={keepHeader} className="nx-head">
         {/* the desk's status line under the title, in the header held at the top: the clock, the
             session and the References are read from anywhere down the book */}
         {phone ? <h1>optionality</h1> : (
@@ -603,26 +601,8 @@ const SETTINGS_SAYS = "This screen's preferences, and where the service stands i
 
 /** The header's height, kept on the document as `--nx-head-h` while the page is drawn (#410): the
  *  header is sticky, so a row scrolled into view has to land below it (`scroll-padding-top` on the
- *  document, next.css), and the desk's column heads and inspector stick at its bottom edge. Measured
- *  rather than assumed: the safe area's top, the arrangement and the text size all move it. */
-function useHeaderHeight() {
-  const observer = useRef<ResizeObserver | null>(null);
-  useEffect(() => () => {
-    observer.current?.disconnect();
-    document.documentElement.style.removeProperty("--nx-head-h");
-  }, []);
-  return useCallback((el: HTMLElement | null) => {
-    observer.current?.disconnect();
-    observer.current = null;
-    if (!el) return;
-    const keep = () => document.documentElement.style.setProperty("--nx-head-h", `${el.getBoundingClientRect().height}px`);
-    keep();
-    // jsdom has none, and lays nothing out to measure
-    if (typeof ResizeObserver === "undefined") return;
-    observer.current = new ResizeObserver(keep);
-    observer.current.observe(el);
-  }, []);
-}
+ *  document, next.css), and the desk's column heads and inspector stick at its bottom edge. */
+const keepHeader = (el: HTMLElement | null) => (el ? keepHeight(el, document.documentElement, "--nx-head-h") : undefined);
 
 /** What a sheet says it is: a subtitle under its title (Settings'), or, where a subtitle would only
  *  repeat the title, the id of something inside it that says it (the Add form's footer, 2026-11-16). */
