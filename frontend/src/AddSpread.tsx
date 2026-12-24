@@ -39,7 +39,7 @@ export type AddInitial =
   | { kind: "spread"; draft: AddDraft; taken: string[] }
   | { kind: "contract"; draft: ContractDraft };
 import { DraftPreview } from "./Payoff";
-import { DirectionPair, type Direction } from "./DirectionPair";
+import { DirectionButton, type Direction } from "./DirectionButton";
 import { InfoNote } from "./shared/InfoLabel";
 import { ruleField } from "./needs";
 import "./add.css";
@@ -363,7 +363,7 @@ function MonitorLine({ on, onToggle, label, held, kind, words, direction, hint, 
   /** what the rule is, in a word */
   kind: string;
   words: string;
-  /** the ≥ / ≤ pair beside the threshold, or null where the direction is fixed and in `words` */
+  /** the ≥ / ≤ button beside the threshold, or null where the direction is fixed and in `words` */
   direction: { value: Direction; onChange: (d: Direction) => void; label: string } | null;
   /** what the rule means, behind its icon */
   hint?: string;
@@ -384,8 +384,8 @@ function MonitorLine({ on, onToggle, label, held, kind, words, direction, hint, 
       <span>{words}</span>
       {/* together, at the line's end: where a line has no room for them they go under it as one */}
       <span className="nx-add-figure">
-        {direction ? <DirectionPair aria-label={direction.label} value={direction.value} disabled={!on}
-                                    onChange={direction.onChange} /> : null}
+        {direction ? <DirectionButton of={direction.label} value={direction.value} disabled={!on}
+                                      onChange={direction.onChange} /> : null}
         <input aria-label={inputLabel} inputMode="decimal" value={value} disabled={!on}
                onChange={(e) => onValue(e.target.value)} />
       </span>

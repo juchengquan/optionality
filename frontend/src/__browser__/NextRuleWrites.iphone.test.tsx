@@ -14,6 +14,7 @@ import { QUOTES } from "../testing/ownerBook";
 import type { Entry } from "../shared/api";
 import { overflowsSideways, settle } from "./nextBook";
 import { hitBox } from "./targets";
+import { directionOf } from "../testing/direction";
 
 beforeEach(() => { vi.setSystemTime(new Date("2026-11-10T15:00:00Z")); });
 afterEach(() => { cleanup(); vi.useRealTimers(); document.cookie = "ui_privacy=; max-age=0; path=/"; });
@@ -72,9 +73,9 @@ describe("renaming a combo from the sheet", () => {
     const sheet = await openSheet("1218_P7150");
     await userEvent.click(within(sheet).getByRole("button", { name: "edit 1218_P7150 value" }));
     let form = within(sheet).getByRole("form", { name: "editing 1218_P7150 value" });
-    // name, what it watches, compare and threshold, and the direction's ≥ / ≤ pair (#405)
+    // name, what it watches, compare and threshold, and the direction's one ≥ / ≤ button
     expect(form.querySelectorAll("input, select")).toHaveLength(4);
-    expect(within(within(form).getByRole("group", { name: "direction" })).getAllByRole("button")).toHaveLength(2);
+    expect(directionOf(form)).toBe("above");
     measured(sheet, form);
     await userEvent.click(within(form).getByLabelText("name"));
     await userEvent.keyboard("{Escape}");

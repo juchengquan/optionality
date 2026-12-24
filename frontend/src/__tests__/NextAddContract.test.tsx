@@ -10,6 +10,7 @@ import { SpreadsIn } from "backend/schemas";
 import { AddSpread } from "../AddSpread";
 import type { Monitor } from "../shared/api";
 import { fieldWords } from "../needs";
+import { directionButton, directionOf, setDirection } from "../testing/direction";
 
 /** Every request, as `METHOD path` with its parsed body. */
 let asked: { what: string; body: unknown }[] = [];
@@ -182,11 +183,9 @@ describe("a watched contract", () => {
     enterPut();
     fireEvent.click(screen.getByRole("button", { name: "CALL" }));
     fireEvent.change(screen.getByLabelText("what it watches"), { target: { value: "option_vega" } });
-    const direction = screen.getByRole("group", { name: "direction" });
-    expect(within(direction).getByRole("button", { name: "≥ at or above" }).getAttribute("aria-pressed")).toBe("true");
-    fireEvent.click(within(direction).getByRole("button", { name: "≤ at or below" }));
-    expect(within(direction).getByRole("button", { name: "≤ at or below" }).getAttribute("aria-pressed")).toBe("true");
-    expect(within(direction).getByRole("button", { name: "≥ at or above" }).getAttribute("aria-pressed")).toBe("false");
+    expect(directionOf(document.body)).toBe("above");
+    fireEvent.click(directionButton(document.body));
+    expect(directionOf(document.body)).toBe("below");
     fireEvent.change(screen.getByLabelText("compare"), { target: { value: "signed" } });
     type("threshold", "-0.5");
     fireEvent.click(screen.getByRole("button", { name: "Watch it + 1 rule" }));
@@ -198,11 +197,11 @@ describe("a watched contract", () => {
     ]);
   });
 
-  it("posts a contract's value at or below, as the pair says, and says it so (#405)", async () => {
+  it("posts a contract's value at or below, as its button says, and says it so (#405)", async () => {
     const { onSaved } = open();
     enterPut();
     fireEvent.change(screen.getByLabelText("what it watches"), { target: { value: "mid_price" } });
-    fireEvent.click(within(screen.getByRole("group", { name: "direction" })).getByRole("button", { name: "≤ at or below" }));
+    setDirection(document.body, "below");
     type("threshold", "0.50");
     expect(screen.getByTestId("contract-draft").textContent).toMatch(/≤ 0\.50$/);
     fireEvent.click(screen.getByRole("button", { name: "Watch it + 1 rule" }));
@@ -212,14 +211,14 @@ describe("a watched contract", () => {
     ]);
   });
 
-  it("switches the direction pair off with a held contract's rule, and on again with it", () => {
+  it("switches the direction off with a held contract's rule, and on again with it", () => {
     hold();
-    const buttons = () => within(screen.getByRole("group", { name: "direction" })).getAllByRole("button") as HTMLButtonElement[];
-    expect(buttons().map((b) => b.disabled)).toEqual([false, false]);
+    const off = () => directionButton(document.body).disabled;
+    expect(off()).toBe(false);
     fireEvent.click(screen.getByRole("switch", { name: /^rule (on|off)$/ }));
-    expect(buttons().map((b) => b.disabled)).toEqual([true, true]);
+    expect(off()).toBe(true);
     fireEvent.click(screen.getByRole("switch", { name: /^rule (on|off)$/ }));
-    expect(buttons().map((b) => b.disabled)).toEqual([false, false]);
+    expect(off()).toBe(false);
   });
 
   it("offers each of the six fields in the box's own words, its value first and delta chosen (#405)", () => {
@@ -433,7 +432,7 @@ describe("switching Watch and Hold (#408)", () => {
     fireEvent.click(screen.getByRole("button", { name: "CALL" }));
     type("strike", "7700");
     type("what it watches", "option_theta");
-    fireEvent.click(within(screen.getByRole("group", { name: "direction" })).getByRole("button", { name: "≤ at or below" }));
+    setDirection(document.body, "below");
     type("compare", "signed");
     type("threshold", "-0.5");
 
@@ -449,8 +448,7 @@ describe("switching Watch and Hold (#408)", () => {
       expect([value("expiry"), value("strike"), value("what it watches"), value("compare"), value("threshold")])
         .toEqual(["2026-12-18", "7700", "option_theta", "signed", "-0.5"]);
       expect(screen.getByRole("button", { name: "CALL" }).getAttribute("aria-pressed")).toBe("true");
-      expect(within(screen.getByRole("group", { name: "direction" })).getByRole("button", { name: "≤ at or below" })
-        .getAttribute("aria-pressed")).toBe("true");
+      expect(directionOf(document.body)).toBe("below");
       expect(screen.queryByLabelText("entry")).toBeNull();
       toHold();
       expect([value("opened"), value("entry"), value("contracts"), value("name")])

@@ -10,6 +10,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Next } from "../Next";
 import { fieldWords } from "../needs";
 import { overflowsSideways, serveContract, settle } from "./nextBook";
+import { directionButton } from "../testing/direction";
+import { flipMovesNothing } from "./flips";
 
 afterEach(cleanup);
 
@@ -64,18 +66,28 @@ describe("a single-contract Monitor on the desk", () => {
 });
 
 describe("its field and direction on the desk (#405)", () => {
-  it("lists the value first, and posts it at or below from the ≥ / ≤ pair", async () => {
+  it("lists the value first, and posts it at or below from the one ≥ / ≤ button, which moves nothing", async () => {
     const writes = await openDesk();
     await startContract("0.50");
     expect([...box().options].map((o) => o.value)).toEqual(FIELDS.map(([f]) => f));
     await userEvent.selectOptions(box(), fieldWords("mid_price"));
-    const pair = within(panel()).getByRole("group", { name: "direction" });
-    await userEvent.click(within(pair).getByRole("button", { name: "≤ at or below" }));
+    await flipMovesNothing(panel());
     await userEvent.click(within(panel()).getByRole("button", { name: "Watch it + 1 rule" }));
     await waitFor(() => expect(writes).toHaveLength(1));
     expect((writes[0]!.body as { spreads: { monitors: unknown[] }[] }).spreads[0]!.monitors).toEqual([
       { option_type: "PUT", strike: 7150, field: "mid_price", threshold: 0.5, direction: "below", compare: "abs" },
     ]);
+  });
+});
+
+describe("its one direction button on the desk (2026-12-24)", () => {
+  it("flips with nothing moved, watched and held", async () => {
+    await openDesk();
+    await startContract();
+    await flipMovesNothing(panel());
+    await userEvent.click(within(panel()).getByRole("button", { name: "I hold it" }));
+    await userEvent.click(directionButton(panel()));
+    await flipMovesNothing(panel());
   });
 });
 

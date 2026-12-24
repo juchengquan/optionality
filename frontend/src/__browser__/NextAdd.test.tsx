@@ -12,6 +12,7 @@ import { Next } from "../Next";
 import { titleDrawn, topFaults } from "./addTop";
 import { dateBoxes, dateFaults, EXPIRY, labelOf, NOW, placesOf } from "./dateRows";
 import { overflowsSideways, serveAdding, settle } from "./nextBook";
+import { flipMovesNothing } from "./flips";
 
 afterEach(cleanup);
 
@@ -184,7 +185,7 @@ describe("the panel's fit", () => {
     });
   }
 
-  it("fits a watched spread's two ≥ / ≤ pairs at 900px, and posts their ≤ below (#405)", async () => {
+  it("fits a watched spread's two ≥ / ≤ buttons at 900px, moves nothing as they flip, and posts their ≤ below (#405)", async () => {
     const sent = await openDesk(900);
     await userEvent.click(screen.getByRole("button", { name: "add" }));
     await userEvent.click(within(panel()).getByRole("button", { name: "Watch it" }));
@@ -194,13 +195,12 @@ describe("the panel's fit", () => {
     await userEvent.fill(screen.getByLabelText("spread 1 value threshold"), "0.40");
     await userEvent.fill(screen.getByLabelText("spread 1 delta threshold"), "0.05");
     for (const which of ["value", "delta"]) {
-      const pair = within(panel()).getByRole("group", { name: `spread 1 ${which} direction` });
-      await userEvent.click(within(pair).getByRole("button", { name: "≤ at or below" }));
+      await flipMovesNothing(panel(), `spread 1 ${which} direction`);
     }
     await settle();
     expect(overflowsSideways()).toBe(false);
     const box = panel().getBoundingClientRect();
-    for (const el of panel().querySelectorAll(".nx-dir button")) {
+    for (const el of panel().querySelectorAll(".nx-dir")) {
       expect(el.getBoundingClientRect().right).toBeLessThanOrEqual(box.right + 0.5);
     }
     await userEvent.click(within(panel()).getByRole("button", { name: "Watch it + 2 rules" }));

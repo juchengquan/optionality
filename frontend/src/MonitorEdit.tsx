@@ -40,7 +40,7 @@ import {
 } from "./edit";
 import { ruleField, storedRuleWords } from "./needs";
 import { ShortWords } from "./RuleWords";
-import { DirectionPair } from "./DirectionPair";
+import { DirectionButton } from "./DirectionButton";
 import { writtenDate } from "./shared/times";
 import "./monitor-edit.css";
 import { rawError } from "./shared/errors";
@@ -330,11 +330,10 @@ export function EditForm({ rule, label, draft, busy, error, adding = false, onDr
           {said("field")}
         </div>
         <div className="nx-mon-field">
-          {/* a pair, as the add form chooses a rule's direction (#405) */}
-          {/* a span, not a label: it names the group, and labels no control of its own */}
-          <span id={`${id}-direction`}>direction</span>
-          <DirectionPair aria-labelledby={`${id}-direction`} value={draft.direction}
-                         onChange={(d) => set({ direction: d })} />
+          {/* one button, as the add form chooses a rule's direction. A span, not a label: a press on a
+              button's label presses the button, and this one flips. Its own name says "direction" */}
+          <span aria-hidden="true">direction</span>
+          <DirectionButton of="direction" value={draft.direction} onChange={(d) => set({ direction: d })} />
         </div>
         <div className="nx-mon-field">
           <label htmlFor={`${id}-compare`}>compare</label>

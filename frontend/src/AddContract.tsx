@@ -20,7 +20,7 @@ import {
 import { ruleField, ruleWords, shortRule } from "./needs";
 import { ShortWords } from "./RuleWords";
 import { DraftPreview } from "./Payoff";
-import { DirectionPair } from "./DirectionPair";
+import { DirectionButton } from "./DirectionButton";
 import { ExpiryField } from "./ExpiryField";
 import { HoldOrWatch } from "./HoldOrWatch";
 import { InfoNote } from "./shared/InfoLabel";
@@ -213,11 +213,11 @@ export function AddContract({
                 {CONTRACT_FIELDS.map((f) => <option key={f} value={f}>{ruleField(f)}</option>)}
               </select>
             </label>
-            {/* a pair, as the spread form's rules choose it (#405) */}
+            {/* one button, as the spread form's rules choose it */}
             <div className="nx-add-field">
               <span aria-hidden="true">direction</span>
-              <DirectionPair aria-label="direction" value={draft.direction} disabled={!ruleOn}
-                             onChange={(d) => set({ direction: d })} />
+              <DirectionButton of="direction" value={draft.direction} disabled={!ruleOn}
+                               onChange={(d) => set({ direction: d })} />
             </div>
             <label className="nx-add-field">
               <span>compare</span>

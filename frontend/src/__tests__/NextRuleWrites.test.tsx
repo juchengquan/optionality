@@ -16,6 +16,7 @@ import { PhoneBook } from "../phone/PhoneBook";
 import { QUOTES } from "../testing/ownerBook";
 import { CONDOR, CS, serveRuleEdits, splitBook } from "../testing/ruleEdits";
 import { useWatchedActions } from "../WatchedActions";
+import { directionOf } from "../testing/direction";
 
 afterEach(cleanup);
 
@@ -501,8 +502,7 @@ describe("through the page, against a service that writes", () => {
     // bought, as the owner says by typing a debit: the stop is a fall in its value
     fireEvent.change(within(form).getByLabelText("spread 1 entry"), { target: { value: "-2.40" } });
     expect(within(form).getByRole("switch", { name: "spread 1 value rule" }).getAttribute("aria-checked")).toBe("true");
-    expect(within(within(form).getByRole("group", { name: "spread 1 value direction" })).getByRole("button", { name: "≤ at or below" })
-      .getAttribute("aria-pressed")).toBe("true");
+    expect(directionOf(form, "spread 1 value direction")).toBe("below");
     expect(value(form, "spread 1 value threshold")).toBe("");
     expect(within(form).getByText(/^Kept beside this holding's rules: 1218_P7150 \|value\| ≥ 6\.00/)).toBeTruthy();
     fireEvent.click(within(form).getByRole("button", { name: /^Record holding/ }));

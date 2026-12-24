@@ -19,6 +19,7 @@ import { serveEditing } from "../testing/editBook";
 import { until } from "../testing/until";
 import { PhoneBook } from "../phone/PhoneBook";
 import { HOLDINGS, MONITORS, QUOTES } from "../testing/ownerBook";
+import { directionOf, setDirection } from "../testing/direction";
 
 afterEach(cleanup);
 
@@ -55,19 +56,12 @@ function controls(subject: { entry?: Entry; monitor?: Monitor }, over: Partial<M
   return a;
 }
 
-/** The direction is a pair of buttons (#405), every other field a box. */
+/** The direction is one button that flips (2026-12-24), every other field a box. */
 const choose = (form: HTMLElement, label: string, value: string) => label === "direction"
-  ? fireEvent.click(within(within(form).getByRole("group", { name: "direction" }))
-    .getByRole("button", { name: value === "below" ? "≤ at or below" : "≥ at or above" }))
+  ? setDirection(form, value as "above" | "below")
   : fireEvent.change(within(form).getByLabelText(label), { target: { value } });
 
-/** Which of the pair is pressed, as the direction it posts. */
-const direction = (form: HTMLElement) => {
-  const pair = within(within(form).getByRole("group", { name: "direction" }));
-  const above = pair.getByRole("button", { name: "≥ at or above" }).getAttribute("aria-pressed") === "true";
-  const below = pair.getByRole("button", { name: "≤ at or below" }).getAttribute("aria-pressed") === "true";
-  return above === below ? "neither or both" : above ? "above" : "below";
-};
+const direction = (form: HTMLElement) => directionOf(form);
 
 async function openEditor(label: string) {
   fireEvent.click(screen.getByRole("button", { name: `edit ${label}` }));
@@ -156,7 +150,7 @@ describe("editing a rule in place", () => {
     await waitFor(() => expect(screen.queryByRole("form", { name: `editing ${label}` })).toBeNull());
   });
 
-  it("turns a rule at or below back to at or above with the pair, and sends only that (#405)", async () => {
+  it("turns a rule at or below back to at or above with its button, and sends only that (#405)", async () => {
     const { sent } = controls({ entry: { ...DELTA, direction: "below" } });
     const form = await openEditor("20261218 P7150 Δ");
     expect(direction(form)).toBe("below");

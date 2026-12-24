@@ -13,6 +13,7 @@ import { firstRow, titleDrawn, topFaults } from "./addTop";
 import { dateBoxes, dateFaults, EXPIRY, labelOf, NOW, placesOf } from "./dateRows";
 import { overflowsSideways, serveAdding, settle } from "./nextBook";
 import { hitBox } from "./targets";
+import { flipMovesNothing } from "./flips";
 
 afterEach(cleanup);
 
@@ -226,7 +227,7 @@ describe("the Add sheet", () => {
     expect(pastTheEdge(sheet)).toEqual([]);
   });
 
-  it("gives a watched spread's rules a ≥ / ≤ pair each, 44pt, inside the screen, and posts ≤ below (#405)", async () => {
+  it("gives a watched spread's rules one ≥ / ≤ button each, 44pt, inside the screen, moves nothing as they flip, and posts ≤ below (#405)", async () => {
     const sent = await openPhone();
     const sheet = await openSheet();
     await userEvent.click(within(sheet).getByRole("button", { name: "Watch it" }));
@@ -236,9 +237,7 @@ describe("the Add sheet", () => {
     await userEvent.fill(screen.getByLabelText("spread 1 value threshold"), "0.40");
     await userEvent.fill(screen.getByLabelText("spread 1 delta threshold"), "0.05");
     for (const which of ["value", "delta"]) {
-      const pair = within(sheet).getByRole("group", { name: `spread 1 ${which} direction` });
-      expect(tooSmall(pair)).toEqual([]);
-      await userEvent.click(within(pair).getByRole("button", { name: "≤ at or below" }));
+      await flipMovesNothing(sheet, `spread 1 ${which} direction`);
     }
     await settle();
     expect(tooSmall(sheet)).toEqual([]);

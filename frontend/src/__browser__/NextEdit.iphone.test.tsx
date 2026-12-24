@@ -12,6 +12,7 @@ import { Next } from "../Next";
 import { serveEditing } from "../testing/editBook";
 import { overflowsSideways, settle } from "./nextBook";
 import { hitBox } from "./targets";
+import { flipMovesNothing } from "./flips";
 
 /* The page's clock, on a day before every expiry in the owner's book but the expired rule's: a rule
    past its expiry offers no unmute (#292), so a suite on the real clock would change its answers
@@ -103,9 +104,9 @@ describe("editing a Monitor from the sheet", () => {
     const sheet = await openSheet(LEG);
     const form = await openEditor(sheet, DELTA);
     const boxes = [...form.querySelectorAll("input, select")];
-    // what it watches, compare and threshold: the direction is a pair of buttons (#405), measured below
+    // what it watches, compare and threshold: the direction is one button that flips, measured below
     expect(boxes).toHaveLength(3);
-    expect(within(within(form).getByRole("group", { name: "direction" })).getAllByRole("button")).toHaveLength(2);
+    await flipMovesNothing(form);
     const small = boxes.filter((el) => parseFloat(getComputedStyle(el).fontSize) < 16)
       .map((el) => `${el.id} ${getComputedStyle(el).fontSize}`);
     expect(small).toEqual([]);

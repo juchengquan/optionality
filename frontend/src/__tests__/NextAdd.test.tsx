@@ -10,6 +10,7 @@ import { Next } from "../Next";
 import type { Monitor } from "../shared/api";
 import { fieldWords } from "../needs";
 import { draftPayoff } from "../__browser__/nextBook";
+import { directionButton, directionOf, setDirection } from "../testing/direction";
 
 /** Every request, as `METHOD path` with its parsed body. */
 let asked: { what: string; body: unknown }[] = [];
@@ -564,12 +565,23 @@ describe("nothing said twice (2026-11-16)", () => {
 
 
 describe("a spread's rules at or above, or at or below (#405)", () => {
-  const pair = (which: string) => screen.getByRole("group", { name: `spread 1 ${which} direction` });
-  const press = (which: string, words: string) =>
-    fireEvent.click(within(pair(which)).getByRole("button", { name: words }));
-  const pressed = (which: string) =>
-    within(pair(which)).getAllByRole("button").filter((b) => b.getAttribute("aria-pressed") === "true")
-      .map((b) => b.textContent);
+  const button = (which: string) => directionButton(document.body, `spread 1 ${which} direction`);
+  const flip = (which: string) => fireEvent.click(button(which));
+  const shown = (which: string) => directionOf(document.body, `spread 1 ${which} direction`);
+
+  it("draws each as one button, the sign in force on it, which says what it means, whose it is and that a press flips it", () => {
+    open();
+    expect(["value", "delta"].map((w) => [button(w).textContent, button(w).getAttribute("aria-label")])).toEqual([
+      ["≥", "≥ at or above, spread 1 value direction — flip"], ["≥", "≥ at or above, spread 1 delta direction — flip"],
+    ]);
+    flip("delta");
+    expect([button("value").textContent, button("delta").textContent]).toEqual(["≥", "≤"]);
+    expect(button("delta").getAttribute("aria-label")).toBe("≤ at or below, spread 1 delta direction — flip");
+    const line = screen.getByRole("switch", { name: "spread 1 delta rule" }).parentElement!;
+    expect(line.textContent!.match(/[≥≤]/g)).toEqual(["≤"]);
+    flip("delta");
+    expect(button("delta").textContent).toBe("≥");
+  });
 
   it("saves a watched spread's |value| ≤ and |Δ| ≤, each posted below", async () => {
     const { onSaved } = open();
@@ -579,10 +591,10 @@ describe("a spread's rules at or above, or at or below (#405)", () => {
     type("spread 1, leg 2 strike", "7100");
     type("spread 1 value threshold", "0.40");
     type("spread 1 delta threshold", "0.05");
-    expect([pressed("value"), pressed("delta")]).toEqual([["≥"], ["≥"]]);
-    press("value", "≤ at or below");
-    press("delta", "≤ at or below");
-    expect([pressed("value"), pressed("delta")]).toEqual([["≤"], ["≤"]]);
+    expect([shown("value"), shown("delta")]).toEqual(["above", "above"]);
+    flip("value");
+    flip("delta");
+    expect([shown("value"), shown("delta")]).toEqual(["below", "below"]);
     fireEvent.click(screen.getByRole("button", { name: "Watch it + 2 rules" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
     const body = posted()[0]!.body as { spreads: { monitors: unknown[] }[] };
@@ -604,8 +616,8 @@ describe("a spread's rules at or above, or at or below (#405)", () => {
     type("spread 1, leg 2 strike", "7100");
     type("spread 1 value threshold", "1.8");
     fireEvent.click(screen.getByRole("switch", { name: "spread 1 delta rule" }));
-    press("value", "≤ at or below");
-    press("value", "≥ at or above");
+    flip("value");
+    flip("value");
     fireEvent.click(screen.getByRole("button", { name: "Watch it + 1 rule" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
     expect((posted()[0]!.body as { spreads: { monitors: unknown[] }[] }).spreads[0]!.monitors).toEqual([{ threshold: 1.8 }]);
@@ -619,8 +631,8 @@ describe("a spread's rules at or above, or at or below (#405)", () => {
     type("spread 1 entry", "1.50");
     const line = screen.getByRole("switch", { name: "spread 1 value rule" }).parentElement!;
     expect(line.textContent).toMatch(/^on\s*stop\s*cost to close ≥/);
-    expect(screen.queryByRole("group", { name: "spread 1 value direction" })).toBeNull();
-    press("delta", "≤ at or below");
+    expect(screen.queryByRole("button", { name: /spread 1 value direction/ })).toBeNull();
+    flip("delta");
     fireEvent.click(screen.getByRole("button", { name: "Record holding + 2 rules" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
     expect((posted()[0]!.body as { spreads: { monitors: unknown[] }[] }).spreads[0]!.monitors).toEqual([
@@ -636,8 +648,7 @@ describe("a spread's rules at or above, or at or below (#405)", () => {
     type("spread 1, leg 2 strike", "7100");
     type("spread 1 entry", "-1.50");
     fireEvent.click(screen.getByRole("switch", { name: "spread 1 value rule" }));
-    expect(pressed("value")).toEqual(["≤"]);
-    expect(pressed("delta")).toEqual(["≥"]);
+    expect([shown("value"), shown("delta")]).toEqual(["below", "above"]);
     type("spread 1 value threshold", "0.75");
     fireEvent.click(screen.getByRole("button", { name: "Record holding + 2 rules" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
@@ -649,31 +660,31 @@ describe("a spread's rules at or above, or at or below (#405)", () => {
     openHeld();
     const line = () => screen.getByRole("switch", { name: "spread 1 delta rule" }).parentElement!;
     expect(line().querySelector("small")!.textContent).toBe("risk");
-    press("delta", "≤ at or below");
+    flip("delta");
     expect(line().querySelector("small")!.textContent).toBe("close-cheap signal");
-    press("delta", "≥ at or above");
+    flip("delta");
     expect(line().querySelector("small")!.textContent).toBe("risk");
   });
 
-  it("lets a held debit's value rule be pressed back to ≥, posting no direction", async () => {
+  it("lets a held debit's value rule be flipped back to ≥, posting no direction", async () => {
     const { onSaved } = openHeld();
     type("expiry", "2026-12-18");
     type("spread 1, leg 1 strike", "7150");
     type("spread 1, leg 2 strike", "7100");
     type("spread 1 entry", "-1.50");
     fireEvent.click(screen.getByRole("switch", { name: "spread 1 value rule" }));
-    press("value", "≥ at or above");
-    expect(pressed("value")).toEqual(["≥"]);
+    flip("value");
+    expect(shown("value")).toBe("above");
     type("spread 1 value threshold", "3");
     fireEvent.click(screen.getByRole("button", { name: "Record holding + 2 rules" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
     expect((posted()[0]!.body as { spreads: { monitors: unknown[] }[] }).spreads[0]!.monitors[0]).toEqual({ threshold: 3 });
   });
 
-  it("switches a rule's pair off with its rule", () => {
+  it("switches a rule's direction off with its rule", () => {
     open();
     fireEvent.click(screen.getByRole("switch", { name: "spread 1 delta rule" }));
-    for (const b of within(pair("delta")).getAllByRole("button")) expect((b as HTMLButtonElement).disabled).toBe(true);
+    expect([button("value").disabled, button("delta").disabled]).toEqual([false, true]);
   });
 });
 
@@ -713,9 +724,7 @@ describe("what a held save takes over (#408)", () => {
 
 describe("switching Watch and Hold (#408)", () => {
   const value = (label: string) => (screen.getByLabelText(label) as HTMLInputElement).value;
-  const pressedIn = (group: string) =>
-    within(screen.getByRole("group", { name: group })).getAllByRole("button")
-      .filter((b) => b.getAttribute("aria-pressed") === "true").map((b) => b.textContent);
+  const shown = (named: string) => directionOf(document.body, named);
   const toWatch = () => fireEvent.click(screen.getByRole("button", { name: "Watch it" }));
   const toHold = () => fireEvent.click(screen.getByRole("button", { name: "I hold it" }));
 
@@ -733,12 +742,12 @@ describe("switching Watch and Hold (#408)", () => {
     type("spread 1 name", "my ratio");
     type("spread 1 value threshold", "0.40");
     type("spread 1 delta threshold", "0.12");
-    fireEvent.click(within(screen.getByRole("group", { name: "spread 1 delta direction" })).getByRole("button", { name: "≤ at or below" }));
+    setDirection(document.body, "below", "spread 1 delta direction");
     fireEvent.click(screen.getByRole("button", { name: "call spread" }));
     type("spread 2, leg 1 strike", "7700");
     type("spread 2, leg 2 strike", "7750");
     type("spread 2 value threshold", "1.10");
-    fireEvent.click(within(screen.getByRole("group", { name: "spread 2 value direction" })).getByRole("button", { name: "≤ at or below" }));
+    setDirection(document.body, "below", "spread 2 value direction");
     fireEvent.click(screen.getByRole("switch", { name: "spread 2 delta rule" }));
 
     toHold();
@@ -750,7 +759,7 @@ describe("switching Watch and Hold (#408)", () => {
     // the watched figures, entry signals, give way to the holding's defaults (owner, #408): a
     // debit's stop on, at or below, empty for the stop; a credit's at 2× its Entry
     expect(screen.getByRole("switch", { name: "spread 1 value rule" }).getAttribute("aria-checked")).toBe("true");
-    expect(pressedIn("spread 1 value direction")).toEqual(["≤"]);
+    expect(shown("spread 1 value direction")).toBe("below");
     expect([value("spread 1 value threshold"), value("spread 2 value threshold")]).toEqual(["", "2.50"]);
     type("spread 1 value threshold", "0.30");
 
@@ -764,9 +773,9 @@ describe("switching Watch and Hold (#408)", () => {
       expect(screen.getByRole("button", { name: "spread 1, leg 3 side: short — flip" })).toBeTruthy();
       expect(value("spread 1 name")).toBe("my ratio");
       expect([value("spread 1 value threshold"), value("spread 2 value threshold")]).toEqual(["0.40", "1.10"]);
-      expect([pressedIn("spread 1 value direction"), pressedIn("spread 2 value direction")]).toEqual([["≥"], ["≤"]]);
+      expect([shown("spread 1 value direction"), shown("spread 2 value direction")]).toEqual(["above", "below"]);
       expect(value("spread 1 delta threshold")).toBe("0.12");
-      expect(pressedIn("spread 1 delta direction")).toEqual(["≤"]);
+      expect(shown("spread 1 delta direction")).toBe("below");
       expect(screen.getByRole("switch", { name: "spread 2 delta rule" }).getAttribute("aria-checked")).toBe("false");
       expect(screen.queryByLabelText("opened")).toBeNull();
       expect(screen.queryByLabelText("spread 1 entry")).toBeNull();
@@ -777,7 +786,7 @@ describe("switching Watch and Hold (#408)", () => {
       expect([value("spread 2 entry"), value("spread 2 contracts")]).toEqual(["1.25", "2"]);
       // the held figures, the one typed and the default, and the |Δ| as typed
       expect([value("spread 1 value threshold"), value("spread 2 value threshold")]).toEqual(["0.30", "2.50"]);
-      expect(pressedIn("spread 1 value direction")).toEqual(["≤"]);
+      expect(shown("spread 1 value direction")).toBe("below");
       expect(value("spread 1 delta threshold")).toBe("0.12");
     }
 
