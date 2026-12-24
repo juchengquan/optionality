@@ -172,7 +172,7 @@ export function HoldingSections({
     pace: s ? <PaceExplained holding={holding} /> : null,
     rules: (
       <RulesWithAdd key={holding.id} heading={<Heading surface={surface} of="rules" />} on={structureOfHolding(holding, rules, monitors)}
-                    label={holding.name} holding={holding} listed={rules.map((r) => r.id)}>
+                    label={holding.name} of={{ holding }} listed={rules.map((r) => r.id)}>
         {rules.length > 0
           ? <ul className={c.rules}>{rules.map((r) => ruleLine(r, false))}</ul>
           : <p className={c.meta}>no rule on it</p>}
@@ -229,7 +229,7 @@ export function RuleSections({
     figures: <RuleFigures entry={entry} held={entry.held && !overlap} underMain={watched} className={c.facts} />,
     rules: (
       <RulesWithAdd key={entry.id} heading={<Heading surface={surface} of="rules" />} on={structureOfEntry(entry)}
-                    label={entryName(entry)} listed={rules.map((r) => r.id)}>
+                    label={entryName(entry)} of={{ entry }} listed={rules.map((r) => r.id)}>
         <ul className={c.rules}>{rules.map((r) => ruleLine(r, r.id === entry.id))}</ul>
       </RulesWithAdd>
     ),

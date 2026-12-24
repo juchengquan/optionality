@@ -10,7 +10,7 @@ import { contractCode, type OptionType, type Side, type SpreadsBody } from "./ad
 import { contractName, contractOfCode, thresholdFault } from "./contract";
 import type { Draft, Rule, Spot } from "./edit";
 import { storedRuleWords } from "./needs";
-import type { Entry, Holding, Monitor } from "./shared/api";
+import type { Entry, Holding, Monitor, Recorded } from "./shared/api";
 import { readNumber } from "./shared/numbers";
 
 interface StructureLeg { side: Side; option_type: OptionType; strike: number; qty?: number }
@@ -43,7 +43,7 @@ export const shape = (legs: readonly StructureLeg[]) =>
  *  @param rules the rules placed under it
  *  @param monitors every rule: one linked to it may be muted, and is then in no `/quotes` */
 export function structureOfHolding(
-  h: Pick<Holding, "id" | "name" | "strike_date" | "legs">, rules: readonly Pick<Entry, "code" | "strike_date" | "legs">[],
+  h: Pick<Holding, "id" | "name" | "strike_date" | "legs">, rules: readonly Pick<Entry | Monitor, "code" | "strike_date" | "legs">[],
   monitors: readonly Pick<Monitor, "code" | "strike_date" | "legs" | "positions">[] = [],
 ): Structure {
   const legs = h.legs.map((l) => leg(l.side as Side, l));
@@ -69,6 +69,47 @@ export function heldTwiceWords(
     }
   }
   return null;
+}
+
+/** What "add rule" is on, to be found again in the book as the service has it: a watched row by its own
+ *  rule, or a holding with the ids of the rules placed under it. */
+export type About = { entry: Pick<Entry, "id" | "positions"> } | { holding: Pick<Holding, "id">; rules: readonly string[] };
+
+/** The book as just read: `/monitors`, and for a holding `/positions`, closed ones and all. */
+export interface BookNow { monitors: readonly Monitor[]; holdings: readonly Recorded[] }
+
+/** What it is on as the service has it now, with what is said of its contracts; or why nothing may be
+ *  added there any more. */
+export function structureNow(about: About, now: BookNow): { on: Structure; note: string | null } | { lost: string } {
+  if ("entry" in about) {
+    const own = now.monitors.find((m) => m.id === about.entry.id);
+    if (!own) return { lost: "its rule was deleted." };
+    const had = new Set(about.entry.positions.map((p) => p.id));
+    const taken = own.positions.filter((p) => !had.has(p.id)).map((p) => p.name);
+    if (taken.length > 0) {
+      return { lost: `${taken.join(" and ")} ${taken.length > 1 ? "have" : "has"} it now. Its rules are added on the holding.` };
+    }
+    const on = structureOfEntry(own);
+    return on === null ? { lost: "its contract cannot be read." } : { on, note: null };
+  }
+  const h = now.holdings.find((x) => x.id === about.holding.id);
+  if (!h) return { lost: "the holding was deleted." };
+  if (h.closed_on !== null) return { lost: "the holding was closed." };
+  if (h.unreadable !== null) return { lost: `the holding's record cannot be read: ${h.unreadable}` };
+  // the rules as they were placed under it, in that order: the first on the whole of it names it
+  const rules = about.rules.flatMap((id) => now.monitors.filter((m) => m.id === id));
+  const open = now.holdings.filter((x) => x.closed_on === null && x.unreadable === null);
+  return { on: structureOfHolding(h, rules, now.monitors), note: heldTwiceWords(h, open) };
+}
+
+/** What has changed between two readings of one structure, in words, or null. */
+export function changedWords(was: Structure, now: Structure): string | null {
+  const contracts = (s: Structure) => `${s.strike_date} ${s.legs.map((l) => `${l.side} ${l.option_type} ${l.strike}`).sort().join("|")}`;
+  const changes = [
+    was.name === now.name ? null : `it goes by the name ${now.name} now`,
+    contracts(was) !== contracts(now) ? "its legs changed" : shape(was.legs) === shape(now.legs) ? null : "its quantities changed",
+  ].filter((c) => c !== null);
+  return changes.length > 0 ? `${changes.join(" and ")}.` : null;
 }
 
 /** The rule the form starts as: a spread's value or a contract's Δ, by its size, at or above, no

@@ -30,7 +30,7 @@ import { flushSync } from "react-dom";
 import { Bell, BellOff, Pencil, Trash2 } from "lucide-react";
 
 import type { SpreadsBody } from "./add";
-import type { Entry, Holding, Monitor } from "./shared/api";
+import type { Entry, Holding, Monitor, Recorded } from "./shared/api";
 import { Button } from "@/components/ui/button";
 import { DASH } from "./shared/format";
 import {
@@ -57,6 +57,10 @@ export interface MonitorActions {
   removeAll?: (ids: string[], gone: (id: string) => void, still: () => Promise<void>) => Promise<void>;
   /** `/monitors` read now, for a question about what is stored; throws where it cannot be read */
   readRules?: () => Promise<Monitor[]>;
+  /** `/positions` read now, closed ones and all: the holdings as stored, which asks no vendor */
+  readHoldings?: () => Promise<Recorded[]>;
+  /** the page read again, where something it draws was found to have changed elsewhere */
+  reread?: () => Promise<void>;
   /** a rule added to what a detail is of (`add-rule.ts`), then the page as the service now tells it;
    *  throws the service's refusal */
   addRule?: (body: SpreadsBody) => Promise<void>;

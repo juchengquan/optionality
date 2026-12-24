@@ -78,8 +78,13 @@ export interface Reads {
   rules?: (served: Monitor[]) => Monitor[];
   /** what `/quotes` answers in place of the book's rows, once it says the same */
   quotes?: (served: Entry[]) => Entry[];
-  /** every holding's name on record, closed ones too, as `GET /positions` lists them */
+  /** the names of the closed holdings `GET /positions` lists beside the open ones */
   names?: string[];
+  /** what `/positions` and `/positions/values` answer in place of the open holdings: what was
+   *  recorded, corrected or deleted elsewhere since the page read them */
+  holdings?: (served: Holding[]) => Holding[];
+  /** `/positions` alone fails */
+  positionsFail?: boolean;
 }
 
 /** @param extra rules served beside the book: `CS`, to see a holding take a watched spread */
@@ -265,10 +270,15 @@ export function serveRuleEdits(refuse: Refusals = {}, extra: Entry[] = [], reads
       }
       if (path === "/monitors") return reads.monitorsFail ? reply(503, { detail: "monitors are not served" }) : reply(200, reads.rules?.(monitors) ?? monitors);
       if (path === "/health") return reply(200, EDIT_HEALTH);
-      if (path === "/positions/values") return reply(200, holdings);
+      const held = reads.holdings?.(holdings) ?? holdings;
+      if (path === "/positions/values") return reply(200, held.filter((h) => h.closed_on === null));
       if (path === "/references") return reply(200, []);
-      // the closed trades' fold (#296, #373): none here
-      if (path === "/positions") return reply(200, (reads.names ?? []).map((name, i) => ({ ...HOLDINGS[0]!, id: `closed-${i}`, name })));
+      // every holding on record as stored: the open ones, and the closed ones named (#296, #373)
+      if (path === "/positions") {
+        if (reads.positionsFail) return reply(503, { detail: "positions are not served" });
+        return reply(200, [...held.map((h) => ({ ...h, unreadable: h.unreadable ?? null })),
+          ...(reads.names ?? []).map((name, i) => ({ ...HOLDINGS[0]!, id: `closed-${i}`, name, closed_on: "2026-11-02", unreadable: null }))]);
+      }
     }
     return reply(404, { detail: `${method} ${path} is not served here` });
   }) as unknown as typeof fetch;

@@ -1,29 +1,45 @@
 /** "add rule" beside a detail's Rules heading, and the form it opens under them, on the desk's
  *  inspector and the phone's sheet alike (the owner, 2026-12-24). The fields are the rule editor's own;
- *  what they start on and send is `add-rule.ts`. */
+ *  what they start on and send is `add-rule.ts`.
+ *
+ *  An open form holds the page's poll, so what it is on can be as old as the owner leaves it: the book is
+ *  read again before the rule is sent, and where that has been renamed, corrected, recorded as held,
+ *  closed or deleted elsewhere nothing goes, what changed is said, and the page is read again. */
 import { useContext, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { Plus } from "lucide-react";
 
-import { addRuleBody, addRuleSpot, copyWords, heldTwiceWords, newRuleOn, shape, unaddable, type Structure } from "./add-rule";
+import {
+  addRuleBody, addRuleSpot, changedWords, copyWords, heldTwiceWords, newRuleOn, shape, structureNow, unaddable,
+  type About, type BookNow, type Structure,
+} from "./add-rule";
+import { toast } from "@/components/ui/toast";
 import type { Draft, Spot } from "./edit";
 import { EditForm, MonitorActionsContext, type MonitorActions } from "./MonitorEdit";
-import type { Holding, Monitor } from "./shared/api";
-import { rawError } from "./shared/errors";
+import { answered } from "./shared/answered";
+import type { Entry, Holding } from "./shared/api";
+import { plainWords, rawError } from "./shared/errors";
 
 /** @param on what a new rule would be on, or null where that cannot be read
  *  @param label what the page calls it
- *  @param holding the holding it is on, where it is on one
+ *  @param of the holding or the watched row the detail is of
  *  @param listed the ids of the rules among `children`
  *  @param children the rules already there, between the heading's line and the form */
-export function RulesWithAdd({ heading, on, label, holding, listed, children }: {
-  heading: ReactNode; on: Structure | null; label: string; holding?: Holding; listed: readonly string[]; children: ReactNode;
+export function RulesWithAdd({ heading, on, label, of, listed, children }: {
+  heading: ReactNode; on: Structure | null; label: string; of: { holding: Holding } | { entry: Entry };
+  listed: readonly string[]; children: ReactNode;
 }) {
   const actions = useContext(MonitorActionsContext);
-  const add = actions?.addRule;
-  const note = holding ? heldTwiceWords(holding, actions?.book?.holdings ?? null) : null;
-  return add && on ? (
-    <Adding heading={heading} on={on} label={label} note={note} listed={listed.join()} monitors={actions?.book?.monitors ?? []} add={add}>
+  const { addRule: add, readRules, readHoldings, reread } = actions ?? {};
+  const note = "holding" in of ? heldTwiceWords(of.holding, actions?.book?.holdings ?? null) : null;
+  const about: About = "holding" in of ? { holding: of.holding, rules: listed } : of;
+  // a watched row's links are its own rule's to say, so it needs no holdings
+  const read = async (): Promise<BookNow> => {
+    const [monitors, holdings] = await Promise.all([answered(readRules!()), "holding" in of ? answered(readHoldings!()) : []]);
+    return { monitors, holdings };
+  };
+  return add && readRules && readHoldings && reread && on ? (
+    <Adding heading={heading} on={on} label={label} note={note} listed={listed.join()} about={about} read={read} reread={reread} add={add}>
       {children}
     </Adding>
   ) : <>{heading}{children}</>;
@@ -32,17 +48,21 @@ export function RulesWithAdd({ heading, on, label, holding, listed, children }: 
 /** In place of the rules listed, once they have changed: no id is this. */
 const SEEN = "seen";
 
-function Adding({ heading, on, label, note, listed, monitors, add, children }: {
-  heading: ReactNode; on: Structure; label: string; note: string | null; listed: string; monitors: readonly Monitor[];
-  add: NonNullable<MonitorActions["addRule"]>; children: ReactNode;
+function Adding({ heading, on, label, note, listed, about, read, reread, add, children }: {
+  heading: ReactNode; on: Structure; label: string; note: string | null; listed: string; about: About;
+  read: () => Promise<BookNow>; reread: () => Promise<void>; add: NonNullable<MonitorActions["addRule"]>; children: ReactNode;
 }) {
   // what is typed, and the legs it was typed about: the rule is made on the structure as the page has
   // it when it is sent, so a rename meanwhile is followed, and a corrected quantity is said first
   const [form, setForm] = useState<{ legs: string; draft: Draft } | null>(null);
   const [error, setError] = useState<{ text: string; at: Spot } | null>(null);
   const [busy, setBusy] = useState(false);
-  /** the rules listed as the last one was added: where the list is still that, the eye is told too */
+  /** the rules listed as the last one was added: where the list is still that, the eye is told too, with
+   *  what was said of its contracts then */
   const [added, setAdded] = useState<string | null>(null);
+  const [addedNote, setAddedNote] = useState<string | null>(null);
+  /** what a refused "add" has said of its contracts: said once, and the next one adds it so */
+  const told = useRef<string | null>(null);
   // a REF as well as `busy`: two submits in one tick both read `busy` from before either set it
   const sending = useRef(false);
   const button = useRef<HTMLButtonElement>(null);
@@ -53,9 +73,37 @@ function Adding({ heading, on, label, note, listed, monitors, add, children }: {
     const never = unaddable(on);
     setError(never === null ? null : { text: never, at: "form" });
     setAdded(null);
+    told.current = null;
   };
   // while it is on its way nothing closes the form: it stays to say how the write went
   const close = () => { if (sending.current) return; setForm(null); setError(null); button.current?.focus(); };
+
+  /** Why nothing was added, beside what would change it; by the page where the detail has gone meanwhile.
+   *  Drawn first: the page read again may have taken this form, and what it would have said, with it. */
+  const refuse = (text: string, at: Spot, whole = text) => {
+    flushSync(() => { setBusy(false); });
+    if (button.current === null) toast.add({ title: `nothing was added to ${label}: ${plainWords(text)}`, type: "error" });
+    else setError({ text: whole, at });
+  };
+  /** What has changed since the form opened, said, the page read again and nothing sent; else the book as
+   *  just read, which is what the form is about still. */
+  const unchanged = async (): Promise<(BookNow & { note: string | null }) | null> => {
+    const now = await read();
+    const found = structureNow(about, now);
+    const lost = "lost" in found;
+    const drawn = lost ? null : found.note !== null && found.note !== note && found.note !== told.current ? found.note : null;
+    const changed = lost ? found.lost : [changedWords(on, found.on), drawn].filter((w) => w !== null).join(" ");
+    if (changed === "") return { ...now, note: lost ? null : found.note };
+    if (!lost) {
+      told.current = found.note;
+      // what it is checked against at the next "add": the page draws this once it is read again
+      setForm((f) => f && { ...f, legs: shape(found.on.legs) });
+    }
+    await answered(reread()).catch(() => undefined);
+    const again = lost ? changed : `${changed} Check the rule, then add again.`;
+    refuse(again, "form", `Nothing was added: ${again}`);
+    return null;
+  };
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -71,13 +119,21 @@ function Adding({ heading, on, label, note, listed, monitors, add, children }: {
     setBusy(true);
     setError(null);
     try {
-      await add(out.body);
+      const now = await unchanged();
+      if (now === null) return;
+      try {
+        await add(out.body);
+      } catch (err: unknown) {
+        const text = rawError(err);
+        refuse(copyWords(text, newRuleOn(on, label).rule, form.draft, now.monitors), addRuleSpot(text));
+        return;
+      }
       // committed NOW: the button is disabled until `busy` is drawn false, and takes no focus till then
-      flushSync(() => { setBusy(false); setForm(null); setAdded(listed); });
+      flushSync(() => { setBusy(false); setForm(null); setAdded(listed); setAddedNote(now.note); });
       button.current?.focus();
     } catch (err: unknown) {
-      const text = rawError(err);
-      setError({ text: copyWords(text, newRuleOn(on, label).rule, form.draft, monitors), at: addRuleSpot(text) });
+      // the book could not be read again, so nothing was sent
+      refuse(rawError(err), "form");
     } finally {
       sending.current = false;
       setBusy(false);
@@ -102,7 +158,7 @@ function Adding({ heading, on, label, note, listed, monitors, add, children }: {
           told too where none does. Before the rules, so that their card still ends with what is drawn;
           and no `status`, which here is what a holding's own edit says */}
       <p className={unseen ? "nx-meta" : "sr-only"} aria-live="polite">
-        {added === null ? "" : unseen ? `rule added: ${note ?? "it is listed here once the page is read again"}` : "rule added"}
+        {added === null ? "" : unseen ? `rule added: ${addedNote ?? "it is listed here once the page is read again"}` : "rule added"}
       </p>
       {children}
       {form ? (

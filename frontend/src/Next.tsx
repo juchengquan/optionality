@@ -279,6 +279,8 @@ export function Next({ base = import.meta.env.BASE_URL }: {
       }
     },
     readRules: fetchMonitors,
+    readHoldings: fetchPositions,
+    reread: reload,
     addRule: async (body) => { await addSpreads(body); await reload(); },
     totalEntry: async (id, entry) => { await setTotalEntry(id, entry); await reload(); },
     recordAsHeld,

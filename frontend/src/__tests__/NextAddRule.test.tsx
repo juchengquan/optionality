@@ -9,12 +9,13 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { SpreadsIn } from "backend/schemas";
 import { addRuleBody, addRuleSpot, copyWords, heldTwiceWords, newRuleOn, structureOfEntry, structureOfHolding } from "../add-rule";
 import { RulesWithAdd } from "../AddRule";
-import { MonitorActionsContext } from "../MonitorEdit";
+import { MonitorActionsContext, type MonitorActions } from "../MonitorEdit";
 import { holdOnDesk } from "../desk/keys";
 import { Next } from "../Next";
-import type { Entry, Monitor } from "../shared/api";
+import type { Entry, Holding, Monitor, Recorded } from "../shared/api";
 import { HOLDINGS, MONITORS, QUOTES } from "../testing/ownerBook";
-import { serveRuleEdits, type Refusals } from "../testing/ruleEdits";
+import { READ_WAIT_MS } from "../shared/answered";
+import { serveRuleEdits, type Reads, type Refusals } from "../testing/ruleEdits";
 
 afterEach(cleanup);
 
@@ -171,14 +172,14 @@ describe("what a new rule refuses before it is sent, and where the service's ref
 });
 
 /** The page on the phone, or on the desk, with `name`'s detail open. */
-async function open(surface: "phone" | "desk", name: string, refuse: Refusals = {}, extra: Entry[] = [], nth = 0) {
+async function open(surface: "phone" | "desk", name: string, refuse: Refusals = {}, extra: Entry[] = [], nth = 0, reads: Reads = {}) {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-10T15:00:00Z") });
   onTestFinished(() => { vi.useRealTimers(); });
   if (surface === "desk") {
     document.cookie = "ui_arrangement=desk;path=/";
     onTestFinished(() => { document.cookie = "ui_arrangement=;path=/;max-age=0"; });
   }
-  const writes = serveRuleEdits(refuse, extra);
+  const writes = serveRuleEdits(refuse, extra, reads);
   render(<Next />);
   if (surface === "desk") {
     fireEvent.click((await screen.findAllByRole("button", { name }))[nth]!);
@@ -341,17 +342,21 @@ describe("adding a rule from a detail", () => {
   });
 
   /** "add rule" on its own, for what the page's service cannot be made to do. */
-  function alone(add: (body: unknown) => Promise<void>) {
+  function alone(add: (body: unknown) => Promise<void>, over: Partial<MonitorActions> = {}) {
+    // the service has what is drawn, unless a test says otherwise
+    let held = [CALLS];
+    const readHoldings = () => Promise.resolve(held.map((h) => ({ ...h, closed_on: null, unreadable: null })) as unknown as Recorded[]);
     const drawn = (on: typeof CALLS, holdings = [on], listed = ["r"]) => (
       <MonitorActionsContext value={{ patch: () => Promise.resolve(), remove: () => Promise.resolve(), addRule: add,
+        readRules: () => Promise.resolve([]), readHoldings, reread: () => Promise.resolve(), ...over,
         book: { monitors: [], holdings, privacy: false }, retentionDays: null }}>
         <div className="nxd"><aside className="nxd-inspector">
-          <RulesWithAdd heading={<h4>Rules</h4>} on={structureOfHolding(on, [])} label={on.name} holding={on} listed={listed}>rules</RulesWithAdd>
+          <RulesWithAdd heading={<h4>Rules</h4>} on={structureOfHolding(on, [])} label={on.name} of={{ holding: on }} listed={listed}>rules</RulesWithAdd>
         </aside></div>
       </MonitorActionsContext>
     );
     const { rerender } = render(drawn(CALLS));
-    return (on: typeof CALLS, holdings?: (typeof CALLS)[], listed?: string[]) => rerender(drawn(on, holdings, listed));
+    return (on: typeof CALLS, holdings?: (typeof CALLS)[], listed?: string[]) => { held = holdings ?? [on]; rerender(drawn(on, holdings, listed)); };
   }
   const press = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
 
@@ -397,5 +402,116 @@ describe("adding a rule from a detail", () => {
     threshold(screen.getByRole("form"), "9");
     press("add");
     expect(await screen.findByText(/^rule added: .*linked to neither holding/)).toBeTruthy();
+  });
+
+  it("sends nothing where the service does not answer the reading, and can be pressed again", async () => {
+    const add = vi.fn<(body: unknown) => Promise<void>>(() => Promise.resolve());
+    let silent = true;
+    alone(add, { readRules: () => (silent ? new Promise(() => undefined) : Promise.resolve([])) });
+    press(/^add rule/);
+    threshold(screen.getByRole("form"), "9");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => { vi.useRealTimers(); });
+    press("add");
+    await act(async () => { await vi.advanceTimersByTimeAsync(READ_WAIT_MS - 1); });
+    expect(screen.queryByRole("alert")).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(screen.getByRole("alert").textContent).toContain("the service did not answer in 8 seconds");
+    expect(add).not.toHaveBeenCalled();
+    silent = false;
+    press("add");
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(add).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("what changed elsewhere while the form was open", () => {
+  /** the form open on `name` with a threshold typed; what `reads` is given then, the page has not read */
+  async function typed(name: string, detailOf = name, extra: Entry[] = []) {
+    const reads: Reads = {};
+    const page = await open("desk", detailOf, {}, extra, 0, reads);
+    fireEvent.click(within(page.detail).getByRole("button", { name: `add rule to ${name}` }));
+    threshold(within(page.detail).getByRole("form"), "9");
+    const add = () => fireEvent.click(within(page.detail).getByRole("button", { name: "add" }));
+    const says = async () => (await within(page.detail).findByRole("alert")).textContent;
+    return { ...page, reads, add, says };
+  }
+  const body = (w: { body: unknown }) => (w.body as { spreads: { name: string; legs: { qty?: number }[] }[] }).spreads[0]!;
+
+  it("is a watched spread's new name: said, nothing sent, and the next \"add\" goes under it", async () => {
+    const { writes, detail, reads, add, says } = await typed("1218_P7150");
+    reads.rules = (served) => served.map((m) => (m.id === "w-dec18" ? { ...m, code: "dec-put" } : m));
+    reads.quotes = (served) => served.map((q) => (q.id === "w-dec18" ? { ...q, code: "dec-put" } : q));
+    add();
+    expect(await says()).toBe("Nothing was added: it goes by the name dec-put now. Check the rule, then add again.");
+    expect(writes).toEqual([]);
+    // the page has read it again, and what was typed is kept
+    const form = within(detail).getByRole("form", { name: "adding a rule to dec-put" });
+    expect(within(form).getByLabelText<HTMLInputElement>("threshold").value).toBe("9");
+    add();
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(body(writes[0]!).name).toBe("dec-put");
+  });
+
+  it("is a holding's corrected quantity: said, nothing sent, and the next \"add\" is on the new one", async () => {
+    const { writes, reads, add, says } = await typed("1218_C7300", "1218_C7300 held");
+    const more = (h: Holding) => (h.id === "h-calls" ? { ...h, legs: h.legs.map((l, i) => (i === 0 ? { ...l, qty: 3 } : l)) } : h);
+    reads.holdings = (served) => served.map(more);
+    add();
+    expect(await says()).toBe("Nothing was added: its quantities changed. Check the rule, then add again.");
+    expect(writes).toEqual([]);
+    add();
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(body(writes[0]!).legs.map((l) => l.qty)).toEqual([3, undefined]);
+  });
+
+  it("is another holding of one of its contracts: said, and the next \"add\" adds it so", async () => {
+    const { writes, reads, add, says } = await typed("1218_C7300", "1218_C7300 held");
+    reads.holdings = (served) => [...served, { ...CALLS, id: "h-roll", name: "1218_roll", legs: [CALLS.legs[0]!] }];
+    add();
+    expect(await says()).toMatch(/^Nothing was added: C7300 is also in 1218_roll, so a rule on this is linked to neither holding.* Check the rule, then add again\.$/);
+    expect(writes).toEqual([]);
+    add();
+    await waitFor(() => expect(writes).toHaveLength(1));
+  });
+
+  it("is a watched spread recorded as held: said by the page, whose row is the holding's now", async () => {
+    const HELD = [{ id: "h-new", name: "dec-put held" }];
+    const { writes, reads, add } = await typed("1218_P7150");
+    reads.rules = (served) => served.map((m) => (m.id === "w-dec18" ? { ...m, positions: HELD } : m));
+    add();
+    expect(await screen.findByText(/dec-put held has it now\. Its rules are added on the holding\./)).toBeTruthy();
+    expect(writes).toEqual([]);
+  });
+
+  it.each([
+    ["closed", (h: Holding) => [{ ...h, closed_on: "2026-11-09" }], "the holding was closed"],
+    ["deleted", () => [], "the holding was deleted"],
+  ])("is the holding %s: nothing is added to it, and the page says so", async (_, then, words) => {
+    const { writes, reads, add } = await typed("1218_C7300", "1218_C7300 held");
+    reads.holdings = (served) => served.flatMap((h) => (h.id === "h-calls" ? then(h) as Holding[] : [h]));
+    add();
+    expect(await screen.findByText(new RegExp(`(Nothing was added|nothing was added to 1218_C7300): ${words}`))).toBeTruthy();
+    expect(writes).toEqual([]);
+  });
+
+  it("is a watched spread's rule deleted: nothing is added in its place", async () => {
+    const { writes, reads, add } = await typed("1218_P7150");
+    reads.rules = (served) => served.filter((m) => m.id !== "w-dec18");
+    reads.quotes = (served) => served.filter((q) => q.id !== "w-dec18");
+    add();
+    expect(await screen.findByText(/nothing was added to 1218_P7150: its rule was deleted/)).toBeTruthy();
+    expect(writes).toEqual([]);
+  });
+
+  it("cannot be told where the rules or the holdings are not served: nothing is sent", async () => {
+    for (const fail of [{ monitorsFail: true }, { positionsFail: true }]) {
+      const { writes, reads, add, says } = await typed("1218_C7300", "1218_C7300 held");
+      Object.assign(reads, fail);
+      add();
+      expect(await says()).toContain("the service failed (503)");
+      expect(writes).toEqual([]);
+      cleanup();
+    }
   });
 });
