@@ -13,7 +13,8 @@
  *    contracts. On a holding of ONE contract it stays under that holding, itself in Contracts. So a
  *    watched spread has nothing under it;
  *  - a rule on something held whose holding is not drawn — the valuation failed or has not arrived,
- *    or two holdings share its contract, as on a roll day — is still shown, unplaced;
+ *    two holdings share its contract, as on a roll day, or it is a watch rule kept beside the
+ *    holding's own (#501) — is still shown, unplaced;
  *  - a condor held as two spreads on one expiry is BRACKETED: one call vertical and one put
  *    vertical, the calls first. A 4-leg holding is already one row and is never split;
  *  - a COMBO that names a contract its linked holdings do not hold (`namesUnheldContract`) is only
@@ -114,6 +115,13 @@ export interface BookModel {
 /** What an empty book says, once, on every surface: nothing held and nothing watched (2026-11-17).
  *  A book with only one of the two says nothing — the other is simply drawn. */
 export const NOTHING = "nothing held or watched";
+
+/** Why the rules on held contracts (`unplaced`) are listed on their own, once, for every surface: the
+ *  holdings are not valued, or no holding is linked to them — true of both reasons for that, a watch
+ *  rule kept beside the holding's own (#501) and a contract two holdings share (#559). */
+export const unplacedWords = (valued: boolean) => valued
+  ? "rules on contracts you hold that are linked to no holding: kept as watch rules, or on a contract two holdings share"
+  : "the holdings are not valued, so the rules about them are listed on their own";
 
 export function placeBook(quotes: Entry[], holdings: Holding[] | null, monitors: Monitor[]): BookModel {
   const overlaps = new Map(quotes.map((e) => [e.id, overlapOf(e, holdings ?? [])]));

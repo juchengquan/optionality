@@ -26,7 +26,7 @@ import { drawnReadings, referenceWords } from "../shared/readings";
 import { HELD, PINNED, PLAIN_COLUMNS, rowName, rowStrip, ruleOfRow, subRules, type DeskColumn, type DeskRow } from "../desk/columns";
 import { closedLineText, levelWords } from "../levels";
 import { monitorName, sentence, storedRuleWords, type Need } from "../needs";
-import { NOTHING, placeBook, type ExpiryBook, type PlacedHolding } from "../placement";
+import { NOTHING, placeBook, unplacedWords, type ExpiryBook, type PlacedHolding } from "../placement";
 import { servedWhen, type MarketPhase } from "../session";
 import { ET, weekdayDate, writtenDate, zoneName } from "../shared/times";
 import { compactWords, nearest, strikeName } from "../strip";
@@ -185,9 +185,7 @@ export function plainView(input: PlainInput): PlainView {
   const trailing: PlainGroup[] = [];
   if (placed.unplaced.length > 0) {
     trailing.push({
-      heading: `Rules on held contracts — ${input.holdings === null
-        ? "the holdings are not valued, so the rules about them are listed on their own"
-        : "each watches a held contract that no single holding owns, as on a roll day"}`,
+      heading: `Rules on held contracts — ${unplacedWords(input.holdings !== null)}`,
       rows: placed.unplaced.map((e) => row({ kind: "rule", entry: e, nested: false })),
     });
   }

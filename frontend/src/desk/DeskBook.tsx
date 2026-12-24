@@ -20,7 +20,7 @@ import { costAndPace, paceOutcome } from "../pace";
 import type { HoldingWrites } from "../HoldingActions";
 import { DetailBoundary } from "../DetailBoundary";
 import { keptHolding, STALE_WORDS } from "../kept";
-import { alsoWords, NOTHING, placeBook, type BookModel, type Elsewhere, type ExpiryBook, type PlacedRule } from "../placement";
+import { alsoWords, NOTHING, placeBook, unplacedWords, type BookModel, type Elsewhere, type ExpiryBook, type PlacedRule } from "../placement";
 import { MonitorControls } from "../MonitorEdit";
 import { ruleOfEntry, ruleOfMonitor } from "../edit";
 import {
@@ -353,9 +353,7 @@ function OneBook({ placed, holdings, holdingsError, ctx, folds, foldGroup }: Boo
         <div className="nxd-expiry" data-testid="unplaced">
           <h3 className="nxd-group">Rules on held contracts</h3>
           <p className="nx-meta nxd-note">
-            {holdings === null
-              ? "the holdings are not valued, so the rules about them are listed on their own"
-              : "each watches a held contract that no single holding owns, as on a roll day"}
+            {unplacedWords(holdings !== null)}
           </p>
           <ul>
             {placed.unplaced.map((e) => (

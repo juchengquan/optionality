@@ -3,7 +3,7 @@ import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import "./phone.css";
 import type { BookProps } from "../Book";
 import { Money } from "../Book";
-import { NOTHING, placeBook, type BookModel, type ExpiryBook, type PlacedHolding } from "../placement";
+import { NOTHING, placeBook, unplacedWords, type BookModel, type ExpiryBook, type PlacedHolding } from "../placement";
 import { keptHolding } from "../kept";
 import { HoldingCard, OffList, RuleCard } from "./Cards";
 import { DetailSheet, type Subject } from "./Detail";
@@ -61,9 +61,7 @@ export function PhoneBook({
     <section className="nxp-expiry" data-testid="unplaced">
       <h3>Rules on held contracts</h3>
       <p className="nxp-meta">
-        {holdings === null
-          ? "the holdings are not valued, so the rules about them are listed on their own"
-          : "each watches a held contract that no single holding owns, as on a roll day"}
+        {unplacedWords(holdings !== null)}
       </p>
       <ul className="nxp-cards">
         {placed.unplaced.map((e) => (
