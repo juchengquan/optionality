@@ -238,6 +238,20 @@ describe("the distances share one row on the strip (2026-12-24)", () => {
     expect(slides(fig)[1]!).toBeCloseTo(call!, 1);
   });
 
+  it("leaves a real gap beside a long strike's label, not a touch, with SPX past the strike and the strip narrow", () => {
+    // 1218_P7150 watched, SPX 249.50 under it, in the inspector of a large iPhone on its side: 238px
+    const strip: Strip = { shorts: [served("2026-12-18", "PUT", 7150, -0.62, 38, 6900.5)],
+      longs: [{ option_type: "PUT", strike: 7100 }], spx: 6900.5, reason: null };
+    for (let width = 225; width <= 265; width++) {
+      const fig = drawn(strip, width);
+      const words = fig.querySelector<HTMLElement>(".nxs-gap-l")!;
+      expect(words.textContent).toContain("\u2212249.50 pts");
+      expect(fig.querySelector("[data-unfit]"), `${width}px`).toBeNull();
+      const gap = fig.querySelector(".nxs-k[data-side=long] .nxs-l")!.getBoundingClientRect().left - words.getBoundingClientRect().right;
+      expect(gap, `${width}px`).toBeGreaterThan(2.9);
+    }
+  });
+
   it("leaves a label that fits centred under its own bar", () => {
     for (const strip of [putSpread(7378.4), callSpread(7378.4)]) {
       for (const by of slides(drawn(strip, 328))) expect(Math.abs(by)).toBeLessThan(0.6);

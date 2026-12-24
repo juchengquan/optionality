@@ -156,12 +156,22 @@ export interface Span {
 const CLEAR_PX = 3;
 const APART_PX = 6;
 
+/** Whether a label with its middle at `at` is inside `box` and at least `room` from every block. Half a
+ *  pixel past either is not. */
+const clears = (at: number, width: number, room: number, blocks: readonly Span[], box: Span): boolean =>
+  at - width / 2 >= box.left - 0.5 && at + width / 2 <= box.right + 0.5
+  && blocks.every((b) => at + width / 2 <= b.left - room || at - width / 2 >= b.right + room);
+
+/** Whether a label fits where it stands, touching nothing. */
+export const stands = ({ middle, width }: { middle: number; width: number }, blocks: readonly Span[], box: Span): boolean =>
+  clears(middle, width, -0.5, blocks, box);
+
 /** How far each label of one row slides from its own middle so that all of them can be read
  *  (2026-12-24): 0 where it fits as it stands, null for one the row has no room for.
  *
  *  `labels` come in the order they are to be read, which they keep; `blocks` are what they must
- *  clear, and `box` what they must stay inside. The most labels are placed, then the fewest moved,
- *  then the least distance. The best row always has each label unmoved, against a block or an edge,
+ *  clear, and `box` what they must stay inside. The most labels are placed, then the fewest left
+ *  nearer a block than they should be, then the fewest moved, then the least distance. The best row always has each label unmoved, against a block or an edge,
  *  or against a neighbour that is, so those places are all that is tried. */
 export function slideRow(labels: readonly { middle: number; width: number }[], blocks: readonly Span[], box: Span): (number | null)[] {
   // the middles two labels need between them, with every label between them placed too
@@ -174,13 +184,10 @@ export function slideRow(labels: readonly { middle: number; width: number }[], b
     middle, box.left + width / 2, box.right - width / 2,
     ...blocks.flatMap((b) => [b.left - CLEAR_PX - width / 2, b.right + CLEAR_PX + width / 2]),
   ]);
-  const fits = (i: number, at: number) => {
-    const { middle, width } = labels[i]!;
-    // one that has not moved need only not touch; half a pixel is no overlap
-    const clear = at === middle ? -0.5 : CLEAR_PX - 0.01;
-    return at - width / 2 >= box.left - 0.5 && at + width / 2 <= box.right + 0.5
-      && blocks.every((b) => at + width / 2 <= b.left - clear || at - width / 2 >= b.right + clear);
-  };
+  const roomy = (i: number, at: number) => clears(at, labels[i]!.width, CLEAR_PX - 0.01, blocks, box);
+  // nearer than that only where it stands already, and only where no place in the row has the room:
+  // "−249.50 pts" touched "7100" on a strip 238px wide (2026-12-24)
+  const fits = (i: number, at: number) => roomy(i, at) || (at === labels[i]!.middle && stands(labels[i]!, blocks, box));
   // the best row so far for each place its last label may end
   let rows: { end: number; cost: number; at: (number | null)[] }[] = [{ end: -Infinity, cost: 0, at: [] }];
   labels.forEach(({ middle, width }, i) => {
@@ -194,7 +201,8 @@ export function slideRow(labels: readonly { middle: number; width: number }[], b
       for (const at of places) {
         if (at - width / 2 < row.end + APART_PX - 0.01) continue;
         const by = at - middle;
-        keep({ end: at + width / 2, cost: row.cost + (by === 0 ? 0 : 1e5 + Math.abs(by)), at: [...row.at, by] });
+        const cost = by !== 0 ? 1e5 + Math.abs(by) : roomy(i, at) ? 0 : 1e7;
+        keep({ end: at + width / 2, cost: row.cost + cost, at: [...row.at, by] });
       }
     }
     rows = [...best.values()];

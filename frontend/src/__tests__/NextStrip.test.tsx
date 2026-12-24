@@ -117,6 +117,17 @@ describe("a row of labels, slid so each can be read (2026-12-24)", () => {
     expect(slideRow([label(10)], [], box)).toEqual([10]);
   });
 
+  it("gives a label nearly touching what it must clear its 3px too, and leaves it there only where no place has them", () => {
+    // 0.4px over the block, 1px short of it, and just clear enough to stand
+    expect(slideRow([label(230.4)], [{ left: 250, right: 280 }], box)[0]).toBeCloseTo(-3.4);
+    expect(slideRow([label(229)], [{ left: 250, right: 280 }], box)).toEqual([-2]);
+    expect(slideRow([label(227)], [{ left: 250, right: 280 }], box)).toEqual([0]);
+    // no room to move, so it stands: a line under the strip would be worse
+    expect(slideRow([label(229)], [{ left: 250, right: 280 }], { left: 208.5, right: 300 })).toEqual([0]);
+    // and never the last of it given up so that another may move clear
+    expect(slideRow([label(229), label(310)], [{ left: 250, right: 280 }], { left: 208.5, right: 340 })).toEqual([0, 0]);
+  });
+
   it("moves a neighbour too where moving one is not enough, their order kept and a gap between them", () => {
     // the right one stops at 247, so the left one gives way: 247 - 40 - 6 - 20 = 181
     expect(slideRow([label(200), label(235)], [{ left: 250, right: 280 }], { left: 160, right: 300 })).toEqual([-19, -8]);

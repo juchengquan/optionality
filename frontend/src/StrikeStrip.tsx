@@ -15,7 +15,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
 import type { Holding } from "./shared/api";
-import { deltaWords, distanceWords, gapWords, scaleOf, slideRow, spxStripWords, stripDraws, stripOfHolding, type Strip } from "./strip";
+import { deltaWords, distanceWords, gapWords, scaleOf, slideRow, spxStripWords, stands, stripDraws, stripOfHolding, type Strip } from "./strip";
 import { InfoNote } from "./shared/InfoLabel";
 import { Leg } from "./shared/Legs";
 import { spx } from "./shared/numbers";
@@ -80,7 +80,7 @@ function useFit(fig: React.RefObject<HTMLElement | null>, key: string, crowded: 
         const at = row.map((l) => new DOMRect(l.middle - l.width / 2, 0, l.width, 1));
         row.forEach((l, i) => {
           const apart = at.every((o, j) => j === i || o.left >= at[i]!.right - 0.5 || at[i]!.left >= o.right - 0.5);
-          gaps[l.code] = l.width === 0 || (apart && l.width <= l.bar + 0.5 && slideRow([l], under, box)[0] === 0) ? 0 : null;
+          gaps[l.code] = l.width === 0 || (apart && l.width <= l.bar + 0.5 && stands(l, under, box)) ? 0 : null;
         });
       } else if (row.every((l) => l.width > 0)) {
         slideRow(row, under, box).forEach((by, i) => { gaps[row[i]!.code] = by; });
