@@ -16,6 +16,7 @@ import { PhoneBook } from "../phone/PhoneBook";
 import { fieldWords } from "../needs";
 import { ruleFigures, wholeMissing } from "../quotefigures";
 import { RuleFigures } from "../RuleFigures";
+import { UnreadableHoldings } from "../UnreadableHoldings";
 import { HOLDINGS, MONITORS, QUOTES } from "../testing/ownerBook";
 
 afterEach(cleanup);
@@ -186,6 +187,39 @@ describe("a combo's figures", () => {
       text: "—", why: "not every leg is held exactly once by one holding" });
     const unpriced = ruleFigures(withQuote("r-calls", { field: "mid_price", combo_value: null, cost_to_close: null }));
     expect(figure(unpriced, "cost to close").why).toBe("a leg has no figure, and no sum is taken from part of them");
+  });
+
+  it("say a linked holding cannot be read where that is why there is no cost to close (#566)", () => {
+    const CANNOT = "a holding this rule is linked to cannot be read";
+    const damaged = { id: "h-damaged", name: "1218_damaged" };
+    const unreadable = new Set(["h-damaged"]);
+    const cost = (over: Partial<Entry>) => figure(ruleFigures(
+      withQuote("r-calls", { field: "mid_price", combo_value: -4.4, cost_to_close: null, ...over }), true, unreadable),
+    "cost to close");
+    const readable = quote("r-calls").positions;
+    expect(readable.length).toBeGreaterThan(0);
+    expect(cost({ positions: [damaged] })).toMatchObject({ text: "—", why: CANNOT });
+    expect(cost({ positions: [...readable, damaged] })).toMatchObject({ text: "—", why: CANNOT });
+    // it wins over every other reason: whatever its legs' prices do, there is no cost while it is linked
+    expect(cost({ positions: [damaged], field: "option_delta" }).why).toBe(CANNOT);
+    expect(cost({ positions: [damaged], combo_value: null }).why).toBe(CANNOT);
+    // a rule on readable holdings keeps its own reason, though another holding is damaged
+    expect(cost({ positions: readable }).why).toBe("not every leg is held exactly once by one holding");
+  });
+
+  it("forget which holdings cannot be read once the list of them is gone (#566)", () => {
+    // off to the account page and back: until the holdings are valued again, nothing says it is damaged
+    const rule = withQuote("r-calls", { field: "mid_price", combo_value: -4.4, cost_to_close: null });
+    const damaged = { ...rule.positions[0]!, unreadable: "its legs will not read" };
+    const why = () => document.querySelector('[data-figure="cost_to_close"] dd')!.textContent;
+    render(<>
+      <UnreadableHoldings rows={[damaged]} onDeleted={() => {}} />
+      <RuleFigures entry={rule} className="nx-figures" />
+    </>);
+    expect(why()).toBe("— a holding this rule is linked to cannot be read");
+    cleanup();
+    render(<RuleFigures entry={rule} className="nx-figures" />);
+    expect(why()).toBe("— not every leg is held exactly once by one holding");
   });
 
   it("list a held spread's cost to close first, and its signed value after the greeks as detail (2026-11-16)", () => {

@@ -1,8 +1,10 @@
-import { useId, useRef, useState } from "react";
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { DeleteAsk } from "./HoldingActions";
+import { MonitorActionsContext } from "./MonitorEdit";
 import type { Holding } from "./shared/api";
 import { RawDetails } from "./shared/ErrorWords";
+import { setUnreadable } from "./unreadable";
 
 /** What the page says of a holding the service could not read (#422): plain words, the same in the
  *  list and in the needs-you line, with the service's own reason one tap away. Not "fix it": the
@@ -16,11 +18,18 @@ export const unreadableWords = (name: string) => `${name} ${UNREADABLE_STATE}`;
  *  disclosed), and the delete a holding recorded by mistake is given (`DeleteAsk`) — while the rest
  *  of the book is drawn as usual, where one such row used to fail the whole valuation. Kept apart
  *  from the book's own rows on purpose: it has no legs and no figures to put in their columns. Each
- *  item carries its `data-ref`, so the needs-you line's button leads to it. */
+ *  item carries its `data-ref`, so the needs-you line's button leads to it.
+ *
+ *  It also says which they are to the rules linked to them (`unreadable.ts`, #566), and leaves that as
+ *  it was while the holdings are not valued: `rows` is empty then because nothing was read, and a
+ *  valuation that failed says nothing new about a damaged record. */
 export function UnreadableHoldings<H extends Pick<Holding, "id" | "name" | "unreadable">>({ rows, onDeleted }: {
   rows: H[];
   onDeleted: (holding: H) => void;
 }) {
+  const valued = useContext(MonitorActionsContext)?.book?.holdings !== null;
+  useLayoutEffect(() => { if (valued) setUnreadable(rows.map((h) => h.id)); }, [rows, valued]);
+  useEffect(() => () => setUnreadable([]), []);
   if (rows.length === 0) return null;
   return (
     <section aria-label="holdings that cannot be read" className="nx-banner" role="status">

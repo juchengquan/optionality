@@ -1245,6 +1245,60 @@ describe("a holding the service cannot read (#422)", () => {
     });
   }
 
+  /** why a rule's cost to close is a dash, in the rule's own detail */
+  const costWhy = async () => {
+    const figures = await screen.findByRole("group", { name: "figures" });
+    return figures.querySelector('[data-figure="cost_to_close"] dd')!.textContent;
+  };
+  /** a rule on the value of a spread it holds, priced, with no cost to close */
+  const costless = (positions: { id: string; name: string }[]) => ({
+    ...holdingRule, id: "r9", code: "1231_across", field: "mid_price", threshold: 6, positions,
+    // "leg", so that a rule on the readable holding alone has a row of its own and is not its stop
+    scope: "leg",
+    legs: [{ sign: -1, option_type: "PUT", strike: 7000 }, { sign: 1, option_type: "PUT", strike: 6950 }],
+    combo_value: 2, watched: 2, distance: 4,
+  });
+  const CANNOT = "— a holding this rule is linked to cannot be read";
+  const itself = { id: "p9", name: "1231_broken" };
+  const readable = { id: "p1", name: "1231_7000P" };
+  const openRule = (where: "desk" | "phone") => {
+    const row = document.querySelector<HTMLElement>('main [data-ref="r9"]')!;
+    fireEvent.click(where === "desk" ? within(row).getAllByRole("button")[0]!
+      : within(row).getByRole("button", { name: /details of/ }));
+  };
+
+  for (const [what, where, positions, why] of [
+    ["the damaged holding alone", "desk", [itself], CANNOT],
+    ["the damaged holding alone", "phone", [itself], CANNOT],
+    ["it and a readable one", "desk", [itself, readable], CANNOT],
+    ["a readable holding", "desk", [readable], "— not every leg is held exactly once by one holding"],
+  ] as const) {
+    it(`says why a rule on ${what} has no cost to close (#566, ${where})`, async () => {
+      document.cookie = `ui_arrangement=${where};path=/`;
+      alsoValued = [broken];
+      quotes = [spread, costless([...positions])];
+      at(SESSION);
+      await open();
+      await quiet();
+      openRule(where);
+      expect(await costWhy()).toBe(why);
+    });
+  }
+
+  it("still says it after a later valuation fails, which says nothing new about the record (#566)", async () => {
+    document.cookie = "ui_arrangement=desk;path=/";
+    alsoValued = [broken];
+    quotes = [spread, costless([itself])];
+    at(SESSION);
+    await open();
+    await quiet();
+    openRule("desk");
+    refusing.add("/positions/values");
+    await polls(1);
+    expect(screen.queryByRole("status", { name: "holdings that cannot be read" })).toBeNull();
+    expect(await costWhy()).toBe(CANNOT);
+  });
+
   it("leads the needs-you banner to its item, which offers the delete a mistaken record is given", async () => {
     document.cookie = "ui_arrangement=phone;path=/";
     alsoValued = [broken];
