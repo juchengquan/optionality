@@ -971,16 +971,17 @@ describe("a rule linked to a holding that cannot be read (#566)", () => {
   /** legs that parse and are not legs, which `toPosition` refuses */
   const DAMAGED = [{ sign: 2 }];
 
-  const hold = (name: unknown, legs: unknown[]) => {
-    const id = String(name).slice(0, 8).padEnd(32, "0");
+  const hold = (name: unknown, legs: unknown[], id: unknown = String(name).slice(0, 8).padEnd(32, "0")) => {
     db.prepare(
       `insert into positions (id, name, strategy, strike_date, contracts, entry, legs, created_at, opened_at)
        values (?, ?, 'credit_spread', ?, 1, 2.5, ?, '2026-08-01 00:00:00.000000', '2026-07-11')`,
-    ).run(id, name as never, EXPIRY, toSqliteJson(legs));
+    ).run(id as never, name as never, EXPIRY, toSqliteJson(legs));
     return id;
   };
-  const link = (monitorId: string, ...positionIds: string[]) => {
-    for (const id of positionIds) db.prepare("insert into monitor_positions values (?, ?)").run(monitorId, id);
+  const link = (monitorId: string, ...positionIds: unknown[]) => {
+    for (const id of positionIds) {
+      db.prepare("insert into monitor_positions values (?, ?)").run(monitorId, id as never);
+    }
     db.prepare("update monitors set scope = 'all' where id = ?").run(monitorId);
   };
   const BOOK = quoting({
@@ -1054,6 +1055,14 @@ describe("a rule linked to a holding that cannot be read (#566)", () => {
     link(combo(), broken);
     const [e] = await run(BOOK, true);
     expect(e!.positions).toEqual([{ id: broken, name: "1,2" }]);
+  });
+
+  it("gives its id in text too, where the id is what cannot be read, as /positions/values does", async () => {
+    warned();
+    link(combo(), hold("dec-broken", CALL_SPREAD, new Uint8Array([1, 2])));
+    const [e] = await run(BOOK, true);
+    expect(e!.positions).toEqual([{ id: "1,2", name: "dec-broken" }]);
+    expect([e!.held, e!.entry]).toEqual([true, null]);
   });
 });
 

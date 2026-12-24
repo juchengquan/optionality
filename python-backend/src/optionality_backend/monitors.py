@@ -249,11 +249,12 @@ async def watchlist_quotes(
     monitors = [_for_entry(r) for r in rows]
     # A linked holding is an open one (ADR 0022), so it is looked up among those already read rather than
     # read again: one that cannot be read is warned of once, and costs its own figures and not every
-    # rule's price (#566). Its name is served from the row, as text whatever is stored there.
+    # rule's price (#566). Its id and name are served from the row, as text whatever is stored there, as
+    # `/positions/values` serves them.
     holdings = readable_open_positions(db)
     read = {p.id: p for p in holdings}
     owned = {
-        id_: [LinkedHolding(id=p["id"], name=str(p["name"]), position=read.get(p["id"])) for p in ps]
+        id_: [LinkedHolding(id=str(p["id"]), name=str(p["name"]), position=read.get(p["id"])) for p in ps]
         for id_, ps in positions_for_monitors(db, [m.id for m in monitors]).items()
     }
     at = now if now is not None else datetime.now(UTC)

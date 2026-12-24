@@ -119,7 +119,8 @@ class WatchlistEntry(TypedDict):
     #:
     #: A rule linked to a holding that cannot be read is held too: its legs cannot be asked, but the link
     #: was only made because it held one of these Contracts, and "not held" would read a held spread's
-    #: stop as an entry signal (#566).
+    #: stop as an entry signal (#566). What is asked is `LinkedHolding.position`, None for a closed holding
+    #: as well, so this rests on no rule being linked to one (ADR 0022).
     held: bool
     #: the combos in this same watchlist whose legs include this row's Contract, by id and sorted: what
     #: lets a short leg's delta rule sit under its spread (ADR 0023). A DISCOVERED link, like
@@ -169,8 +170,9 @@ class LinkedHolding(NamedTuple):
 
     id: str
     name: str
-    #: None for one whose stored row cannot be read (`to_position`): it adds no figure to the rule, and
-    #: none is given across it and the others (#566)
+    #: None for one that is not among the readable OPEN holdings: its stored row cannot be read
+    #: (`to_position`), or it is closed, which nothing linked to a rule ever is (ADR 0022). It adds no
+    #: figure to the rule, and none is given across it and the others (#566)
     position: Position | None
 
 

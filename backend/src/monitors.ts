@@ -186,12 +186,13 @@ export async function watchlistQuotes(
   const monitors = rows.map(forEntry);
   // A linked holding is an open one (ADR 0022), so it is looked up among those already read rather
   // than read again: one that cannot be read is warned of once, and costs its own figures and not
-  // every rule's price (#566). Its name is served from the row, as text whatever is stored there.
+  // every rule's price (#566). Its id and name are served from the row, as text whatever is stored
+  // there, as `/positions/values` serves them.
   const holdings = readableOpenPositions(db);
   const read = new Map(holdings.map((p) => [p.id, p]));
   const owned: Record<string, LinkedHolding[]> = Object.fromEntries(
-    Object.entries(positionsForMonitors(db, monitors.map((m) => m.id))).map(([id, rows]) => [
-      id, rows.map((row) => ({ id: row.id, name: String(row.name), position: read.get(row.id) ?? null })),
+    Object.entries(positionsForMonitors(db, monitors.map((m) => m.id))).map(([id, linked]) => [
+      id, linked.map((p) => ({ id: String(p.id), name: String(p.name), position: read.get(p.id) ?? null })),
     ]),
   );
   const now = options.now ?? new Date();

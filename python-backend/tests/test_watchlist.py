@@ -946,8 +946,9 @@ class TestARuleLinkedToAHoldingThatCannotBeRead:
     )
 
     @staticmethod
-    def hold(db, name, legs):
-        return position(db, str(name)[:8].ljust(32, "0"), name, 2.5, legs, opened_at="2026-07-11")
+    def hold(db, name, legs, id_=None):
+        given = str(name)[:8].ljust(32, "0") if id_ is None else id_
+        return position(db, given, name, 2.5, legs, opened_at="2026-07-11")
 
     async def test_keeps_its_own_quote_and_bell_with_nothing_of_the_holding_s_and_so_does_every_other_rule(
         self, db, monitor, run, caplog
@@ -1008,6 +1009,14 @@ class TestARuleLinkedToAHoldingThatCannotBeRead:
         link(db, combo(), broken, "all")
         [e] = await run(self.BOOK, True)
         assert e["positions"] == [{"id": broken, "name": "b'\\x01\\x02'"}]
+
+    async def test_gives_its_id_in_text_too_where_the_id_is_what_cannot_be_read_as_positions_values_does(
+        self, db, combo, run
+    ):
+        link(db, combo(), self.hold(db, "dec-broken", SPREAD, b"\x01\x02"), "all")
+        [e] = await run(self.BOOK, True)
+        assert e["positions"] == [{"id": "b'\\x01\\x02'", "name": "dec-broken"}]
+        assert (e["held"], e["entry"]) == (True, None)
 
 
 class TestTheSpreadsASingleContractIsALegOf:
