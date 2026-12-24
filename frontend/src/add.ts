@@ -66,7 +66,7 @@ export interface SpreadDraft {
   watchAt: string | null;
   /** null follows the default: on when the spread has a short leg to watch, off when it has none */
   deltaOn: boolean | null;
-  /** null follows the default: 0.30 when held, nothing when watched */
+  /** null follows the default: 0.30 when held and at or above (`heldDelta`), nothing otherwise */
   deltaAt: string | null;
   /** null follows the default (`valueDirectionShown`): at or below for a held DEBIT spread, whose
    *  stop is a fall in value, and at or above otherwise, as #293 set it (#405). A held credit's stop
@@ -133,7 +133,11 @@ export const MAX_LEGS = 6;
 const MAX_QTY = 10;
 
 /** A held spread's short-leg delta Monitor, unless another is typed (ADR 0023). */
-export const HELD_DELTA = "0.30";
+const HELD_DELTA = "0.30";
+
+/** What a sold leg's |Δ| starts at, held: its risk, which is a delta RISEN to 0.30. At or below, that figure
+ *  would ring at once, so there is none and it is typed (the owner, 2026-12-24). The contract form's too. */
+export const heldDelta = (direction: "above" | "below") => (direction === "above" ? HELD_DELTA : "");
 
 let keys = 0;
 const nextKey = () => `s${++keys}`;
@@ -458,8 +462,8 @@ export function deltaEnabled(s: SpreadDraft): boolean {
   return s.deltaOn ?? s.legs.some((l) => l.side === "short");
 }
 
-function deltaDefault(held: boolean): string {
-  return held ? HELD_DELTA : "";
+function deltaDefault(held: boolean, s: SpreadDraft): string {
+  return held ? heldDelta(s.deltaDirection) : "";
 }
 
 /** What the value and delta boxes show: what was typed, or the default. The value's figure is kept
@@ -467,7 +471,7 @@ function deltaDefault(held: boolean): string {
  *  in for the other — switching to "I hold it" shows the holding's default, and back shows what was
  *  typed. The |Δ| figure means the same either way, and is one. */
 export const valueShown = (held: boolean, s: SpreadDraft) => (held ? s.valueAt : s.watchAt) ?? valueDefault(held, s);
-export const deltaShown = (held: boolean, s: SpreadDraft) => s.deltaAt ?? deltaDefault(held);
+export const deltaShown = (held: boolean, s: SpreadDraft) => s.deltaAt ?? deltaDefault(held, s);
 
 const strikes = (s: SpreadDraft) => s.legs.map((l) => typed(l.strike));
 

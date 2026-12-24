@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { SpreadsIn } from "backend/schemas";
 import {
-  addLeg, addSpread, contractCode, deltaEnabled, derivedName, flipSide, MAX_LEGS, MIN_LEGS, newDraft, previewOf,
+  addLeg, addSpread, contractCode, deltaEnabled, deltaShown, derivedName, flipSide, MAX_LEGS, MIN_LEGS, newDraft, previewOf,
   contractCode as codeOf, isCreditStop, besideOf, keeps, removeLeg, saveWords, takesOver, setLeg, setSpread, spreadsBody, stopWarning, valueChoosable, valueDefault, valueDirectionShown,
   valueEnabled, valueHint, valueShown,
   type AddDraft, type SpreadDraft,
@@ -688,6 +688,24 @@ describe("the direction of a spread's two rules (#405)", () => {
     expect(bodyOf(d).spreads[0]!.monitors).toEqual([
       { threshold: 1.8 }, { option_type: "PUT", strike: 7150, threshold: 0.15 },
     ]);
+  });
+
+  it("shows a held spread's |Δ| nobody typed as 0.30 at or above alone: blank at or below, refused, and back again (2026-12-24)", () => {
+    const above = one(true, { valueAt: null, deltaAt: null });
+    const below = one(true, { valueAt: null, deltaAt: null, deltaDirection: "below" });
+    const shown = (d: AddDraft) => deltaShown(d.held, d.spreads[0]!);
+    expect([shown(above), shown(below)]).toEqual(["0.30", ""]);
+    expect(deltaEnabled(below.spreads[0]!)).toBe(true);
+    expect(spreadsBody(below)).toEqual({ error: "spread 1: type the delta its rule watches for" });
+    expect(shown(setSpread(below, below.spreads[0]!.key, { deltaDirection: "above" }))).toBe("0.30");
+  });
+
+  it("keeps a |Δ| that was typed whichever way it is turned, 0.30 itself too", () => {
+    for (const deltaDirection of ["above", "below"] as const) {
+      const d = one(true, { deltaAt: "0.30", deltaDirection });
+      expect(deltaShown(d.held, d.spreads[0]!)).toBe("0.30");
+      expect(bodyOf(d).spreads[0]!.monitors[1]).toMatchObject({ strike: 7150, threshold: 0.3 });
+    }
   });
 
   it("offers a watched spread's value the choice, and its delta's in every case", () => {

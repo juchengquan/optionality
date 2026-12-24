@@ -119,8 +119,10 @@ paths:
   **The add form** draws no title (a reader hears "Add a spread or contract"). One row of shapes chooses
   a put spread, a call spread, a condor or one contract, and one "another spread" button adds more; a
   spread starts as "Watch it". Save stays in sight at the foot. One contract's form is the spread's with
-  one leg. ≥ and ≤ are ONE button that flips (`DirectionButton.tsx`), in the rule editor too, and a flip
-  moves nothing. A strike that is no multiple of 25 is refused with the nearest two offered
+  one leg; switched between sold and bought, the price typed for its rule and its ≥ or ≤ are cleared and the
+  rule stays on (`flipContract`), but not a price "Record as held" brought in. The 0.30 a held |Δ| starts
+  with is there at or above alone, in both forms (`heldDelta`). ≥ and ≤ are ONE button that flips
+  (`DirectionButton.tsx`), in the rule editor too, and a flip moves nothing. A strike that is no multiple of 25 is refused with the nearest two offered
   (`strikes.ts`): the page's rule only, the service takes any strike. A date's label says how far it is
   ("expiry · 38 DTE", from New York's day), and the box gives up the system's look, or iOS draws it wider
   than its field.
