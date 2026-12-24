@@ -71,8 +71,8 @@ describe("renaming a combo from the sheet", () => {
   it("renames it, the name box 16px and 44pt, and keeps the sheet open when Escape cancels", async () => {
     const writes = await show();
     const sheet = await openSheet("1218_P7150");
-    await userEvent.click(within(sheet).getByRole("button", { name: "edit 1218_P7150 value" }));
-    let form = within(sheet).getByRole("form", { name: "editing 1218_P7150 value" });
+    await userEvent.click(within(sheet).getByRole("button", { name: "edit 1218_P7150 price" }));
+    let form = within(sheet).getByRole("form", { name: "editing 1218_P7150 price" });
     // name, what it watches, compare and threshold, and the direction's one ≥ / ≤ button
     expect(form.querySelectorAll("input, select")).toHaveLength(4);
     expect(directionOf(form)).toBe("above");
@@ -83,19 +83,19 @@ describe("renaming a combo from the sheet", () => {
     await animationsDone();
     expect(screen.queryByRole("dialog")).not.toBeNull();
 
-    await userEvent.click(within(sheet).getByRole("button", { name: "edit 1218_P7150 value" }));
-    form = within(sheet).getByRole("form", { name: "editing 1218_P7150 value" });
+    await userEvent.click(within(sheet).getByRole("button", { name: "edit 1218_P7150 price" }));
+    form = within(sheet).getByRole("form", { name: "editing 1218_P7150 price" });
     await userEvent.fill(within(form).getByLabelText("name"), "dec-put");
     await userEvent.click(within(form).getByRole("button", { name: "save" }));
     await waitFor(() => expect(writes).toEqual([{ what: "PATCH /monitors/w-dec18", body: { name: "dec-put" } }]));
-    await within(sheet).findByRole("button", { name: "edit dec-put value" });
+    await within(sheet).findByRole("button", { name: "edit dec-put price" });
   });
 
   it("says a name already taken in the sheet, on screen and on top", async () => {
     await show();
     const sheet = await openSheet("1218_P7150");
-    await userEvent.click(within(sheet).getByRole("button", { name: "edit 1218_P7150 value" }));
-    const form = within(sheet).getByRole("form", { name: "editing 1218_P7150 value" });
+    await userEvent.click(within(sheet).getByRole("button", { name: "edit 1218_P7150 price" }));
+    const form = within(sheet).getByRole("form", { name: "editing 1218_P7150 price" });
     await userEvent.fill(within(form).getByLabelText("name"), "1231_C7600");
     await userEvent.click(within(form).getByRole("button", { name: "save" }));
     const alert = await within(form).findByRole("alert");
@@ -171,8 +171,8 @@ describe("splitting a total entry from a holding's sheet", () => {
   it("shows what each holding gets inside 390px, and the holding's Entry is the service's after", async () => {
     const writes = await show();
     const sheet = await openSheet("1218_P6400 held");
-    await userEvent.click(within(sheet).getByRole("button", { name: "split a total entry across 1218_IC value" }));
-    const form = within(sheet).getByRole("form", { name: "split a total entry across 1218_IC value" });
+    await userEvent.click(within(sheet).getByRole("button", { name: "split a total entry across 1218_IC price" }));
+    const form = within(sheet).getByRole("form", { name: "split a total entry across 1218_IC price" });
     await userEvent.fill(within(form).getByLabelText("total entry, per contract"), "6.4");
     const table = within(form).getByRole("table");
     expect(table.getBoundingClientRect().right).toBeLessThanOrEqual(form.getBoundingClientRect().right + 0.5);
@@ -181,7 +181,7 @@ describe("splitting a total entry from a holding's sheet", () => {
     await userEvent.keyboard("{Escape}");
     await animationsDone();
     expect(screen.queryByRole("dialog")).not.toBeNull();
-    await userEvent.click(within(sheet).getByRole("button", { name: "split a total entry across 1218_IC value" }));
+    await userEvent.click(within(sheet).getByRole("button", { name: "split a total entry across 1218_IC price" }));
     await userEvent.fill(within(sheet).getByLabelText("total entry, per contract"), "6.4");
     await userEvent.click(within(sheet).getByRole("button", { name: "save the split" }));
     await waitFor(() => expect(writes).toEqual([{ what: "POST /monitors/r-condor/total-entry", body: { entry: 6.4 } }]));
@@ -192,8 +192,8 @@ describe("splitting a total entry from a holding's sheet", () => {
     const refusal = "set the other wings' credits first";
     await show({ totalEntry: () => [422, refusal] });
     const sheet = await openSheet("1218_P6400 held");
-    await userEvent.click(within(sheet).getByRole("button", { name: "split a total entry across 1218_IC value" }));
-    const form = within(sheet).getByRole("form", { name: "split a total entry across 1218_IC value" });
+    await userEvent.click(within(sheet).getByRole("button", { name: "split a total entry across 1218_IC price" }));
+    const form = within(sheet).getByRole("form", { name: "split a total entry across 1218_IC price" });
     await userEvent.fill(within(form).getByLabelText("total entry, per contract"), "6.4");
     await userEvent.click(within(form).getByRole("button", { name: "save the split" }));
     const alert = await within(form).findByRole("alert");
@@ -213,7 +213,7 @@ describe("Record as held from a watch rule's sheet (#408)", () => {
     .map((el) => el.className || el.tagName);
 
   for (const [card, label, kind] of [
-    ["1218_P7150", "1218_P7150 value", "add a spread"], ["20261231 C8000", "20261231 C8000 Δ", "add one contract"],
+    ["1218_P7150", "1218_P7150 price", "add a spread"], ["20261231 C8000", "20261231 C8000 Δ", "add one contract"],
   ] as const) {
     it(`opens the add sheet over ${card}'s, prefilled, 44pt and inside the screen, and records it`, async () => {
       const writes = await show();
@@ -258,7 +258,7 @@ describe("Record as held from a watch rule's sheet (#408)", () => {
     await userEvent.click((await screen.findAllByRole("button", { name: "details of 1218_P7150" }))[0]!);
     const detail = await screen.findByRole("dialog");
     await animationsDone();
-    await userEvent.click(within(detail).getByRole("button", { name: "record 1218_P7150 value as held" }));
+    await userEvent.click(within(detail).getByRole("button", { name: "record 1218_P7150 price as held" }));
     const sheet = await screen.findByRole("dialog", { name: "Add a spread or contract" });
     await animationsDone();
     const form = within(sheet).getByRole("form", { name: "add a spread" });

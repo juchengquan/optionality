@@ -1020,7 +1020,7 @@ describe("the book", () => {
     at(SESSION);
     await open();
     const row = document.querySelector('[data-ref="w1"]')!;
-    expect(row.textContent).toContain("|value| ≥ 6.01 — now 2.00, 4.01 away");
+    expect(row.textContent).toContain("price ≥ 6.01 — now 2.00, 4.01 away");
     expect(document.querySelector('[data-ref="w2"]')!.textContent)
       .toContain("|Δ| ≥ 0.20 — now −0.150, 0.050 away");
     // a contract row of its own, in Contracts: not inside the spread's list item

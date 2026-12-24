@@ -113,15 +113,15 @@ describe("what a new rule refuses before it is sent, and where the service's ref
       legs: SPREAD.legs!, enabled: true, disabled_reason: null } as Monitor;
     const refusal = "monitor for (1218_P7150, mid_price) already exists: |value| ≥ 6.00";
     const typed = { ...draft, threshold: "6" };
-    expect(copyWords(refusal, rule, typed, [there])).toBe("this rule already exists: |value| ≥ 6.00");
+    expect(copyWords(refusal, rule, typed, [there])).toBe("this rule already exists: price ≥ 6.00");
     expect(copyWords(refusal, rule, typed, [{ ...there, enabled: false, disabled_reason: "manual" }]))
-      .toBe("this rule already exists: |value| ≥ 6.00. It is muted: switch it back on instead");
+      .toBe("this rule already exists: price ≥ 6.00. It is muted: switch it back on instead");
     expect(copyWords(refusal, rule, typed, [{ ...there, enabled: false, disabled_reason: "expired" }]))
-      .toBe("this rule already exists: |value| ≥ 6.00. It has expired");
+      .toBe("this rule already exists: price ≥ 6.00. It has expired");
     // a signed stop as its own line draws it, not as it was typed
     const stop = { ...there, compare: "signed", direction: "below", threshold: -4.05 };
     expect(copyWords(refusal, rule, { ...typed, compare: "signed", direction: "below", threshold: "-4.05" }, [stop]))
-      .toBe("this rule already exists: cost to close ≥ 4.05");
+      .toBe("this rule already exists: price ≥ 4.05");
     // not found, or another refusal: the service's own words
     expect(copyWords(refusal, rule, typed, [])).toBe(refusal);
     expect(copyWords("the Provider is down", rule, typed, [there])).toBe("the Provider is down");
@@ -177,12 +177,12 @@ describe("adding a rule from a detail", () => {
       expect(within(detail).queryByRole("form")).toBeNull();
       // two on one figure are told apart by the whole rule, on every control and in the question
       expect(within(detail).getAllByRole("button", { name: /^edit / }).map((b) => b.getAttribute("aria-label")))
-        .toEqual(["edit 1218_P7150 |value| ≥ 6.00", "edit 1218_P7150 |value| ≥ 3.50"]);
+        .toEqual(["edit 1218_P7150 price ≥ 6.00", "edit 1218_P7150 price ≥ 3.50"]);
       expect(document.activeElement).toBe(add);
       expect(within(detail).getByText("rule added")).toBeTruthy();
-      fireEvent.click(within(detail).getByRole("button", { name: "delete 1218_P7150 |value| ≥ 3.50" }));
-      expect(within(detail).getByRole("group", { name: "delete 1218_P7150 |value| ≥ 3.50?" }).textContent)
-        .toContain("Delete the rule |value| ≥ 3.50 for good?");
+      fireEvent.click(within(detail).getByRole("button", { name: "delete 1218_P7150 price ≥ 3.50" }));
+      expect(within(detail).getByRole("group", { name: "delete 1218_P7150 price ≥ 3.50?" }).textContent)
+        .toContain("Delete the rule price ≥ 3.50 for good?");
       fireEvent.click(within(detail).getByRole("button", { name: "keep it" }));
     });
 
@@ -266,7 +266,7 @@ describe("adding a rule from a detail", () => {
     await user.keyboard("{Control>}k{/Control}");
     await user.type(within(await screen.findByRole("dialog", { name: "commands" })).getByRole("combobox"), "edit the selected");
     await user.keyboard("{Enter}");
-    const form = await within(detail).findByRole("form", { name: "editing 1218_P7150 |value| ≥ 3.25" });
+    const form = await within(detail).findByRole("form", { name: "editing 1218_P7150 price ≥ 3.25" });
     expect(within(form).getByLabelText<HTMLInputElement>("threshold").value).toBe("3.25");
   });
 
@@ -275,17 +275,17 @@ describe("adding a rule from a detail", () => {
     const { writes, detail } = await open("desk", "1218_C7300 held", {
       spreads: (b) => ((b as { spreads: { monitors: { threshold: number }[] }[] }).spreads[0]!.monitors[0]!.threshold === 4 ? refusal : null),
     });
-    fireEvent.click(within(detail).getByRole("button", { name: "edit 1218_C7300 value" }));
-    const edit = within(detail).getByRole("form", { name: "editing 1218_C7300 value" });
+    fireEvent.click(within(detail).getByRole("button", { name: "edit 1218_C7300 price" }));
+    const edit = within(detail).getByRole("form", { name: "editing 1218_C7300 price" });
     fireEvent.change(within(edit).getByLabelText("name"), { target: { value: "my-calls" } });
     fireEvent.click(within(edit).getByRole("button", { name: "save" }));
-    fireEvent.click(await within(detail).findByRole("button", { name: "mute my-calls value" }));
-    await waitFor(() => expect(within(detail).queryByRole("button", { name: /my-calls value/ })).toBeNull());
+    fireEvent.click(await within(detail).findByRole("button", { name: "mute my-calls price" }));
+    await waitFor(() => expect(within(detail).queryByRole("button", { name: /my-calls price/ })).toBeNull());
     fireEvent.click(within(detail).getByRole("button", { name: "add rule to 1218_C7300" }));
     threshold(within(detail).getByRole("form"), "4");
     fireEvent.click(within(detail).getByRole("button", { name: "add" }));
     expect((await within(detail).findByRole("alert")).textContent)
-      .toBe("this rule already exists: |value| ≥ 4.00. It is muted: switch it back on instead");
+      .toBe("this rule already exists: price ≥ 4.00. It is muted: switch it back on instead");
     threshold(within(detail).getByRole("form"), "9");
     fireEvent.click(within(detail).getByRole("button", { name: "add" }));
     await waitFor(() => expect(within(detail).queryByRole("form")).toBeNull());
@@ -296,8 +296,8 @@ describe("adding a rule from a detail", () => {
     const { writes, detail } = await open("phone", "1218_P7150");
     fireEvent.click(within(detail).getByRole("button", { name: "add rule to 1218_P7150" }));
     threshold(within(detail).getByRole("form"), "3.5");
-    fireEvent.click(within(detail).getByRole("button", { name: "edit 1218_P7150 value" }));
-    const edit = within(detail).getByRole("form", { name: "editing 1218_P7150 value" });
+    fireEvent.click(within(detail).getByRole("button", { name: "edit 1218_P7150 price" }));
+    const edit = within(detail).getByRole("form", { name: "editing 1218_P7150 price" });
     fireEvent.change(within(edit).getByLabelText("name"), { target: { value: "dec-put" } });
     fireEvent.click(within(edit).getByRole("button", { name: "save" }));
     const form = await within(detail).findByRole("form", { name: "adding a rule to dec-put" });

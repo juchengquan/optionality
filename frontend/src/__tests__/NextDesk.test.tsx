@@ -252,7 +252,7 @@ describe("how a rule looks in each state", () => {
     expect(group.textContent).not.toContain("261211");
   });
 
-  it("says a held credit's stop as the cost to close it draws, quarantined or muted (review of #388)", () => {
+  it("says a held credit's stop as the price it is bought back at, quarantined or muted (review of #388)", () => {
     const stop = { code: "1218_C7300", option_type: "CMB", strike: 0, field: "mid_price", threshold: -4.05,
       direction: "below", compare: "signed", enabled: false,
       legs: [{ sign: -1, option_type: "CALL", strike: 7300 }, { sign: 1, option_type: "CALL", strike: 7350 }] } satisfies Partial<Monitor>;
@@ -260,11 +260,12 @@ describe("how a rule looks in each state", () => {
       monitor("q-stop", { ...stop, disabled_reason: "no-figure" }),
       monitor("m-stop", { ...stop, disabled_reason: "manual" })] })} />);
     const drawn = cell("q-stop", "alarm")!.querySelector<HTMLElement>(".nxd-v")!;
-    expect(drawn.textContent).toBe("close ≥ 4.05 — its figure never arrives");
-    expect(drawn.title).toBe("cost to close ≥ 4.05 — its figure never arrives");
+    expect(drawn.textContent).toBe("price ≥ 4.05 — its figure never arrives");
+    // drawn short it is the sentence itself, so there is no longer one to say to a pointer
+    expect(drawn.title).toBe("");
     const muted = [...screen.getByText(/muted and expired/i).closest("details")!.querySelectorAll<HTMLElement>(".nx-rule-short")]
-      .find((el) => el.textContent === "close ≥ 4.05")!;
-    expect(muted.title).toBe("cost to close ≥ 4.05");
+      .filter((el) => el.textContent === "price ≥ 4.05");
+    expect(muted.map((el) => el.title)).toEqual([""]);
   });
 
   it("changes only the fired entry row when entries are set to look like risk", () => {
@@ -294,7 +295,7 @@ describe("the inspector", () => {
       .toEqual(["short CALL 7300 short CALL", "long CALL 7350 long CALL"]);
     expect(within(insp).getByText("cost to close").nextElementSibling!.textContent).toBe("4.40");
     // its Monitors, each with its sentence
-    expect(insp.textContent).toContain("|value| ≥ 4.00 — now 4.40, past it by 0.40");
+    expect(insp.textContent).toContain("price ≥ 4.00 — now 4.40, past it by 0.40");
     // the condor's other spread is one step away
     fireEvent.click(within(insp).getByRole("button", { name: /condor with 1218_P6400/ }));
     expect(screen.getByRole("complementary", { name: "inspector: 1218_P6400" })).toBeTruthy();
@@ -307,7 +308,7 @@ describe("the inspector", () => {
     const insp = screen.getByRole("complementary", { name: "inspector: 1218_P7150" });
     expect(insp.getAttribute("aria-modal")).toBeNull();
     expect(insp.closest("[data-poll]")).toBeNull();
-    expect(insp.textContent).toMatch(/\|value\| ≥ /);
+    expect(insp.textContent).toMatch(/price ≥ /);
     // another row is still one click away
     fireEvent.click(within(row("w-dec31")).getByRole("button", { name: "1231_C7600" }));
     expect(screen.getByRole("complementary", { name: "inspector: 1231_C7600" })).toBeTruthy();

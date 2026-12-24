@@ -54,19 +54,19 @@ describe("renaming a combo from the inspector", () => {
   it("sends the name through PATCH, and the inspector is the service's renamed rule", async () => {
     const writes = await openDesk();
     const panel = await inspect("1218_P7150");
-    await userEvent.click(within(panel).getByRole("button", { name: "edit 1218_P7150 value" }));
-    const form = within(panel).getByRole("form", { name: "editing 1218_P7150 value" });
+    await userEvent.click(within(panel).getByRole("button", { name: "edit 1218_P7150 price" }));
+    const form = within(panel).getByRole("form", { name: "editing 1218_P7150 price" });
     await userEvent.fill(within(form).getByLabelText("name"), "dec-put");
     await userEvent.click(within(form).getByRole("button", { name: "save" }));
     await waitFor(() => expect(writes).toEqual([{ what: "PATCH /monitors/w-dec18", body: { name: "dec-put" } }]));
-    await within(inspector()).findByRole("button", { name: "edit dec-put value" });
+    await within(inspector()).findByRole("button", { name: "edit dec-put price" });
   });
 
   it("says a name already taken beside the name, on screen and on top", async () => {
     const writes = await openDesk();
     const panel = await inspect("1218_P7150");
-    await userEvent.click(within(panel).getByRole("button", { name: "edit 1218_P7150 value" }));
-    const form = within(panel).getByRole("form", { name: "editing 1218_P7150 value" });
+    await userEvent.click(within(panel).getByRole("button", { name: "edit 1218_P7150 price" }));
+    const form = within(panel).getByRole("form", { name: "editing 1218_P7150 price" });
     // the 12-31 call spread's value rule is on mid_price too
     await userEvent.fill(within(form).getByLabelText("name"), "1231_C7600");
     await userEvent.click(within(form).getByRole("button", { name: "save" }));
@@ -83,8 +83,8 @@ describe("splitting a total entry from a holding's inspector", () => {
   it("shows what each holding gets, sends the total, and the holding's Entry is the service's after", async () => {
     const writes = await openDesk();
     const panel = await inspect("1218_P6400 held");
-    await userEvent.click(within(panel).getByRole("button", { name: "split a total entry across 1218_IC value" }));
-    const form = within(panel).getByRole("form", { name: "split a total entry across 1218_IC value" });
+    await userEvent.click(within(panel).getByRole("button", { name: "split a total entry across 1218_IC price" }));
+    const form = within(panel).getByRole("form", { name: "split a total entry across 1218_IC price" });
     await userEvent.fill(within(form).getByLabelText("total entry, per contract"), "6.4");
     const table = within(form).getByRole("table");
     // inside the form it is part of: wider, it spilled past the inspector's edge, which scrolling
@@ -106,8 +106,8 @@ describe("splitting a total entry from a holding's inspector", () => {
     const refusal = "every wing here has a rule of its own — set them individually";
     await openDesk({ totalEntry: () => [422, refusal] });
     const panel = await inspect("1218_P6400 held");
-    await userEvent.click(within(panel).getByRole("button", { name: "split a total entry across 1218_IC value" }));
-    const form = within(panel).getByRole("form", { name: "split a total entry across 1218_IC value" });
+    await userEvent.click(within(panel).getByRole("button", { name: "split a total entry across 1218_IC price" }));
+    const form = within(panel).getByRole("form", { name: "split a total entry across 1218_IC price" });
     await userEvent.fill(within(form).getByLabelText("total entry, per contract"), "6.4");
     await userEvent.click(within(form).getByRole("button", { name: "save the split" }));
     const alert = await within(form).findByRole("alert");
@@ -121,7 +121,7 @@ describe("Record as held from the inspector (#408)", () => {
   it("opens the add sheet on screen, prefilled as held, the Entry focused; the save keeps the watch rules beside (#501)", async () => {
     const writes = await openDesk();
     const panel = await inspect("1218_P7150");
-    const button = within(panel).getByRole("button", { name: "record 1218_P7150 value as held" });
+    const button = within(panel).getByRole("button", { name: "record 1218_P7150 price as held" });
     expect(visible(button)).toBe(true);
     await userEvent.click(button);
     const add = await screen.findByRole("dialog", { name: "Add a spread or contract" });
@@ -130,7 +130,7 @@ describe("Record as held from the inspector (#408)", () => {
     await waitFor(() => expect(document.activeElement).toBe(entry));
     expect(visible(entry)).toBe(true);
     const kept = within(form).getByText(/^Kept beside this holding's rules:/);
-    expect(kept.textContent).toBe("Kept beside this holding's rules: 1218_P7150 |value| ≥ 6.00, 7150 put |Δ| ≥ 0.20 — still watch rules.");
+    expect(kept.textContent).toBe("Kept beside this holding's rules: 1218_P7150 price ≥ 6.00, 7150 put |Δ| ≥ 0.20 — still watch rules.");
     expect(visible(kept)).toBe(true);
     for (const el of add.querySelectorAll<HTMLElement>("input, button")) {
       expect(el.getBoundingClientRect().right, el.outerHTML.slice(0, 80)).toBeLessThanOrEqual(add.getBoundingClientRect().right + 0.5);
@@ -143,7 +143,7 @@ describe("Record as held from the inspector (#408)", () => {
       legs: [{ side: "short", option_type: "PUT", strike: 7150 }, { side: "long", option_type: "PUT", strike: 7100 }],
     });
     await screen.findByText(
-      "added 1 holding and 2 rules; kept beside it: 1218_P7150 |value| ≥ 6.00, 7150 put |Δ| ≥ 0.20 — still watch rules");
+      "added 1 holding and 2 rules; kept beside it: 1218_P7150 price ≥ 6.00, 7150 put |Δ| ≥ 0.20 — still watch rules");
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add a spread or contract" })).toBeNull());
   });
 });

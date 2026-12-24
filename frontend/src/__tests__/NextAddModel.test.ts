@@ -464,7 +464,7 @@ describe("the watch rules a held spread keeps beside its own, or attaches (#501)
     expect(contractCode("2026-12-18", "PUT", 7150)).toBe("US.SPXW261218P7150000");
     const d = condor();
     expect(keeps(d, [value, delta])).toEqual([
-      { kept: ["20261218_P7150_P7100 |value| ≥ 1.80", "7150 put |Δ| ≥ 0.15"], attached: [] }, { kept: [], attached: [] },
+      { kept: ["20261218_P7150_P7100 price ≥ 1.80", "7150 put |Δ| ≥ 0.15"], attached: [] }, { kept: [], attached: [] },
     ]);
   });
 
@@ -473,7 +473,7 @@ describe("the watch rules a held spread keeps beside its own, or attaches (#501)
     const body = spreadsBody(d) as { body: { spreads: { monitors: { option_type?: string; threshold: number }[] }[] } };
     const at = body.body.spreads[0]!.monitors.find((m) => m.option_type)!.threshold;
     expect(keeps(d, [value, { ...delta, threshold: at }])[0]).toEqual({
-      kept: ["20261218_P7150_P7100 |value| ≥ 1.80"],
+      kept: ["20261218_P7150_P7100 price ≥ 1.80"],
       attached: [`7150 put |Δ| ≥ ${at.toFixed(2)} is already set: attached to this holding`],
     });
     // muted by hand, it is switched back on; switched off by the service, it is not (#501)
@@ -486,15 +486,15 @@ describe("the watch rules a held spread keeps beside its own, or attaches (#501)
     expect(keeps(d, [{ ...delta, threshold: at, direction: "below" }])[0]!.attached).toEqual([]);
   });
 
-  it("say a signed stop as the cost to close it watches, not as a negative value", () => {
+  it("say a signed stop as the price it is bought back at, not as a negative value", () => {
     const signed = { ...value, threshold: -11, direction: "below" as const, compare: "signed" as const };
-    expect(keeps(condor(), [signed])[0]!.kept).toEqual(["20261218_P7150_P7100 cost to close ≥ 11.00"]);
+    expect(keeps(condor(), [signed])[0]!.kept).toEqual(["20261218_P7150_P7100 price ≥ 11.00"]);
   });
 
   it("are none for a rule another holding owns, a default switched off, or a watched spread", () => {
     const d = condor();
     expect(keeps(d, [{ ...value, positions: [{ id: "p", name: "other" }] }, delta])[0]!.kept).toEqual(["7150 put |Δ| ≥ 0.15"]);
-    expect(keeps({ ...d, spreads: [{ ...d.spreads[0]!, deltaOn: false }] }, [value, delta])[0]!.kept).toEqual(["20261218_P7150_P7100 |value| ≥ 1.80"]);
+    expect(keeps({ ...d, spreads: [{ ...d.spreads[0]!, deltaOn: false }] }, [value, delta])[0]!.kept).toEqual(["20261218_P7150_P7100 price ≥ 1.80"]);
     expect(keeps(condor(false), [value, delta])).toEqual([{ kept: [], attached: [] }, { kept: [], attached: [] }]);
   });
 
@@ -637,7 +637,7 @@ describe("the direction of a spread's two rules (#405)", () => {
     ]);
   });
 
-  it("posts a watched spread's |value| ≤ and |Δ| ≤ as below", () => {
+  it("posts a watched spread's price ≤ and |Δ| ≤ as below", () => {
     const body = bodyOf(one(false, { watchDirection: "below", deltaDirection: "below" }));
     expect(SpreadsIn.safeParse(body).success).toBe(true);
     expect(body.spreads[0]!.monitors).toEqual([

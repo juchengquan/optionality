@@ -8,7 +8,6 @@ import { SpreadsIn } from "backend/schemas";
 import { AddSpread } from "../AddSpread";
 import { Next } from "../Next";
 import type { Monitor } from "../shared/api";
-import { fieldWords } from "../needs";
 import { draftPayoff } from "../__browser__/nextBook";
 import { directionButton, directionOf, setDirection } from "../testing/direction";
 import { addAnother } from "../testing/shapes";
@@ -206,13 +205,12 @@ describe("the add form", () => {
     expect(screen.getByLabelText("spread 1 contracts").classList.contains("nx-private")).toBe(false);
   });
 
-  it("words a held credit's stop as its cost to close, and a watched spread's as its value", () => {
+  it("words a held credit's stop and a watched spread's rule alike, on its price (2026-12-24)", () => {
     openHeld();
     const line = () => screen.getByRole("switch", { name: "spread 1 value rule" }).parentElement!.textContent;
-    expect(line()).toMatch(/^on\s*stop\s*cost to close ≥/);
+    expect(line()).toMatch(/^on\s*stop\s*price ≥/);
     fireEvent.click(screen.getByRole("button", { name: "Watch it" }));
-    expect(line()).toMatch(/^on\s*entry\s*\|/);
-    expect(line()).toContain(`|${fieldWords("mid_price")}|`);
+    expect(line()).toMatch(/^on\s*entry\s*price\s*≥/);
   });
 
   it("starts a debit spread's stop switched off, and says why", async () => {
@@ -295,7 +293,7 @@ describe("a watch rule saved under #293's name (#351)", () => {
     type("spread 1, leg 1 strike", "7150");
     type("spread 1, leg 2 strike", "7100");
     type("spread 1 entry", "1.50");
-    expect(screen.getByText(/^Kept beside this holding's rules: 20261218_P7150_P7100 \|value\| ≥ 1\.80/)).toBeTruthy();
+    expect(screen.getByText(/^Kept beside this holding's rules: 20261218_P7150_P7100 price ≥ 1\.80/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /^Record/ }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
     expect((posted()[0]!.body as { spreads: { name: string }[] }).spreads[0]!.name).toBe("20261218_P7150_P7100");
@@ -584,7 +582,7 @@ describe("a spread's rules at or above, or at or below (#405)", () => {
     expect(button("delta").textContent).toBe("≥");
   });
 
-  it("saves a watched spread's |value| ≤ and |Δ| ≤, each posted below", async () => {
+  it("saves a watched spread's price ≤ and |Δ| ≤, each posted below", async () => {
     const { onSaved } = open();
     fireEvent.click(screen.getByRole("button", { name: "Watch it" }));
     type("expiry", "2026-12-18");
@@ -606,12 +604,11 @@ describe("a spread's rules at or above, or at or below (#405)", () => {
     ]);
   });
 
-  it("words a watched spread's value as its size, and goes back to ≥ when asked", async () => {
+  it("words a watched spread's rule on its price, and goes back to ≥ when asked", async () => {
     const { onSaved } = open();
     fireEvent.click(screen.getByRole("button", { name: "Watch it" }));
     const line = screen.getByRole("switch", { name: "spread 1 value rule" }).parentElement!;
-    expect(line.textContent).toMatch(/^on\s*entry\s*\|/);
-    expect(line.textContent).toContain(`|${fieldWords("mid_price")}|`);
+    expect(line.textContent).toMatch(/^on\s*entry\s*price\s*≥/);
     type("expiry", "2026-12-18");
     type("spread 1, leg 1 strike", "7150");
     type("spread 1, leg 2 strike", "7100");
@@ -624,14 +621,14 @@ describe("a spread's rules at or above, or at or below (#405)", () => {
     expect((posted()[0]!.body as { spreads: { monitors: unknown[] }[] }).spreads[0]!.monitors).toEqual([{ threshold: 1.8 }]);
   });
 
-  it("keeps a held credit's stop the cost to close ≥, offering a choice for its delta only", async () => {
+  it("keeps a held credit's stop at price ≥, offering a choice for its delta only", async () => {
     const { onSaved } = openHeld();
     type("expiry", "2026-12-18");
     type("spread 1, leg 1 strike", "7150");
     type("spread 1, leg 2 strike", "7100");
     type("spread 1 entry", "1.50");
     const line = screen.getByRole("switch", { name: "spread 1 value rule" }).parentElement!;
-    expect(line.textContent).toMatch(/^on\s*stop\s*cost to close ≥/);
+    expect(line.textContent).toMatch(/^on\s*stop\s*price ≥/);
     expect(screen.queryByRole("button", { name: /spread 1 value direction/ })).toBeNull();
     flip("delta");
     fireEvent.click(screen.getByRole("button", { name: "Record holding + 2 rules" }));

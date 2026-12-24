@@ -139,7 +139,7 @@ describe("Record as held over the phone's detail, across a switch to the desk", 
     render(<Next />);
     fireEvent.click(await screen.findByRole("button", { name: "details of 1218_P7150" }));
     const detail = await screen.findByRole("dialog");
-    fireEvent.click(within(detail).getByRole("button", { name: "record 1218_P7150 value as held" }));
+    fireEvent.click(within(detail).getByRole("button", { name: "record 1218_P7150 price as held" }));
     const form = within(await addSheet()).getByRole("form", { name: "add a spread" });
     fireEvent.change(within(form).getByLabelText("spread 1 entry"), { target: { value: "2.40" } });
     widen(1000);

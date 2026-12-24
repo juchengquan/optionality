@@ -127,25 +127,25 @@ describe("the cards, on the owner's book", () => {
     // the distance says how close; the bar under the figures said it again
     expect(c.querySelector(".nx-rule-short")!.textContent).toMatch(/↑3\.60$/);
     expect(document.querySelectorAll("[role=progressbar], [role=meter], .nxp-progress, .nxd-fill, [data-fill]")).toHaveLength(0);
-    expect(within(c).getByText(/\|value\| ≥ 6\.00 — now 2\.40, 3\.60 away/)).toBeTruthy();
+    expect(within(c).getByText(/price ≥ 6\.00 — now 2\.40, 3\.60 away/)).toBeTruthy();
   });
 
   it("leaves the figure the card already draws out of its own rule line, keeping three spaces and the full sentence (2026-12-23)", () => {
     draw();
     // a watched spread's value: 6.20 is drawn in its facts, so the line says the rule and the distance
     const w = card("w-dec04");
-    expect(w.querySelector(".nx-rule-short")!.textContent).toBe("|value| ≥ 6.00   ▲ past 0.20");
-    expect(w.querySelector(".nx-rule-short")!.getAttribute("title")).toBe("|value| ≥ 6.00 — now 6.20, past it by 0.20");
-    expect(within(w).getByText(/\|value\| ≥ 6\.00 — now 6\.20, past it by 0\.20/)).toBeTruthy();
+    expect(w.querySelector(".nx-rule-short")!.textContent).toBe("price ≥ 6.00   ▲ past 0.20");
+    expect(w.querySelector(".nx-rule-short")!.getAttribute("title")).toBe("price ≥ 6.00 — now 6.20, past it by 0.20");
+    expect(within(w).getByText(/price ≥ 6\.00 — now 6\.20, past it by 0\.20/)).toBeTruthy();
     // w-dec18 draws value −2.40 (its combo's signed value) while the rule's figure is 2.40: they
     // differ in sign, so the line keeps its figure, three spaces before the arrow
-    expect(card("w-dec18").querySelector(".nx-rule-short")!.textContent).toBe("|value| ≥ 6.00   2.40  ↑3.60");
+    expect(card("w-dec18").querySelector(".nx-rule-short")!.textContent).toBe("price ≥ 6.00   2.40  ↑3.60");
     // a single contract's Δ −0.170 is drawn: its delta rule leaves the figure out too
     expect(card("w-dec18-delta").querySelector(".nx-rule-short")!.textContent).toBe("|Δ| ≥ 0.20   ↑0.030");
     // a held spread's own rule: the cost to close 4.40 is drawn in the hero, so the line drops its 4.40
     const r = card("r-calls");
-    expect(r.querySelector(".nx-rule-short")!.textContent).toBe("|value| ≥ 4.00   ▲ past 0.40");
-    expect(within(r).getByText(/\|value\| ≥ 4\.00 — now 4\.40, past it by 0\.40/)).toBeTruthy();
+    expect(r.querySelector(".nx-rule-short")!.textContent).toBe("price ≥ 4.00   ▲ past 0.40");
+    expect(within(r).getByText(/price ≥ 4\.00 — now 4\.40, past it by 0\.40/)).toBeTruthy();
   });
 
   it("keeps a rule's figure where it is not the card's own (2026-12-23)", () => {
@@ -153,9 +153,9 @@ describe("the cards, on the owner's book", () => {
     const shifted = QUOTES.map((q) => q.id === "r-calls" ? { ...q, watched: 6, distance: -2 } : q);
     draw({ quotes: shifted });
     const line = card("r-calls").querySelector(".nx-rule-short")!.textContent;
-    expect(line).toBe("|value| ≥ 4.00   6.00  ▲ past 2.00");
+    expect(line).toBe("price ≥ 4.00   6.00  ▲ past 2.00");
     // the sheet's copy of the rule keeps its figure too (w-dec18's differs from its drawn value)
-    expect(card("w-dec18").querySelector(".nx-rule-short")!.textContent).toBe("|value| ≥ 6.00   2.40  ↑3.60");
+    expect(card("w-dec18").querySelector(".nx-rule-short")!.textContent).toBe("price ≥ 6.00   2.40  ↑3.60");
   });
 
   it("drops the figure only from the holding's own rule, not from a second rule on the same card (2026-12-23)", () => {
@@ -172,7 +172,7 @@ describe("the cards, on the owner's book", () => {
     draw({ quotes: [...QUOTES, second], monitors: [...MONITORS, monitor] });
     const lines = [...card("h-calls").querySelectorAll<HTMLElement>(".nxp-rules .nx-rule-short")]
       .map((l) => l.textContent);
-    expect(lines).toEqual(["|value| ≥ 4.00   ▲ past 0.40", "close ≥ 5.00   4.40  ↑0.60"]);
+    expect(lines).toEqual(["price ≥ 4.00   ▲ past 0.40", "price ≥ 5.00   4.40  ↑0.60"]);
   });
 
   it("draws the cost to close tinted against the entry, and says both to a reader (2026-12-23)", () => {
@@ -432,14 +432,14 @@ describe("the detail sheet", () => {
     const sheet = await screen.findByRole("dialog");
     expect(within(sheet).getByRole("heading", { name: "1218_C7300" })).toBeTruthy();
     expect(within(sheet).getByText("cost to close")).toBeTruthy();
-    expect(within(sheet).getByText(/\|value\| ≥ 4\.00 — now/)).toBeTruthy();
+    expect(within(sheet).getByText(/price ≥ 4\.00 — now/)).toBeTruthy();
   });
 
   it("opens from a watchlist card with its sentence, and no leg rule under it (2026-11-17)", async () => {
     draw();
     fireEvent.click(within(card("w-dec18")).getByRole("button", { name: /details of 1218_P7150/ }));
     const sheet = await screen.findByRole("dialog");
-    expect(within(sheet).getByText(/\|value\| ≥ 6\.00 — now/)).toBeTruthy();
+    expect(within(sheet).getByText(/price ≥ 6\.00 — now/)).toBeTruthy();
     expect(within(sheet).queryByText(/\|Δ\| ≥ 0\.20 — now/)).toBeNull();
   });
 
@@ -501,11 +501,11 @@ describe("the detail sheet, beyond opening and closing", () => {
 
   it("keeps the rule's own figure in the sheet, where the card left it out (2026-12-23)", async () => {
     draw();
-    expect(card("h-calls").querySelector(".nx-rule-short")!.textContent).toBe("|value| ≥ 4.00   ▲ past 0.40");
+    expect(card("h-calls").querySelector(".nx-rule-short")!.textContent).toBe("price ≥ 4.00   ▲ past 0.40");
     fireEvent.click(within(card("h-calls")).getByRole("button", { name: /details of/ }));
     const sheet = await screen.findByRole("dialog");
     expect(sheet.querySelector("[data-section='rules'] li .nx-rule-short")!.textContent)
-      .toBe("|value| ≥ 4.00   4.40  ▲ past 0.40");
+      .toBe("price ≥ 4.00   4.40  ▲ past 0.40");
   });
 
   it("stays closed when what it showed goes away and comes back, and pushes no second entry", async () => {

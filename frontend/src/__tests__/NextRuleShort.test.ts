@@ -7,7 +7,7 @@
  *  on either side fails here until the other follows, as a domain change fails the Python port.
  *
  *  ONE word differs (the owner, 2026-12-24): the page says a rule on a price as `price ≥ 6.00`, where
- *  Telegram still says `price ≥ 6.00`, or `close ≥ 4.11` of a held credit's stop. Everything else is
+ *  Telegram still says `|value| ≥ 6.00`, or `close ≥ 4.11` of a held credit's stop. Everything else is
  *  the domain's, so the cases are read through `onPage`.
  */
 import { existsSync, readFileSync } from "node:fs";

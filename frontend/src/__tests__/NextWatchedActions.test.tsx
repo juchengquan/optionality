@@ -86,16 +86,16 @@ describe("which rules go with a watched spread", () => {
 
   it("says of each what it is, where it is not on", () => {
     const words = (over: Partial<Monitor>) => goingWords(ruleOfMonitor(asRule(over)), "2026-11-10");
-    expect(words({})).toBe("|value| ≥ 9.00");
-    expect(words({ enabled: false, disabled_reason: "manual" })).toBe("|value| ≥ 9.00 · muted");
-    expect(words({ enabled: false, disabled_reason: "no-figure" })).toBe("|value| ≥ 9.00 · switched off by the service");
-    expect(words({ enabled: false, disabled_reason: "expired" })).toBe("|value| ≥ 9.00 · expired");
+    expect(words({})).toBe("price ≥ 9.00");
+    expect(words({ enabled: false, disabled_reason: "manual" })).toBe("price ≥ 9.00 · muted");
+    expect(words({ enabled: false, disabled_reason: "no-figure" })).toBe("price ≥ 9.00 · switched off by the service");
+    expect(words({ enabled: false, disabled_reason: "expired" })).toBe("price ≥ 9.00 · expired");
   });
 
-  it("says a signed stop as the cost to close its line draws, in the list and on its buttons", () => {
+  it("says a signed stop as the price its line draws, in the list and on its buttons", () => {
     const stop = asRule({ id: "stop", compare: "signed", direction: "below", threshold: -4.05 });
-    expect(goingWords(ruleOfMonitor(stop), "2026-11-10")).toBe("cost to close ≥ 4.05");
-    expect(ruleLabelAmong(ruleOfMonitor(stop), [stop, OWN])).toBe("1218_P7150 cost to close ≥ 4.05");
+    expect(goingWords(ruleOfMonitor(stop), "2026-11-10")).toBe("price ≥ 4.05");
+    expect(ruleLabelAmong(ruleOfMonitor(stop), [stop, OWN])).toBe("1218_P7150 price ≥ 4.05");
   });
 
   it("knows a rule that is already gone from any other refusal", () => {
@@ -142,7 +142,7 @@ describe("a watched spread's bar", () => {
       press(detail, "delete…");
       const ask = await asked(detail);
       expect(ask.textContent).toContain("Stop watching 1218_P7150 and delete its 2 rules for good?");
-      expect(within(ask).getAllByRole("listitem").map((l) => l.textContent)).toEqual(["|value| ≥ 3.25", "|value| ≥ 6.00"]);
+      expect(within(ask).getAllByRole("listitem").map((l) => l.textContent)).toEqual(["price ≥ 3.25", "price ≥ 6.00"]);
       expect(ask.textContent).toContain("So is the rule on one contract alone: 20261218 P7150");
       // Enter on arrival deletes nothing, and nothing has been sent
       expect(document.activeElement).toBe(within(ask).getByRole("button", { name: "keep it" }));
@@ -181,7 +181,7 @@ describe("a watched spread's bar", () => {
     const alert = await within(detail).findByRole("alert");
     expect(alert.textContent).toContain("1 of 2 rules deleted, then: the database is locked");
     const ask = within(detail).getByRole("group", { name: "delete 1218_P7150?" });
-    expect(within(ask).getAllByRole("listitem").map((l) => l.textContent)).toEqual(["|value| ≥ 6.00"]);
+    expect(within(ask).getAllByRole("listitem").map((l) => l.textContent)).toEqual(["price ≥ 6.00"]);
     // the page has read that the first is gone
     await waitFor(() => expect(detail.querySelectorAll('[data-section="rules"] li')).toHaveLength(1));
     locked = false;
@@ -234,7 +234,7 @@ describe("a watched spread's bar", () => {
     within(ask).getByRole("button", { name: "delete it" }).focus();
     press(detail, "delete it");
     expect((await within(detail).findByRole("alert")).textContent).toBe("Nothing was deleted: its rules changed while this was open. Check the list, then delete again.");
-    expect(listed(ask)).toEqual(["|value| ≥ 4.00", "|value| ≥ 9.00", "|value| ≥ 6.00"]);
+    expect(listed(ask)).toEqual(["price ≥ 4.00", "price ≥ 9.00", "price ≥ 6.00"]);
     // Enter now keeps it: the list is not the one said yes to
     expect(document.activeElement).toBe(within(ask).getByRole("button", { name: "keep it" }));
     expect(writes).toEqual([]);
@@ -525,7 +525,7 @@ describe("a delete of several rules, something changing between them", () => {
       reads.rules = (served) => served.map((m) => (m.id === "w-dec18" ? { ...m, threshold: 7 } : m));
     });
     expect((await within(detail).findByRole("alert")).textContent).toContain("1 of 2 rules deleted, then: its rules changed meanwhile.");
-    expect(listed(within(detail).getByRole("group", { name: "delete 1218_P7150?" }))).toEqual(["|value| ≥ 7.00"]);
+    expect(listed(within(detail).getByRole("group", { name: "delete 1218_P7150?" }))).toEqual(["price ≥ 7.00"]);
     expect(writes.map((w) => w.what)).toEqual(["DELETE /monitors/w-second"]);
   });
 

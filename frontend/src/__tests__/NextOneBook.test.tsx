@@ -201,9 +201,9 @@ describe("4. a holding's own rule on its row, a second rule still a row under it
     render(<DeskBook {...props()} />);
     expect(deskRow("r-calls")).toBeNull();
     expect(deskRow("r-ic")).toBeNull();
-    expect(ruleCell("h-calls").textContent).toBe("|value| ≥ 4.00   4.40  ▲ past 0.40");
-    expect(ruleCell("h-calls").title).toBe("|value| ≥ 4.00 — now 4.40, past it by 0.40");
-    expect(ruleCell("h-ic").textContent).toMatch(/^\|value\| ≥ 6\.00 .*↑3\.60$/);
+    expect(ruleCell("h-calls").textContent).toBe("price ≥ 4.00   4.40  ▲ past 0.40");
+    expect(ruleCell("h-calls").title).toBe("price ≥ 4.00 — now 4.40, past it by 0.40");
+    expect(ruleCell("h-ic").textContent).toMatch(/^price ≥ 6\.00 .*↑3\.60$/);
     // a holding with no own rule has an empty rule cell
     expect(deskRow("h-puts")!.querySelector('[data-col="alarm"] .nxd-v')).toBeNull();
     // the second rule is a row of its own, under the holding
@@ -220,7 +220,7 @@ describe("4. a holding's own rule on its row, a second rule still a row under it
     expect(document.querySelector('.nxd-head [data-col="alarm"]')).toBeNull();
     const distance = deskRow("h-calls")!.querySelector<HTMLElement>("[data-distance]")!;
     expect(distance.querySelector('[aria-hidden="true"]')!.textContent).toBe("▲ past 0.40");
-    expect(distance.querySelector(".sr-only")!.textContent).toBe(" rule |value| ≥ 4.00 — now 4.40, past it by 0.40");
+    expect(distance.querySelector(".sr-only")!.textContent).toBe(" rule price ≥ 4.00 — now 4.40, past it by 0.40");
     // none for a holding with no rule of its own
     expect(deskRow("h-puts")!.querySelector("[data-distance]")).toBeNull();
   });
@@ -247,7 +247,7 @@ describe("4. a holding's own rule on its row, a second rule still a row under it
     const s = view.sections[0]!;
     const rows = bookRows(view);
     const rule = s.columns.indexOf("rule");
-    expect(rows.find((r) => r[0] === "1218_C7300 held")![rule]).toBe("|value| ≥ 4.00 — now 4.40, past it by 0.40");
+    expect(rows.find((r) => r[0] === "1218_C7300 held")![rule]).toBe("price ≥ 4.00 — now 4.40, past it by 0.40");
     expect(rows.filter((r) => r[0] === "1218_C7300")).toEqual([]);
     expect(rows.find((r) => r[0] === "1218_C7300 Δ")![rule]).toMatch(/^\|Δ\| ≥ 0\.30 — now 0\.330/);
   });
@@ -325,12 +325,12 @@ describe("4. a holding's own rule in the picture, where the rule's column is hid
     const hidden = plain({}, new Set(["alarm"]));
     const rows = bookRows(hidden);
     expect(hidden.sections[0]!.columns).not.toContain("rule");
-    expect(rows.map((r) => r[0])).toContain("1218_C7300 held — |value| ≥ 4.00 — now 4.40, past it by 0.40");
+    expect(rows.map((r) => r[0])).toContain("1218_C7300 held — price ≥ 4.00 — now 4.40, past it by 0.40");
     // a holding with no own rule says its name alone, and a rule's own row is unchanged
     expect(rows.map((r) => r[0])).toContain("1218_P6400 held");
     expect(rows.map((r) => r[0])).toContain("1218_C7300 Δ");
     const text = toMarkdown(hidden);
-    expect(text).toContain("| 1218_C7300 held — \\|value\\| ≥ 4.00 — now 4.40, past it by 0.40 |");
+    expect(text).toContain("| 1218_C7300 held — price ≥ 4.00 — now 4.40, past it by 0.40 |");
     // shown, the name is the name
     expect(bookRows(plain()).map((r) => r[0])).toContain("1218_C7300 held");
   });
@@ -426,7 +426,7 @@ describe("6. each rule drawn once, its second place a note (the owner, 2026-11-1
     render(<DeskBook {...props({ quotes: [...twoSpreads, CONDOR] })} />);
     fireEvent.click(within(deskRow("h-puts")!).getByRole("button", { name: "1218_P6400 held" }));
     const insp = screen.getByRole("complementary", { name: "inspector: 1218_P6400" });
-    expect(insp.textContent).toContain("|value| ≥ 6.00");
+    expect(insp.textContent).toContain("price ≥ 6.00");
   });
 });
 

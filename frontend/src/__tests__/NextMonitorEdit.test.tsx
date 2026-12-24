@@ -217,7 +217,7 @@ describe("editing a rule in place", () => {
 
   it("offers a combo no IV, which does not add up across its legs", async () => {
     controls({ entry: SPREAD });
-    const form = await openEditor("1218_P7150 value");
+    const form = await openEditor("1218_P7150 price");
     const options = [...within(form).getByLabelText<HTMLSelectElement>("what it watches").options].map((o) => o.value);
     expect(options).not.toContain("option_implied_volatility");
     expect(options).toContain("mid_price");
@@ -375,7 +375,7 @@ describe("while a write is in flight, and after it", () => {
     // own since 2026-11-17, and a sheet whose subject is the rule closes with it)
     fireEvent.click(await screen.findByRole("button", { name: "details of 1218_C7300 held" }));
     const sheet = await screen.findByRole("dialog");
-    fireEvent.click(within(sheet).getByRole("button", { name: "delete 1218_C7300 value" }));
+    fireEvent.click(within(sheet).getByRole("button", { name: "delete 1218_C7300 price" }));
     fireEvent.click(within(sheet).getByRole("button", { name: "delete it" }));
     await waitFor(() => expect(writes).toHaveLength(1));
     await until(() => expect(document.activeElement?.tagName).toMatch(/^H[234]$/));
@@ -541,7 +541,7 @@ describe("from both arrangements", () => {
     wrap(value, <DeskBook {...book()} />);
     fireEvent.click(screen.getByRole("button", { name: "1218_P7150" }));
     let inspector = screen.getByRole("complementary", { name: /^inspector/ });
-    expect(within(inspector).getByRole("button", { name: "edit 1218_P7150 value" })).toBeTruthy();
+    expect(within(inspector).getByRole("button", { name: "edit 1218_P7150 price" })).toBeTruthy();
     // the leg's rule is not under the spread (2026-11-17): it is a contract row of its own
     expect(within(inspector).queryByRole("button", { name: "mute 20261218 P7150 Δ" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "20261218 P7150" }));
@@ -568,7 +568,7 @@ describe("from both arrangements", () => {
     wrap(value, <div className="nx"><PhoneBook {...book()} /></div>);
     fireEvent.click(screen.getByRole("button", { name: "details of 1218_P7150" }));
     let sheet = await screen.findByRole("dialog");
-    fireEvent.click(within(sheet).getByRole("button", { name: "mute 1218_P7150 value" }));
+    fireEvent.click(within(sheet).getByRole("button", { name: "mute 1218_P7150 price" }));
     fireEvent.click(within(sheet).getByRole("button", { name: "close sheet" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     // the leg's rule from its own card's sheet: a contract row since 2026-11-17
