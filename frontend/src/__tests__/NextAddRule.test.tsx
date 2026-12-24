@@ -520,6 +520,23 @@ describe("an \"add\" whose outcome is not known, and one the service refused", (
     expect(writes).toHaveLength(1);
   });
 
+  it("may have been added where the answer was lost and the rules are not answered after it either: said after 8 seconds", async () => {
+    const reads: Reads = {};
+    const { writes, detail } = await open("desk", "1218_P7150", { spreadsLost: () => { reads.monitorsSilent = true; return true; } }, [], 0, reads);
+    fireEvent.click(within(detail).getByRole("button", { name: "add rule to 1218_P7150" }));
+    threshold(within(detail).getByRole("form"), "9");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], now: new Date("2026-11-10T15:00:00Z") });
+    onTestFinished(() => { vi.useRealTimers(); });
+    fireEvent.click(within(detail).getByRole("button", { name: "add" }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(READ_WAIT_MS - 1); });
+    expect(writes).toHaveLength(1);
+    expect(within(detail).queryByRole("alert")).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(within(detail).getByRole("alert").textContent).toContain(`The rule may have been added, so check the rules: ${LOST}`);
+    expect(within(detail).getByRole<HTMLButtonElement>("button", { name: "add" }).disabled).toBe(false);
+    expect(writes).toHaveLength(1);
+  });
+
   it("is said by the page to be unknown where the detail has closed", async () => {
     const { writes } = await pressed({ spreadsLost: () => true }, true);
     expect(await screen.findByText(`a rule may have been added to 1218_P7150, so check its rules: ${LOST}`)).toBeTruthy();
