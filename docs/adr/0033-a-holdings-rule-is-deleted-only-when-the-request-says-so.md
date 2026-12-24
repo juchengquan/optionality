@@ -7,7 +7,8 @@ Date: 2026-12-24
 Accepted and built (#553), in both backends (ADR 0021). Decided by the owner on 2026-12-24.
 
 **Amended 2026-12-25 (#565): the request says WHOSE rule it is**, by id, where it said only that it was a
-holding's; and the refusal ends "it was not deleted" (decisions 1, 4 and 5).
+holding's; the refusal ends "it was not deleted"; and a refused question closes, so that the next one is
+about the rule as it is now (decisions 1, 4, 5 and 8).
 
 **Amends** ADR 0032's consequence that a rule is deleted "by the owner's DELETE or `/unwatch`": both now
 refuse a rule an open holding is using, and only the DELETE can be told to go ahead.
@@ -44,6 +45,13 @@ read of the rules and its delete, and the rule being deleted is the holding's by
 7. **The guard is in the two doors' shared `deleteRule`, not in the query under it.** The sweep's expiry
    clean-up uses `deleteMonitorRow` for linked rules too, and a refusal there would throw inside every
    sweep (#81).
+8. **After a refusal the page is read again, the question closes and the refusal stays** (the owner,
+   2026-12-25, #565), so "delete…" pressed again names the holding the rule watches now. Left open, the
+   question named the holding it began with, and its yes was refused each time. The reading is waited for 8
+   seconds at most, and the refusal is said whether or not it came. It is said under the rule; where the
+   reading took the rule's detail away, or the owner closed it meanwhile, the page says it, until it is
+   dismissed. Only for a 4xx: a delete that failed any other way may have been made, and a 404 says the
+   rule has gone, so those leave the question as it was.
 
 The holding is named from its row, its legs never read, so one that cannot be read (#422) still
 protects its rules.

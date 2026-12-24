@@ -119,7 +119,7 @@ export function serveRuleEdits(refuse: Refusals = {}, extra: Entry[] = [], reads
     const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : null;
     if (method !== "GET") writes.push({ what: `${method} ${path}`, body });
 
-    const id = /^\/monitors\/([^/]+)$/.exec(path)?.[1];
+    const id = /^\/monitors\/([^/?]+)(?:\?.*)?$/.exec(path)?.[1];
     if (method === "PATCH" && id) {
       const m = monitors.find((r) => r.id === id);
       if (!m) return reply(404, { detail: "monitor not found" });

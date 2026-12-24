@@ -247,7 +247,7 @@ export async function fetchAccount(): Promise<Account> {
   return body as Account;
 }
 
-/** A write, whose only interesting answer is whether it was refused. */
+/** A write, whose only interesting answer is whether it was refused, and with what status. */
 async function sent(
   request: Promise<{ ok: boolean; status: number; json: () => Promise<unknown> }>,
   what: string,
@@ -255,7 +255,7 @@ async function sent(
   const response = await request;
   if (response.ok) return;
   const body = await response.json().catch(() => null);
-  throw new Error(isRefusal(body) ? body.detail : `${what} → ${response.status}`);
+  throw new AnswerError(isRefusal(body) ? body.detail : `${what} → ${response.status}`, response.status);
 }
 
 /** The service's sweep interval (#442, ADR 0025): one of the presets `/health` lists, or null for

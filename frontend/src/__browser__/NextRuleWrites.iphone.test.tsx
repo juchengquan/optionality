@@ -9,7 +9,8 @@ import { page, userEvent } from "vitest/browser";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Next } from "../Next";
-import { serveRuleEdits, type Refusals } from "../testing/ruleEdits";
+import { serveRuleEdits, type Reads, type Refusals } from "../testing/ruleEdits";
+import { B, LEG, LEG_RULE, PASSED, refusalOf, TAKEN, TAKER } from "../testing/passedOn";
 import { QUOTES } from "../testing/ownerBook";
 import type { Entry } from "../shared/api";
 import { overflowsSideways, settle } from "./nextBook";
@@ -175,6 +176,45 @@ describe("a watched row's own bar", () => {
         expect(writes.map((w) => w.what)).toEqual([`DELETE /monitors/${card === "1218_P7150" ? "w-dec18" : "w-lone"}`]);
       });
     }
+  }
+});
+
+describe("a rule's delete the service refused (#565)", () => {
+  async function refused(card: string, rule: string, then: Reads, now: string) {
+    const reads: Reads = {};
+    serveRuleEdits({ remove: () => { Object.assign(reads, then); return [409, refusalOf(now)]; } }, [LEG], reads);
+    render(<Next />);
+    await settle();
+    const sheet = await openSheet(card);
+    await userEvent.click(within(sheet).getByRole("button", { name: `delete ${rule}` }));
+    await userEvent.click(within(sheet).getByRole("button", { name: "delete it" }));
+    return sheet;
+  }
+
+  it("says it under the rule, on screen and on top, its question closed", async () => {
+    const sheet = await refused("20261218 C7300", LEG_RULE, PASSED, B.name);
+    const alert = await within(sheet).findByRole("alert");
+    expect(alert.textContent).toBe(refusalOf(B.name));
+    expect(visible(alert)).toBe(true);
+    expect(within(sheet).queryByRole("button", { name: "keep it" })).toBeNull();
+    expect(overflowsSideways()).toBe(false);
+  });
+
+  for (const [what, card, rule, then, now] of [
+    ["its holding closed elsewhere", "1218_C7300 held", "1218_C7300 price", PASSED, B.name],
+    ["it was watched, and is held elsewhere since", "1218_P7150", "1218_P7150 price", TAKEN, TAKER.name],
+  ] as const) {
+    it(`says it on the page, on screen and on top, its sheet gone, where ${what}`, async () => {
+      const sheet = await refused(card, rule, then, now);
+      const said = await screen.findByText(`${rule}: ${refusalOf(now)}`);
+      await waitFor(() => expect(sheet.isConnected).toBe(false));
+      await animationsDone();
+      expect(visible(said)).toBe(true);
+      // it stays until it is put away
+      await userEvent.click(screen.getByRole("button", { name: "Close toast" }));
+      await waitFor(() => expect(said.isConnected).toBe(false));
+      expect(overflowsSideways()).toBe(false);
+    });
   }
 });
 

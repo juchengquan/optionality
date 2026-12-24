@@ -23,6 +23,10 @@
  *    after the write, whatever that shows (#558). The PAGE knows it (`undrawn`), not these controls, so it
  *    outlasts a form cancelled and a sheet closed; and until then the editor opens on the newest the page
  *    has, and its save sends what was typed, back to what is still drawn included, and nothing untouched.
+ *  - A delete the service refused closes its question, the page read again first, and the refusal stays:
+ *    "delete…" pressed again asks about the holding the rule watches now (#565, the owner, 2026-12-25).
+ *    Under the rule where it is still drawn here; said by the page, until it is dismissed, where the rule
+ *    or its detail has gone. A delete that failed otherwise may have been made: its question stays.
  *  - Deleting asks first; switching a quarantined rule back on says its whole reason first; an
  *    expired one says the day the service will delete it, from the retention `/health` serves.
  *
@@ -37,6 +41,7 @@ import { Bell, BellOff, Pencil, Trash2 } from "lucide-react";
 import type { SpreadsBody } from "./add";
 import type { Entry, Holding, Monitor, Recorded } from "./shared/api";
 import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/toast";
 import { DASH } from "./shared/format";
 import {
   deletesOn, draftOf, draftSentence, draftWords, fieldsFor, patchOf, QUARANTINE_WHY, quarantineFound, renameNote,
@@ -48,7 +53,7 @@ import { ShortWords } from "./RuleWords";
 import { DirectionButton } from "./DirectionButton";
 import { writtenDate } from "./shared/times";
 import "./monitor-edit.css";
-import { rawError } from "./shared/errors";
+import { plainWords, rawError, refusedAsItStands } from "./shared/errors";
 import { ErrorWords } from "./shared/ErrorWords";
 import { InfoNote } from "./shared/InfoLabel";
 
@@ -58,7 +63,7 @@ export interface MonitorActions {
   patch: (id: string, body: PatchBody) => Promise<void>;
   /** the rule deleted, then the page as the service now tells it; throws the service's refusal, which is
    *  what a rule gets where an open holding it watches is not in `held`, the ids of those the question
-   *  named (#553, #565) */
+   *  named (#553, #565); the page is read again before that one is thrown */
   remove: (id: string, held: string[]) => Promise<void>;
   /** what these two stored of a rule and the page has not read since, or null (`edit.ts`'s `undrawnOf`) */
   undrawn?: (rule: Rule) => Undrawn | null;
@@ -160,7 +165,11 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
       }
     } catch (e: unknown) {
       const text = rawError(e);
-      setError({ text, at: spot(text) });
+      if (doing !== "deleting" || !refusedAsItStands(e)) { setError({ text, at: spot(text) }); return; }
+      // drawn now, for what the page has just read may take this rule, or its whole detail, with it
+      flushSync(() => { setBusy(false); setDoing("idle"); setError({ text, at: spot(text) }); });
+      if (leaving(root.current)) toast.add({ title: `${label}: ${plainWords(text)}`, type: "error", timeout: 0 });
+      setTimeout(() => settleFocus(root.current, editButton.current, home), 0);
     } finally {
       setBusy(false);
     }
@@ -283,6 +292,12 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
 /** The surface a rule's controls are drawn in: the phone's sheet, the desk's inspector, a section. */
 export function homeOf(el: HTMLElement | null): HTMLElement | null {
   return el?.closest<HTMLElement>('[role="dialog"], aside, details, section') ?? null;
+}
+
+/** Whether what is said here would be seen by nobody: the rule is no longer drawn here, or the sheet it is
+ *  in is on its way out, which draws it until it has gone. */
+function leaving(root: HTMLElement | null): boolean {
+  return root === null || root.closest('[role="dialog"][data-closed]') !== null;
 }
 
 /** Where the focus goes after a write that may have moved the rule: its own edit button while it is

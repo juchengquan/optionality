@@ -124,7 +124,10 @@ paths:
   place. Until then the rule's editor opens on the newest the page has, not on what is drawn: what was
   stored here, or `/monitors`' row where that was read since. A save sends each field typed in that form,
   come back to where it opened or not, and never one untouched, which may have been changed elsewhere
-  (`patchOf`).
+  (`patchOf`). A rule's delete the service refused, a 4xx other than a 404 (`refusedAsItStands`), stored
+  nothing: the page is read again, the question closes and the refusal stays under the rule, or is said by
+  the page until dismissed where the rule's detail has gone, so "delete…" pressed again asks about the
+  holding the rule watches now (#565).
   What scrolls under a phone sheet's title or over the add form's foot stops clear of its measured height
   (`shared/keepHeight.ts`).
   A rule linked to a holding that cannot be read has no cost to close, and its figures say that is why
