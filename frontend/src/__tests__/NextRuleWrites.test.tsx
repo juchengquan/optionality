@@ -670,14 +670,16 @@ describe("through the page, against a service that writes", () => {
   /** the page with `of`'s detail open, on the phone's sheet or in the desk's inspector, whose rules are read
    *  as `then` says from the moment a write is taken; `of` null is the page itself, where the rules that are
    *  off are listed */
-  async function stored(of: string | null, then: Reads, surface: "phone" | "desk" = "phone") {
+  async function stored(of: string | null, then: Reads, surface: "phone" | "desk" = "phone",
+    refuse: (nth: number) => [number, string] | null = () => null) {
     NOW();
     if (surface === "desk") {
       document.cookie = "ui_arrangement=desk;path=/";
       onTestFinished(() => { document.cookie = "ui_arrangement=;path=/;max-age=0"; });
     }
     const reads: Reads = {};
-    const takes = () => { Object.assign(reads, then); return null; };
+    let sent = 0;
+    const takes = () => { Object.assign(reads, then); return refuse(++sent); };
     const writes = serveRuleEdits({ patch: takes, remove: takes, totalEntry: takes }, [], reads);
     render(<Next />);
     if (of !== null) fireEvent.click(await screen.findByRole("button", { name: surface === "desk" ? of : `details of ${of}` }));
@@ -805,27 +807,172 @@ describe("through the page, against a service that writes", () => {
     expect(within(sheet).getByText(said)).toBeTruthy();
   });
 
-  it("says only how the last write went: \"saved\" goes as the next one is asked or sent (#558)", async () => {
-    let taken = 0;
-    NOW();
-    const reads: Reads = {};
-    serveRuleEdits({ patch: () => (taken++ === 0 ? null : [500, "the database is locked"]) }, [], reads);
-    render(<Next />);
-    fireEvent.click(await screen.findByRole("button", { name: "details of 1218_P7150" }));
-    const sheet = await screen.findByRole("dialog");
+  it("says a refusal in place of \"saved\", which is back once the refusal goes (#558)", async () => {
+    const { sheet, pass } = await stored("1218_P7150", { quotesFail: true }, "phone", (n) => (n === 1 ? null : [500, "the database is locked"]));
     const { press, said } = WRITES[1]!;
-    reads.quotesFail = true;
     press(sheet);
-    await within(sheet).findByText(said);
+    await pass(0);
+    expect(within(sheet).getByText(said)).toBeTruthy();
     press(sheet);
-    expect((await within(sheet).findByRole("alert")).textContent).toContain("the database is locked");
+    await pass(0);
+    expect(within(sheet).getByRole("alert").textContent).toContain("the database is locked");
     expect(within(sheet).queryByText(said)).toBeNull();
-    // and once stored again, to a question
-    taken = 0;
-    press(sheet);
-    await within(sheet).findByText(said);
     fireEvent.click(within(sheet).getByRole("button", { name: "delete 1218_P7150 price" }));
-    expect(within(sheet).queryByText(said)).toBeNull();
+    fireEvent.click(within(sheet).getByRole("button", { name: "keep it" }));
+    expect(within(sheet).queryByRole("alert")).toBeNull();
+    expect(within(sheet).getByText(said)).toBeTruthy();
+  });
+
+  it.each(["phone", "desk"] as const)("goes on saying it is saved through a form cancelled and a question answered no, on the %s (#558)", async (surface) => {
+    const { writes, sheet, pass } = await stored("1218_P7150", { quotesFail: true }, surface);
+    const { press, said } = WRITES[0]!;
+    press(sheet);
+    await pass(0);
+    fireEvent.click(within(sheet).getByRole("button", { name: "edit 1218_P7150 price" }));
+    fireEvent.click(within(sheet).getByRole("button", { name: "cancel" }));
+    expect(within(sheet).getByText(said)).toBeTruthy();
+    fireEvent.click(within(sheet).getByRole("button", { name: "delete 1218_P7150 price" }));
+    fireEvent.click(within(sheet).getByRole("button", { name: "keep it" }));
+    expect(within(sheet).getByText(said)).toBeTruthy();
+    expect(writes).toHaveLength(1);
+  });
+
+  it.each(["phone", "desk"] as const)("goes on saying it is saved where the detail is closed and opened again, on the %s (#558)", async (surface) => {
+    const { sheet, reads, pass } = await stored("1218_P7150", { quotesFail: true }, surface);
+    const { press, said } = WRITES[0]!;
+    press(sheet);
+    await pass(0);
+    const reopened = async () => {
+      vi.useRealTimers();
+      if (surface === "desk") {
+        const row = screen.getByRole("button", { name: "1218_P7150" });
+        fireEvent.click(within(screen.getByRole("complementary", { name: /^inspector/ })).getByRole("button", { name: /^close/ }));
+        await waitFor(() => expect(screen.queryByRole("button", { name: "edit 1218_P7150 price" })).toBeNull());
+        fireEvent.click(row);
+        return screen.getByRole("complementary", { name: /^inspector/ });
+      }
+      fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      fireEvent.click(await screen.findByRole("button", { name: "details of 1218_P7150" }));
+      return screen.findByRole("dialog");
+    };
+    const again = await reopened();
+    expect(again.contains(within(again).getByRole("button", { name: "edit 1218_P7150 price" }))).toBe(true);
+    expect(within(again).getByText(said)).toBeTruthy();
+    reads.quotesFail = false;
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "refresh now", hidden: true })); });
+    await waitFor(() => expect(within(again).queryByText(said)).toBeNull());
+    expect(within(await reopened()).queryByText(said)).toBeNull();
+  });
+
+  it("says a change is saved where the sheet was closed before the page was read after it (#558)", async () => {
+    const { sheet, pass } = await stored("1218_P7150", { monitorsSilent: true });
+    const { press, said } = WRITES[0]!;
+    press(sheet);
+    await pass(0);
+    vi.useRealTimers();
+    fireEvent.keyDown(sheet, { key: "Escape" });
+    // the form's own Escape first, then the sheet's
+    if (screen.queryByRole("dialog")) fireEvent.keyDown(sheet, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.click(await screen.findByRole("button", { name: "details of 1218_P7150" }));
+    expect(within(await screen.findByRole("dialog")).getByText(said)).toBeTruthy();
+  });
+
+  it("says it of the rule it was about, and of no other in the same detail (#558)", async () => {
+    const { writes, sheet, refresh, pass, reads } = await stored("1218_C7300 held", { quotesFail: true });
+    const of = (rule: string) => within(within(sheet).getByRole("button", { name: `edit ${rule}` }).closest<HTMLElement>(".nx-mon")!);
+    const [first, second] = ["1218_C7300 price", "1218_IC price"];
+    fireEvent.click(of(first).getByRole("button", { name: `mute ${first}` }));
+    await pass(0);
+    expect(of(first).getByText(WRITES[1]!.said)).toBeTruthy();
+    expect(of(second).queryByText(/once the page is read again/)).toBeNull();
+    // and a write to the other leaves the first's where it is
+    fireEvent.click(of(second).getByRole("button", { name: `mute ${second}` }));
+    await pass(0);
+    expect(of(first).getByText(WRITES[1]!.said)).toBeTruthy();
+    expect(of(second).getByText(WRITES[1]!.said)).toBeTruthy();
+    expect(writes).toHaveLength(2);
+    reads.quotesFail = false;
+    await refresh();
+    expect(within(sheet).queryAllByText(/once the page is read again/)).toEqual([]);
+  });
+
+  it("keeps \"saved\" through a split entry, which writes a holding and not the rule (#558)", async () => {
+    const { sheet, pass } = await stored("1218_P6400 held", { quotesFail: true });
+    fireEvent.click(within(sheet).getByRole("button", { name: "mute 1218_IC price" }));
+    await pass(0);
+    expect(within(sheet).getByText(WRITES[1]!.said)).toBeTruthy();
+    WRITES[3]!.press(sheet);
+    await pass(0);
+    expect(within(sheet).getByText(WRITES[3]!.said)).toBeTruthy();
+    expect(within(sheet).getByText(WRITES[1]!.said)).toBeTruthy();
+  });
+
+  describe("a save while a stored change is not drawn yet (#558)", () => {
+    const edit = "edit 1218_P7150 price";
+    const box = (sheet: HTMLElement, name = "threshold") => within(sheet).getByLabelText(name) as HTMLInputElement;
+    const save = (sheet: HTMLElement) => { fireEvent.click(within(sheet).getByRole("button", { name: "save" })); };
+
+    it("sends the value still drawn, typed to set the change back, and says that is saved", async () => {
+      const { writes, sheet, reads, refresh, pass } = await stored("1218_P7150", { quotesFail: true });
+      WRITES[0]!.press(sheet);
+      await pass(0);
+      expect(within(sheet).getAllByText(/price ≥ 6\.00/).length).toBeGreaterThan(0);
+      fireEvent.click(within(sheet).getByRole("button", { name: edit }));
+      fireEvent.change(box(sheet), { target: { value: "6" } });
+      save(sheet);
+      await pass(0);
+      expect(writes.map((w) => w.body)).toEqual([{ threshold: 7 }, { threshold: 6 }]);
+      expect(within(sheet).queryByRole("form")).toBeNull();
+      expect(within(sheet).getByText(WRITES[0]!.said)).toBeTruthy();
+      reads.quotesFail = false;
+      await refresh();
+      expect(within(sheet).getAllByText(/price ≥ 6\.00/).length).toBeGreaterThan(0);
+      expect(within(sheet).queryByText(WRITES[0]!.said)).toBeNull();
+      // read again: no change sends nothing, as ever
+      fireEvent.click(within(sheet).getByRole("button", { name: edit }));
+      save(sheet);
+      await pass(0);
+      expect(writes).toHaveLength(2);
+      expect(within(sheet).queryByRole("form")).toBeNull();
+    });
+
+    it("opens on what is stored, so a change to something else does not undo it", async () => {
+      const { writes, sheet, pass } = await stored("1218_P7150", { quotesFail: true });
+      WRITES[0]!.press(sheet);
+      await pass(0);
+      fireEvent.click(within(sheet).getByRole("button", { name: edit }));
+      expect(box(sheet).value).toBe("7");
+      fireEvent.change(box(sheet, "name"), { target: { value: "dec-put" } });
+      save(sheet);
+      await pass(0);
+      expect(writes[1]!.body).toEqual({ threshold: 7, name: "dec-put" });
+      // and both of them are still not drawn
+      fireEvent.click(within(sheet).getByRole("button", { name: edit }));
+      expect([box(sheet).value, box(sheet, "name").value]).toEqual(["7", "dec-put"]);
+      fireEvent.change(box(sheet, "name"), { target: { value: "1218_P7150" } });
+      save(sheet);
+      await pass(0);
+      expect(writes[2]!.body).toEqual({ threshold: 7, name: "1218_P7150" });
+    });
+
+    it("forgets a change once it has been read, though a later one has not been", async () => {
+      const { writes, sheet, reads, refresh, pass } = await stored("1218_P7150", { quotesFail: true });
+      WRITES[0]!.press(sheet);
+      await pass(0);
+      // read, and set to 5 elsewhere since
+      Object.assign(reads, { quotesFail: false, quotes: (q: Entry[]) => q.map((r) => (r.id === SPREAD.id ? { ...r, threshold: 5 } : r)) });
+      await refresh();
+      fireEvent.click(within(sheet).getByRole("button", { name: "mute 1218_P7150 price" }));
+      await pass(0);
+      expect(within(sheet).getByText(WRITES[1]!.said)).toBeTruthy();
+      fireEvent.click(within(sheet).getByRole("button", { name: edit }));
+      expect(box(sheet).value).toBe("5");
+      save(sheet);
+      await pass(0);
+      expect(writes).toHaveLength(2);
+    });
   });
 
   it("says nothing of the page where the change is drawn as it is saved", async () => {

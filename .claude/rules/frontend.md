@@ -118,7 +118,10 @@ paths:
   `mayHaveBeenMade`). After any write to a rule that was stored, the page's own reading again is waited
   for 8 seconds at most (`Next.tsx`'s `readAfter`); where that brought nothing, a line under the rule says
   it was saved (`MonitorEdit.tsx`), until a read asked after the write has brought the list the rule is
-  drawn from, `/quotes` or `/monitors`, whatever it shows (`lastRead`; never judged by what is drawn).
+  drawn from, `/quotes` or `/monitors`, whatever it shows (`edit.ts`'s `undrawnOf`; never judged by what is
+  drawn). The page keeps it (`Next.tsx`), so it outlasts a form cancelled and a detail closed; a refusal is
+  said in its place. Until then the rule's editor opens on what is stored, not on what is drawn, and a save
+  sends every field that was changed and not read, as the form has it, no change included (`patchOf`).
   What scrolls under a phone sheet's title or over the add form's foot stops clear of its measured height
   (`shared/keepHeight.ts`).
   An explanation goes behind an icon (`shared/InfoLabel.tsx`); a refusal, a warning, a state and a

@@ -13,8 +13,8 @@ import {
 } from "../add";
 import { contractBody, contractFromWatch, contractKeeps, contractOfCode, uniqueName } from "../contract";
 import {
-  draftOf, patchOf, recordOffered, renameNote, ruleOfEntry, ruleOfMonitor, splitOffered, splitPreview, splitCounts,
-  spotOf, totalOf,
+  asStored, draftOf, patchOf, recordOffered, renameNote, ruleOfEntry, ruleOfMonitor, splitOffered, splitPreview, splitCounts,
+  spotOf, totalOf, undrawnOf, type PatchBody, type Stored,
 } from "../edit";
 import { HOLDINGS, MONITORS, QUOTES } from "../testing/ownerBook";
 import { CONDOR, splitBook } from "../testing/ruleEdits";
@@ -24,6 +24,42 @@ const quote = (id: string) => QUOTES.find((q) => q.id === id)!;
 const SPREAD = quote("w-dec18");
 const LONE = quote("w-lone");
 const HELD = quote("r-calls");
+
+describe("a stored change the page has not read since (#558)", () => {
+  const rule = ruleOfEntry(SPREAD);
+  const other: Required<Omit<PatchBody, "enabled">> = {
+    name: "dec-put", field: "option_theta", direction: "below", compare: "signed", threshold: 7,
+  };
+
+  it.each(Object.keys(other) as (keyof typeof other)[])("opens the editor on the %s stored, and sends it as the form has it, set back or not", (key) => {
+    const change = { [key]: other[key] };
+    const opened = asStored(rule, change);
+    expect(draftOf(opened)).toEqual({ ...draftOf(rule), [key]: String(other[key]) });
+    expect(patchOf(opened, draftOf(opened), change)).toEqual({ body: change });
+    const back = draftOf(rule);
+    expect(patchOf(opened, back, change)).toEqual({ body: { [key]: key === "threshold" ? rule.threshold : back[key] } });
+    // drawn as it was all along, and typed so: still sent, for what is stored is not known to be that
+    expect(patchOf(rule, back, change)).toEqual({ body: { [key]: key === "threshold" ? rule.threshold : back[key] } });
+    // and nothing of a mute, which is no field of the form's
+    expect(patchOf(rule, back, { enabled: false })).toEqual({ body: null });
+  });
+
+  it("is what was stored of that rule since its own list was last read, later over earlier", () => {
+    const stored: Stored[] = [
+      { id: rule.id, asked: 3, change: { threshold: 7, direction: "below" } }, { id: "another", asked: 9, change: "deleted" },
+      { id: rule.id, asked: 5, change: { threshold: 8 } },
+    ];
+    const at = (quotes: number, monitors = 9) => undrawnOf(stored, rule, { quotes, monitors });
+    expect(at(3)).toEqual({ deleted: false, change: { threshold: 8, direction: "below" } });
+    expect(at(4)).toEqual({ deleted: false, change: { threshold: 8 } });
+    expect(at(6)).toBeNull();
+    expect(undrawnOf([...stored, { id: rule.id, asked: 6, change: "deleted" }], rule, { quotes: 6, monitors: 9 }))
+      .toEqual({ deleted: true, change: {} });
+    // the same rule drawn from `/monitors`
+    expect(undrawnOf(stored, { ...rule, from: "monitors" }, { quotes: 0, monitors: 9 })).toBeNull();
+    expect(undrawnOf(stored, { ...rule, from: null }, { quotes: 0, monitors: 0 })).toBeNull();
+  });
+});
 
 describe("renaming a combo", () => {
   it("sends the new name, trimmed, in a body the route takes", () => {

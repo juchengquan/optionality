@@ -29,7 +29,7 @@ import { AddSpread, type AddInitial } from "./AddSpread";
 import { heldFromWatch } from "./add";
 import { draftKeeper } from "./addKeep";
 import { contractFromWatch } from "./contract";
-import { keptBesideBy, takenOverBy, type Rule } from "./edit";
+import { keptBesideBy, takenOverBy, undrawnOf, type Rule, type Stored } from "./edit";
 import { ClosedResult } from "./ClosedResult";
 import type { ClosedOutcome, HoldingWrites } from "./HoldingActions";
 import { arrangementFor, useViewportWidth } from "./arrangement";
@@ -265,18 +265,20 @@ export function Next({ base = import.meta.env.BASE_URL }: {
       });
   }, [addKeeper]);
   // the page read again after a write that is stored by now: one that cannot be, or is not in 8 seconds,
-  // must neither keep that from being said nor deny it. Returns the last read asked before it, which cannot
-  // be told to have the write in it (`MonitorActions.lastRead`)
+  // must neither keep that from being said nor deny it
+  const readAfter = useCallback(() => answered(reload()).catch(() => undefined), [reload]);
+  // what was stored of each rule, kept by the page so that a form cancelled or a sheet closed does not lose
+  // that it is not drawn yet; noted as it is stored, before the page is read again
   const { lastAsked, lastRead } = book;
-  const readAfter = useCallback(async () => {
-    const before = lastAsked();
-    await answered(reload()).catch(() => undefined);
-    return before;
-  }, [reload, lastAsked]);
+  const [stored, setStored] = useState<readonly Stored[]>([]);
+  const note = useCallback((id: string, change: Stored["change"]) => {
+    const asked = lastAsked();
+    setStored((was) => [...was, { id, asked, change }]);
+  }, [lastAsked]);
   const monitorActions = useMemo<MonitorActions>(() => ({
-    patch: async (id, body) => { await patchMonitor(id, body as Record<string, unknown>); return readAfter(); },
-    remove: async (id, held) => { await deleteMonitor(id, held); return readAfter(); },
-    lastRead,
+    patch: async (id, body) => { await patchMonitor(id, body as Record<string, unknown>); note(id, body); await readAfter(); },
+    remove: async (id, held) => { await deleteMonitor(id, held); note(id, "deleted"); await readAfter(); },
+    undrawn: (rule) => undrawnOf(stored, rule, lastRead),
     // one at a time, and the page read once after, a refusal part way included: what went has gone
     removeAll: async (ids, gone, still) => {
       try {
@@ -298,7 +300,7 @@ export function Next({ base = import.meta.env.BASE_URL }: {
     recordAsHeld,
     book: { monitors: ruleMonitors, holdings, privacy },
     retentionDays,
-  }), [reload, readAfter, lastRead, retentionDays, ruleMonitors, holdings, privacy, recordAsHeld]);
+  }), [reload, readAfter, note, stored, lastRead, retentionDays, ruleMonitors, holdings, privacy, recordAsHeld]);
   // the preview's SPX marker: the book's last batch's derived price, never a Reference's (ADR 0024)
   const priced = book.quotes.find((q) => q.spx !== null) ?? book.holdings?.find((h) => h.spx !== null);
   const spx = priced?.spx ?? null;

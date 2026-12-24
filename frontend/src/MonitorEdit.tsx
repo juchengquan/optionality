@@ -20,7 +20,9 @@
  *    like nothing had happened (ADR 0023).
  *  - Saved where the page could not be read again after it, the rule is still drawn as it was: a line
  *    under it says that it was saved, until the list the rule is drawn from has been read by a read asked
- *    after the write, whatever that shows (#558).
+ *    after the write, whatever that shows (#558). The PAGE knows it (`undrawn`), not these controls, so it
+ *    outlasts a form cancelled and a sheet closed; and until then the editor opens on what is stored and
+ *    its save sends it, typed back to what is still drawn included.
  *  - Deleting asks first; switching a quarantined rule back on says its whole reason first; an
  *    expired one says the day the service will delete it, from the retention `/health` serves.
  *
@@ -37,9 +39,9 @@ import type { Entry, Holding, Monitor, Recorded } from "./shared/api";
 import { Button } from "@/components/ui/button";
 import { DASH } from "./shared/format";
 import {
-  deletesOn, draftOf, draftSentence, draftWords, fieldsFor, patchOf, QUARANTINE_WHY, quarantineFound, renameNote,
+  asStored, deletesOn, draftOf, draftSentence, draftWords, fieldsFor, patchOf, QUARANTINE_WHY, quarantineFound, renameNote,
   ruleLabelAmong, splitCounts, splitOffered, splitPreview, spotOf, stateOf, totalOf,
-  type Draft, type PatchBody, type Rule, type Spot,
+  type Draft, type PatchBody, type Rule, type Spot, type Undrawn,
 } from "./edit";
 import { ruleField, storedRuleWords } from "./needs";
 import { ShortWords } from "./RuleWords";
@@ -52,16 +54,13 @@ import { InfoNote } from "./shared/InfoLabel";
 
 export interface MonitorActions {
   /** a change, then the page as the service now tells it, waited for 8 seconds at most, as after every
-   *  write here (`shared/answered.ts`); throws the service's refusal.
-   *  @returns the last read asked before the change was known to be stored, as `lastRead` numbers them */
-  patch: (id: string, body: PatchBody) => Promise<number | void>;
+   *  write here (`shared/answered.ts`); throws the service's refusal */
+  patch: (id: string, body: PatchBody) => Promise<void>;
   /** the rule deleted, then the page as the service now tells it; throws the service's refusal, which
-   *  is what a holding's rule gets unless `held` says the owner was asked about it as one (#553).
-   *  @returns as `patch` does */
-  remove: (id: string, held: boolean) => Promise<number | void>;
-  /** the read that last brought each list a rule is drawn from, numbered in the order they were asked: one
-   *  past what a write returned was asked after it, so the list it brought has that write in it */
-  lastRead?: { quotes: number; monitors: number };
+   *  is what a holding's rule gets unless `held` says the owner was asked about it as one (#553) */
+  remove: (id: string, held: boolean) => Promise<void>;
+  /** what these two stored of a rule and the page has not read since, or null (`edit.ts`'s `undrawnOf`) */
+  undrawn?: (rule: Rule) => Undrawn | null;
   /** every rule of a watched spread (`watched.ts`), in this order, then the page as the service now tells
    *  it; `gone` is told of each as it goes, and the first refusal stops it and is thrown, as is what
    *  `still` throws, which is asked before each */
@@ -115,8 +114,6 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
   const [error, setError] = useState<{ text: string; at: Spot } | null>(null);
   const [busy, setBusy] = useState(false);
   const [saidSplit, setSaidSplit] = useState(false);
-  // the last write that was stored, and the last read asked before it was (`patch`)
-  const [stored, setStored] = useState<{ words: string; asked: number } | null>(null);
   const editButton = useRef<HTMLButtonElement>(null);
   const splitButton = useRef<HTMLButtonElement>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -126,45 +123,38 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
   const book = actions.book;
   const splits = Boolean(actions.totalEntry && book) && splitOffered(rule);
 
-  // stored, and the list this rule is drawn from not read since: the eye is told, for what it sees may be
-  // from before the write. Not judged by what is drawn: a read asked after the write may well draw the same
-  // (a rule quarantined again by the next sweep), and one asked before it something else
-  const read = rule.from === null ? undefined : actions.lastRead?.[rule.from];
-  const unread = stored !== null && read !== undefined && read <= stored.asked ? stored.words : null;
+  // stored, and this rule not read since: the eye is told, for what it sees may be from before the write.
+  // Not while the next write is out, nor over its refusal, which "saved" beside it would seem to deny
+  const undrawn = actions.undrawn?.(rule) ?? null;
+  const saved = undrawn === null || busy || error !== null ? null : undrawn.deleted ? DELETED : SAVED;
 
-  const to = (next: Doing) => { setError(null); setSaidSplit(false); setStored(null); setDoing(next); };
+  const to = (next: Doing) => { setError(null); setSaidSplit(false); setDoing(next); };
   const close = () => { to("idle"); editButton.current?.focus(); };
   /** back to the button that opened the form */
   const back = (button: React.RefObject<HTMLButtonElement | null>) => { to("idle"); button.current?.focus(); };
 
   /** One write, its refusal said where `at` says, or beside the buttons. While it is on its way
    *  every control that writes is disabled — a "keep it" pressed during a delete closed the
-   *  question while the delete went through.
-   *  @param words said once it is stored, until the rule is read again; null where `after` says it */
+   *  question while the delete went through. */
   const run = async (
-    write: () => Promise<number | void>, after: () => void, words: string | null, refocus = false,
+    write: () => Promise<void>, after: () => void, refocus = false,
     spot: (text: string) => Spot = (text) => (doing === "editing" ? spotOf(text) : "form"),
   ) => {
-    const done = (asked: number | void) => {
-      after();
-      setStored(words === null || asked === undefined ? null : { words, asked });
-    };
     setBusy(true);
     setError(null);
-    setStored(null);
     // where the focus goes if this rule leaves: the surface it was drawn in, found BEFORE the page
     // reloads and takes the rule — and with it the focused button — somewhere else or nowhere
     const home = refocus ? homeOf(root.current) : null;
     try {
-      const asked = await write();
+      await write();
       if (refocus) {
         // committed NOW, as `holdIt` does: the focus below goes to the edit button, which is
         // disabled until `busy` is drawn false. Left to a batch, the timer could run first (#350,
         // captured under load): the focus went nowhere and the render then took the rule.
-        flushSync(() => { setBusy(false); done(asked); });
+        flushSync(() => { setBusy(false); after(); });
         setTimeout(() => settleFocus(root.current, editButton.current, home), 0);
       } else {
-        done(asked);
+        after();
       }
     } catch (e: unknown) {
       const text = rawError(e);
@@ -176,11 +166,11 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
 
   const save = (e: React.FormEvent) => {
     e.preventDefault();
-    const out = patchOf(opened, draft);
+    const out = patchOf(opened, draft, undrawn?.change);
     if ("error" in out) { setError({ text: out.error, at: out.at }); return; }
     if (out.body === null) { close(); return; }
     const body = out.body;
-    void run(() => actions.patch(rule.id, body), close, SAVED, false, (text) => spotOf(text, body, opened));
+    void run(() => actions.patch(rule.id, body), close, false, (text) => spotOf(text, body, opened));
   };
 
   // the whole reason, while the rule is still quarantined: a write lands and the page reloads before
@@ -206,13 +196,19 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
       <div className="nx-mon-actions">
         <button ref={editButton} type="button" className="nx-mon-icon" aria-label={`edit ${label}`} title="edit"
                 disabled={busy} aria-expanded={doing === "editing"}
-                onClick={() => { if (doing === "editing") { close(); return; } setOpened(rule); setDraft(draftOf(rule)); to("editing"); }}>
+                onClick={() => {
+                  if (doing === "editing") { close(); return; }
+                  const from = undrawn ? asStored(rule, undrawn.change) : rule;
+                  setOpened(from);
+                  setDraft(draftOf(from));
+                  to("editing");
+                }}>
           <Pencil aria-hidden="true" />
         </button>
         {toggle ? (
           <button type="button" className={toggle.icon ? "nx-mon-icon" : "nx-mon-button"} aria-label={toggle.label}
                   title={toggle.icon ? toggle.words : undefined} disabled={busy}
-                  onClick={() => void run(() => actions.patch(rule.id, toggle.body), () => to("idle"), SAVED, true)}>
+                  onClick={() => void run(() => actions.patch(rule.id, toggle.body), () => to("idle"), true)}>
             {toggle.icon ? <toggle.icon aria-hidden="true" /> : toggle.words}
           </button>
         ) : null}
@@ -240,13 +236,13 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
       {/* mounted empty as a write leaves and filled after it, so a reader hears it. Not before: these are
           drawn in the page too, and a sheet opened over it hides it from a reader in pieces, not as one,
           where it has an `aria-live` anywhere in it */}
-      {busy || unread ? <p className={unread ? "nx-meta" : "sr-only"} aria-live="polite">{unread}</p> : null}
+      {busy || undrawn ? <p className={saved ? "nx-meta" : "sr-only"} aria-live="polite">{saved}</p> : null}
       {/* mounted empty and filled, so a screen reader announces it; only where a split is offered */}
       {splits ? <p className="nx-meta" role="status">{saidSplit ? "total entry saved" : ""}</p> : null}
 
       {doing === "deleting" ? (
         <Ask label={`delete ${label}?`} yes="delete it" no="keep it" busy={busy} destructive
-             onYes={() => void run(() => actions.remove(rule.id, askedOf.length > 0), () => to("idle"), DELETED, true)} onNo={close}>
+             onYes={() => void run(() => actions.remove(rule.id, askedOf.length > 0), () => to("idle"), true)} onNo={close}>
           {`Delete the rule ${storedRuleWords(rule.field, rule.combo, rule.compare, rule.direction, rule.threshold)} for good? `
             + (askedOf.length === 0 ? "The service forgets it; a holding it watched is kept."
               : `It is watching your holding${askedOf.length > 1 ? "s" : ""} ${askedOf.join(" and ")}, `
@@ -255,7 +251,7 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
       ) : null}
       {doing === "enabling" && why !== null ? (
         <Ask label={`switch ${label} back on?`} yes="switch it on" no="keep it" busy={busy}
-             onYes={() => void run(() => actions.patch(rule.id, { enabled: true }), () => to("idle"), SAVED, true)}
+             onYes={() => void run(() => actions.patch(rule.id, { enabled: true }), () => to("idle"), true)}
              onNo={close}>
           {`Switched off by the service: ${why}. Switch it back on once that is fixed: the next sweep `
             + "checks it again, and switches it off again if nothing has changed."}
@@ -270,7 +266,7 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
                    onError={(text) => setError(text === null ? null : { text, at: "threshold" })}
                    onCancel={() => back(splitButton)}
                    onSave={(entry) => run(() => actions.totalEntry!(rule.id, entry),
-                     () => { back(splitButton); setSaidSplit(true); }, null, false, () => "threshold")} />
+                     () => { back(splitButton); setSaidSplit(true); }, false, () => "threshold")} />
       ) : null}
     </div>
   );

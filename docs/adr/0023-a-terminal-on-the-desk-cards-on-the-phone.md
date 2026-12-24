@@ -1727,8 +1727,12 @@ the words that decided it. Nothing here changes when a rule rings.
 - **A change to a rule that was stored is said within 8 seconds** (#558): an edit, a mute, a delete or a
   split entry waits no longer than that for the page to be read again, as "add rule" does. Where that
   did not bring the list the rule is drawn from, a line under it says that it was saved or deleted, and
-  goes once a read asked after the write has brought that list, whatever it shows. The write itself has no
-  limit.
+  goes once a read asked after the write has brought that list, whatever it shows. The page keeps that
+  line, not the rule's own controls: a form cancelled, a question answered no and a detail closed and opened
+  again all leave it there, and only the rule's next stored write takes its place (the owner, 2026-12-25). A
+  refusal is said instead of it while it stands. Until the rule is read again its editor opens on what is
+  stored, though the line above draws the old rule, and a save sends what was typed, also when that is the
+  value still drawn: 7 stored and 6 drawn, a 6 saved is sent. The write itself has no limit.
 
 ### Words
 
