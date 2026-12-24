@@ -822,6 +822,25 @@ describe("what changed elsewhere while the form was open", () => {
     await waitFor(() => expect(writes).toHaveLength(1));
   });
 
+  it("is told against values first read while the form was open, and not read since", async () => {
+    const { reads, writes, form, add, says, cancel, refreshed } = await opened("1218_P7150", "1218_P7150", [PUT]);
+    reads.valuesFail = true;
+    await refreshed(UNREAD);
+    cancel();
+    // this form opens knowing nothing, learns the link, and loses the values again
+    form();
+    reads.valuesFail = false;
+    await refreshed(/linked to that holding/);
+    reads.valuesFail = true;
+    await refreshed(UNREAD);
+    reads.holdings = (served) => served;
+    add();
+    await says(NONE);
+    expect(writes).toEqual([]);
+    add();
+    await waitFor(() => expect(writes).toHaveLength(1));
+  });
+
   it("is said once where the values fail as the page is read again after it", async () => {
     const { reads, writes, add, says, refreshed } = await opened("1218_P7150", "1218_P7150", [PUT]);
     reads.holdings = (served) => served;
