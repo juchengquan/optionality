@@ -3,7 +3,7 @@
 import { userEvent } from "vitest/browser";
 import { expect } from "vitest";
 
-import { directionButton, directionOf } from "../testing/direction";
+import { directionButton, directionOf } from "./direction";
 
 /** Pressed once, ≥ to ≤, and left there. */
 export async function flipMovesNothing(root: HTMLElement, named = "direction"): Promise<void> {

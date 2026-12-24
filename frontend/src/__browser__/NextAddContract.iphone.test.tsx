@@ -13,7 +13,7 @@ import { ruleField } from "../needs";
 import { overflowsSideways, serveContract, settle } from "./nextBook";
 import { hitBox } from "./targets";
 import { directionButton } from "../testing/direction";
-import { flipMovesNothing } from "./flips";
+import { flipMovesNothing } from "../testing/flips";
 
 afterEach(cleanup);
 

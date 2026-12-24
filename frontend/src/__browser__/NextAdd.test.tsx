@@ -12,7 +12,7 @@ import { Next } from "../Next";
 import { firstRow, titleDrawn, topFaults } from "./addTop";
 import { dateBoxes, dateFaults, EXPIRY, labelOf, NOW, placesOf } from "./dateRows";
 import { overflowsSideways, serveAdding, settle } from "./nextBook";
-import { flipMovesNothing } from "./flips";
+import { flipMovesNothing } from "../testing/flips";
 
 afterEach(cleanup);
 

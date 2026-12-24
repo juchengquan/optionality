@@ -12,7 +12,7 @@ import { Next } from "../Next";
 import { serveEditing } from "../testing/editBook";
 import { overflowsSideways, settle } from "./nextBook";
 import { hitBox } from "./targets";
-import { flipMovesNothing } from "./flips";
+import { flipMovesNothing } from "../testing/flips";
 
 /* The page's clock, on a day before every expiry in the owner's book but the expired rule's: a rule
    past its expiry offers no unmute (#292), so a suite on the real clock would change its answers
