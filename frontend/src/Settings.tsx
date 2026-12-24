@@ -168,8 +168,8 @@ function GroupContent({ id, p }: { id: GroupId; p: SettingsProps }) {
 
           <Choice label="layout" id="nx-arrangement" value={p.choice} options={ARRANGEMENT_OPTIONS}
                   sample={p.phone ? <Smartphone /> : <Monitor />} onChange={(v) => p.onChoice(v)}>
-            Automatic uses the phone layout on phones and narrow windows, and the desktop layout
-            otherwise.
+            Automatic uses the phone layout on narrow screens, and the desktop layout on wide ones, a
+            large phone turned on its side included.
           </Choice>
         </>
       );

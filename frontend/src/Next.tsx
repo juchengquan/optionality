@@ -31,7 +31,7 @@ import { contractFromWatch } from "./contract";
 import { keptBesideBy, takenOverBy, type Rule } from "./edit";
 import { ClosedResult } from "./ClosedResult";
 import type { ClosedOutcome, HoldingWrites } from "./HoldingActions";
-import { arrangementFor, usePhoneTouch, useViewportWidth } from "./arrangement";
+import { arrangementFor, useViewportWidth } from "./arrangement";
 import { accountHref } from "./pages";
 import type { BookProps } from "./Book";
 import { DeskBook } from "./desk/DeskBook";
@@ -101,10 +101,7 @@ export function Next({ base = import.meta.env.BASE_URL }: {
   const [privacy, setPrivacy] = useState(readPrivacy);
   const [choice, setChoice] = useState(readArrangement);
   const width = useViewportWidth();
-  // a phone in landscape is 932px wide and still a phone: its arrangement follows the
-  // screen it is held by, not only the width measured
-  const phoneTouch = usePhoneTouch();
-  const arrangement = arrangementFor(width, choice, phoneTouch);
+  const arrangement = arrangementFor(width, choice);
   const phone = arrangement === "phone";
 
   // On the document as well as the page: a dialog or a toast is drawn in a portal outside `.nx`,
@@ -338,7 +335,7 @@ export function Next({ base = import.meta.env.BASE_URL }: {
   // a form open on the desk, read as the palette opens: while one holds, the palette lands on
   // nothing and opens no other form, as j and k move nothing (desk/keys.ts)
   const hold = useMemo(() => (paletteOpen ? holdOnDesk(document.querySelector(".nxd")) : null), [paletteOpen]);
-  const autoIsPhone = arrangementFor(width, "auto", phoneTouch) === "phone";
+  const autoIsPhone = arrangementFor(width, "auto") === "phone";
   const actions = useMemo(
     () => paletteActions({ choice, selected: selectedRow, hold, autoIsPhone }),
     [choice, selectedRow, hold, autoIsPhone],

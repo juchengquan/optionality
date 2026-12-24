@@ -7,7 +7,7 @@
  */
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { arrangementFor, DESK_FROM, isPhoneScreen, isPhoneTouch, PHONE_SHORT_SIDE } from "../arrangement";
+import { arrangementFor, DESK_FROM } from "../arrangement";
 import { inSession, marketPhase, servedWhen, sessionEdge } from "../session";
 import { setDisplayZone } from "../shared/times";
 
@@ -28,29 +28,14 @@ describe("the measured width chooses the arrangement", () => {
     expect(arrangementFor(2560, "phone")).toBe("phone");
   });
 
-  /** As in Flock: a phone turned to landscape is 932px wide, past the desk's line, and turning it
-   *  into the desk would draw the book again and lose its place. The SCREEN says it is a phone, not
-   *  the viewport. */
-  it("keeps a phone in landscape on the phone arrangement, its width past the line", () => {
-    expect(arrangementFor(932, "auto", true)).toBe("phone");
-    expect(arrangementFor(932, "auto", false)).toBe("desk");
+  /** The owner, 2026-12-24: the largest iPhones on their side are 932 or 956px, and draw the desk;
+   *  the others on their side, and every phone upright, stay on the cards. */
+  it("draws the desk on a large phone turned on its side, and the cards on it upright", () => {
+    for (const across of [932, 956]) expect(arrangementFor(across, "auto")).toBe("desk");
+    for (const upright of [430, 440]) expect(arrangementFor(upright, "auto")).toBe("phone");
+    for (const smaller of [844, 852, 874]) expect(arrangementFor(smaller, "auto")).toBe("phone");
     // a viewer's own choice is still theirs
-    expect(arrangementFor(932, "desk", true)).toBe("desk");
-  });
-
-  it("is a phone's screen by its SHORT side, whatever way it is turned", () => {
-    expect(isPhoneScreen({ width: 390, height: 844 })).toBe(true);
-    expect(isPhoneScreen({ width: 932, height: 430 })).toBe(true);
-    expect(isPhoneScreen({ width: 1024, height: 768 })).toBe(false);
-    expect(isPhoneScreen(undefined)).toBe(false);
-    expect(PHONE_SHORT_SIDE).toBe(500);
-  });
-
-  it("needs a coarse pointer as well as a phone's screen", () => {
-    expect(isPhoneTouch(true, { width: 932, height: 430 })).toBe(true);
-    // a touch laptop, and a narrow desk window
-    expect(isPhoneTouch(true, { width: 1366, height: 1024 })).toBe(false);
-    expect(isPhoneTouch(false, { width: 390, height: 844 })).toBe(false);
+    expect(arrangementFor(932, "phone")).toBe("phone");
   });
 });
 

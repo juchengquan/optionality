@@ -13,7 +13,7 @@ import "../next.css";
 import "./account.css";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { arrangementFor, usePhoneTouch, useViewportWidth } from "../arrangement";
+import { arrangementFor, useViewportWidth } from "../arrangement";
 import { bookHref } from "../pages";
 import { ErrorWords } from "../shared/ErrorWords";
 import { fetchedWords } from "../shared/format";
@@ -37,8 +37,7 @@ export function Account({ base }: { base: string }) {
   const [privacy, setPrivacy] = useState(readPrivacy);
   const [choice] = useState(readArrangement);
   const width = useViewportWidth();
-  const phoneTouch = usePhoneTouch();
-  const arrangement = arrangementFor(width, choice, phoneTouch);
+  const arrangement = arrangementFor(width, choice);
   const phone = arrangement === "phone";
   const read = useAccount(refresh);
 

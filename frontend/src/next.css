@@ -197,6 +197,14 @@ html { scroll-padding-top: calc(var(--nx-head-h, 0px) + 0.5rem); }
 html[data-nx-arrangement="desk"] { scroll-padding-top: calc(var(--nx-head-h, 0px) + 1.75rem + 0.5rem); }
 .nx-spacer { flex: 1; }
 .nx-main { padding: 0.75rem var(--nx-gutter) 1.5rem; }
+/* an iPhone on its side draws the cards or, from 900px, the terminal, and viewport-fit=cover puts the
+   notch's side inside the page: the gutter grows to clear it, and so does a side sheet's right */
+.nx :is(.nx-head, .nx-main) {
+  padding-left: max(var(--nx-gutter), env(safe-area-inset-left));
+  padding-right: max(var(--nx-gutter), env(safe-area-inset-right));
+}
+[data-slot="sheet-content"][data-side="right"] { padding-right: env(safe-area-inset-right); }
+[data-slot="sheet-content"][data-side="right"] > [data-slot="sheet-close"] { margin-right: env(safe-area-inset-right); }
 .nx-meta { color: var(--muted-foreground); font-size: 0.875rem; }
 .nx-banner {
   margin-bottom: 0.75rem; padding: 0.5rem 0.75rem; border-radius: var(--radius-md);
@@ -402,12 +410,6 @@ html[data-nx-arrangement="phone"] .nx-noted > button[aria-expanded="true"] { col
 
 /* ---- the phone ---- */
 .nx[data-arrangement="phone"] { --nx-gutter: 16px; }
-/* a landscape iPhone is still the phone (844px), and viewport-fit=cover puts the notch's side
-   inside the page: the gutter grows to clear it */
-.nx[data-arrangement="phone"] :is(.nx-head, .nx-main) {
-  padding-left: max(var(--nx-gutter), env(safe-area-inset-left));
-  padding-right: max(var(--nx-gutter), env(safe-area-inset-right));
-}
 /* the book's header on the phone is its 44pt buttons on one row — six at 320px, seven with the eye
    where they fit (from 375px at the usual text, wider with larger text: `eyeFitsPhone` in Next.tsx): the
    title is dropped (the owner, 2026-11-23, #471) rather than cut to "optio…" — kept for a screen
@@ -452,6 +454,10 @@ html[data-nx-arrangement="phone"] :is(button, a:where([data-slot="button"]))::af
    other control's area, and nothing else of its layer, lies over it */
 html[data-nx-arrangement="phone"] :is(.nx-add-row, [data-slot="alert-dialog-footer"]) { row-gap: 0.75rem; }
 html[data-nx-arrangement="phone"] :is(select, input, textarea) { font-size: 16px; }
+/* ...and on the terminal a phone draws on its side, where iOS would zoom as readily */
+@media (pointer: coarse) and (max-height: 500px) {
+  html[data-nx-arrangement] :is(select, input, textarea) { font-size: 16px; }
+}
 /* A date box gives up the system's look: iOS sizes one that keeps it by its own rule, over the page's
    — its padding added to its width, and 38px high — so expiry lay over opened on the owner's iPhone
    (2026-12-24). Everywhere, not only on the phone's page: an iPad draws the desk's. */

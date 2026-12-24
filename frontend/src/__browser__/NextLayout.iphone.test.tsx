@@ -6,7 +6,7 @@
  */
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { page } from "vitest/browser";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { Next } from "../Next";
 import { declared, headerBottom, longBook, overflowsSideways, serveBook, settle } from "./nextBook";
@@ -86,10 +86,37 @@ describe("under the iPhone profile", () => {
     expect(fixed.map((el) => el.className)).toEqual([]);
   });
 
-  it("stays the phone in landscape, though its viewport is past the desk's 900px", async () => {
+  it("is the desk on its side where it is 900px or more across, and the cards again upright", async () => {
+    onTestFinished(async () => { await page.viewport(390, 664); });
     await page.viewport(932, 430);
     await show();
-    expect(document.querySelector<HTMLElement>(".nx")!.dataset.arrangement).toBe("phone");
+    const now = () => document.querySelector<HTMLElement>(".nx")!.dataset.arrangement;
+    expect(now()).toBe("desk");
+    expect(overflowsSideways()).toBe(false);
+    await page.viewport(430, 932);
+    await waitFor(() => expect(now()).toBe("phone"));
+    // an iPhone 13 on its side has not the room
+    await page.viewport(844, 390);
+    await waitFor(() => expect(now()).toBe("phone"));
+  });
+
+  it("on its side, zooms on no box of the Add form", async () => {
+    onTestFinished(async () => { await page.viewport(390, 664); });
+    await page.viewport(932, 430);
+    await show();
+    fireEvent.click(screen.getByRole("button", { name: "add" }));
+    await screen.findByRole("dialog");
+    expect(document.querySelectorAll("body :is(select, input, textarea)").length).toBeGreaterThan(3);
+    expect(zooms()).toEqual([]);
+  });
+
+  it("keeps the page and a side sheet clear of the camera, whichever arrangement is drawn", async () => {
+    await show();
+    for (const side of ["left", "right"]) {
+      const said = declared(".nx :is(.nx-head, .nx-main)", `padding-${side}`);
+      expect(said.some((v) => v.includes(`safe-area-inset-${side}`))).toBe(true);
+    }
+    expect(declared('[data-slot="sheet-content"][data-side="right"]', "padding-right").some((v) => v.includes("safe-area-inset-right"))).toBe(true);
   });
 
   it("leaves the end of the page the home indicator's room and no bar's", async () => {

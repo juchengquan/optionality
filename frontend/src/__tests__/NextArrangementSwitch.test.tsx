@@ -1,5 +1,5 @@
 /** Crossing 900px with a sheet open: the window dragged narrower, a tablet's split view
- *  widened (a phone keeps its own arrangement when turned). The Add form is the page's, drawn in the phone's bottom sheet or the desk's
+ *  widened, a large phone turned. The Add form is the page's, drawn in the phone's bottom sheet or the desk's
  *  side sheet, and moving from one to the other must not lose what was typed in it — it remounts,
  *  so its draft is kept by the page (`Next`), next to the prefill it was opened with.
  *
