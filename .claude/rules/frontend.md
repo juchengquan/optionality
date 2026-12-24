@@ -114,7 +114,9 @@ paths:
   delete's question stay in sight.
   **The strike strip** draws the spread's band and its strikes' marks in its type's colour
   (`--call`/`--put`), everything else in ink, and slides a distance or SPX's label clear rather than add
-  a line. Why SPX is not current is behind an icon beside "SPX" in a detail, not a line under the strip;
+  a line. A strike's own label stays centred on its mark, but moves in from the strip's edge where large
+  text on a narrow phone would take it past (#560, in the CSS alone); a holding's three buttons draw each
+  icon over its word there. Why SPX is not current is behind an icon beside "SPX" in a detail, not a line under the strip;
   in the book the asterisk alone, its words the SPX pill's.
   **The add form** draws no title (a reader hears "Add a spread or contract"). One row of shapes chooses
   a put spread, a call spread, a condor or one contract, and one "another spread" button adds more; a

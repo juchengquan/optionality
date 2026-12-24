@@ -56,8 +56,11 @@
 .nxs-l > i { font-style: normal; color: var(--muted-foreground); }
 .nxs-k[data-side="short"] .nxs-l { bottom: calc(100% - var(--axis) + 0.55rem); }
 .nxs-k[data-side="long"] .nxs-l { top: calc(var(--axis) + 0.5rem); color: var(--muted-foreground); }
-/* centred on its mark; the scale is padded so the outermost label stays inside the box */
-.nxs-l { left: 0; transform: translateX(-50%); }
+/* centred on its mark, the scale being padded so the outermost label stays inside the box; and where
+   large text on a narrow phone makes one wider than that, moved in from the edge by no more than it
+   was past it (#560). `--at` is the mark's place in percent of the scale, and 1cqw is one of those */
+.nxs:not([data-compact]) .nxs-scale { container-type: inline-size; }
+.nxs-l { left: 0; transform: translateX(clamp(var(--at) * -1cqw, -50%, (100 - var(--at)) * 1cqw - 100%)); }
 
 /* SPX: a dot on the axis, ringed in the ground so it reads over a tick */
 .nxs-spx {

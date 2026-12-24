@@ -178,32 +178,44 @@ describe("a watched row's own bar", () => {
   }
 });
 
-describe("a watched row's own bar, at every text size", () => {
+describe("a row's own bar, at every text size", () => {
   afterEach(() => { document.documentElement.style.fontSize = ""; });
-  for (const [width, size] of [[390, ""], [320, ""], [390, "24px"], [320, "24px"]] as const) {
-    it(`keeps each button's words inside it, the two side by side and as tall, at ${width}px${size ? ` and a ${size} text size` : ""}`, async () => {
-      await page.viewport(width, 664);
-      document.documentElement.style.fontSize = size;
-      await show();
-      const sheet = await openSheet("1218_P7150");
-      const buttons = [...sheet.querySelectorAll<HTMLElement>('[data-section="actions"] button')];
-      expect(buttons.map((b) => b.textContent)).toEqual(["record as held", "delete…"]);
-      for (const b of buttons) {
-        const inside = document.createRange();
-        inside.selectNodeContents(b);
-        const [at, words] = [b.getBoundingClientRect(), inside.getBoundingClientRect()];
-        // its border and the room at its sides, less the last fraction of a pixel
-        expect(words.left - at.left, `${b.textContent}: left`).toBeGreaterThan(5);
-        expect(at.right - words.right, `${b.textContent}: right`).toBeGreaterThan(5);
-        expect(words.top, `${b.textContent}: top`).toBeGreaterThanOrEqual(at.top);
-        expect(words.bottom, `${b.textContent}: bottom`).toBeLessThanOrEqual(at.bottom);
-      }
-      const [a, b] = buttons.map((el) => el.getBoundingClientRect());
-      expect([a!.top, a!.height]).toEqual([b!.top, b!.height]);
-      // the usual text size leaves it on one line, as it was
-      if (size === "") expect(a!.height).toBe(40);
-      expect(overflowsSideways()).toBe(false);
-    });
+  for (const [what, card, words] of [
+    ["a watched row", "1218_P7150", ["record as held", "delete…"]],
+    ["a holding", "1218_P6400 held", ["edit", "close…", "delete…"]],
+  ] as const) {
+    for (const [width, size] of [[390, ""], [320, ""], [390, "24px"], [320, "24px"]] as const) {
+      it(`${what}: keeps each button's words inside it, side by side and as tall, at ${width}px${size ? ` and a ${size} text size` : ""}`, async () => {
+        await page.viewport(width, 664);
+        document.documentElement.style.fontSize = size;
+        await show();
+        const sheet = await openSheet(card);
+        const buttons = [...sheet.querySelectorAll<HTMLElement>('[data-section="actions"] button')];
+        expect(buttons.map((b) => b.textContent)).toEqual(words);
+        for (const b of buttons) {
+          const inside = document.createRange();
+          inside.selectNodeContents(b);
+          const [at, drawn] = [b.getBoundingClientRect(), inside.getBoundingClientRect()];
+          // its border and the room at its sides, less the last fraction of a pixel
+          expect(drawn.left - at.left, `${b.textContent}: left`).toBeGreaterThan(5);
+          expect(at.right - drawn.right, `${b.textContent}: right`).toBeGreaterThan(5);
+          expect(drawn.top, `${b.textContent}: top`).toBeGreaterThanOrEqual(at.top);
+          expect(drawn.bottom, `${b.textContent}: bottom`).toBeLessThanOrEqual(at.bottom);
+          // the icon whole, and beside the words but in a holding's three at the large size, over them there
+          const icon = b.querySelector("svg")!.getBoundingClientRect();
+          inside.selectNodeContents(b.lastChild!);
+          const text = inside.getBoundingClientRect();
+          expect(icon.width, `${b.textContent}: icon`).toBe(size === "" ? 16 : 24);
+          if (what === "a holding" && size !== "") expect(icon.bottom, b.textContent!).toBeLessThanOrEqual(text.top + 0.5);
+          else expect(icon.right, b.textContent!).toBeLessThan(text.left);
+        }
+        const [first, ...rest] = buttons.map((el) => el.getBoundingClientRect());
+        for (const r of rest) expect([r.top, r.height]).toEqual([first!.top, first!.height]);
+        // the usual text size leaves it on one line, as it was
+        if (size === "") expect(first!.height).toBe(40);
+        expect(overflowsSideways()).toBe(false);
+      });
+    }
   }
 });
 
