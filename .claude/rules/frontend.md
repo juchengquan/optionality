@@ -2,7 +2,7 @@
 paths:
   - "frontend/**"
   - "deploy/Caddyfile"
-  - "tools/{first-load,app-icon,page-changed,reports-link}*.mjs"
+  - "tools/{first-load,app-icon,page-changed,reports-link,header-bounce}*.mjs"
   - "tools/{touch-icon,page-changed}.mjs"
 ---
 
@@ -66,8 +66,8 @@ paths:
   force when it is none of its presets), its label beside an info icon that opens what it means in
   a popover (a refusal, or a value the service would not use, stays in sight under the box), and a
   sample of the choice in force at the row's end; the sheet ends with what is saved where and Done. New York's session (`src/session.ts`) decides only: what is FETCHED; the
-  market-closed line; whether a figure (a Level chip, a Reference) says when it was read; what the
-  needs-you line states (holdings' Levels only in session); whether a holding's history starts
+  market-closed line; whether a figure (a Level chip, a Reference) says when it was read; whether a
+  holding's Level is among what needs you (only in session); whether a holding's history starts
   open (outside the session) in the desk's inspector and the phone's sheet; and the saved
   picture's session line ("in session", or the market-closed line's words). The saved picture is
   ONE plain table from either arrangement, and "Copy as text" the same view as Markdown, both from
@@ -86,6 +86,41 @@ paths:
   for a rename of its own. The cookies kept their
   names through the swap, so a viewer's choices carried over; the old page's signal, band and
   grouping cookies are simply never read.
+  **What the fast-track round changed (#552, ADR 0023's last section).** Which arrangement is the
+  measured width's alone, 900px or more being the desk's (`arrangement.ts`), so a large iPhone on its
+  side draws the terminal; the per-device setting wins. The needs-you line (`NeedsLine.tsx`) on the desk
+  says only what no row shows, the provider down or the alarms not running; on the phone it is one line
+  high, the most serious item and a count whose tap lists the rest.
+  **A detail** opens with the book's own card: `CardFace.tsx` draws the title, held tag, chip and main
+  line once, for the phone's cards and sheet and the desk's inspector, and a change to one is a change
+  to all three. A name that only spells out its legs (`namesItsLegs`), a condor's too, draws the legs as
+  the title. The sections and their order are `sections.ts`. The phone's sheet folds the payoff's chart
+  away under its figures on one line (`folded`); the desk and the add form keep it open. A rule's edit,
+  mute and delete are icons on its own line, a holding's actions one bar (`HoldingActions.tsx`), and a
+  watched row's another (`WatchedActions.tsx`: "record as held", "delete…"), which reads the rules
+  again before each delete and stops where a holding has one. "add rule" in the Rules heading
+  (`AddRule.tsx`, `add-rule.ts`) saves through `POST /spreads` as watched, so it records no holding. An
+  explanation goes behind an icon (`shared/InfoLabel.tsx`); a refusal, a warning, a state and a delete's
+  question stay in sight.
+  **The strike strip** draws the spread's band and its strikes' marks in its type's colour
+  (`--call`/`--put`), everything else in ink, and slides a distance or SPX's label clear rather than add
+  a line. Why SPX is not current is behind an icon beside "SPX" in a detail, not a line under the strip;
+  in the book the asterisk alone, its words the SPX pill's.
+  **The add form** draws no title (a reader hears "Add a spread or contract"). One row of shapes chooses
+  a put spread, a call spread, a condor or one contract, and one "another spread" button adds more; a
+  spread starts as "Watch it". Save stays in sight at the foot. One contract's form is the spread's with
+  one leg. ≥ and ≤ are ONE button that flips (`DirectionButton.tsx`), in the rule editor too, and a flip
+  moves nothing. A strike that is no multiple of 25 is refused with the nearest two offered
+  (`strikes.ts`): the page's rule only, the service takes any strike. A date's label says how far it is
+  ("expiry · 38 DTE", from New York's day), and the box gives up the system's look, or iOS draws it wider
+  than its field.
+  **A rule on a price reads `price ≥ 4.11` on the page** (`needs.ts`), where Telegram and the service say
+  `|value|` or `close`: `rules-and-holdings.md`.
+  **The page does not bounce past its end** (`overscroll-behavior-y` in `next.css`; under a finger only
+  while scrolled, by `useScrolled`, so pull-to-refresh stays), since a bounce lifts the held header.
+  `tools/header-bounce.test.mjs` makes a real one over the committed `dist`, so it is red after a change
+  to that rule until `make build-ui`. A picture taken WHILE the page scrolls shows any held header a few
+  pixels off, a bare page's too: that is the picture's timing, and the screencast's frames are right.
   **A second page, the IBKR account (#471)**, at `/opt/account`: `main.tsx` mounts `src/Page.tsx`,
   which draws `src/account/` when the path after `UI_BASE` is `account` (`src/pages.ts`) and the
   book otherwise — no router, still the one entry, since Caddy sends every unknown path to

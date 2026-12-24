@@ -147,7 +147,8 @@ touches; where the two seem to differ, the full text holds.
   "Quote(s)" means live market data everywhere; moomoo's "snapshot" stays out of the API.
 - Telegram tables: about 40 monospace characters a row, four columns at most; a new question gets a new
   command, never a fifth column. `<pre>` + `parse_mode: HTML` only for table replies. A rule is written
-  in its SHORT form everywhere (`ruleShort`): a price is `value`, the Greeks are `Δ Γ Θ ν`.
+  in its SHORT form everywhere (`ruleShort`): a price is `value`, the Greeks are `Δ Γ Θ ν`. The page
+  alone says `price` for a rule on a price (2026-12-24), until Telegram does too.
 - Storage is UTC; display converts via `DISPLAY_TZ`. moomoo's `update_time` is naive US-Eastern and
   means LAST TRADE; `fetched_at` is freshness.
 - Behaviour knobs live in `.env`, viewer preferences in cookies. The sweep's interval is the ONE knob in

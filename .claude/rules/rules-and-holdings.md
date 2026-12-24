@@ -88,6 +88,12 @@ The full text of these invariants — user-ratified in design sessions; do not "
   short form's places and its real minus; only a held credit's stop is said apart, `close ≥` short
   and `cost to close ≥` in full. `|value|` made `/monitors`' widest row 43 (`TABLE_WIDTH`); since 2026-11-17 a contract
   (`20261218 C7300`) is never cut to fit (`isContract`) — a row runs wide instead.
+  **One exception, on the page (the owner, 2026-12-24, #552):** a rule on a price reads `price ≥ 4.11`
+  there, held or not, a spread's and a contract's, a held credit's stop too, in the short form and in the
+  full sentence, with the figure beside it unsigned; a spread's rule on its SIGNED value keeps `value`,
+  where the sign counts. Telegram and the service's own refusals still say `|value|` and `close`, so the
+  exception stands until they follow. When a rule rings is unchanged, `ruleShort` and its golden cases
+  are too, and `NextRuleShort.test.ts` holds the page to those cases with this one difference.
 - Timestamps: storage is UTC; display converts via `DISPLAY_TZ`. moomoo `update_time` arrives naive US-Eastern
   and means LAST TRADE, not freshness — `fetched_at` is freshness.
 - Config: behavior knobs live in `.env` (which mirrors `.env.example`'s structure — active lines are overrides,
