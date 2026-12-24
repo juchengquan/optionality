@@ -124,6 +124,15 @@ export const ComboMonitorIn = z.object({
   enabled: z.boolean().optional(),
 });
 
+/** What `DELETE /monitors/{id}` may be told in its query (#553): that the rule is a holding's, and the
+ *  owner means it. The one word `true` and no other, so a flag written wrong deletes nothing. */
+export const MonitorDeleteQuery = z.object({
+  held: z.literal("true").optional().meta({
+    description: "say the rule is an open holding's and is to go anyway; without it such a rule is "
+      + "refused with 409, naming the holding",
+  }),
+});
+
 /** Either shape, as the request is DOCUMENTED and typed: what `/openapi.json` and `hc` describe,
  *  and what the dashboard's tests parse its bodies with. The route does not validate with it —
  *  see `monitorCreateMember`. */

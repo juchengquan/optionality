@@ -10,7 +10,7 @@ import re
 from datetime import UTC, datetime
 
 import pytest
-from harness import days_from_now, json_body, poisonable, quoting
+from harness import days_from_now, json_body, link_before_the_transaction, poisonable, quoting
 from optionality.contract import build_spx_code
 
 # relative to the HARNESS's clock, not the real one — see NOW in tests/harness.py
@@ -46,6 +46,10 @@ async def post(h, payload):
 
 async def patch(h, id_, payload):
     return await h.call(f"/monitors/{id_}", **{**json_body(payload), "method": "PATCH"})
+
+
+async def remove(h, id_, query=""):
+    return await h.call(f"/monitors/{id_}{query}", method="DELETE")
 
 
 class TestTheRoundTrip:
@@ -551,6 +555,18 @@ def seed_position(h, id_, name, strike_date, strike):
     )
 
 
+def link(h, monitor_id, position_id):
+    h.db.execute("insert into monitor_positions (monitor_id, position_id) values (?, ?)", (monitor_id, position_id))
+
+
+def stored(h):
+    """Every rule and every link, as stored: what a refused delete must leave as it was."""
+    return {
+        "rules": h.db.execute("select * from monitors order by id").fetchall(),
+        "links": h.db.execute("select * from monitor_positions order by monitor_id, position_id").fetchall(),
+    }
+
+
 def link_count(h, monitor_id):
     return h.db.execute("select count(*) n from monitor_positions where monitor_id = ?", (monitor_id,)).fetchone()[0]
 
@@ -594,7 +610,7 @@ class TestTheLinksToPositions:
         linked = [{"id": "p" * 32, "name": "del-target"}]
         assert (await patch(h, created["id"], {"threshold": 0.3})).json()["positions"] == linked
 
-    async def test_takes_the_links_with_it_when_the_monitor_goes_and_leaves_the_position(self, start):
+    async def test_takes_the_links_with_it_when_a_holdings_rule_is_deleted_as_one_and_leaves_the_position(self, start):
         # deleting the monitor first raised FOREIGN KEY constraint failed for every row in the live
         # database, because every one of them is linked (#70). A Position is a holding: it exists whether
         # or not anything watches it (ADR 0001).
@@ -603,21 +619,93 @@ class TestTheLinksToPositions:
         created = (await post(h, single(strike_date="2026-12-18", strike=6500, threshold=0.2))).json()
         assert link_count(h, created["id"]) == 1
 
-        assert (await h.call(f"/monitors/{created['id']}", method="DELETE")).status_code == 204
+        assert (await remove(h, created["id"], "?held=true")).status_code == 204
         assert link_count(h, created["id"]) == 0
         assert h.db.execute("select name from positions").fetchone() == ("del-target",)
 
+    async def test_refuses_to_delete_a_rule_an_open_holding_is_using_on_or_off_and_changes_nothing(self, start):
+        # #553
+        h = start()
+        seed_position(h, "p" * 32, "dec-condor", "2026-12-18", 6500)
+        created = (await post(h, single(strike_date="2026-12-18", strike=6500, threshold=0.2))).json()
+
+        async def refused():
+            before = stored(h)
+            resp = await remove(h, created["id"])
+            assert resp.status_code == 409
+            assert resp.json() == {"detail": "this rule watches the holding 'dec-condor': nothing was deleted"}
+            assert stored(h) == before
+            assert len(before["links"]) == 1
+
+        await refused()
+        # muted it is the holding's all the same
+        assert (await patch(h, created["id"], {"enabled": False})).status_code == 200
+        await refused()
+        # and switched off by the service: quarantined, for any fault, or expired
+        for reason in ["unknown-contract", "no-figure", "unreadable", "expired"]:
+            h.db.execute("update monitors set enabled = 0, disabled_reason = ? where id = ?", (reason, created["id"]))
+            await refused()
+
+    async def test_names_every_open_holding_using_the_rule_in_name_order_and_no_closed_one(self, start):
+        # #553
+        h = start()
+        id_ = (await post(h, single())).json()["id"]
+        seed_position(h, "1" * 32, "wing-puts", "2026-12-18", 6400)
+        seed_position(h, "2" * 32, "wing-calls", "2026-12-18", 6500)
+        seed_position(h, "3" * 32, "a-closed-one", "2026-12-18", 6600)
+        for p in "123":
+            link(h, id_, p * 32)
+        h.db.execute("update positions set closed_on = '2026-09-30' where name = 'a-closed-one'")
+
+        before = stored(h)
+        resp = await remove(h, id_)
+        assert resp.status_code == 409
+        assert resp.json()["detail"] == "this rule watches the holdings 'wing-calls', 'wing-puts': nothing was deleted"
+        assert stored(h) == before
+
+        # a link to a closed holding alone — which the close leaves none of — holds nothing back
+        h.db.execute("update positions set closed_on = '2026-09-30'")
+        assert (await remove(h, id_)).status_code == 204
+        assert link_count(h, id_) == 0
+
+    async def test_asks_who_is_using_the_rule_inside_the_deletes_own_transaction(self, start, monkeypatch):
+        # #553: the rule becomes a holding's after the handler has found it and before its transaction
+        # begins. A check made ahead of the transaction would read "nobody" and take the holding's stop.
+        h = start()
+        id_ = (await post(h, single())).json()["id"]
+        seed_position(h, "p" * 32, "dec-condor", "2026-12-18", 6500)
+        taken = link_before_the_transaction(monkeypatch, lambda: link(h, id_, "p" * 32))
+        resp = await remove(h, id_)
+
+        assert taken == [1]
+        assert resp.status_code == 409
+        assert "'dec-condor'" in resp.json()["detail"]
+        assert h.db.execute("select id from monitors where id = ?", (id_,)).fetchone() is not None
+        assert link_count(h, id_) == 1
+
+    async def test_reads_held_only_as_true_and_refuses_any_other_word_for_it(self, start):
+        # #553
+        h = start()
+        id_ = (await post(h, single())).json()["id"]
+        for query in ["?held=false", "?held=", "?held=TRUE", "?held=true&held=true"]:
+            resp = await remove(h, id_, query)
+            assert resp.status_code == 422, query
+            assert resp.json()["detail"] == '✖ Invalid input: expected "true"\n  → at held', query
+        # on a rule no holding uses the flag changes nothing, and an unknown id is unknown with it too
+        assert (await remove(h, "nope", "?held=true")).status_code == 404
+        assert (await remove(h, id_, "?held=true")).status_code == 204
+
     async def test_leaves_the_monitor_and_its_links_alone_when_the_delete_cannot_finish(self, start):
-        # DELETE is the only handler in this module wrapping two writes in `atomic`. `db/test_open.py`
-        # proves `atomic` rolls back; this proves this route uses it, which is a different claim and the
-        # one that can rot.
+        # DELETE's two writes are wrapped in `atomic` by `delete_rule` (`monitors.py`). `db/test_open.py`
+        # proves `atomic` rolls back; this proves this route's delete uses it, which is a different claim
+        # and the one that can rot.
         #
         # The links must go before the row or the foreign key refuses (#70). A half-applied delete in the
         # other order is the worse half: a monitors row gone with its links behind it, or the links
         # cleared while the rule stays — a rule that would then report no holding, no entry and no P&L
         # for a position the trader still owns.
         #
-        # The failure is injected in SQLite rather than by mocking, so what is proved is the handler's
+        # The failure is injected in SQLite rather than by mocking, so what is proved is the delete's own
         # transaction and not a stand-in for it.
         h = start()
         seed_position(h, "p" * 32, "keep-me", "2026-12-18", 6500)
@@ -628,7 +716,7 @@ class TestTheLinksToPositions:
             """create trigger no_delete before delete on monitors
                begin select raise(abort, 'delete refused'); end"""
         )
-        assert (await h.call(f"/monitors/{created['id']}", method="DELETE")).status_code == 500
+        assert (await remove(h, created["id"], "?held=true")).status_code == 500
 
         # the row is still there AND still linked: the clear that ran first was rolled back with it
         assert h.db.execute("select id from monitors where id = ?", (created["id"],)).fetchone() is not None
@@ -637,7 +725,7 @@ class TestTheLinksToPositions:
         # and with the trigger gone the same delete goes through, which says the 500 was the trigger's
         # doing and not a monitor left in a state that refuses every further write
         h.db.execute("drop trigger no_delete")
-        assert (await h.call(f"/monitors/{created['id']}", method="DELETE")).status_code == 204
+        assert (await remove(h, created["id"], "?held=true")).status_code == 204
         assert link_count(h, created["id"]) == 0
 
     async def test_links_nothing_when_no_position_holds_the_contract(self, start):

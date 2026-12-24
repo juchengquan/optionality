@@ -140,6 +140,13 @@ class ComboMonitorIn(Shape):
     enabled: Annotated[bool | None, Boolean()] = None
 
 
+class MonitorDeleteQuery(Shape):
+    """What `DELETE /monitors/{id}` may be told in its query (#553): that the rule is a holding's, and the
+    owner means it. The one word `true` and no other, so a flag written wrong deletes nothing."""
+
+    held: Annotated[Literal["true"] | None, Enum()] = None
+
+
 #: Either shape, as the request is DOCUMENTED and typed. The route does not validate with it — see
 #: `monitor_create_member`.
 type MonitorCreateIn = ComboMonitorIn | MonitorIn

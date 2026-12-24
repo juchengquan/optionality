@@ -549,6 +549,26 @@ describe("a delete of several rules, something changing between them", () => {
     expect(writes.map((w) => w.what)).toEqual(["DELETE /monitors/w-second"]);
   });
 
+  it("stops where a holding takes a rule after the last read and the service refuses it, and says which (#553)", async () => {
+    const reads: Reads = {};
+    const third = { ...SPREAD, id: "w-third", threshold: 4.5 } as Entry;
+    const { writes, detail } = await open("desk", "1218_P7150", { remove: (id) => {
+      if (id !== "w-third") return null;
+      reads.rules = (served) => served.map((m) => (m.id === "w-third" ? { ...m, positions: HELD } : m));
+      return [409, "this rule watches the holding '1218_P7150 held': nothing was deleted"];
+    } }, [SECOND, third], reads);
+    press(detail, "delete…");
+    await asked(detail);
+    press(detail, "delete it");
+    // the service's words, then what to do about it, from the rules read once more
+    const after = await within(detail).findByText("1218_P7150 held has it now. Its rules are changed on the holding.");
+    expect(after.closest('[role="alert"]')!.textContent).toContain(
+      "1 of 3 rules deleted, then: this rule watches the holding '1218_P7150 held': nothing was deleted");
+    expect(within(detail).queryByRole("button", { name: "delete it" })).toBeNull();
+    // the third is never asked for, and no delete says that a rule is a holding's
+    expect(writes.map((w) => w.what)).toEqual(["DELETE /monitors/w-second", "DELETE /monitors/w-third"]);
+  });
+
   it("is finished, with nothing said, where the rest were deleted elsewhere", async () => {
     const { writes } = await between((reads) => {
       reads.rules = (served) => served.filter((m) => m.id !== "w-dec18");

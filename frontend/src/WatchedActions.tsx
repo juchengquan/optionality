@@ -6,10 +6,11 @@
  *  open question holds the page's poll, so it can be as old as the owner leaves it, and a spread recorded
  *  as held on the phone meanwhile had its holding's rule deleted from the desk. What is deleted is what
  *  was listed: where the list has changed it is shown again, and nothing goes. And they are read before
- *  each delete after the first: the service deletes a holding's rule as readily as any, so one linked
- *  while an earlier delete was on its way stops it there, and so does a read that is refused or takes
- *  longer than `READ_WAIT_MS`. After a stop they are read once more, and there is nothing to say yes to
- *  until the rules left are drawn as they are then. */
+ *  each delete after the first: a rule linked to a holding, or changed, while an earlier delete was on
+ *  its way stops it there, and so does a read that is refused or takes longer than `READ_WAIT_MS`. One a
+ *  holding takes after that read is the service's to refuse (#553, ADR 0033): no delete here says the
+ *  rule is a holding's, and the refusal stops the rest. After a stop they are read once more, and there
+ *  is nothing to say yes to until the rules left are drawn as they are then. */
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { NotebookPen, Trash2 } from "lucide-react";

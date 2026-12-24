@@ -34,6 +34,9 @@ const held = {
   monitor_positions: [link("mon-1", "pos-1"), link("mon-2", "pos-1")],
 };
 
+/** The same two rules on a book that holds nothing: both are watch rules. */
+const watched = { monitors: held.monitors.map((m) => ({ ...m, scope: null })) };
+
 /** Saturday 14 November 2026, noon in New York: out of session (#380). */
 const SATURDAY = "2026-11-14T17:00:00.000Z";
 const legMap = (values: number[]) =>
@@ -298,14 +301,20 @@ export const BOT: readonly BotInput[] = [
   },
   {
     // what /monitors prints is what /unwatch takes: the contract with its date whole (2026-11-17)
-    name: "/unwatch removes a rule named by its contract as /monitors writes it and keeps the holding",
-    world: world({ tables: held }),
+    name: "/unwatch removes a watch rule named by its contract as /monitors writes it",
+    world: world({ tables: watched }),
     update: message("/unwatch 20261218 C7300"),
   },
   {
     name: "/unwatch still takes a contract by the six digits it was written with before",
-    world: world({ tables: held }),
+    world: world({ tables: watched }),
     update: message("/unwatch 261218 C7300"),
+  },
+  {
+    // a holding's rule is the page's to delete, which asks first (#553)
+    name: "/unwatch refuses a holding's rule and names the holding",
+    world: world({ tables: held }),
+    update: message("/unwatch 20261218 C7300"),
   },
   {
     name: "/unwatch names nothing it cannot match",

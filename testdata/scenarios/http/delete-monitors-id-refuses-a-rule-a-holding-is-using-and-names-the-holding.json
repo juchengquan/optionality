@@ -1,5 +1,5 @@
 {
-  "name": "DELETE /monitors/{id} removes the rule and its links and keeps the holding",
+  "name": "DELETE /monitors/{id} refuses a rule a holding is using and names the holding",
   "world": {
     "clock": "2026-11-09T15:00:00.000Z",
     "settings": {
@@ -144,26 +144,12 @@
   },
   "expect": {
     "response": {
-      "status": 204,
-      "body": null
-    },
-    "rows": {
-      "monitors": {
-        "removed": [
-          {
-            "id": "mon-1"
-          }
-        ]
-      },
-      "monitor_positions": {
-        "removed": [
-          {
-            "monitor_id": "mon-1",
-            "position_id": "pos-1"
-          }
-        ]
+      "status": 409,
+      "body": {
+        "detail": "this rule watches the holding 'dec-condor': nothing was deleted"
       }
     },
+    "rows": {},
     "calls": {}
   }
 }

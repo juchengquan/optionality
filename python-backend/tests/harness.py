@@ -29,6 +29,7 @@ import inspect
 import json
 import shutil
 import sqlite3
+import sys
 import tempfile
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -40,7 +41,7 @@ import httpx2
 from fastapi import FastAPI
 from optionality.quote import Batch, Quote
 
-from optionality_backend.db.open import create_database
+from optionality_backend.db.open import atomic, create_database
 from optionality_backend.entrypoints.http import Deps, Surfaces, create_app
 from optionality_backend.entrypoints.mcp import McpOptions, mcp_server
 from optionality_backend.env import Settings, settings_for
@@ -300,3 +301,23 @@ def json_body(payload: Any) -> dict[str, Any]:
         "content": json.dumps(payload, separators=(",", ":"), ensure_ascii=False),
         "headers": {"Content-Type": "application/json"},
     }
+
+
+def link_before_the_transaction(monkeypatch: Any, link: Callable[[], object]) -> list[int]:
+    """Run `link` just before the next transaction begins, once: a change made after a door has found its
+    row and before it writes (#553). Answers the list it counts itself in, `[1]` once it has run.
+
+    The TypeScript's tests spy on `db.exec` for the BEGIN; a `sqlite3.Connection` takes no spy, so this
+    replaces `atomic` in every module of the service that has it, wherever the delete lives."""
+    taken: list[int] = []
+
+    async def late(db: sqlite3.Connection, fn: Callable[[], Any]) -> Any:
+        if not taken:
+            taken.append(1)
+            link()
+        return await atomic(db, fn)
+
+    for name, module in list(sys.modules.items()):
+        if name.startswith("optionality_backend.") and getattr(module, "atomic", None) is atomic:
+            monkeypatch.setattr(module, "atomic", late)
+    return taken

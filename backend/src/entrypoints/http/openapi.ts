@@ -39,7 +39,7 @@ const json = (schema: ZodType) => ({ "application/json": { schema: resolver(sche
 /** What each failure status means in this API, so a route lists only the numbers it can throw. */
 const FAILURES = {
   404: "no such record",
-  409: "would duplicate an existing record",
+  409: "refused by what is already stored: the detail says why",
   422: "the request is well-formed but refused",
   429: "too many calls of this kind: the detail says when the next is allowed",
   502: "a vendor's call failed",

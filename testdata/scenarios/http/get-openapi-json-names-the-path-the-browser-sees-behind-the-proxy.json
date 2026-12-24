@@ -1451,7 +1451,7 @@
                   }
                 },
                 "409": {
-                  "description": "would duplicate an existing record",
+                  "description": "refused by what is already stored: the detail says why",
                   "content": {
                     "application/json": {
                       "schema": {
@@ -1795,7 +1795,7 @@
                   }
                 },
                 "409": {
-                  "description": "would duplicate an existing record",
+                  "description": "refused by what is already stored: the detail says why",
                   "content": {
                     "application/json": {
                       "schema": {
@@ -1909,9 +1909,56 @@
                       }
                     }
                   }
+                },
+                "409": {
+                  "description": "refused by what is already stored: the detail says why",
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "type": "object",
+                        "properties": {
+                          "detail": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "detail"
+                        ]
+                      }
+                    }
+                  }
+                },
+                "422": {
+                  "description": "the request is well-formed but refused",
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "$schema": "https://json-schema.org/draft/2020-12/schema",
+                        "type": "object",
+                        "properties": {
+                          "detail": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "detail"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  }
                 }
               },
               "parameters": [
+                {
+                  "in": "query",
+                  "name": "held",
+                  "schema": {
+                    "type": "string",
+                    "const": "true"
+                  },
+                  "description": "say the rule is an open holding's and is to go anyway; without it such a rule is refused with 409, naming the holding"
+                },
                 {
                   "schema": {
                     "type": "string"
@@ -2561,7 +2608,7 @@
                   }
                 },
                 "409": {
-                  "description": "would duplicate an existing record",
+                  "description": "refused by what is already stored: the detail says why",
                   "content": {
                     "application/json": {
                       "schema": {
@@ -4487,7 +4534,7 @@
                   }
                 },
                 "409": {
-                  "description": "would duplicate an existing record",
+                  "description": "refused by what is already stored: the detail says why",
                   "content": {
                     "application/json": {
                       "schema": {
@@ -4709,7 +4756,7 @@
                   }
                 },
                 "409": {
-                  "description": "would duplicate an existing record",
+                  "description": "refused by what is already stored: the detail says why",
                   "content": {
                     "application/json": {
                       "schema": {
@@ -4995,7 +5042,7 @@
                   }
                 },
                 "409": {
-                  "description": "would duplicate an existing record",
+                  "description": "refused by what is already stored: the detail says why",
                   "content": {
                     "application/json": {
                       "schema": {

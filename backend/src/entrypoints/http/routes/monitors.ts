@@ -9,10 +9,8 @@ import { z } from "zod";
 
 import type { Deps } from "../deps.ts";
 import {
-  clearMonitorLinks, deleteMonitorRow, findMonitor, findSameRule,
-  listMonitors, openPositions, positionsForMonitors, updateMonitorFields,
+  findMonitor, findSameRule, listMonitors, openPositions, positionsForMonitors, updateMonitorFields,
 } from "../../../db/queries/index.ts";
-import { atomic } from "../../../db/open.ts";
 import {
   type CreateFault, createComboMonitor, createSingleMonitor, isFault,
 } from "../../../create-monitor.ts";
@@ -43,10 +41,11 @@ function readMonitor(row: MonitorRow): (Monitor & { id: string }) | { unreadable
 }
 import { httpError, notFound, providerFailed } from "../errors.ts";
 import {
-  applyTotalEntry, editedMonitor, nameTakenWords, otherStructureNamed, sameRuleWords, watchlistQuotes,
+  applyTotalEntry, deleteRule, editedMonitor, nameTakenWords, otherStructureNamed, RuleInUse, sameRuleWords,
+  watchlistQuotes,
 } from "../../../monitors.ts";
 import {
-  ComboMonitorIn, MonitorCreateIn, MonitorIn, MonitorPatch, TotalEntryIn, isCombo,
+  ComboMonitorIn, MonitorCreateIn, MonitorDeleteQuery, MonitorIn, MonitorPatch, TotalEntryIn, isCombo,
   monitorCreateMember, patchThresholdError, thresholdError,
 } from "../../../schemas/monitor.ts";
 import { displayStored } from "../../../db/time.ts";
@@ -154,7 +153,7 @@ const samples = documented("A watched rule's daily closes", { 200: WatchSamplesO
 const create = documented("Create a monitor, single or combo", { 201: MonitorOut }, [409]);
 const update = documented("Update a monitor", { 200: MonitorOut }, [404, 409]);
 const totalEntry = documented("Spread a total entry across the holding", { 200: z.object({ ok: z.literal(true) }) }, [404]);
-const remove = documented("Delete a monitor", { 204: null }, [404]);
+const remove = documented("Delete a monitor", { 204: null }, [404, 409]);
 
 export function monitorRoutes(deps: Deps) {
   const { db, settings } = deps;
@@ -363,19 +362,16 @@ export function monitorRoutes(deps: Deps) {
       return totalEntry.reply(c, 200, { ok: true });
     })
 
-    .delete("/:id", remove, async (c) => {
+    .delete("/:id", remove, valid("query", MonitorDeleteQuery), (c) => {
       const id = c.req.param("id");
       if (!findMonitor(db, id)) throw notFound("monitor");
-      // monitor_positions is a plain table SQLAlchemy never managed, and it is not managed here
-      // either: the links must go first or the foreign key refuses the delete. Every row in the
-      // live database is linked, so this is not a rare path (#70).
-      //
-      // The Position itself stays. It is a holding: it exists whether or not anything watches it,
-      // and nothing in this service deletes one as a side effect (ADR 0001).
-      await atomic(db, () => {
-        clearMonitorLinks(db, id);
-        deleteMonitorRow(db, id);
-      });
+      // 409 as for a holding already closed: the request is well formed, what is stored refuses it
+      try {
+        deleteRule(db, id, { held: c.req.valid("query").held === "true" });
+      } catch (err) {
+        if (err instanceof RuleInUse) throw httpError(409, err.message);
+        throw err;
+      }
       return c.body(null, 204);
     });
 }

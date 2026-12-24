@@ -20,7 +20,13 @@ import pytest
 from fastapi import Depends
 
 from optionality_backend.entrypoints.http.validate import valid
-from optionality_backend.schemas.monitor import ComboMonitorIn, MonitorCreateIn, MonitorIn, monitor_create_member
+from optionality_backend.schemas.monitor import (
+    ComboMonitorIn,
+    MonitorCreateIn,
+    MonitorDeleteQuery,
+    MonitorIn,
+    monitor_create_member,
+)
 from optionality_backend.schemas.position import PositionIn
 
 JSON = {"Content-Type": "application/json"}
@@ -130,6 +136,35 @@ class TestABodyThatIsNotJson:
         }
         for kind in ("application/json; charset=utf-8", "APPLICATION/JSON", "application/vnd.api+json"):
             assert (await post(h, "/probe/positions", body, {"Content-Type": kind})).status_code == 200, kind
+
+
+class TestAQuery:
+    """Hono's `query` target, which `DELETE /monitors/{id}?held=true` is read by (#553)."""
+
+    @pytest.fixture
+    def q(self, h):
+        told = valid("query", MonitorDeleteQuery)
+
+        @h.app.delete("/probe/query")
+        async def query(given: Annotated[MonitorDeleteQuery, Depends(told)]) -> dict:
+            return given.model_dump(exclude_unset=True)
+
+        return h
+
+    async def test_is_read_whatever_the_content_type_and_a_key_the_schema_lacks_is_dropped(self, q):
+        assert (await q.call("/probe/query", method="DELETE")).json() == {}
+        assert (await q.call("/probe/query?held=true&other=1", method="DELETE")).json() == {"held": "true"}
+        body = await q.call("/probe/query?held=true", method="DELETE", headers=JSON, content="{not json")
+        assert body.json() == {"held": "true"}
+
+    async def test_is_one_word_or_a_list_of_them_as_hono_reads_a_key_given_twice(self, q):
+        # so a flag given twice is not the word `true`, and is refused as any other value is
+        for query in ("held", "held=", "held=false", "held=true&held=true"):
+            resp = await q.call(f"/probe/query?{query}", method="DELETE")
+            assert (resp.status_code, resp.json()) == (
+                422,
+                {"detail": '✖ Invalid input: expected "true"\n  → at held'},
+            ), query
 
 
 class TestTheTag:

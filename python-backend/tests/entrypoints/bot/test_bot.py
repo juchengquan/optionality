@@ -17,7 +17,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import pytest
-from harness import FakeProvider, FakeSweeper, fake_fetcher
+from harness import FakeProvider, FakeSweeper, fake_fetcher, link_before_the_transaction
 from optionality.contract import build_spx_code
 from optionality.quote import Batch
 
@@ -748,9 +748,8 @@ class TestUnwatch:
         assert chat.last() == f"Ambiguous — matches: {a['id'][:8]} {words(a)}, {z['id'][:8]} {words(z)}"
         assert len(chat.monitors()) == 2
 
-    async def test_takes_the_position_links_with_it_and_leaves_the_position(self, chat):
-        # the links go first or the foreign key refuses the delete, and every monitor in the live
-        # database is linked (#70). A Position is a holding — it exists whether or not anything watches it.
+    async def test_refuses_a_holdings_rule_names_the_holding_and_points_to_the_page(self, chat):
+        # #553
         b = chat.bot()
         hold(chat, "p" * 32, "held", 2.0, [{"side": "short", "option_type": "CALL", "strike": 6500}])
         await b.handle_update(update(f"/watch {FUTURE} CALL 6500 0.6"))
@@ -758,9 +757,43 @@ class TestUnwatch:
         assert row(chat.db, "select count(*) n from monitor_positions") == {"n": 1}
 
         await b.handle_update(update(f"/unwatch {id_[:8]}"))
+        assert chat.last() == (
+            "This rule watches the holding 'held': nothing was deleted. A holding's rule is deleted on the page."
+        )
+        assert [m["id"] for m in chat.monitors()] == [id_]
+        assert row(chat.db, "select count(*) n from monitor_positions") == {"n": 1}
+
+    async def test_takes_the_links_with_it_where_only_a_closed_holding_is_left_and_leaves_the_holding(self, chat):
+        # the links go first or the foreign key refuses the delete (#70). A close leaves no link, so this is
+        # a row from some other hand; a Position is a holding, and stays whatever watches it.
+        b = chat.bot()
+        hold(chat, "p" * 32, "held", 2.0, [{"side": "short", "option_type": "CALL", "strike": 6500}])
+        await b.handle_update(update(f"/watch {FUTURE} CALL 6500 0.6"))
+        chat.db.execute("update positions set closed_on = '2026-10-01'")
+
+        await b.handle_update(update(f"/unwatch {chat.monitors()[0]['id'][:8]}"))
         assert "removed" in chat.last().lower()
         assert row(chat.db, "select count(*) n from monitor_positions") == {"n": 0}
         assert row(chat.db, "select name from positions") == {"name": "held"}
+
+    async def test_asks_who_is_using_the_rule_inside_the_deletes_own_transaction(self, chat, monkeypatch):
+        # #553: the rule becomes a holding's after the bot has found it and before its transaction begins
+        b = chat.bot()
+        await b.handle_update(update(f"/watch {FUTURE} CALL 6500 0.6"))
+        id_ = chat.monitors()[0]["id"]
+        hold(chat, "p" * 32, "held", 2.0, [{"side": "short", "option_type": "CALL", "strike": 6500}])
+        taken = link_before_the_transaction(
+            monkeypatch,
+            lambda: chat.db.execute(
+                "insert into monitor_positions (monitor_id, position_id) values (?, ?)", (id_, "p" * 32)
+            ),
+        )
+        await b.handle_update(update(f"/unwatch {id_[:8]}"))
+
+        assert taken == [1]
+        assert "watches the holding 'held': nothing was deleted" in chat.last()
+        assert len(chat.monitors()) == 1
+        assert row(chat.db, "select count(*) n from monitor_positions") == {"n": 1}
 
 
 class TestLinkingWhichThePythonsBotDoesNotDo:
