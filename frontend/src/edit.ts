@@ -34,6 +34,8 @@ export interface Rule {
   /** whether an open holding holds any of its Contracts — `/quotes` says so, `/monitors` does not,
    *  so null there rather than a guess */
   held: boolean | null;
+  /** the list it is drawn from, each read apart from the other; null for a rule not made yet */
+  from: "quotes" | "monitors" | null;
 }
 
 /** `/quotes` serves only the rules that are on. */
@@ -42,6 +44,7 @@ export function ruleOfEntry(e: Entry): Rule {
     id: e.id, name: entryName(e), code: e.code, field: e.field, direction: e.direction,
     compare: e.compare, threshold: e.threshold, combo: Boolean(e.legs), enabled: true,
     disabled_reason: null, strike_date: e.strike_date, scope: e.scope, holdings: e.positions, held: e.held,
+    from: "quotes",
   };
 }
 
@@ -50,7 +53,7 @@ export function ruleOfMonitor(m: Monitor): Rule {
     id: m.id, name: monitorName(m), code: m.code, field: m.field, direction: m.direction,
     compare: m.compare, threshold: m.threshold, combo: Boolean(m.legs), enabled: m.enabled,
     disabled_reason: m.disabled_reason, strike_date: m.strike_date, scope: m.scope, holdings: m.positions,
-    held: null,
+    held: null, from: "monitors",
   };
 }
 
@@ -62,6 +65,44 @@ export const ruleLabel = (r: Rule) => `${r.name} ${ruleField(r.field)}`;
 export function ruleLabelAmong(r: Rule, monitors: readonly Pick<Monitor, "id" | "code" | "field">[]): string {
   const twin = monitors.some((m) => m.id !== r.id && m.code === r.code && m.field === r.field);
   return twin ? `${r.name} ${storedRuleWords(r.field, r.combo, r.compare, r.direction, r.threshold)}` : ruleLabel(r);
+}
+
+/** A write to a rule that the service took: what it changed, and the last read of the page asked before it
+ *  was known to be stored. A read past that one was asked after the write, so it has the write in it (#558) */
+export interface Stored { id: string; asked: number; change: PatchBody | "deleted" }
+
+/** A rule with something stored that its own list has not been read since: whether that was a delete, and
+ *  the newest of the rule the page has, which its editor opens on. Opened on what is drawn, saving a change
+ *  to one figure would leave another stored under a form that said the old one. */
+export interface Undrawn { deleted: boolean; newest: Rule }
+
+/** @param read the read that last brought each list, numbered in the order they were asked: either can fail
+ *  alone, so a rule is judged by the one it is drawn from. Never by what is drawn: a read asked after a
+ *  write may well draw the same (a rule quarantined again by the next sweep), and one asked before it
+ *  something else.
+ *  @param monitors `/monitors`' rows: read later than `/quotes`, the rule is newer there, and what was
+ *  stored before that read is in it, or was changed elsewhere since
+ *  @returns null where the rule is drawn as the service last told it */
+export function undrawnOf(
+  stored: readonly Stored[], rule: Rule, read: { quotes: number; monitors: number }, monitors: readonly Monitor[],
+): Undrawn | null {
+  const { id, from } = rule;
+  if (from === null) return null;
+  const since = (list: "quotes" | "monitors") => stored.filter((s) => s.id === id && read[list] <= s.asked);
+  const unread = since(from);
+  if (unread.length === 0) return null;
+  const row = read.monitors > read[from] ? monitors.find((m) => m.id === id) : undefined;
+  const newest = (row ? since("monitors") : unread).reduce((r, s) => (s.change === "deleted" ? r : changed(r, s.change)),
+    row ? ruleOfMonitor(row) : rule);
+  return { deleted: unread.some((s) => s.change === "deleted"), newest };
+}
+
+/** The rule with a change to what its editor edits made to it; a mute is none. */
+function changed(r: Rule, { name, field, direction, compare, threshold }: PatchBody): Rule {
+  return {
+    ...r, name: name ?? r.name, code: name ?? r.code, field: field ?? r.field, direction: direction ?? r.direction,
+    compare: compare ?? r.compare, threshold: threshold ?? r.threshold,
+  };
 }
 
 /** The draft holds the threshold as TYPED, so "0." and "-" survive between keystrokes. */
@@ -106,8 +147,12 @@ export type Spot = "name" | "field" | "compare" | "threshold" | "form";
 
 
 /** The change a draft makes — only the keys that changed, or null for none — or why it cannot be
- *  sent. An absent key is "leave it" to the route, so an unchanged field is never re-sent. */
-export function patchOf(r: Rule, d: Draft): { body: PatchBody | null } | { error: string; at: Spot } {
+ *  sent. An absent key is "leave it" to the route, so an unchanged field is never re-sent:
+ *  it may have been changed elsewhere since.
+ *  @param r the rule as the form opened on it
+ *  @param touched the fields changed in this form while the rule is stored otherwise than it is drawn: each is
+ *  sent, come back to what the form opened on or not, since the page cannot tell that it is no change (#558) */
+export function patchOf(r: Rule, d: Draft, touched: ReadonlySet<keyof Draft> = new Set()): { body: PatchBody | null } | { error: string; at: Spot } {
   // the route takes ANY string as a name, a blank one included, and a combo named "" is a row
   // nobody can find again: refused here, before asking
   const name = d.name.trim();
@@ -118,11 +163,11 @@ export function patchOf(r: Rule, d: Draft): { body: PatchBody | null } | { error
   const threshold = readNumber(typed);
   if (threshold === null) return { error: "the threshold is not a number", at: "threshold" };
   const body: PatchBody = {};
-  if (r.combo && name !== r.code) body.name = name;
-  if (d.field !== r.field) body.field = d.field;
-  if (d.direction !== r.direction) body.direction = d.direction as PatchBody["direction"];
-  if (d.compare !== r.compare) body.compare = d.compare as PatchBody["compare"];
-  if (threshold !== r.threshold) body.threshold = threshold;
+  if (r.combo && (name !== r.code || touched.has("name"))) body.name = name;
+  if (d.field !== r.field || touched.has("field")) body.field = d.field;
+  if (d.direction !== r.direction || touched.has("direction")) body.direction = d.direction as PatchBody["direction"];
+  if (d.compare !== r.compare || touched.has("compare")) body.compare = d.compare as PatchBody["compare"];
+  if (threshold !== r.threshold || touched.has("threshold")) body.threshold = threshold;
   return { body: Object.keys(body).length === 0 ? null : body };
 }
 

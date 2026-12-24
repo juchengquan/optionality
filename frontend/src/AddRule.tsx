@@ -55,8 +55,8 @@ export function RulesWithAdd({ heading, on, label, of, listed, children }: {
     return { monitors, holdings: stored };
   };
   return add && readRules && readHoldings && reread && on ? (
-    <Adding heading={heading} on={on} label={label} note={note} links={links} listed={listed.join()} about={about}
-            read={read} reread={reread} add={add}>
+    <Adding heading={heading} on={on} label={label} note={note} links={links} holdings={holdings}
+            listed={listed.join()} about={about} read={read} reread={reread} add={add}>
       {children}
     </Adding>
   ) : <>{heading}{children}</>;
@@ -65,23 +65,35 @@ export function RulesWithAdd({ heading, on, label, of, listed, children }: {
 /** In place of the rules listed, once they have changed: no id is this. */
 const SEEN = "seen";
 
-/** @param links what the page has a rule here linked to, or null where the holdings are not read */
-function Adding({ heading, on, label, note, links, listed, about, read, reread, add, children }: {
-  heading: ReactNode; on: Structure; label: string; note: string | null; links: string | null; listed: string; about: About;
+/** @param links what the page has a rule here linked to, or null where the holdings are not read
+ *  @param holdings what that is read from: another list each time the page has read them */
+function Adding({ heading, on, label, note, links, holdings, listed, about, read, reread, add, children }: {
+  heading: ReactNode; on: Structure; label: string; note: string | null; links: string | null;
+  holdings: readonly Holding[] | null; listed: string; about: About;
   read: () => Promise<BookNow>; reread: () => Promise<void>; add: NonNullable<MonitorActions["addRule"]>; children: ReactNode;
 }) {
   // what is typed, and the legs it was typed about: the rule is made on the structure as the page has
   // it when it is sent, so a rename meanwhile is followed, and a corrected quantity is said first
   const [form, setForm] = useState<{ legs: string; draft: Draft } | null>(null);
-  const [error, setError] = useState<{ text: string; at: Spot; lead?: string; again?: string } | null>(null);
+  // `links`: what a refusal over a change in them said a rule here is linked to
+  const [error, setError] = useState<{ text: string; at: Spot; lead?: string; again?: string; links?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   /** the rules listed as the last one was added: where the list is still that, the eye is told too, with
    *  what was said of its contracts then */
   const [added, setAdded] = useState<string | null>(null);
   const [addedNote, setAddedNote] = useState<string | null>(null);
-  /** what a refused "add" has said a rule here is linked to: the next one is judged by that, whatever the
-   *  page has drawn since, so the same change is said once and another is said too */
-  const told = useRef<string | null>(null);
+  /** what a refused "add" has said a rule here is linked to: the next one is judged by that, so that a
+   *  change the page never comes to draw is said once and another is said too */
+  const [told, setTold] = useState<string | null>(null);
+  // ...until the page reads the holdings again and has other links: the form then says what those are, so
+  // the refusal goes and the next "add" is judged by them. By the list and not by `links`, which are the
+  // same where the change was undone before the page came to draw it
+  const [drawn, setDrawn] = useState(holdings);
+  if (holdings !== drawn) {
+    setDrawn(holdings);
+    if (links !== null && told !== null && links !== told) setTold(null);
+    if (links !== null && error?.links !== undefined && links !== error.links) setError(null);
+  }
   /** what this form last knew a rule here to be linked to, kept while the holdings' values are not read */
   const seen = useRef(links);
   if (links !== null) seen.current = links;
@@ -96,7 +108,7 @@ function Adding({ heading, on, label, note, links, listed, about, read, reread, 
     setError(never === null ? null : { text: never, at: "form" });
     setAdded(null);
     // this form's own: nothing an earlier one knew or said
-    told.current = null;
+    setTold(null);
     seen.current = links;
   };
   // while it is on its way nothing closes the form: it stays to say how the write went
@@ -104,10 +116,10 @@ function Adding({ heading, on, label, note, links, listed, about, read, reread, 
 
   /** Why nothing was added, beside what would change it; by the page where the detail has gone meanwhile.
    *  Drawn first: the page read again may have taken this form, and what it would have said, with it. */
-  const refuse = (text: string, at: Spot, lead?: string) => {
+  const refuse = (text: string, at: Spot, lead?: string, linked?: string) => {
     flushSync(() => { setBusy(false); });
     if (button.current === null) toast.add({ title: `nothing was added to ${label}: ${lead ?? ""}${plainWords(text)}`, type: "error" });
-    else setError({ text, at, lead: lead === undefined ? undefined : `Nothing was added: ${lead}` });
+    else setError({ text, at, lead: lead === undefined ? undefined : `Nothing was added: ${lead}`, links: linked });
   };
   /** A write whose outcome is not known: the rule may be there, so nothing says it is not, and it is never
    *  sent again by itself. The page is read again first, for the list to be checked against. */
@@ -126,19 +138,19 @@ function Adding({ heading, on, label, note, links, listed, about, read, reread, 
     const found = structureNow(about, now);
     const lost = "lost" in found;
     // the links themselves and not the words for them: one gone changes the rule as much as one come
-    const known = told.current ?? links ?? seen.current;
+    const known = told ?? links ?? seen.current;
     // never known, the holdings unread since the form opened: only what it would have said is news
     const relinked = !lost && (known === null ? found.note !== null : found.links !== known);
     const changed = lost ? found.lost
       : [changedWords(on, found.on), relinked ? found.linkWords : null].filter((w) => w !== null).join(" ");
     if (changed === "") return { ...now, note: lost ? null : found.note };
     if (!lost) {
-      told.current = found.links;
+      setTold(found.links);
       // what it is checked against at the next "add": the page draws this once it is read again
       setForm((f) => f && { ...f, legs: shape(found.on.legs) });
     }
     await answered(reread()).catch(() => undefined);
-    refuse(lost ? changed : `${changed} Check the rule, then add again.`, "form", "");
+    refuse(lost ? changed : `${changed} Check the rule, then add again.`, "form", "", relinked ? found.links : undefined);
     return null;
   };
 

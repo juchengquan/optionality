@@ -453,6 +453,23 @@ describe("adding a rule from a detail", () => {
     await waitFor(() => expect(add).toHaveBeenCalledTimes(1));
   });
 
+  it("takes its refusal with it once the page is read again and has the links it had, never having drawn the change", async () => {
+    const add = vi.fn<(body: unknown) => Promise<void>>(() => Promise.resolve());
+    const roll = { ...CALLS, id: "h-roll", name: "1218_roll", legs: [CALLS.legs[0]!] };
+    const stored = [CALLS, roll].map((h) => ({ ...h, closed_on: null, unreadable: null })) as unknown as Recorded[];
+    const draw = alone(add, { readHoldings: () => Promise.resolve(stored) });
+    press(/^add rule/);
+    threshold(screen.getByRole("form"), "9");
+    press("add");
+    expect((await screen.findByRole("alert")).textContent).toContain("C7300 is also in 1218_roll");
+    // the roll deleted and the page read, then the roll recorded again
+    draw(CALLS, [CALLS]);
+    expect(screen.queryByRole("alert")).toBeNull();
+    press("add");
+    expect((await screen.findByRole("alert")).textContent).toContain("C7300 is also in 1218_roll");
+    expect(add).not.toHaveBeenCalled();
+  });
+
   it("sends nothing where the service does not answer the reading, and can be pressed again", async () => {
     const add = vi.fn<(body: unknown) => Promise<void>>(() => Promise.resolve());
     let silent = true;
@@ -738,16 +755,16 @@ describe("what changed elsewhere while the form was open", () => {
   });
 
   /** the form open on `name` with a threshold typed, `was` held beside the book as the page has it */
-  async function opened(name: string, detailOf: string, was: Holding[]) {
+  async function opened(name: string, detailOf: string, was: Holding[], refuse: Refusals = {}) {
     const reads: Reads = { holdings: (served) => [...served, ...was] };
-    const { writes, detail } = await open("desk", detailOf, {}, [], 0, reads);
+    const { writes, detail } = await open("desk", detailOf, refuse, [], 0, reads);
     const form = () => {
       fireEvent.click(within(detail).getByRole("button", { name: `add rule to ${name}` }));
       threshold(within(detail).getByRole("form"), "9");
     };
     form();
     return {
-      reads, writes, form,
+      reads, writes, form, alert: () => within(detail).queryByRole("alert"),
       add: () => fireEvent.click(within(detail).getByRole("button", { name: "add" })),
       cancel: () => fireEvent.click(within(detail).getByRole("button", { name: "cancel" })),
       says: async (words: string) => { await waitFor(() => expect(within(detail).getByRole("alert").textContent).toBe(`Nothing was added: ${words} ${AGAIN}`)); },
@@ -782,18 +799,51 @@ describe("what changed elsewhere while the form was open", () => {
     await waitFor(() => expect(writes).toHaveLength(1));
   });
 
-  it("is told against a refusal still on screen, whatever the page has drawn since", async () => {
-    const { reads, writes, add, says, refreshed } = await opened("1218_P7150", "1218_P7150", [PUT]);
+  it("takes its refusal with it once the page draws other links, and the next \"add\" is judged by those", async () => {
+    const { reads, writes, add, says, refreshed, alert } = await opened("1218_P7150", "1218_P7150", [PUT]);
     reads.holdings = (served) => [...served, ROLL];
     add();
-    await says("P7150 and P7100 are held in roll, so a rule added here is linked to that holding.");
+    const roll = "P7150 and P7100 are held in roll, so a rule added here is linked to that holding.";
+    await says(roll);
+    // the values failing draw no links at all: what was said stands
+    reads.valuesFail = true;
+    await refreshed(UNREAD);
+    await says(roll);
+    reads.valuesFail = false;
     reads.holdings = (served) => served;
     await refreshed(null);
+    expect(alert()).toBeNull();
+    add();
+    await waitFor(() => expect(writes).toHaveLength(1));
+  });
+
+  it("is said again where it was undone, the page read, and made again (#558)", async () => {
+    const { reads, writes, add, says, refreshed, alert } = await opened("1218_P7150", "1218_P7150", [PUT]);
+    reads.holdings = (served) => served;
+    add();
+    await says(NONE);
+    reads.holdings = (served) => [...served, PUT];
+    await refreshed(/held in dec-put/);
+    // the note says which holding it goes to, and nothing beside it says none
+    expect(alert()).toBeNull();
+    reads.holdings = (served) => served;
     add();
     await says(NONE);
     expect(writes).toEqual([]);
     add();
     await waitFor(() => expect(writes).toHaveLength(1));
+  });
+
+  it("keeps a refusal that is not about the links, whatever links the page draws", async () => {
+    const { reads, add, says, refreshed, alert } = await opened("1218_P7150", "1218_P7150", [PUT], { spreads: () => [422, "expiry 2026-12-18 is not listed"] });
+    reads.holdings = (served) => served;
+    add();
+    await says(NONE);
+    add();
+    await waitFor(() => expect(alert()?.textContent).toBe("expiry 2026-12-18 is not listed"));
+    reads.holdings = (served) => [...served, PUT];
+    await refreshed(/held in dec-put/);
+    expect(alert()?.textContent).toBe("expiry 2026-12-18 is not listed");
   });
 
   it("is judged by what the page has as the form opens again, and not by what the last one was told", async () => {
@@ -815,6 +865,19 @@ describe("what changed elsewhere while the form was open", () => {
     const { reads, writes, form, add, cancel, refreshed } = await opened("1218_P7150", "1218_P7150", [PUT]);
     reads.valuesFail = true;
     await refreshed(UNREAD);
+    cancel();
+    reads.holdings = (served) => served;
+    form();
+    add();
+    await waitFor(() => expect(writes).toHaveLength(1));
+  });
+
+  it("is not what an earlier form was told, where the values have not been read since", async () => {
+    const { reads, writes, form, add, says, cancel } = await opened("1218_P7150", "1218_P7150", []);
+    reads.valuesFail = true;
+    reads.holdings = (served) => [...served, PUT];
+    add();
+    await says("P7150 and P7100 are held in dec-put, so a rule added here is linked to that holding.");
     cancel();
     reads.holdings = (served) => served;
     form();

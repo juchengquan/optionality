@@ -81,6 +81,24 @@ describe("editing a Monitor from the sheet", () => {
       .toContain("price ≥ 3.00   2.40  ↑0.60");
   });
 
+  it("says in the sheet that a change is saved where the page cannot be read after it (#558)", async () => {
+    await show();
+    const sheet = await openSheet();
+    const form = await openEditor(sheet, SPREAD);
+    await userEvent.fill(within(form).getByLabelText("threshold"), "3");
+    const served = window.fetch;
+    window.fetch = (url, init) => ((init?.method ?? "GET") === "GET"
+      ? Promise.resolve(new Response(JSON.stringify({ detail: "not served" }), { status: 503 })) : served(url, init));
+    await userEvent.click(within(form).getByRole("button", { name: "save" }));
+    const said = await within(sheet).findByText("saved: the change is shown here once the page is read again");
+    await animationsDone();
+    expect(visible(said)).toBe(true);
+    // a line of its own under the rule, whose words and icons stay on theirs
+    const icon = within(sheet).getByRole("button", { name: `edit ${SPREAD}` });
+    expect(said.getBoundingClientRect().top).toBeGreaterThanOrEqual(icon.getBoundingClientRect().bottom);
+    expect(overflowsSideways()).toBe(false);
+  });
+
   it("says a signed threshold of 0 in the sheet beside the threshold, on screen and on top", async () => {
     const refusal = "signed threshold cannot be 0; use e.g. ±0.01";
     await show((_, body) => body.threshold === 0 ? refusal : null);

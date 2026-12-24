@@ -111,10 +111,22 @@ paths:
   what the service links a rule to (`positionsHolding`): `heldTwiceWords` on a holding, `linkedWords` on a
   watched row, whose own rule may be linked to nothing (#501). What changed is judged by the links
   (`linksOf`, the holdings' ids), never by the notes' texts: a note that stopped being true is a change
-  too. The add has no limit, as a delete has none (`answered` is for a READ only), since a write given
-  up on may have been made. "Nothing was added" is said where nothing was sent, or of a 4xx: any other
-  failed write may have been made (`shared/errors.ts`'s `mayHaveBeenMade`). What scrolls under a phone
-  sheet's title or over the add form's foot stops clear of its measured height (`shared/keepHeight.ts`).
+  too. A refusal over them goes once the page has read the holdings again and draws other links, and the
+  next "add" is judged by those (#558). The add has no limit, as a delete has none (`answered` is for a
+  READ only), since a write given up on may have been made. "Nothing was added" is said where nothing was
+  sent, or of a 4xx: any other failed write may have been made (`shared/errors.ts`'s
+  `mayHaveBeenMade`). After any write to a rule that was stored, the page's own reading again is waited
+  for 8 seconds at most (`Next.tsx`'s `readAfter`). Where that brought nothing after an edit, a mute, an
+  unmute, a switch back on or the delete of one rule, a line under the rule says it was saved or deleted
+  (`MonitorEdit.tsx`), until a read asked after the write has brought the list the rule is drawn from,
+  `/quotes` or `/monitors`, whatever it shows (`edit.ts`'s `undrawnOf`; never judged by what is drawn). The
+  page keeps it (`Next.tsx`), so it outlasts a form cancelled and a detail closed; a refusal is said in its
+  place. Until then the rule's editor opens on the newest the page has, not on what is drawn: what was
+  stored here, or `/monitors`' row where that was read since. A save sends each field typed in that form,
+  come back to where it opened or not, and never one untouched, which may have been changed elsewhere
+  (`patchOf`).
+  What scrolls under a phone sheet's title or over the add form's foot stops clear of its measured height
+  (`shared/keepHeight.ts`).
   An explanation goes behind an icon (`shared/InfoLabel.tsx`); a refusal, a warning, a state and a
   delete's question stay in sight.
   **The strike strip** draws the spread's band and its strikes' marks in its type's colour
@@ -129,10 +141,10 @@ paths:
   one leg; switched between sold and bought, the price typed for its rule and its ≥ or ≤ are cleared and the
   rule stays on (`flipContract`), but not a price "Record as held" brought in. The 0.30 a held |Δ| starts
   with is there at or above alone, in both forms (`heldDelta`). ≥ and ≤ are ONE button that flips
-  (`DirectionButton.tsx`), in the rule editor too, and a flip moves nothing. A strike that is no multiple of 25 is refused with the nearest two offered
-  (`strikes.ts`): the page's rule only, the service takes any strike. A date's label says how far it is
-  ("expiry · 38 DTE", from New York's day), and the box gives up the system's look, or iOS draws it wider
-  than its field.
+  (`DirectionButton.tsx`), in the rule editor too, and a flip moves nothing. A strike that is no multiple
+  of 25 is refused with the nearest two offered (`strikes.ts`): the page's rule only, the service takes
+  any strike. A date's label says how far it is ("expiry · 38 DTE", from New York's day), and the box gives
+  up the system's look, or iOS draws it wider than its field.
   **A rule on a price reads `price ≥ 4.11` on the page** (`needs.ts`), where Telegram and the service say
   `|value|` or `close`: `rules-and-holdings.md`.
   **The page does not bounce past its end** (`overscroll-behavior-y` in `next.css`; under a finger only

@@ -76,6 +76,8 @@ export interface Refusals {
 export interface Reads {
   /** `/monitors` fails: the page has the rows of `/quotes` and no rules from `/monitors` */
   monitorsFail?: boolean;
+  /** `/quotes` alone fails, as while the Provider is down */
+  quotesFail?: boolean;
   /** `/monitors` is asked and never answers */
   monitorsSilent?: boolean;
   /** what `/monitors` answers in place of the book's rules: what changed elsewhere since `/quotes` */
@@ -101,8 +103,11 @@ export function serveRuleEdits(refuse: Refusals = {}, extra: Entry[] = [], reads
   let monitors = [...book.monitors, ...monitorsOf(structuredClone(extra))];
   const holdings = book.holdings;
   let added = 0;
-  const reply = (status: number, body: unknown) =>
-    Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) });
+  // a copy, as it was when it was sent: the page must not see a write in a row it read before it
+  const reply = (status: number, body: unknown) => {
+    const sent = structuredClone(body);
+    return Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(sent) });
+  };
   const refused = (r: [number, string] | null | undefined) => (r ? reply(r[0], { detail: r[1] }) : null);
 
   window.fetch = ((url: string, init?: RequestInit) => {
@@ -271,6 +276,7 @@ export function serveRuleEdits(refuse: Refusals = {}, extra: Entry[] = [], reads
 
     if (method === "GET") {
       // a rule switched off is in no `/quotes`, as the service serves it
+      if (path === "/quotes" && reads.quotesFail) return reply(503, { detail: "quotes are not served" });
       if (path === "/quotes") {
         const on = quotes.filter((q) => monitors.find((m) => m.id === q.id)?.enabled !== false);
         return reply(200, reads.quotes?.(on) ?? on);

@@ -18,6 +18,11 @@
  *  - A refusal is said beside the field it is about, inside the form — so inside any sheet the form
  *    is in. The old dashboard's toast was drawn underneath its form, and a refused change looked
  *    like nothing had happened (ADR 0023).
+ *  - Saved where the page could not be read again after it, the rule is still drawn as it was: a line
+ *    under it says that it was saved, until the list the rule is drawn from has been read by a read asked
+ *    after the write, whatever that shows (#558). The PAGE knows it (`undrawn`), not these controls, so it
+ *    outlasts a form cancelled and a sheet closed; and until then the editor opens on the newest the page
+ *    has, and its save sends what was typed, back to what is still drawn included, and nothing untouched.
  *  - Deleting asks first; switching a quarantined rule back on says its whole reason first; an
  *    expired one says the day the service will delete it, from the retention `/health` serves.
  *
@@ -36,7 +41,7 @@ import { DASH } from "./shared/format";
 import {
   deletesOn, draftOf, draftSentence, draftWords, fieldsFor, patchOf, QUARANTINE_WHY, quarantineFound, renameNote,
   ruleLabelAmong, splitCounts, splitOffered, splitPreview, spotOf, stateOf, totalOf,
-  type Draft, type PatchBody, type Rule, type Spot,
+  type Draft, type PatchBody, type Rule, type Spot, type Undrawn,
 } from "./edit";
 import { ruleField, storedRuleWords } from "./needs";
 import { ShortWords } from "./RuleWords";
@@ -48,11 +53,14 @@ import { ErrorWords } from "./shared/ErrorWords";
 import { InfoNote } from "./shared/InfoLabel";
 
 export interface MonitorActions {
-  /** a change, then the page as the service now tells it; throws the service's refusal */
+  /** a change, then the page as the service now tells it, waited for 8 seconds at most, as after every
+   *  write here (`shared/answered.ts`); throws the service's refusal */
   patch: (id: string, body: PatchBody) => Promise<void>;
   /** the rule deleted, then the page as the service now tells it; throws the service's refusal, which
    *  is what a holding's rule gets unless `held` says the owner was asked about it as one (#553) */
   remove: (id: string, held: boolean) => Promise<void>;
+  /** what these two stored of a rule and the page has not read since, or null (`edit.ts`'s `undrawnOf`) */
+  undrawn?: (rule: Rule) => Undrawn | null;
   /** every rule of a watched spread (`watched.ts`), in this order, then the page as the service now tells
    *  it; `gone` is told of each as it goes, and the first refusal stops it and is thrown, as is what
    *  `still` throws, which is asked before each */
@@ -88,6 +96,9 @@ export function MonitorControls({ rule, expiredSaid = false }: { rule: Rule; exp
   return actions ? <Controls actions={actions} rule={rule} expiredSaid={expiredSaid} /> : null;
 }
 
+const SAVED = "saved: the change is shown here once the page is read again";
+const DELETED = "deleted: it goes from here once the page is read again";
+
 type Doing = "idle" | "editing" | "deleting" | "enabling" | "splitting";
 
 function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rule: Rule; expiredSaid: boolean }) {
@@ -96,6 +107,8 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
   // the rule as it was when the editor opened: the draft is a change to THAT, so a poll serving a
   // rename made elsewhere meanwhile is not sent back as the old name (#336)
   const [opened, setOpened] = useState<Rule>(rule);
+  // the fields changed in this form, come back to what it opened on or not (`patchOf`)
+  const [touched, setTouched] = useState<ReadonlySet<keyof Draft>>(new Set());
   // the holdings the rule was watching when "delete…" asked, which the question names. None, and the
   // delete goes without the flag, so a holding that takes the rule meanwhile has the service refuse it.
   // Any, and the flag says only "a holding's", not whose: one that changed meanwhile is not refused (#553)
@@ -111,6 +124,11 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
   const state = stateOf(rule, now.toISOString().slice(0, 10));
   const book = actions.book;
   const splits = Boolean(actions.totalEntry && book) && splitOffered(rule);
+
+  // stored, and this rule not read since: the eye is told, for what it sees may be from before the write.
+  // Not while the next write is out, nor over its refusal, which "saved" beside it would seem to deny
+  const undrawn = actions.undrawn?.(rule) ?? null;
+  const saved = undrawn === null || busy || error !== null ? null : undrawn.deleted ? DELETED : SAVED;
 
   const to = (next: Doing) => { setError(null); setSaidSplit(false); setDoing(next); };
   const close = () => { to("idle"); editButton.current?.focus(); };
@@ -150,7 +168,7 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
 
   const save = (e: React.FormEvent) => {
     e.preventDefault();
-    const out = patchOf(opened, draft);
+    const out = patchOf(opened, draft, undrawn ? touched : undefined);
     if ("error" in out) { setError({ text: out.error, at: out.at }); return; }
     if (out.body === null) { close(); return; }
     const body = out.body;
@@ -180,7 +198,14 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
       <div className="nx-mon-actions">
         <button ref={editButton} type="button" className="nx-mon-icon" aria-label={`edit ${label}`} title="edit"
                 disabled={busy} aria-expanded={doing === "editing"}
-                onClick={() => { if (doing === "editing") { close(); return; } setOpened(rule); setDraft(draftOf(rule)); to("editing"); }}>
+                onClick={() => {
+                  if (doing === "editing") { close(); return; }
+                  const from = undrawn?.newest ?? rule;
+                  setOpened(from);
+                  setDraft(draftOf(from));
+                  setTouched(new Set());
+                  to("editing");
+                }}>
           <Pencil aria-hidden="true" />
         </button>
         {toggle ? (
@@ -211,6 +236,10 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
         </button>
       </div>
       {error && !["editing", "splitting"].includes(doing) ? <Refusal text={error.text} /> : null}
+      {/* mounted empty as a write leaves and filled after it, so a reader hears it. Not before: these are
+          drawn in the page too, and a sheet opened over it hides it from a reader in pieces, not as one,
+          where it has an `aria-live` anywhere in it */}
+      {busy || undrawn ? <p className={saved ? "nx-meta" : "sr-only"} aria-live="polite">{saved}</p> : null}
       {/* mounted empty and filled, so a screen reader announces it; only where a split is offered */}
       {splits ? <p className="nx-meta" role="status">{saidSplit ? "total entry saved" : ""}</p> : null}
 
@@ -233,7 +262,12 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
       ) : null}
       {doing === "editing" ? (
         <EditForm rule={rule} label={label} draft={draft} busy={busy} error={error}
-                  onDraft={(d) => { setDraft(d); setError(null); }} onSave={save} onCancel={close} />
+                  onDraft={(d) => {
+                    const keys = (Object.keys(d) as (keyof Draft)[]).filter((k) => d[k] !== draft[k]);
+                    setTouched((was) => new Set([...was, ...keys]));
+                    setDraft(d);
+                    setError(null);
+                  }} onSave={save} onCancel={close} />
       ) : null}
       {doing === "splitting" && book && actions.totalEntry ? (
         <SplitForm rule={rule} label={label} book={book} busy={busy} error={error}

@@ -14,7 +14,7 @@ import {
 import { contractBody, contractFromWatch, contractKeeps, contractOfCode, uniqueName } from "../contract";
 import {
   draftOf, patchOf, recordOffered, renameNote, ruleOfEntry, ruleOfMonitor, splitOffered, splitPreview, splitCounts,
-  spotOf, totalOf,
+  spotOf, totalOf, undrawnOf, type PatchBody, type Stored,
 } from "../edit";
 import { HOLDINGS, MONITORS, QUOTES } from "../testing/ownerBook";
 import { CONDOR, splitBook } from "../testing/ruleEdits";
@@ -24,6 +24,60 @@ const quote = (id: string) => QUOTES.find((q) => q.id === id)!;
 const SPREAD = quote("w-dec18");
 const LONE = quote("w-lone");
 const HELD = quote("r-calls");
+
+describe("a stored change the page has not read since (#558)", () => {
+  const rule = ruleOfEntry(SPREAD);
+  const other: Required<Omit<PatchBody, "enabled">> = {
+    name: "dec-put", field: "option_theta", direction: "below", compare: "signed", threshold: 7,
+  };
+
+  const none: Monitor[] = [];
+
+  it.each(Object.keys(other) as (keyof typeof other)[])("opens the editor on the %s stored, and sends it only where it was typed", (key) => {
+    const change = { [key]: other[key] };
+    const opened = undrawnOf([{ id: rule.id, asked: 1, change }], rule, { quotes: 1, monitors: 1 }, none)!.newest;
+    expect(draftOf(opened)).toEqual({ ...draftOf(rule), [key]: String(other[key]) });
+    expect(patchOf(opened, draftOf(opened))).toEqual({ body: null });
+    // typed, and come back to what the form opened on: sent, for what is stored now is not known to be that
+    expect(patchOf(opened, draftOf(opened), new Set([key]))).toEqual({ body: change });
+    // set back to what is drawn
+    const back = draftOf(rule);
+    expect(patchOf(opened, back)).toEqual({ body: { [key]: key === "threshold" ? rule.threshold : back[key] } });
+  });
+
+  it("is what was stored of that rule since its own list was last read, later over earlier", () => {
+    const stored: Stored[] = [
+      { id: rule.id, asked: 3, change: { threshold: 7, direction: "below" } }, { id: "another", asked: 9, change: "deleted" },
+      { id: rule.id, asked: 5, change: { threshold: 8, enabled: false } },
+    ];
+    const at = (quotes: number, monitors = 0, more: Stored[] = []) => undrawnOf([...stored, ...more], rule, { quotes, monitors }, none);
+    expect(at(3)).toEqual({ deleted: false, newest: { ...rule, threshold: 8, direction: "below" } });
+    expect(at(4)).toEqual({ deleted: false, newest: { ...rule, threshold: 8 } });
+    expect(at(6)).toBeNull();
+    expect(at(6, 0, [{ id: rule.id, asked: 6, change: "deleted" }])).toEqual({ deleted: true, newest: rule });
+    // the same rule drawn from `/monitors`
+    expect(undrawnOf(stored, { ...rule, from: "monitors" }, { quotes: 0, monitors: 9 }, none)).toBeNull();
+    expect(undrawnOf(stored, { ...rule, from: null }, { quotes: 0, monitors: 0 }, none)).toBeNull();
+  });
+
+  it("opens on `/monitors`' row where that was read later, with only what was stored since put over it", () => {
+    const row = { ...splitBook().monitors.find((m) => m.id === rule.id)!, threshold: 9, compare: "signed" };
+    const stored: Stored[] = [
+      { id: rule.id, asked: 3, change: { threshold: 7 } }, { id: rule.id, asked: 5, change: { direction: "below" } },
+    ];
+    const newest = (quotes: number, monitors: number, rows = [row]) => {
+      const r = undrawnOf(stored, rule, { quotes, monitors }, rows)!.newest;
+      return [r.threshold, r.direction, r.compare];
+    };
+    expect(newest(3, 4)).toEqual([9, "below", "signed"]);
+    expect(newest(3, 6)).toEqual([9, "above", "signed"]);
+    // read no later than `/quotes`: what is drawn is as new
+    expect(newest(3, 3)).toEqual([7, "below", "abs"]);
+    expect(newest(3, 2)).toEqual([7, "below", "abs"]);
+    // gone from there: no row to open on
+    expect(newest(3, 6, [])).toEqual([7, "below", "abs"]);
+  });
+});
 
 describe("renaming a combo", () => {
   it("sends the new name, trimmed, in a body the route takes", () => {

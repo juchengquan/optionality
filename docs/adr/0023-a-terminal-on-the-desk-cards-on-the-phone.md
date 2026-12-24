@@ -1717,12 +1717,24 @@ the words that decided it. Nothing here changes when a rule rings.
   read again. A rename, a corrected quantity, the rule or the holding gone, the rule taken by a holding,
   or a read that failed, or was not answered in 8 seconds, is said and nothing is sent. So is any change
   in which holdings the rule would be linked to, a link gone as much as one come: what holds now is
-  said, and the next "add" sends. Linked to none before and after is no change. The add itself has no
-  limit, as a delete has none, since one given up on may have been made. An answer lost, or a 5xx, is
-  said as a rule that may have been added, to be checked for, and never sent again by itself. A spread
-  stored with one contract twice is refused, and the form says why as it opens, since the service adds
-  no rule to one. A watched row's detail lists every rule on the same spread or contract; two rules on
+  said, and the next "add" sends. Once the page draws other links than a refusal said, the refusal goes
+  and the next "add" is judged by what is drawn (#558). Linked to none before and after is no change. The
+  add itself has no limit, as a delete has none, since one given up on may have been made. An answer lost,
+  or a 5xx, is said as a rule that may have been added, to be checked for, and never sent again by itself.
+  A spread stored with one contract twice is refused, and the form says why as it opens, since the service
+  adds no rule to one. A watched row's detail lists every rule on the same spread or contract; two rules on
   one figure are told apart by name on their buttons.
+- **A change to a rule that was stored is said within 8 seconds** (#558): an edit, a mute, a delete or a
+  split entry waits no longer than that for the page to be read again, as "add rule" does. Where that
+  did not bring the list the rule is drawn from after an edit, a mute, an unmute, a switch back on or a
+  delete, a line under it says that it was saved or deleted, and goes once a read asked after the write has
+  brought that list, whatever it shows. The page keeps that line, not the rule's own controls: a form
+  cancelled, a question answered no and a detail closed and opened again all leave it there, and only the
+  rule's next stored write takes its place (the owner, 2026-12-25). A refusal is said instead of it while
+  it stands. Until the rule is read again its editor opens on the
+  newest value the page has, though the line above draws the old rule, and a save sends what was typed, also
+  when that is the value still drawn: 7 stored and 6 drawn, a 6 saved is sent. What nobody touched is never
+  sent: it may have been changed elsewhere. The write itself has no limit.
 
 ### Words
 
