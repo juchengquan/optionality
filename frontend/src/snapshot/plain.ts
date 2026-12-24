@@ -26,7 +26,7 @@ import { drawnReadings, referenceWords } from "../shared/readings";
 import { HELD, PINNED, PLAIN_COLUMNS, rowName, rowStrip, ruleOfRow, subRules, type DeskColumn, type DeskRow } from "../desk/columns";
 import { closedLineText, levelWords } from "../levels";
 import { monitorName, sentence, storedRuleWords, type Need } from "../needs";
-import { NOTHING, placeBook, unplacedWords, type ExpiryBook, type PlacedHolding } from "../placement";
+import { NOTHING, placeBook, type ExpiryBook, type PlacedHolding } from "../placement";
 import { servedWhen, type MarketPhase } from "../session";
 import { ET, weekdayDate, writtenDate, zoneName } from "../shared/times";
 import { compactWords, nearest, strikeName } from "../strip";
@@ -182,13 +182,10 @@ export function plainView(input: PlainInput): PlainView {
       ...[...g.spreads, ...g.contracts].map(({ entry, overlap }) => row({ kind: "rule", entry, nested: false, overlap })),
     ],
   }));
-  const trailing: PlainGroup[] = [];
-  if (placed.unplaced.length > 0) {
-    trailing.push({
-      heading: `Rules on held contracts — ${unplacedWords(input.holdings !== null)}`,
-      rows: placed.unplaced.map((e) => row({ kind: "rule", entry: e, nested: false })),
-    });
-  }
+  const trailing: PlainGroup[] = placed.unplacedLists.map(({ words, rules }) => ({
+    heading: `Rules on held contracts — ${words}`,
+    rows: rules.map((e) => row({ kind: "rule", entry: e, nested: false })),
+  }));
   if (placed.quarantined.length > 0) {
     trailing.push({
       heading: "Quarantined — switched off by the service",

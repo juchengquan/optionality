@@ -18,6 +18,8 @@
 }
 .nxp-expiry-head .nxp-meta { font-weight: 400; }
 .nxp-cards { display: flex; flex-direction: column; gap: 0.625rem; min-width: 0; }
+/* the words over a second list are of the cards under them, not of the card above (#559) */
+.nxp-cards + .nxp-meta { margin-top: 0.625rem; }
 /* a rule met again on a second card: where its line is */
 .nxp-also { margin: 0.375rem 0 0; font-size: 0.8125rem; }
 /* the quiet label over an expiry's lone contracts (2026-11-17) */

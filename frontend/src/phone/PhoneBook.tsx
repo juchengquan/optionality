@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useId, useMemo, useState } from "react";
 
 import "./phone.css";
 import type { BookProps } from "../Book";
 import { Money } from "../Book";
-import { NOTHING, placeBook, unplacedWords, type BookModel, type ExpiryBook, type PlacedHolding } from "../placement";
+import { NOTHING, placeBook, type BookModel, type ExpiryBook, type PlacedHolding } from "../placement";
 import { keptHolding } from "../kept";
 import { HoldingCard, OffList, RuleCard } from "./Cards";
 import { DetailSheet, type Subject } from "./Detail";
@@ -60,14 +60,16 @@ export function PhoneBook({
   const unplaced = placed.unplaced.length > 0 ? (
     <section className="nxp-expiry" data-testid="unplaced">
       <h3>Rules on held contracts</h3>
-      <p className="nxp-meta">
-        {unplacedWords(holdings !== null)}
-      </p>
-      <ul className="nxp-cards">
-        {placed.unplaced.map((e) => (
-          <li key={e.id}><RuleCard entry={e} onOpen={() => setOpenId(e.id)} spxSaid={spxSaid} /></li>
-        ))}
-      </ul>
+      {placed.unplacedLists.map(({ words, rules }) => (
+        <Fragment key={words}>
+          <p className="nxp-meta">{words}</p>
+          <ul className="nxp-cards">
+            {rules.map((e) => (
+              <li key={e.id}><RuleCard entry={e} onOpen={() => setOpenId(e.id)} spxSaid={spxSaid} /></li>
+            ))}
+          </ul>
+        </Fragment>
+      ))}
     </section>
   ) : null;
 

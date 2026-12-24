@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { X } from "lucide-react";
 
 import type { Entry, Holding, Monitor } from "../shared/api";
@@ -20,7 +20,7 @@ import { costAndPace, paceOutcome } from "../pace";
 import type { HoldingWrites } from "../HoldingActions";
 import { DetailBoundary } from "../DetailBoundary";
 import { keptHolding, STALE_WORDS } from "../kept";
-import { alsoWords, NOTHING, placeBook, unplacedWords, type BookModel, type Elsewhere, type ExpiryBook, type PlacedRule } from "../placement";
+import { alsoWords, NOTHING, placeBook, type BookModel, type Elsewhere, type ExpiryBook, type PlacedRule } from "../placement";
 import { MonitorControls } from "../MonitorEdit";
 import { ruleOfEntry, ruleOfMonitor } from "../edit";
 import {
@@ -352,14 +352,16 @@ function OneBook({ placed, holdings, holdingsError, ctx, folds, foldGroup }: Boo
       {placed.unplaced.length > 0 ? (
         <div className="nxd-expiry" data-testid="unplaced">
           <h3 className="nxd-group">Rules on held contracts</h3>
-          <p className="nx-meta nxd-note">
-            {unplacedWords(holdings !== null)}
-          </p>
-          <ul>
-            {placed.unplaced.map((e) => (
-              <li key={e.id}><Row row={{ kind: "rule", entry: e, nested: false }} ctx={ctx} /></li>
-            ))}
-          </ul>
+          {placed.unplacedLists.map(({ words, rules }) => (
+            <Fragment key={words}>
+              <p className="nx-meta nxd-note">{words}</p>
+              <ul>
+                {rules.map((e) => (
+                  <li key={e.id}><Row row={{ kind: "rule", entry: e, nested: false }} ctx={ctx} /></li>
+                ))}
+              </ul>
+            </Fragment>
+          ))}
         </div>
       ) : null}
       {placed.quarantined.length > 0 ? (
