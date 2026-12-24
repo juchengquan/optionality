@@ -201,6 +201,7 @@ export function newRuleOn(on: Structure, label: string): { rule: Rule; draft: Dr
     rule: {
       ...start, id: "", name: label, code: combo ? on.name : contractCode(on.strike_date, first.option_type, first.strike),
       threshold: 0, combo, enabled: true, disabled_reason: null, strike_date: on.strike_date, scope: null, holdings: [], held: null,
+      from: null,
     },
     draft: { ...start, name: on.name, threshold: "" },
   };

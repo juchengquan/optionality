@@ -1725,9 +1725,10 @@ the words that decided it. Nothing here changes when a rule rings.
   adds no rule to one. A watched row's detail lists every rule on the same spread or contract; two rules on
   one figure are told apart by name on their buttons.
 - **A change to a rule that was stored is said within 8 seconds** (#558): an edit, a mute, a delete or a
-  split entry waits no longer than that for the page to be read again, as "add rule" does. Where the rule
-  is still drawn as it was, a line under it says that it was saved or deleted, and goes once it is drawn
-  otherwise. The write itself has no limit.
+  split entry waits no longer than that for the page to be read again, as "add rule" does. Where that
+  did not bring the list the rule is drawn from, a line under it says that it was saved or deleted, and
+  goes once a read asked after the write has brought that list, whatever it shows. The write itself has no
+  limit.
 
 ### Words
 

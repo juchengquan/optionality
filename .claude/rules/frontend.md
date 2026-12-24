@@ -117,8 +117,10 @@ paths:
   sent, or of a 4xx: any other failed write may have been made (`shared/errors.ts`'s
   `mayHaveBeenMade`). After any write to a rule that was stored, the page's own reading again is waited
   for 8 seconds at most (`Next.tsx`'s `readAfter`); where that brought nothing, a line under the rule says
-  it was saved, until it is drawn otherwise (`MonitorEdit.tsx`). What scrolls under a phone sheet's title
-  or over the add form's foot stops clear of its measured height (`shared/keepHeight.ts`).
+  it was saved (`MonitorEdit.tsx`), until a read asked after the write has brought the list the rule is
+  drawn from, `/quotes` or `/monitors`, whatever it shows (`lastRead`; never judged by what is drawn).
+  What scrolls under a phone sheet's title or over the add form's foot stops clear of its measured height
+  (`shared/keepHeight.ts`).
   An explanation goes behind an icon (`shared/InfoLabel.tsx`); a refusal, a warning, a state and a
   delete's question stay in sight.
   **The strike strip** draws the spread's band and its strikes' marks in its type's colour

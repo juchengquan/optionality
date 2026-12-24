@@ -34,6 +34,8 @@ export interface Rule {
   /** whether an open holding holds any of its Contracts — `/quotes` says so, `/monitors` does not,
    *  so null there rather than a guess */
   held: boolean | null;
+  /** the list it is drawn from, each read apart from the other; null for a rule not made yet */
+  from: "quotes" | "monitors" | null;
 }
 
 /** `/quotes` serves only the rules that are on. */
@@ -42,6 +44,7 @@ export function ruleOfEntry(e: Entry): Rule {
     id: e.id, name: entryName(e), code: e.code, field: e.field, direction: e.direction,
     compare: e.compare, threshold: e.threshold, combo: Boolean(e.legs), enabled: true,
     disabled_reason: null, strike_date: e.strike_date, scope: e.scope, holdings: e.positions, held: e.held,
+    from: "quotes",
   };
 }
 
@@ -50,7 +53,7 @@ export function ruleOfMonitor(m: Monitor): Rule {
     id: m.id, name: monitorName(m), code: m.code, field: m.field, direction: m.direction,
     compare: m.compare, threshold: m.threshold, combo: Boolean(m.legs), enabled: m.enabled,
     disabled_reason: m.disabled_reason, strike_date: m.strike_date, scope: m.scope, holdings: m.positions,
-    held: null,
+    held: null, from: "monitors",
   };
 }
 

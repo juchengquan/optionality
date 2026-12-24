@@ -19,7 +19,8 @@
  *    is in. The old dashboard's toast was drawn underneath its form, and a refused change looked
  *    like nothing had happened (ADR 0023).
  *  - Saved where the page could not be read again after it, the rule is still drawn as it was: a line
- *    under it says that it was saved, until it is drawn otherwise (#558).
+ *    under it says that it was saved, until the list the rule is drawn from has been read by a read asked
+ *    after the write, whatever that shows (#558).
  *  - Deleting asks first; switching a quarantined rule back on says its whole reason first; an
  *    expired one says the day the service will delete it, from the retention `/health` serves.
  *
@@ -51,11 +52,16 @@ import { InfoNote } from "./shared/InfoLabel";
 
 export interface MonitorActions {
   /** a change, then the page as the service now tells it, waited for 8 seconds at most, as after every
-   *  write here (`shared/answered.ts`); throws the service's refusal */
-  patch: (id: string, body: PatchBody) => Promise<void>;
+   *  write here (`shared/answered.ts`); throws the service's refusal.
+   *  @returns the last read asked before the change was known to be stored, as `lastRead` numbers them */
+  patch: (id: string, body: PatchBody) => Promise<number | void>;
   /** the rule deleted, then the page as the service now tells it; throws the service's refusal, which
-   *  is what a holding's rule gets unless `held` says the owner was asked about it as one (#553) */
-  remove: (id: string, held: boolean) => Promise<void>;
+   *  is what a holding's rule gets unless `held` says the owner was asked about it as one (#553).
+   *  @returns as `patch` does */
+  remove: (id: string, held: boolean) => Promise<number | void>;
+  /** the read that last brought each list a rule is drawn from, numbered in the order they were asked: one
+   *  past what a write returned was asked after it, so the list it brought has that write in it */
+  lastRead?: { quotes: number; monitors: number };
   /** every rule of a watched spread (`watched.ts`), in this order, then the page as the service now tells
    *  it; `gone` is told of each as it goes, and the first refusal stops it and is thrown, as is what
    *  `still` throws, which is asked before each */
@@ -109,8 +115,8 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
   const [error, setError] = useState<{ text: string; at: Spot } | null>(null);
   const [busy, setBusy] = useState(false);
   const [saidSplit, setSaidSplit] = useState(false);
-  // the last write that was stored, and the rule as it was drawn when that was sent
-  const [stored, setStored] = useState<{ words: string; was: string } | null>(null);
+  // the last write that was stored, and the last read asked before it was (`patch`)
+  const [stored, setStored] = useState<{ words: string; asked: number } | null>(null);
   const editButton = useRef<HTMLButtonElement>(null);
   const splitButton = useRef<HTMLButtonElement>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -120,10 +126,11 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
   const book = actions.book;
   const splits = Boolean(actions.totalEntry && book) && splitOffered(rule);
 
-  const drawn = JSON.stringify(rule);
-  // drawn otherwise since, and not said again should it go back to what it was. Until then the page could
-  // not be read again after the write, and the eye is told that it was stored
-  if (stored !== null && stored.was !== drawn) setStored(null);
+  // stored, and the list this rule is drawn from not read since: the eye is told, for what it sees may be
+  // from before the write. Not judged by what is drawn: a read asked after the write may well draw the same
+  // (a rule quarantined again by the next sweep), and one asked before it something else
+  const read = rule.from === null ? undefined : actions.lastRead?.[rule.from];
+  const unread = stored !== null && read !== undefined && read <= stored.asked ? stored.words : null;
 
   const to = (next: Doing) => { setError(null); setSaidSplit(false); setStored(null); setDoing(next); };
   const close = () => { to("idle"); editButton.current?.focus(); };
@@ -133,13 +140,15 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
   /** One write, its refusal said where `at` says, or beside the buttons. While it is on its way
    *  every control that writes is disabled — a "keep it" pressed during a delete closed the
    *  question while the delete went through.
-   *  @param words said once it is stored, for as long as the rule is still drawn as it was; null where
-   *  `after` says it */
+   *  @param words said once it is stored, until the rule is read again; null where `after` says it */
   const run = async (
-    write: () => Promise<void>, after: () => void, words: string | null, refocus = false,
+    write: () => Promise<number | void>, after: () => void, words: string | null, refocus = false,
     spot: (text: string) => Spot = (text) => (doing === "editing" ? spotOf(text) : "form"),
   ) => {
-    const done = () => { after(); setStored(words === null ? null : { words, was: drawn }); };
+    const done = (asked: number | void) => {
+      after();
+      setStored(words === null || asked === undefined ? null : { words, asked });
+    };
     setBusy(true);
     setError(null);
     setStored(null);
@@ -147,15 +156,15 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
     // reloads and takes the rule — and with it the focused button — somewhere else or nowhere
     const home = refocus ? homeOf(root.current) : null;
     try {
-      await write();
+      const asked = await write();
       if (refocus) {
         // committed NOW, as `holdIt` does: the focus below goes to the edit button, which is
         // disabled until `busy` is drawn false. Left to a batch, the timer could run first (#350,
         // captured under load): the focus went nowhere and the render then took the rule.
-        flushSync(() => { setBusy(false); done(); });
+        flushSync(() => { setBusy(false); done(asked); });
         setTimeout(() => settleFocus(root.current, editButton.current, home), 0);
       } else {
-        done();
+        done(asked);
       }
     } catch (e: unknown) {
       const text = rawError(e);
@@ -231,7 +240,7 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
       {/* mounted empty as a write leaves and filled after it, so a reader hears it. Not before: these are
           drawn in the page too, and a sheet opened over it hides it from a reader in pieces, not as one,
           where it has an `aria-live` anywhere in it */}
-      {busy || stored ? <p className={stored ? "nx-meta" : "sr-only"} aria-live="polite">{stored?.words}</p> : null}
+      {busy || unread ? <p className={unread ? "nx-meta" : "sr-only"} aria-live="polite">{unread}</p> : null}
       {/* mounted empty and filled, so a screen reader announces it; only where a split is offered */}
       {splits ? <p className="nx-meta" role="status">{saidSplit ? "total entry saved" : ""}</p> : null}
 
