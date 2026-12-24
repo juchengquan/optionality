@@ -38,8 +38,13 @@ favour of the rule's arrowed distance (last section). **Amended 2026-11-17: one 
 and watches together under each expiry, held spreads first, a "held" tag, a holding's own rule on
 its row; it supersedes "holdings first and then the watchlist" on every surface and the saved
 picture's Holdings and Watchlist sections (last section). **Amended 2026-12-22 (#533):** a phone
-turned sideways stays on the phone arrangement (last section). **Amended 2026-12-23: the phone's cards, the strike strip and the palette** (last section): a card's auto-name draws its legs as its title, a held card's hero is its P&L with the cost to close at its right, the strip is bolder with SPX labelled over its dot, and the palette is deeper by day. **Amended 2026-12-24 (#554):** the SPX
-reports are linked from the desk's header and from the phone's Settings (last section). Decided by the owner on 2026-11-09 and 2026-11-10, in the design session that
+turned sideways stays on the phone arrangement *(superseded 2026-12-24 by #552: at 900px or more it
+draws the desk's)*. **Amended 2026-12-23: the phone's cards, the strike strip and the palette** (last section): a card's auto-name draws its legs as its title, a held card's hero is its P&L with the cost to close at its right, the strip is bolder with SPX labelled over its dot, and the palette is deeper by day. **Amended 2026-12-24 (#554):** the SPX
+reports are linked from the desk's header and from the phone's Settings (its section). **Amended
+2026-12-24 (#552): the fast-track round** (last section): one card in the book and opened, notes behind
+icons, actions apart from the rules, rules added and a watched spread deleted from a detail, "price" for
+a rule on a price, a quieter needs-you, the add form as cards with one row of shapes, a phone on its
+side drawn the desktop where it is wide enough, and no bounce past the page's end. Decided by the owner on 2026-11-09 and 2026-11-10, in the design session that
 opened the redesign. It started from five research reports (commercial platforms, open source,
 design patterns, an audit of the dashboard as it stood, and a map of what the backend can supply),
 went through a grilling, and ended with a three-way prototype the owner tried on both screens:
@@ -125,7 +130,8 @@ The research found three things nobody does, all of which this service can:
   phone parity holds; its "one design" does not.
 - **Which arrangement:** the measured viewport width chooses it, B below about 900 CSS pixels and A
   above, and a per-device setting (cookie) can force either.
-  *(Amended 2026-12-22, #533: a phone held sideways stays on B whatever its width; last section.)*
+  *(Amended 2026-12-22, #533: a phone held sideways stays on B whatever its width. Superseded
+  2026-12-24, #552: the width decides for a phone too; last section.)*
 - **Columns:** A's columns are still fitted by measurement, never by breakpoints (ADR 0008).
 
 ### Live and Review are modes
@@ -188,6 +194,8 @@ edges (09:30–16:15 New York) and "never hide a firing alarm" carry over.*
   they were `spread value`, `γ`, `θ` and `vega`; a contract's `mid` beside its bid and ask stays,
   being a quote's and no rule's. The palette still finds a rule by the field's spoken name,
   "delta" or "price", and a spread's by "spread".)*
+  *(Amended 2026-12-24, #552: on the PAGE a rule on a price is said `price ≥ 4.51`, a held credit's stop
+  too; Telegram and the service's own refusals keep `|value|` and `close`. See the last section.)*
 - **Fired alerts:**
   - A fired ENTRY alert is good news and has its own "opportunity" style, never alarm red. A
     viewer setting can make it look the same as risk instead.
@@ -489,7 +497,9 @@ looked odd.
 - **The add form.** A leg's type button is tinted in its type (12% fill, coloured text and
   border); of the one contract's PUT/CALL pair, the chosen one is solid, with the page's ground as
   its ink. The side buttons carry the sign and the weight, in no hue. The mode pairs ("a spread" /
-  "one contract", "I hold it" / "Watch it") stay the neutral control.
+  "one contract", "I hold it" / "Watch it") stay the neutral control. *(Superseded in part
+  2026-12-24, #552: one contract's type is the spread's own tinted button, pressed to flip, and one row
+  of shapes stands where "a spread" / "one contract" did; last section.)*
 - **Across the book**, every place that writes a leg draws it through one component
   (`shared/Legs.tsx`): its C/P letter — or the word, in the inspector's "short PUT 7150" — in its
   type's colour, and a short leg bold. That is the desk's legs column and inspector, the phone's
@@ -642,6 +652,10 @@ among the Greeks it watches. Decided:
 - **A held spread's |Δ| at ≤ is called a close-cheap signal**, and at ≥ a risk, as before.
 - **One contract** chooses its direction with the same pair, and lists its value first in what it
   watches; it still starts on Δ. **The Monitor editor** chooses direction with the same pair.
+
+*(Amended 2026-12-24, #552: the pair is ONE button showing the sign in force, and a press flips it, in
+all three forms; and one contract starts with two lines, a price and a |Δ|. What is posted for each
+direction is unchanged. See the last section.)*
 
 ## Amended 2026-11-15: from Watch to Hold (#408)
 
@@ -984,7 +998,10 @@ zone mark.
   are the list above, and the P&L and the captured share lead it, as on the phone. A rule's own
   progress — its arrowed distance, since 2026-11-17 — is its line's in `Rules`. Each section is marked `data-section`, and `NextDetailOrder`
   holds both surfaces to the list and to each other, for every holding and watched row of the
-  owner's book. A rule's chip and its fault are its level section's, said once: its own line in
+  owner's book. *(Amended 2026-12-24, #552: a detail opens with the book's own card, so the legs in words
+  are gone; a rule's figures no longer open with what it `watches`, and do not repeat the value and Δ
+  above them; a watched row has actions of its own after its rules. `sections.ts` is the list; see the
+  last section.)* A rule's chip and its fault are its level section's, said once: its own line in
   `Rules` draws neither (review of #420). A holding's chip is the same on both — its Level or its
   Manage-by, in the row's words (`AttentionChip`). Out of the session a watched row's value figure is
   its last in-session price and when, as its row and card say it; a short leg's Δ is read from the
@@ -999,7 +1016,8 @@ zone mark.
 - **L. The payoff's maximums said once**: in the list under the chart, `+4.72 pts per contract ·
   +$472`. The chart keeps a dashed rule at each and writes no figure beside it. A watched spread's
   figures are `pts per contract` as a holding's are: it is one contract, and "pts" beside a holding's
-  "pts per contract" read as two units.
+  "pts per contract" read as two units. *(Amended 2026-12-24, #552: the phone's sheet draws them on one
+  line, over a chart folded shut; last section.)*
 - **N. Errors in plain words** (`shared/errors.ts`): what failed and that it can be tried again —
   `the figures could not be refreshed — the service did not answer; tried again at the next poll`,
   `the holdings could not be valued — the service failed (502); refresh to try again`. A browser's
@@ -1059,6 +1077,7 @@ said once now, on both arrangements, and the fact only the repeat carried is kep
   question before switching it back on still says the whole of it, clause first.
 - **The Add sheet is titled `Add`**: its first control says "a spread / one contract"; the dialog's
   name stays "Add a spread or contract" for a reader. The palette's action keeps the long words.
+  *(Superseded 2026-12-24, #552: no title is drawn; the name a reader hears stays.)*
 - **The add forms' payoff notes drop "per contract"** (`at 2.40 credit`, `no Entry given, so drawn at
   0`): every figure under the chart says `pts per contract` (part L). The payoff's hint is `point at a
   price, or use the arrow keys, for the P&L there` under its heading `Payoff at expiry`.
@@ -1314,6 +1333,8 @@ colours and the fonts.
   still naming three and counting the rest. On the phone the label, then an outlined row per item
   (glyph, name, state, chevron) with a thin bar in its kind's colour, a tap still bringing its row
   into view. `needs.ts` carries each item's name and state as data; its words are unchanged.
+  *(Superseded 2026-12-24, #552: the desk's line is for what no row shows, and the phone's is one line
+  high; last section.)*
 - **The desk's price map and column picker** sit in the column headings' row, at the end of the
   column that takes the slack (the rule's, or the name's where the rule has dropped), so no band
   is left under the headings; neither covers a label.
@@ -1434,6 +1455,9 @@ different components), so it starts again at Needs you either way.
 
 ## Amended 2026-12-22: a phone turned sideways stays on the phone arrangement
 
+*(Superseded 2026-12-24, #552, by the last section: a phone on its side is drawn by its width again, and
+`isPhoneTouch` is gone. The per-device setting still wins.)*
+
 The measured width alone chose the arrangement, so a large phone turned to landscape (932 CSS pixels
 on the largest iPhones) crossed the 900px line and was drawn the desk's terminal, losing its place in
 the book. The owner agreed to Flock's rule instead: **a touch phone stays on the phone arrangement
@@ -1538,7 +1562,8 @@ change on a preview page:
   `20270129_P6200_P6150` is `−P6200 +P6150`, short first, then the held tag and the Level chip;
   anything the owner chose (`1231_IC`) stays the title, its legs on a line of their own under it
   (`.nxp-legs-line`). Watched spreads the same.
-- **A held card's hero is its P&L** at 1.75rem (the sheet's stays 2rem), its share captured beside
+- **A held card's hero is its P&L** at 1.75rem (the sheet's stays 2rem *(1.75rem too since 2026-12-24,
+  #552)*), its share captured beside
   it (`· 83%`), the cost to close smaller at its right: `0.75 / 4.47` — the cost tinted gain or
   loss against the entry, the entry muted, no "close / entry" words on screen — or `0.75 to close`
   where no entry was recorded, a dash where unvalued. Said whole to a reader (`cost to close 0.75,
@@ -1546,7 +1571,8 @@ change on a preview page:
 - **The held card drops what now lives elsewhere**: the short Δ (on the strip's labels; a crowded
   condor's caption names both legs) and the pace gap (labelled in the sheet's exit schedule and on
   the desk). The card's own rule leaves its `now` figure out where that is the figure the card
-  draws beside it (`close ≥ 4.11   ↑3.36`), the full sentence still its title and a reader's words.
+  draws beside it (`close ≥ 4.11   ↑3.36`; `price ≥ 4.11` since 2026-12-24), the full sentence still
+  its title and a reader's words.
 - **The strike strip is bolder**, whole (the phone's cards and sheet, the desk inspector; a row's
   compact scale keeps its size): a taller scale, larger strike figures, a 4px axis and distance
   bar with 0.875rem points, a 16px SPX dot, and a gap's bar stays drawn where its label does not
@@ -1555,7 +1581,10 @@ change on a preview page:
   asterisk. Where it would touch a strike's label or leave the strip it hides and the caption says
   SPX again (a detail's out-of-session strip draws no label, keeping the reason visible). A lone
   short strike's caption says only its Δ; two or more name each leg. In the caption SPX's words
-  are `sr-only` while the label fits; the label itself is decoration inside the scale.
+  are `sr-only` while the label fits; the label itself is decoration inside the scale. *(Amended
+  2026-12-24, #552: a label that would touch slides clear before it gives way to the caption; the
+  spread is in its type's colour; and a detail draws the label out of the session too, the reason
+  behind an icon beside it. See the last section.)*
 - **The palette** is deeper by day and calmer at night (owner, 2026-12-23): light `--green`
   0.485/0.145/150, `--red` 0.5/0.195/26, `--alarm` 0.4/0.18/340, `--warn` 0.39/0.085/70,
   `--fault` 0.39/0.165/300, `--entry` 0.4/0.095/230, `--call` 0.45/0.115/196, `--put`
@@ -1634,3 +1663,124 @@ the Back after it, for a book loaded again and one restored from memory, and whi
 closing; a tab of its own; nothing asked for before the press), `__tests__/NextReports.test.tsx`,
 `__tests__/NextSettingsGroups.test.tsx`, and the header's and the list's measures in
 `__browser__/NextLayout.test.tsx` and `.iphone.test.tsx`.
+
+## Amended 2026-12-24: the fast-track round (#552)
+
+The owner used the live page and answered it one change at a time over two days. What was decided, with
+the words that decided it. Nothing here changes when a rule rings.
+
+### A detail: one card, in the book and opened
+
+- **A detail opens with the card the book draws** ("the card inside and outside looks different. can we
+  make them standardized?"): the same title, held tag, chip and main line, from one component
+  (`CardFace.tsx`) on the phone's cards, its sheet and the desk's inspector. The large figure is 1.75rem
+  in the sheet as on the card, where the sheet's was 2rem; the inspector's is 1.375rem. A watched spread
+  or contract has a held one's shape: its value large on the left, its Δ smaller at the right. The legs
+  written out in words are gone, "captured" is a labelled figure, and when a valuation was made is a line
+  under the P&L.
+- **A condor's or a butterfly's automatic name gives way to its legs**, as a two-leg spread's does ("on IC
+  card, can we not show the combination name?"). A name the owner chose stays the title.
+- **A watched row's figures say nothing twice**: they no longer open with what the rule `watches` and how it
+  compares ("what does the black box mean?"), which the rule under them says, and they start at Γ, since
+  the value and Δ are in the main line. Why either is a dash is still said under them. A holding lists
+  every figure, as before.
+- **On the phone the payoff at expiry is one line** — max, loss, breakevens — with its chart folded away
+  behind a "chart" button, and the figures are three to a row ("present this data in a more compact
+  form"). Every figure is kept. The desk, a phone wide enough to draw it and the add form keep the chart
+  open.
+- **An explanation is behind an icon beside its label** ("more descriptions can be put in info button"), as
+  Settings' are: what "on pace" means, how the payoff's chart is read, what "made" counts, how a total
+  entry is split and, in the edit and close forms, the dates, what stays as recorded, how a quantity is
+  corrected and how the exit is typed. Refusals, warnings, states and the delete questions stay in sight.
+  Escape closes an open note alone, and not the form around it.
+
+### What may be done, apart from the rules
+
+- **A rule's edit, mute and delete are icons on the rule's own line. A held spread's edit, close and delete
+  are one even bar**, a word beside each icon ("I did not see the buttons for spread, only buttons for the
+  rules").
+- **A watched spread or contract has the same bar under its rules**, holding only what works: "record as
+  held", which was among the rule's buttons, and "delete…". The delete lists every rule that goes, the
+  muted ones too, and what stays, and asks. The rules are read from the service when it opens, when it is
+  answered and before each delete after the first: a holding on any of them, a list that changed or a read
+  that failed deletes nothing more, and says why.
+- **"add rule" stands in the Rules heading** of anything watched or held ("it seems we cannot add new
+  rules"): a form under the rules, on the whole spread or the one contract. It is saved as a watched
+  spread's rule is, through `POST /spreads`, so it records no holding, and an exact copy is refused. Where
+  two open holdings share a contract the service links a rule to neither, and the form says so first. A
+  watched row's detail lists every rule on the same spread or contract; two rules on one figure are told
+  apart by name on their buttons.
+
+### Words
+
+- **A rule on a price reads `price ≥ 4.11`**, held or not, on a spread and on a contract ("why At the
+  bottom is different? one is "close at" and one is "|value|""), with the figure beside it unsigned. A
+  spread's rule on its SIGNED value still says `value`, where the sign counts. The full sentence says it
+  the same way, so the saved picture and "Copy as text" do too. This is the page's alone,
+  for now: Telegram and the service's own refusals still say `|value|` and `close`, so #404's one
+  vocabulary has this exception until they follow.
+
+### The strike strip
+
+- **A spread's band and its two strikes' marks are in its type's colour**, orange for puts and teal for
+  calls, as its letters are. The bar, SPX and every figure stay in ink.
+- **Its height does not turn on where SPX is**: the distances share one row and slide along it where they do
+  not fit under their own bar, and SPX's price slides clear of a strike's label. An iron fly keeps its
+  line underneath, and so does a strip with truly no room, at a large text size.
+- **Why SPX is not current is behind an icon in a detail**, beside "SPX" over its dot, or beside the price
+  under the scale where the label does not fit. The asterisk and the hollow dot stay; a missing price
+  still says why in sight.
+
+### The top of the page
+
+- **On the desk the needs-you line is drawn only for what no row shows**: the data provider down, or the
+  alarms not running ("we might not need to show it since rows are highlighted").
+- **On the phone it is one line high**: the most serious item, with no box and no label, and a count of the
+  others, whose tap lists them.
+- **The page does not bounce past its end** ("when I scroll to the bottom … the top tab bar is not fixed"):
+  the bounce lifted the held header with everything else. On a phone the very top still does, for
+  pull-to-refresh. The account page too.
+
+### Add
+
+- **The form is the detail's cards** ("anyways to design it colors and layout?"): the dates, then for each
+  spread its legs, its rules and its payoff, which stands on the right where there is room. A rule is one
+  line with a switch, in the colour the book gives its kind. Save is always in sight at the foot.
+- **No title is drawn** ("a bit redundant as it is from the add buttom"); the first row stands beside the
+  close button, and a reader still hears "Add a spread or contract".
+- **One row of shapes** chooses a put spread, a call spread, a condor or one contract, where "a spread / one
+  contract" and three "+" buttons did. The expiry, Opened and hold or watch carry over, and each shape's
+  legs are remembered. One "+ another spread" at the foot ("keep it with one plus button"), each added
+  spread with its own put, call and condor. The phone's words are "put", "call", "condor", "contract".
+- **A new spread starts as "Watch it"**, as one contract did. "Record as held" still starts as "I hold it".
+- **A date is one line**, its box on the left and its label beside it. The expiry's says how far it is,
+  `expiry · 38 DTE`, counted from New York's day as the book's headings are.
+- **One button shows ≥ or ≤, and a press flips it**, in the spread form, the contract form and the rule
+  editor. A value rule's note calls it the stop only the way round that it is one, and the note's place is
+  kept, so a flip moves nothing.
+- **A strike that is not a multiple of 25 says so under its box** once the box is left, and offers the
+  nearest two; Save is refused until it is settled. The page's rule alone: the API, the bot and the MCP
+  tools take any strike, and one that "Record as held" brought in is left as it is.
+- **One contract's form is a spread of one leg** ("we can make it same style"): the spread form's own leg
+  row, a price line and a |Δ| line, and "+ rule" for any other field, either direction, by size or signed.
+  Watched, both lines start on and blank. Held short, the price at or above 2× the Entry and |Δ| at or
+  above 0.30. Held long, both off, and the price at or below once switched on. "Record as held" keeps the
+  rule it came from exactly and makes no other.
+
+### A phone on its side
+
+- **A phone turned on its side draws the desk's arrangement where it is 900px or more across**, which the
+  largest iPhones are, at 932 and 956px ("can we make it same to desptopmode?"). Upright it draws the
+  cards, as smaller phones do either way. This replaces the rule of 2026-12-22: the width decides, for a
+  phone as for anything else, and the per-device setting still wins. The page and a side sheet keep clear
+  of the camera, and boxes are 16px there so iOS does not zoom.
+
+Turning the phone changes the arrangement, so it loses the place in the book and closes an open detail,
+with anything half typed in it; only the add form is kept.
+
+Held by `CardFace.test.tsx`, `NextDetailOrder*.test.tsx`, `NextDetailCards*.test.tsx`,
+`NextPayoff*.test.tsx`, `NextPace.test.tsx`, `NextRuleWrites*.test.tsx`, `NextWatchedActions.test.tsx`,
+`NextAddRule.test.tsx`, `NextRuleShort.test.ts`, `StrikeStrip*.test.tsx`, `NextNeeds.test.ts`,
+`NextTop*.test.tsx`, `NextAdd*.test.tsx`, `NextContractRules.test.ts`, `NextStrikeStep.test.tsx`,
+`DirectionButton.test.tsx`, `NextArrangementSwitch.test.tsx`, `NextReadable*.test.tsx` and
+`tools/header-bounce.test.mjs`, which makes a real bounce over the committed build.
