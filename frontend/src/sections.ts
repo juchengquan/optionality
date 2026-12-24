@@ -17,9 +17,8 @@ export const HOLDING_GROUPS = [
   ["level", "legs", "strip"], ["payoff"], ["figures"], ["schedule", "pace"], ["rules"], ["actions"], ["history"],
 ] as const;
 
-/** A rule's: the same shape — its state where a holding has its Level, and its figures opening with
- *  the "watches" line — with no schedule and no pace, since a rule has none, and one action where a
- *  holding has its three: recording what is watched as held. */
+/** A rule's: the same shape — its state where a holding has its Level — with no schedule and no pace,
+ *  since a rule has none. What it watches is said by the rule itself, not over its figures (2026-12-24). */
 export const RULE_GROUPS = [
   ["level", "legs", "strip"], ["payoff"], ["figures"], ["rules"], ["actions"], ["history"],
 ] as const;

@@ -16,7 +16,7 @@ import { HoldingActions, type HoldingWrites } from "./HoldingActions";
 import { HoldingPayoff, WatchedPayoff } from "./Payoff";
 import { OnPaceNote, PaceExplained } from "./PaceExplained";
 import { manageBy, paceOutcome, paceWords } from "./pace";
-import { entryName, fieldWords } from "./needs";
+import { entryName } from "./needs";
 import { RulesWithAdd } from "./AddRule";
 import { structureOfEntry, structureOfHolding } from "./add-rule";
 import { useWatchedActions } from "./WatchedActions";
@@ -220,17 +220,9 @@ export function RuleSections({
     payoff: entry.legs && watched ? (
       <WatchedPayoff entry={entry} session={session} spxSaid={stripDraws(stripOfEntry(entry))} folded={surface === "phone"} />
     ) : null,
-    figures: (
-      <>
-        {/* what it watches, the line both surfaces open its figures with (part J) */}
-        <Facts surface={surface} label="watches" items={[
-          ["watches", fieldWords(entry.field)],
-          ["compare", entry.compare === "abs" ? "its size" : "signed"],
-        ]} />
-        {/* every figure of its contract or combo, the reason beside each dash (#332) */}
-        <RuleFigures entry={entry} held={entry.held && !overlap} className={c.facts} />
-      </>
-    ),
+    // every figure of its contract or combo, the reason beside each dash (#332). What it watches, and
+    // whether by its size, is said by its rule below, `|value| ≥ 6.00`, and not here (2026-12-24)
+    figures: <RuleFigures entry={entry} held={entry.held && !overlap} className={c.facts} />,
     rules: (
       <RulesWithAdd key={entry.id} heading={<Heading surface={surface} of="rules" />} on={structureOfEntry(entry)}
                     label={entryName(entry)} listed={rules.map((r) => r.id)}>

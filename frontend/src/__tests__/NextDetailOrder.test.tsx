@@ -67,7 +67,7 @@ describe("one section order, on the desk and the phone (part J)", () => {
   }
 
   for (const [ref, name] of [["w-dec04", "1204_P6900"], ["w-dec18", "1218_P7150"], ["w-dec31", "1231_C7600"]] as const) {
-    it(`draws the watched spread ${name} in the same order on both, with a "watches" line on both`, async () => {
+    it(`draws the watched spread ${name} in the same order on both`, async () => {
       const desk = onDesk(ref, name);
       const phone = await onPhone(ref, name);
       expect(desk).toEqual(phone);
@@ -85,17 +85,18 @@ describe("one section order, on the desk and the phone (part J)", () => {
     expect(desk).toEqual(["level", "figures", "rules", "history"]);
   });
 
-  it("says what a rule watches first in its figures, on both", async () => {
+  it("opens a rule's figures with its value, and says what it watches in its rule alone, on both (2026-12-24)", async () => {
     render(<DeskBook {...props()} />);
     const row = [...document.querySelectorAll<HTMLElement>(".nxd-row[data-ref]")].find((r) => r.dataset.ref === "w-dec18")!;
     fireEvent.click(within(row).getByRole("button", { name: "1218_P7150" }));
-    const desk = screen.getByRole("complementary", { name: "inspector: 1218_P7150" }).querySelector("[data-section='figures'] dt")!;
-    expect(desk.textContent).toBe("watches");
+    const said = (root: Element) => [root.querySelector("[data-section='figures'] dt")!.textContent,
+      [...root.querySelectorAll("dt")].filter((d) => /^(watches|compare)$/.test(d.textContent!)).length,
+      root.querySelector("[data-section='rules'] .nx-rule-short")!.textContent!.startsWith("|value| ≥ ")];
+    expect(said(screen.getByRole("complementary", { name: "inspector: 1218_P7150" }))).toEqual(["value", 0, true]);
     cleanup();
     render(<div className="nx"><PhoneBook {...props()} /></div>);
     fireEvent.click(screen.getByRole("button", { name: "details of 1218_P7150" }));
-    const phone = (await screen.findByRole("dialog")).querySelector("[data-section='figures'] dt")!;
-    expect(phone.textContent).toBe("watches");
+    expect(said(await screen.findByRole("dialog"))).toEqual(["value", 0, true]);
   });
 });
 
