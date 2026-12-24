@@ -140,7 +140,7 @@ describe("the header", () => {
 
   // the eye (privacy at one press) only where a seventh control fits: from 375px, an iPhone mini or
   // SE and up; below, six controls already fill 320px and the setting stays in Settings
-  for (const width of [390, 375, 374, 320]) for (const outside of [false, true]) {
+  for (const width of [440, 390, 375, 374, 320]) for (const outside of [false, true]) {
     const eye = width >= 375;
     it(`is ${eye ? "seven controls, the eye among them," : "six controls, no eye,"} on one row at ${width}px, nothing cut and nothing past the screen, ${outside ? "outside the session" : "in session"}`, async () => {
       if (outside) vi.setSystemTime(new Date("2026-11-15T17:00:00Z")); // Sunday 12:00 ET
@@ -470,13 +470,27 @@ describe("the Settings sheet", () => {
     await page.viewport(320, 664);
     try {
       const sheet = await settings();
-      const rows = [...within(sheet).getByRole("navigation", { name: "Settings groups" }).querySelectorAll("button")];
-      expect(rows).toHaveLength(4);
+      const rows = [...within(sheet).getByRole("navigation", { name: "Settings groups" }).querySelectorAll<HTMLElement>("button, a")];
+      // the four groups, and the link to the reports (#554)
+      expect(rows.map((r) => r.textContent)).toEqual(["Needs you", "Service", "Look", "Refresh", "Reports"]);
       const small = rows.flatMap((t) => {
-        const r = hitBox(t as HTMLElement);
+        const r = hitBox(t);
         return r.width < 44 || r.height < 44 ? [`${t.textContent} ${Math.round(r.width)}×${Math.round(r.height)}`] : [];
       });
       expect(small).toEqual([]);
+      // the link is drawn as the rows above it: the same box, words, icon and chevron
+      const drawn = (row: HTMLElement) => {
+        const r = row.getBoundingClientRect(), css = getComputedStyle(row);
+        const [icon, chevron] = [...row.querySelectorAll("svg")].map((svg) => svg.getBoundingClientRect());
+        return {
+          left: r.left, width: r.width, height: r.height,
+          css: [css.display, css.padding, css.gap, css.fontSize, css.fontWeight, css.lineHeight, css.color,
+            css.backgroundColor, css.textDecorationLine, css.textAlign],
+          icon: [icon!.left - r.left, icon!.top - r.top, icon!.width, icon!.height].map(Math.round),
+          chevron: [r.right - chevron!.right, chevron!.top - r.top, chevron!.width, chevron!.height].map(Math.round),
+        };
+      };
+      expect(drawn(rows.at(-1)!)).toEqual(drawn(rows.at(-2)!));
     } finally {
       await page.viewport(390, 664);
     }

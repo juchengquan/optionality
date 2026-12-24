@@ -40,11 +40,12 @@ const pushed: Pushed[] = [];
 function onPop() {
   // the answer to a panel's own closing: it gave its entry up, and nothing else is closed
   for (let i = pushed.length - 1; i >= 0; i -= 1) {
-    if (pushed[i]!.closing) { pushed.splice(i, 1); settle(); return; }
+    if (pushed[i]!.closing) { pushed.splice(i, 1); settle(); leaveOnceSettled(); return; }
   }
   // a Back: the newest panel closes, and only it
   pushed.pop()?.close();
   settle();
+  leaveOnceSettled();
 }
 
 /** An orphan's entry, taken back once it is the newest: nothing above it is left to pop instead. */
@@ -54,6 +55,36 @@ function settle() {
     top.closing = true;
     window.history.back();
   }
+}
+
+/** Where a panel is being left for, until its entry has gone (`leaveFromPanel`). */
+let leaving: (() => void) | null = null;
+
+function leaveOnceSettled() {
+  if (leaving === null || pushed.some((entry) => entry.closing)) return;
+  const go = leaving;
+  leaving = null;
+  go();
+}
+
+/** Leaves for another PAGE by a link inside a panel (#554): closes the newest panel, and calls `go`
+ *  once the panel's entry is off the history. Gone to straight from the panel, the other page would
+ *  sit on that entry, and one Back from it would land on the panel's: still open where the browser
+ *  restored the page from memory, and where it loaded the page again, an entry whose Back does nothing.
+ *
+ *  `go` waits for the popstate and never for a time: a navigation begun while a back() is under way
+ *  races it, and either can be lost. So a press while the panel is already closing (Done, then the
+ *  link as the sheet slides away) waits for that same back(), and a second press while it is awaited
+ *  adds neither a back() nor a second `go`. */
+export function leaveFromPanel(go: () => void) {
+  leaving = go;
+  const top = pushed[pushed.length - 1];
+  if (top && !top.closing) {
+    top.closing = true;
+    top.close();
+    window.history.back();
+  }
+  leaveOnceSettled();
 }
 
 let listening = false;

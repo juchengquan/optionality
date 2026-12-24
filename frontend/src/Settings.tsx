@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  Bell, ChevronLeft, ChevronRight, Eye, EyeOff, Monitor, Palette, RefreshCw, Server, Smartphone, TrendingDown,
-  TrendingUp,
+  Bell, ChevronLeft, ChevronRight, Eye, EyeOff, Monitor, Newspaper, Palette, RefreshCw, Server, Smartphone,
+  TrendingDown, TrendingUp,
 } from "lucide-react";
 
 import type { Health, Reference } from "./shared/api";
@@ -13,10 +13,12 @@ import { Button } from "@/components/ui/button";
 import type { ArrangementChoice, EntryStyle, UpColour } from "./shared/prefs";
 import { InfoLabel } from "./shared/InfoLabel";
 import { References } from "./shared/References";
+import { leaveFromPanel } from "./shared/useDismissOnBack";
 import { Chip } from "./Book";
 import { Glyph } from "./NeedsLine";
 import { fetchedWords } from "./shared/format";
 import type { Need } from "./needs";
+import { REPORTS_HREF } from "./pages";
 
 /** The cadences offered, as the old page's Service panel offered them. */
 const REFRESH_PRESETS = [5, 10, 15, 30, 60, 120];
@@ -314,6 +316,14 @@ function PhoneGroups({ p, chosen, onChoose }: {
               </button>
             </li>
           ))}
+          {/* no group: a page of its own (#554), here because the phone's header has no room for it */}
+          <li>
+            <a href={REPORTS_HREF} onClick={openReports}>
+              <Newspaper aria-hidden className="nx-settings-icon" />
+              Reports
+              <ChevronRight aria-hidden className="nx-settings-chevron" />
+            </a>
+          </li>
         </ul>
       </nav>
     );
@@ -331,6 +341,15 @@ function PhoneGroups({ p, chosen, onChoose }: {
       </section>
     </div>
   );
+}
+
+/** An ordinary press of the reports' row: Settings closed and its history entry given back first, so
+ *  one Back from the reports is the book. A press that opens a tab or a window of its own is left to
+ *  the browser, and Settings stays as it was. */
+function openReports(e: React.MouseEvent) {
+  if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  leaveFromPanel(() => window.location.assign(REPORTS_HREF));
 }
 
 /** The foot of the sheet (Flock's): what is kept where, and Done. */

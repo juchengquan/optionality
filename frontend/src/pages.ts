@@ -22,3 +22,6 @@ export function pageAt(path: string, base: string): PageName {
 export const accountHref = (base: string) => `${rooted(base)}account`;
 /** Where the book is, under `base`. */
 export const bookHref = (base: string) => rooted(base);
+/** Where the SPX reports are (#554): a site of their own beside this one, at the root of the same
+ *  address and never under `base` — `/opt/spx/` would fall through to the book. */
+export const REPORTS_HREF = "/spx/";

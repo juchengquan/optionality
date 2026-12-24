@@ -74,7 +74,8 @@ describe("the arrangement is chosen by the measured width", () => {
 
 /** The desk's header with no switch in it (#375): "optionality", the spacer, and the buttons on one
  *  row at the right — no gap where the Live/Review switch stood, in session and out of it. Among
- *  them since #471 the account page's link, a plain `a` drawn as the buttons are. */
+ *  them since #471 the account page's link, a plain `a` drawn as the buttons are, and since #554 the
+ *  reports' after it. */
 describe("the header, with no switch", () => {
   const SUNDAY = new Date("2026-11-15T17:00:00Z"); // 12:00 ET, outside the session
   for (const width of [900, 1280, 2560]) for (const outside of [false, true]) {
@@ -88,7 +89,7 @@ describe("the header, with no switch", () => {
       const [title, spacer, ...buttons] = kids;
       const box = (el: Element) => el.getBoundingClientRect();
       expect(kids.map((k) => k.tagName.toLowerCase() + (k.className.includes("nx-spacer") ? ".spacer" : "")))
-        .toEqual(["div", "span.spacer", "button", "button", "button", "button", "button", "a", "button", "button"]);
+        .toEqual(["div", "span.spacer", "button", "button", "button", "button", "button", "a", "a", "button", "button"]);
       // the title, and under it the status line (2026-12-17): the buttons on the title's row
       const h1 = title!.querySelector("h1")!;
       const status = title!.querySelector<HTMLElement>(".nx-status")!;
@@ -97,11 +98,20 @@ describe("the header, with no switch", () => {
       expect(Math.abs(box(buttons[0]!).top + box(buttons[0]!).height / 2 - (box(h1).top + box(h1).height / 2)),
         "the buttons beside the title").toBeLessThan(4);
       expect(buttons.map((b) => b.getAttribute("aria-label")!.replace(/ \(.*\)$/, "")))
-        .toEqual(["save as image", "copy as text", "hide the money", "refresh now", "find and act", "account", "add", "settings"]);
-      // drawn as its neighbours are: the same height, centred on their row
-      const link = buttons[5]!;
-      expect(box(link).height).toBeCloseTo(box(buttons[4]!).height, 0);
-      expect(box(link).top).toBeCloseTo(box(buttons[4]!).top, 0);
+        .toEqual(["save as image", "copy as text", "hide the money", "refresh now", "find and act", "account", "reports", "add", "settings"]);
+      // the two links drawn as their neighbours are: the same height, centred on their row
+      for (const link of [buttons[5]!, buttons[6]!]) {
+        expect(box(link).height).toBeCloseTo(box(buttons[4]!).height, 0);
+        expect(box(link).top).toBeCloseTo(box(buttons[4]!).top, 0);
+      }
+      // nothing clipped: each drawn whole, its glyph inside it
+      for (const b of buttons) {
+        const label = b.getAttribute("aria-label")!;
+        expect(b.scrollWidth, label).toBeLessThanOrEqual(b.clientWidth);
+        const glyph = box(b.querySelector("svg")!);
+        expect(glyph.width, label).toBeGreaterThan(0);
+        expect(glyph.left >= box(b).left - 0.5 && glyph.right <= box(b).right + 0.5, label).toBe(true);
+      }
       expect(within(head).queryByRole("group")).toBeNull();
       expect(head.textContent).not.toMatch(/live|review|by the clock|your choice/i);
       const gap = parseFloat(getComputedStyle(head).columnGap);
