@@ -174,7 +174,7 @@ function WatchedActions({ entry, actions }: { entry: Entry; actions: MonitorActi
          onKeyDown={(e) => { if (e.key === "Escape" && asking) { e.preventDefault(); e.stopPropagation(); close(); } }}>
       <div className="nx-hold-actions nx-hold-bar" role="group" aria-label={`change ${entryName(entry)}`}>
         {recordAsHeld ? (
-          <button type="button" aria-label={`record ${ruleLabel(ruleOfEntry(entry))} as held`} disabled={busy !== null}
+          <button type="button" className="nx-hold-words" aria-label={`record ${ruleLabel(ruleOfEntry(entry))} as held`} disabled={busy !== null}
                   onClick={(e) => recordAsHeld(ruleOfEntry(entry), entry, e.currentTarget)}>
             <NotebookPen aria-hidden="true" />record as held
           </button>

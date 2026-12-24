@@ -178,6 +178,35 @@ describe("a watched row's own bar", () => {
   }
 });
 
+describe("a watched row's own bar, at every text size", () => {
+  afterEach(() => { document.documentElement.style.fontSize = ""; });
+  for (const [width, size] of [[390, ""], [320, ""], [390, "24px"], [320, "24px"]] as const) {
+    it(`keeps each button's words inside it, the two side by side and as tall, at ${width}px${size ? ` and a ${size} text size` : ""}`, async () => {
+      await page.viewport(width, 664);
+      document.documentElement.style.fontSize = size;
+      await show();
+      const sheet = await openSheet("1218_P7150");
+      const buttons = [...sheet.querySelectorAll<HTMLElement>('[data-section="actions"] button')];
+      expect(buttons.map((b) => b.textContent)).toEqual(["record as held", "delete…"]);
+      for (const b of buttons) {
+        const inside = document.createRange();
+        inside.selectNodeContents(b);
+        const [at, words] = [b.getBoundingClientRect(), inside.getBoundingClientRect()];
+        // its border and the room at its sides, less the last fraction of a pixel
+        expect(words.left - at.left, `${b.textContent}: left`).toBeGreaterThan(5);
+        expect(at.right - words.right, `${b.textContent}: right`).toBeGreaterThan(5);
+        expect(words.top, `${b.textContent}: top`).toBeGreaterThanOrEqual(at.top);
+        expect(words.bottom, `${b.textContent}: bottom`).toBeLessThanOrEqual(at.bottom);
+      }
+      const [a, b] = buttons.map((el) => el.getBoundingClientRect());
+      expect([a!.top, a!.height]).toEqual([b!.top, b!.height]);
+      // the usual text size leaves it on one line, as it was
+      if (size === "") expect(a!.height).toBe(40);
+      expect(overflowsSideways()).toBe(false);
+    });
+  }
+});
+
 /** What is wrong with a rule's own line as it is drawn, in words: a button under 44pt, off its line,
  *  cut short, covered, or over another button or the rule's words. */
 function lineFaults(line: HTMLElement): string[] {
