@@ -278,7 +278,7 @@ export function Next({ base = import.meta.env.BASE_URL }: {
   const monitorActions = useMemo<MonitorActions>(() => ({
     patch: async (id, body) => { await patchMonitor(id, body as Record<string, unknown>); note(id, body); await readAfter(); },
     remove: async (id, held) => { await deleteMonitor(id, held); note(id, "deleted"); await readAfter(); },
-    undrawn: (rule) => undrawnOf(stored, rule, lastRead),
+    undrawn: (rule) => undrawnOf(stored, rule, lastRead, ruleMonitors),
     // one at a time, and the page read once after, a refusal part way included: what went has gone
     removeAll: async (ids, gone, still) => {
       try {

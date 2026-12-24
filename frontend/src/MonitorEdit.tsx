@@ -21,8 +21,8 @@
  *  - Saved where the page could not be read again after it, the rule is still drawn as it was: a line
  *    under it says that it was saved, until the list the rule is drawn from has been read by a read asked
  *    after the write, whatever that shows (#558). The PAGE knows it (`undrawn`), not these controls, so it
- *    outlasts a form cancelled and a sheet closed; and until then the editor opens on what is stored and
- *    its save sends it, typed back to what is still drawn included.
+ *    outlasts a form cancelled and a sheet closed; and until then the editor opens on the newest the page
+ *    has, and its save sends what was typed, back to what is still drawn included, and nothing untouched.
  *  - Deleting asks first; switching a quarantined rule back on says its whole reason first; an
  *    expired one says the day the service will delete it, from the retention `/health` serves.
  *
@@ -39,7 +39,7 @@ import type { Entry, Holding, Monitor, Recorded } from "./shared/api";
 import { Button } from "@/components/ui/button";
 import { DASH } from "./shared/format";
 import {
-  asStored, deletesOn, draftOf, draftSentence, draftWords, fieldsFor, patchOf, QUARANTINE_WHY, quarantineFound, renameNote,
+  deletesOn, draftOf, draftSentence, draftWords, fieldsFor, patchOf, QUARANTINE_WHY, quarantineFound, renameNote,
   ruleLabelAmong, splitCounts, splitOffered, splitPreview, spotOf, stateOf, totalOf,
   type Draft, type PatchBody, type Rule, type Spot, type Undrawn,
 } from "./edit";
@@ -107,6 +107,8 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
   // the rule as it was when the editor opened: the draft is a change to THAT, so a poll serving a
   // rename made elsewhere meanwhile is not sent back as the old name (#336)
   const [opened, setOpened] = useState<Rule>(rule);
+  // the fields changed in this form, come back to what it opened on or not (`patchOf`)
+  const [touched, setTouched] = useState<ReadonlySet<keyof Draft>>(new Set());
   // the holdings the rule was watching when "delete…" asked, which the question names. None, and the
   // delete goes without the flag, so a holding that takes the rule meanwhile has the service refuse it.
   // Any, and the flag says only "a holding's", not whose: one that changed meanwhile is not refused (#553)
@@ -166,7 +168,7 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
 
   const save = (e: React.FormEvent) => {
     e.preventDefault();
-    const out = patchOf(opened, draft, undrawn?.change);
+    const out = patchOf(opened, draft, undrawn ? touched : undefined);
     if ("error" in out) { setError({ text: out.error, at: out.at }); return; }
     if (out.body === null) { close(); return; }
     const body = out.body;
@@ -198,9 +200,10 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
                 disabled={busy} aria-expanded={doing === "editing"}
                 onClick={() => {
                   if (doing === "editing") { close(); return; }
-                  const from = undrawn ? asStored(rule, undrawn.change) : rule;
+                  const from = undrawn?.newest ?? rule;
                   setOpened(from);
                   setDraft(draftOf(from));
+                  setTouched(new Set());
                   to("editing");
                 }}>
           <Pencil aria-hidden="true" />
@@ -259,7 +262,12 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
       ) : null}
       {doing === "editing" ? (
         <EditForm rule={rule} label={label} draft={draft} busy={busy} error={error}
-                  onDraft={(d) => { setDraft(d); setError(null); }} onSave={save} onCancel={close} />
+                  onDraft={(d) => {
+                    const keys = (Object.keys(d) as (keyof Draft)[]).filter((k) => d[k] !== draft[k]);
+                    setTouched((was) => new Set([...was, ...keys]));
+                    setDraft(d);
+                    setError(null);
+                  }} onSave={save} onCancel={close} />
       ) : null}
       {doing === "splitting" && book && actions.totalEntry ? (
         <SplitForm rule={rule} label={label} book={book} busy={busy} error={error}

@@ -116,12 +116,15 @@ paths:
   READ only), since a write given up on may have been made. "Nothing was added" is said where nothing was
   sent, or of a 4xx: any other failed write may have been made (`shared/errors.ts`'s
   `mayHaveBeenMade`). After any write to a rule that was stored, the page's own reading again is waited
-  for 8 seconds at most (`Next.tsx`'s `readAfter`); where that brought nothing, a line under the rule says
-  it was saved (`MonitorEdit.tsx`), until a read asked after the write has brought the list the rule is
-  drawn from, `/quotes` or `/monitors`, whatever it shows (`edit.ts`'s `undrawnOf`; never judged by what is
-  drawn). The page keeps it (`Next.tsx`), so it outlasts a form cancelled and a detail closed; a refusal is
-  said in its place. Until then the rule's editor opens on what is stored, not on what is drawn, and a save
-  sends every field that was changed and not read, as the form has it, no change included (`patchOf`).
+  for 8 seconds at most (`Next.tsx`'s `readAfter`). Where that brought nothing after an edit, a mute, an
+  unmute, a switch back on or the delete of one rule, a line under the rule says it was saved or deleted
+  (`MonitorEdit.tsx`), until a read asked after the write has brought the list the rule is drawn from,
+  `/quotes` or `/monitors`, whatever it shows (`edit.ts`'s `undrawnOf`; never judged by what is drawn). The
+  page keeps it (`Next.tsx`), so it outlasts a form cancelled and a detail closed; a refusal is said in its
+  place. Until then the rule's editor opens on the newest the page has, not on what is drawn: what was
+  stored here, or `/monitors`' row where that was read since. A save sends each field typed in that form,
+  come back to where it opened or not, and never one untouched, which may have been changed elsewhere
+  (`patchOf`).
   What scrolls under a phone sheet's title or over the add form's foot stops clear of its measured height
   (`shared/keepHeight.ts`).
   An explanation goes behind an icon (`shared/InfoLabel.tsx`); a refusal, a warning, a state and a

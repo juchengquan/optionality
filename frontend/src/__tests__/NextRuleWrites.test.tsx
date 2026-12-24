@@ -947,14 +947,92 @@ describe("through the page, against a service that writes", () => {
       fireEvent.change(box(sheet, "name"), { target: { value: "dec-put" } });
       save(sheet);
       await pass(0);
-      expect(writes[1]!.body).toEqual({ threshold: 7, name: "dec-put" });
+      expect(writes[1]!.body).toEqual({ name: "dec-put" });
       // and both of them are still not drawn
       fireEvent.click(within(sheet).getByRole("button", { name: edit }));
       expect([box(sheet).value, box(sheet, "name").value]).toEqual(["7", "dec-put"]);
       fireEvent.change(box(sheet, "name"), { target: { value: "1218_P7150" } });
       save(sheet);
       await pass(0);
-      expect(writes[2]!.body).toEqual({ threshold: 7, name: "1218_P7150" });
+      expect(writes[2]!.body).toEqual({ name: "1218_P7150" });
+    });
+
+    it.each(["phone", "desk"] as const)("does not undo what was set elsewhere since, where only the rules were read, on the %s", async (surface) => {
+      const { writes, sheet, reads, refresh, pass } = await stored("1218_P7150", { quotesFail: true }, surface);
+      WRITES[0]!.press(sheet);
+      await pass(0);
+      reads.rules = (served) => served.map((m) => (m.id === SPREAD.id ? { ...m, threshold: 9 } : m));
+      await refresh();
+      expect(within(sheet).getByText(WRITES[0]!.said)).toBeTruthy();
+      fireEvent.click(within(sheet).getByRole("button", { name: edit }));
+      fireEvent.change(box(sheet, "compare"), { target: { value: "signed" } });
+      save(sheet);
+      await pass(0);
+      expect(writes[1]!.body).toEqual({ compare: "signed" });
+    });
+
+    it("opens on what the rules say, where they were read after it was stored", async () => {
+      const { sheet, reads, refresh, pass } = await stored("1218_P7150", { quotesFail: true });
+      WRITES[0]!.press(sheet);
+      await pass(0);
+      reads.rules = (served) => served.map((m) => (m.id === SPREAD.id ? { ...m, threshold: 9 } : m));
+      await refresh();
+      fireEvent.click(within(sheet).getByRole("button", { name: edit }));
+      expect(box(sheet).value).toBe("9");
+    });
+
+    it("sends nothing where nothing was typed", async () => {
+      const { writes, sheet, pass } = await stored("1218_P7150", { quotesFail: true });
+      WRITES[0]!.press(sheet);
+      await pass(0);
+      fireEvent.click(within(sheet).getByRole("button", { name: edit }));
+      save(sheet);
+      await pass(0);
+      expect(writes).toHaveLength(1);
+      expect(within(sheet).queryByRole("form")).toBeNull();
+    });
+
+    it("sends a value typed though the form opened on it, until the rule is read again; what a form cancelled had is forgotten", async () => {
+      const { writes, sheet, reads, refresh, pass } = await stored("1218_P7150", { quotesFail: true });
+      WRITES[0]!.press(sheet);
+      await pass(0);
+      const typed = () => {
+        fireEvent.click(within(sheet).getByRole("button", { name: edit }));
+        for (const value of ["6", "7"]) fireEvent.change(box(sheet), { target: { value } });
+      };
+      typed();
+      fireEvent.click(within(sheet).getByRole("button", { name: "cancel" }));
+      fireEvent.click(within(sheet).getByRole("button", { name: edit }));
+      save(sheet);
+      await pass(0);
+      expect(writes).toHaveLength(1);
+      typed();
+      // and still, once another field is changed after it
+      fireEvent.change(box(sheet, "compare"), { target: { value: "signed" } });
+      save(sheet);
+      await pass(0);
+      expect(writes.map((w) => w.body)).toEqual([{ threshold: 7 }, { threshold: 7, compare: "signed" }]);
+      reads.quotesFail = false;
+      await refresh();
+      typed();
+      save(sheet);
+      await pass(0);
+      expect(writes).toHaveLength(2);
+    });
+
+    it("says a refused threshold beside it, though a rename is not read yet", async () => {
+      const { sheet, pass } = await stored("1218_P7150", { quotesFail: true }, "phone",
+        (n) => (n === 1 ? null : [409, "monitor for (dec-put, mid_price) already exists: value ≥ 8.00"]));
+      fireEvent.click(within(sheet).getByRole("button", { name: edit }));
+      fireEvent.change(box(sheet, "name"), { target: { value: "dec-put" } });
+      save(sheet);
+      await pass(0);
+      fireEvent.click(within(sheet).getByRole("button", { name: edit }));
+      fireEvent.change(box(sheet), { target: { value: "8" } });
+      save(sheet);
+      await pass(0);
+      expect(within(sheet).getByRole("alert")).toBeTruthy();
+      expect([box(sheet), box(sheet, "name")].map((b) => b.getAttribute("aria-invalid"))).toEqual(["true", null]);
     });
 
     it("forgets a change once it has been read, though a later one has not been", async () => {
@@ -962,8 +1040,11 @@ describe("through the page, against a service that writes", () => {
       WRITES[0]!.press(sheet);
       await pass(0);
       // read, and set to 5 elsewhere since
-      Object.assign(reads, { quotesFail: false, quotes: (q: Entry[]) => q.map((r) => (r.id === SPREAD.id ? { ...r, threshold: 5 } : r)) });
+      const five = <R extends { id: string; threshold: number }>(rows: R[]) => rows.map((r) => (r.id === SPREAD.id ? { ...r, threshold: 5 } : r));
+      Object.assign(reads, { quotesFail: false, quotes: five<Entry>, rules: five<Monitor> });
       await refresh();
+      // neither list read after the next one: what is drawn is the newest there is
+      reads.monitorsFail = true;
       fireEvent.click(within(sheet).getByRole("button", { name: "mute 1218_P7150 price" }));
       await pass(0);
       expect(within(sheet).getByText(WRITES[1]!.said)).toBeTruthy();
