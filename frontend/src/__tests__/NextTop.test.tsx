@@ -4,7 +4,7 @@
  *
  *  Nothing the old top said is dropped: what is no longer drawn is said on hover and to a reader.
  */
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Health, Holding, Reference } from "../shared/api";
@@ -273,7 +273,7 @@ describe("needs-you carries each item's name and state as data", () => {
       { id: "w", code: "1218_7150P", legs: [], triggered: true, held: false } as never,
     ], [], health, null);
     expect(items).toEqual([
-      { kind: "fault", name: "moomoo", state: "down — the figures are stale", text: "moomoo down — the figures are stale" },
+      { kind: "fault", name: "moomoo", state: "down — the figures are stale", text: "moomoo down — the figures are stale", service: true },
       { kind: "entry", name: "1218_7150P", state: "entry signal", text: "1218_7150P entry signal", ref: "w" },
     ]);
   });
@@ -295,32 +295,50 @@ describe("the needs-you line", () => {
     { kind: "entry", name: "20270122 P6350", state: "entry signal", text: "20270122 P6350 entry signal", ref: "b" },
   ] as const;
 
-  it("on the desk: a label with a count, then each item's name and its state apart", () => {
-    render(<NeedsLine items={[...items]} arrangement="desk" entryStyle="opportunity" />);
+  const down = { kind: "fault", name: "moomoo", state: "down — the figures are stale",
+                 text: "moomoo down — the figures are stale", service: true } as const;
+
+  it("on the desk: says only what no row shows, the rows being highlighted (the owner, 2026-12-24)", () => {
+    render(<NeedsLine items={[down, ...items]} arrangement="desk" entryStyle="opportunity" />);
     const line = screen.getByRole("status", { name: "needs you" });
-    expect(line.querySelector(".nx-needs-label")!.textContent).toBe("needs you 2: ");
-    expect(line.querySelector(".nx-needs-count")!.textContent).toBe("2");
     // what a reader hears and a copy takes: the label, its count and each item apart
-    expect(line.textContent).toBe("needs you 2: 20270122_P6350_P6300 ringing · 20270122 P6350 entry signal");
+    expect(line.textContent).toBe("needs you 1: moomoo down — the figures are stale");
     expect([...line.querySelectorAll(".nx-need")].map((n) => [
       n.querySelector(".nx-need-name")!.textContent, n.querySelector(".nx-need-state")!.textContent,
-    ])).toEqual([["20270122_P6350_P6300", "ringing"], ["20270122 P6350", "entry signal"]]);
+    ])).toEqual([["moomoo", "down — the figures are stale"]]);
   });
 
-  it("on the desk: still names three and counts the rest", () => {
-    const many = Array.from({ length: 5 }, (_, i) => ({ kind: "alarm" as const, name: `n${i}`, state: "ringing", text: `n${i} ringing` }));
-    render(<NeedsLine items={many} arrangement="desk" entryStyle="opportunity" />);
-    expect(document.querySelectorAll(".nx-need")).toHaveLength(3);
-    expect(screen.getByRole("status").textContent).toBe("needs you 5: n0 ringing · n1 ringing · n2 ringing · +2 more");
+  it("on the desk: is not drawn where every item is a row's own", () => {
+    const { container } = render(<NeedsLine items={[...items]} arrangement="desk" entryStyle="opportunity" />);
+    expect(container.firstChild).toBeNull();
   });
 
-  it("on the phone: a row per item, each a button to its row with its name and state", () => {
+  it("on the phone: one line, the most serious item, a button to its row (the owner, 2026-12-24)", () => {
     const onReveal = vi.fn();
-    render(<NeedsLine items={[...items]} arrangement="phone" entryStyle="opportunity" onReveal={onReveal} />);
+    render(<NeedsLine items={[items[0]]} arrangement="phone" entryStyle="opportunity" onReveal={onReveal} />);
     const line = screen.getByRole("status", { name: "needs you" });
-    fireEvent.click(screen.getByRole("button", { name: "20270122 P6350 entry signal" }));
+    // the glyph and the state say what it is: the label is a reader's
+    expect(line.querySelector(".nx-needs-label")).toBeNull();
+    expect(within(line).getAllByRole("button")).toHaveLength(1);
+    fireEvent.click(within(line).getByRole("button", { name: "20270122_P6350_P6300 ringing" }));
+    expect(onReveal).toHaveBeenCalledWith("a");
+  });
+
+  it("on the phone: counts the others beside it, and a tap on the count lists them", () => {
+    const onReveal = vi.fn();
+    render(<NeedsLine items={[...items, { ...down }]} arrangement="phone" entryStyle="opportunity" onReveal={onReveal} />);
+    const line = screen.getByRole("status", { name: "needs you" });
+    const more = within(line).getByRole("button", { name: "2 more need you" });
+    expect(more.textContent).toContain("+2");
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    expect(within(line).getAllByRole("listitem")).toHaveLength(1);
+    fireEvent.click(more);
+    expect(more.getAttribute("aria-expanded")).toBe("true");
+    expect(within(line).getAllByRole("listitem")).toHaveLength(3);
+    fireEvent.click(within(line).getByRole("button", { name: "20270122 P6350 entry signal" }));
     expect(onReveal).toHaveBeenCalledWith("b");
-    expect(line.querySelector(".nx-needs-label")).toBeTruthy();
+    fireEvent.click(more);
+    expect(within(line).getAllByRole("listitem")).toHaveLength(1);
   });
 
   it("is not drawn at all with nothing to say", () => {

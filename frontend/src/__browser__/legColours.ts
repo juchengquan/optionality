@@ -1,7 +1,6 @@
 /** The add form's leg colours (#391), measured in a real browser and shared by the desk's suite and
- *  the phone's, since both arrangements draw the one form: a type in its hue, tinted, the chosen
- *  one of a pair solid; a side by weight and sign, short solid with "−" and long dashed with "+",
- *  in no hue; and the mode pairs ("a spread"/"one contract", "I hold it"/"Watch it") neutral. */
+ *  the phone's, since both arrangements draw the one form: a type in its hue, tinted; a side by weight and sign, short solid with "−" and long dashed with "+",
+ *  in no hue; and the row of what to add and "I hold it"/"Watch it" neutral. */
 import { within } from "@testing-library/react";
 import { userEvent } from "vitest/browser";
 import { expect } from "vitest";
@@ -38,24 +37,17 @@ function look(b: HTMLElement) {
   };
 }
 
-/** The type buttons: in their type's hue, a tint behind, and the chosen one of a pair solid with
- *  the page's ground as its ink. */
-export function expectTyped(root: Element, b: HTMLElement, type: "CALL" | "PUT", chosen: boolean) {
+/** The type buttons: in their type's hue, a tint behind. */
+export function expectTyped(root: Element, b: HTMLElement, type: "CALL" | "PUT") {
   const hue = resolved(root, `var(--${type.toLowerCase()})`);
   const other = resolved(root, `var(--${type === "CALL" ? "put" : "call"})`);
   const l = look(b);
-  if (chosen) {
-    expect(opaque(l.fill), `${type} chosen: its fill`).toBe(hue);
-    expect(alpha(l.fill)).toBe(1);
-    expect(l.color, `${type} chosen: its ink`).toBe(resolved(root, "var(--background)"));
-  } else {
-    expect(l.color, `${type}: its text`).toBe(hue);
-    expect(opaque(l.fill), `${type}: its tint`).toBe(hue);
-    expect(alpha(l.fill)).toBeCloseTo(0.12, 2);
-  }
+  expect(l.color, `${type}: its text`).toBe(hue);
+  expect(opaque(l.fill), `${type}: its tint`).toBe(hue);
+  expect(alpha(l.fill)).toBeCloseTo(0.12, 2);
   expect(opaque(l.border)).toBe(hue);
-  // readable on the ground it is drawn on: its tint over the panel or the sheet, or its solid fill
-  expect(contrastInSitu(b), `${type}${chosen ? " chosen" : ""}: its words`).toBeGreaterThanOrEqual(4.5);
+  // readable on the ground it is drawn on: its tint over the panel or the sheet
+  expect(contrastInSitu(b), `${type}: its words`).toBeGreaterThanOrEqual(4.5);
   expect([l.color, opaque(l.fill), opaque(l.border)]).not.toContain(other);
 }
 
@@ -68,22 +60,26 @@ export function expectSided(root: Element, b: HTMLElement, side: "short" | "long
   // is the button's name, and its title to a pointer
   expect(l.sign, `${side}: its sign`).toBe(side === "short" ? "−" : "+");
   expect(b.textContent).toBe(l.sign);
-  expect(b.getAttribute("aria-label")).toMatch(new RegExp(`^(${side}|.* side: ${side} — flip)$`));
+  expect(b.getAttribute("aria-label")).toMatch(new RegExp(`^(.* )?side: ${side} — flip$`));
   expect(b.title).toBe(side);
   expect(l.style, `${side}: its border`).toBe(side === "short" ? "solid" : "dashed");
 }
 
-/** A mode pair: the page's neutral control, the chosen one in the foreground's colour, with no
- *  type hue and no sign anywhere. */
+/** A mode pair: the page's neutral control, with no type hue and no sign anywhere. The chosen one is a
+ *  quiet ground under the page's ink with a stronger line round it, never solid: only Save and a short
+ *  leg are (the owner, 2026-12-24). */
 export function expectNeutral(root: Element, group: HTMLElement) {
   const hues = ["call", "put"].map((t) => resolved(root, `var(--${t})`));
-  const foreground = resolved(root, "var(--foreground)");
+  const [ink, ground, line] = ["--foreground", "--muted", "--border"].map((c) => resolved(root, `var(${c})`));
   for (const b of within(group).getAllByRole("button")) {
     const l = look(b);
     for (const c of [l.color, opaque(l.fill), opaque(l.border)]) expect(hues, b.textContent!).not.toContain(c);
     expect(l.sign, b.textContent!).toBeNull();
     expect(l.style, b.textContent!).toBe("solid");
-    if (b.getAttribute("aria-pressed") === "true") expect(l.fill, b.textContent!).toBe(foreground);
+    const chosen = b.getAttribute("aria-pressed") === "true";
+    if (chosen) expect([l.color, l.fill], b.textContent!).toEqual([ink, ground]);
+    else expect(l.fill, b.textContent!).not.toBe(ground);
+    expect(l.border === line, `${b.textContent}: its line`).toBe(!chosen);
   }
 }
 
@@ -99,24 +95,27 @@ export async function expectFormColours(form: HTMLElement) {
   const type = () => q.getByRole("button", { name: /^spread 1, leg 1 type: / });
   const side = () => q.getByRole("button", { name: /^spread 1, leg 1 side: / });
   const was = type().textContent as "CALL" | "PUT";
-  expectTyped(root, type(), was, false);
+  expectTyped(root, type(), was);
   await userEvent.click(type());
-  expectTyped(root, type(), was === "PUT" ? "CALL" : "PUT", false);
+  expectTyped(root, type(), was === "PUT" ? "CALL" : "PUT");
   const first = /side: (short|long)/.exec(side().getAttribute("aria-label")!)![1] as "short" | "long";
   expectSided(root, side(), first);
   await userEvent.click(side());
   expectSided(root, side(), first === "short" ? "long" : "short");
 
-  // one contract: the PUT/CALL pair tinted, the chosen one solid; the side pair by weight and sign
-  await userEvent.click(q.getByRole("button", { name: "one contract" }));
+  // one contract: a spread's leg again, its type one toggle and its side another (2026-12-24)
+  await userEvent.click(q.getByRole("button", { name: "contract" }));
   await userEvent.click(q.getByRole("button", { name: "I hold it" }));
   expectNeutral(root, q.getByRole("group", { name: "what to add" }));
   expectNeutral(root, q.getByRole("group", { name: "add as" }));
-  const pair = within(q.getByRole("group", { name: "type" }));
-  for (const chosen of ["CALL", "PUT"] as const) {
-    await userEvent.click(pair.getByRole("button", { name: chosen }));
-    for (const t of ["CALL", "PUT"] as const) expectTyped(root, pair.getByRole("button", { name: t }), t, t === chosen);
+  for (const t of ["PUT", "CALL"] as const) {
+    const b = q.getByRole("button", { name: `type: ${t} — change` });
+    expectTyped(root, b, t);
+    await userEvent.click(b);
   }
-  const sides = within(q.getByRole("group", { name: "side" }));
-  for (const s of ["short", "long"] as const) expectSided(root, sides.getByRole("button", { name: s }), s);
+  for (const s of ["short", "long"] as const) {
+    const b = q.getByRole("button", { name: `side: ${s} — flip` });
+    expectSided(root, b, s);
+    await userEvent.click(b);
+  }
 }

@@ -3,20 +3,22 @@
  *  states it does not — the switched-off rules' own buttons and questions, a holding's three forms,
  *  a closed trade's delete, a row in every state it is tinted for, a holding that cannot be read,
  *  each group of Settings and the note behind each icon, a Reference's removal, a write refused in
- *  each kind of form, a toast, figures kept after a refresh failed (a holding's and the account's), and the account page. A state
- *  not in that list is not held: add it here when one is drawn. */
+ *  each kind of form, a toast, figures kept after a refresh failed (a holding's and the account's), the
+ *  add form held and watched with each switch on and off and a strike it offers others for, an SPX price
+ *  that is not current, and the account page. A state not in that list is not held: add it here when one
+ *  is drawn. */
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { commands } from "vitest/browser";
 import { expect, vi } from "vitest";
 
-import { weakText } from "../__browser__/weakText";
+import { weakMarks, weakText } from "../__browser__/weakText";
 import { Next } from "../Next";
 import type { Holding } from "../shared/api";
 import { COMBOS, REFUSALS } from "./account";
 import { openCombos, showAccount, STATES } from "./accountPage";
 import { holdingService } from "./holdingService";
 import { HOLDINGS } from "./ownerBook";
-import { openPage, settle, walkDesk, walkPhone } from "./pageWalk";
+import { openPage, settle, stale, walkDesk, walkPhone } from "./pageWalk";
 import { icons, NOTES } from "./settingsNotes";
 import { TINTED_STATES, tintedBookService } from "./tintedBook";
 
@@ -36,6 +38,10 @@ const buttons = (within: string) =>
   [...document.querySelectorAll<HTMLButtonElement>(`${within} button`)];
 const called = (within: string, words: string) =>
   buttons(within).find((b) => b.textContent === words);
+
+/** a rule's own delete, an icon on its line since 2026-12-23, by what it is called: its words are gone */
+const ruleDelete = () => buttons(".nx-mon-actions")
+  .find((b) => b.getAttribute("aria-label")?.startsWith("delete "));
 
 async function press(b: HTMLElement | null | undefined, what: string): Promise<void> {
   expect(b, what).toBeTruthy();
@@ -169,6 +175,48 @@ async function removal(
   asked("a Reference's removal");
 }
 
+/** the add form's two kinds, each held and watched: every rule's switch on and then off, its ≥ / ≤ both
+ *  ways, and a strike that is not a multiple of 25 with the ones offered instead */
+async function addForms(arrangement: Arrangement, read: Read): Promise<void> {
+  await openPage(arrangement);
+  await press(screen.getByRole("button", { name: "add" }), "add");
+  for (const [shape, strike] of [["put spread", "spread 1, leg 1 strike"], ["contract", "strike"]] as const) {
+    await press(screen.getByRole("button", { name: shape }), shape);
+    for (const as of ["I hold it", "Watch it"]) {
+      await press(called(".nx-add", as), as);
+      const switches = () => buttons(".nx-add").filter((b) => b.getAttribute("role") === "switch");
+      expect(switches().length, `${shape}, ${as}: switches`).toBeGreaterThan(1);
+      for (const on of ["true", "false"]) {
+        for (const i of switches().keys()) {
+          if (switches()[i]!.getAttribute("aria-checked") !== on) await press(switches()[i], "a rule's switch");
+        }
+        expect(switches().every((b) => b.getAttribute("aria-checked") === on)).toBe(true);
+        read(`${shape}, ${as}: rules ${on === "true" ? "on" : "off"}`);
+      }
+      for (const i of switches().keys()) await press(switches()[i], "a rule's switch");
+      for (const flip of buttons(".nx-add").filter((b) => b.matches(".nx-dir"))) await press(flip, "a ≥ / ≤ button");
+      read(`${shape}, ${as}: ≥ / ≤ turned`);
+    }
+    const box = screen.getByLabelText(strike);
+    fireEvent.change(box, { target: { value: "6810" } });
+    fireEvent.blur(box);
+    await settle();
+    expect(document.querySelectorAll(".nx-add-nearest button").length, `${shape}: strikes offered`).toBe(2);
+    read(`${shape}: a strike it offers others for`);
+  }
+}
+
+/** SPX's price not current: the icon beside it on a strike strip, and the note it opens */
+async function staleSpx(arrangement: Arrangement, read: Read): Promise<void> {
+  await openPage(arrangement, undefined, stale);
+  await press(firstHolding(arrangement), "a holding");
+  read("SPX's price not current");
+  const icon = buttons(".nxs-note-at").at(-1);
+  await press(icon, "about SPX's price");
+  expect(screen.getByRole("dialog", { name: "about SPX's price" })).toBeTruthy();
+  read("SPX's price not current, its note open");
+}
+
 /** a write the service could not make, said in each kind of form with its raw text disclosed */
 async function refused(arrangement: Arrangement, read: Read): Promise<void> {
   const detail = "moomoo call failed: connect ECONNREFUSED 127.0.0.1:33333";
@@ -190,7 +238,7 @@ async function refused(arrangement: Arrangement, read: Read): Promise<void> {
 
   await open();
   await unfold();
-  await press(called(".nx-mon-actions", "delete…"), "a rule's delete…");
+  await press(ruleDelete(), "a rule's delete…");
   await press(called(".nx-mon-ask", "delete it"), "a rule's delete it");
   await said("a rule's delete", ".nx-mon-error");
 
@@ -202,8 +250,8 @@ async function refused(arrangement: Arrangement, read: Read): Promise<void> {
 
   await open();
   await press(screen.getByRole("button", { name: "add" }), "add");
-  await press(screen.getByRole("button", { name: "one contract" }), "one contract");
-  for (const [box, value] of [["expiry", "2026-12-18"], ["strike", "7150"], ["threshold", "0.15"]]) {
+  await press(screen.getByRole("button", { name: "contract" }), "one contract");
+  for (const [box, value] of [["expiry", "2026-12-18"], ["strike", "7150"], ["price threshold", "1.80"], ["delta threshold", "0.15"]]) {
     fireEvent.change(screen.getByLabelText(box!), { target: { value } });
   }
   await press(document.querySelector<HTMLElement>(".nx-add-contract [type=submit]"), "its save");
@@ -247,10 +295,11 @@ async function keptAccount(read: Read): Promise<void> {
   read("the account, its last figures kept");
 }
 
-/** where figures kept after a failed refresh are drawn */
+/** where figures kept after a failed refresh are drawn: a holding's chip in its head, over the rest
+ *  (2026-12-24), whose title stays in ink */
 const KEPT = {
-  desk: ".nxd-inspector[data-stale] :is(.nxd-hero, .nxd-kv, .nxs)",
-  phone: ".nxp-sheet[data-stale] :is(.nxp-hero, .nxp-facts, .nxs)",
+  desk: ".nxd-inspector[data-stale] :is(.nxd-hero, .nxd-kv, .nxs, .nxp-head .nx-chip)",
+  phone: ".nxp-sheet[data-stale] :is(.nxp-hero, .nxp-facts, .nxs, .nxp-head .nx-chip)",
   account: ".nx-acct-view[data-stale]",
 };
 
@@ -269,7 +318,7 @@ export async function keptInks(
     expect(words.length, what).toBeGreaterThan(5);
     out[what] = {
       inks: [...new Set(words.map((el) => getComputedStyle(el).color))],
-      chips: [...new Set([...document.querySelectorAll(`${place} .nx-chip`)]
+      chips: [...new Set([...document.querySelectorAll(`${place}, ${place} *`)].filter((el) => el.matches(".nx-chip"))
         .map((el) => getComputedStyle(el).backgroundColor))],
       marks: [...new Set([
         ...[...document.querySelectorAll(`${place} .nxs-spx`)].map((el) => getComputedStyle(el)),
@@ -302,8 +351,8 @@ export async function deleteColours(
 
   await openPage(arrangement);
   await unfold();
-  await press(called(".nx-mon-actions", "delete…"), "a rule's delete…");
-  look("a rule's delete…", called(".nx-mon-actions", "delete…"));
+  await press(ruleDelete(), "a rule's delete…");
+  look("a rule's delete…", ruleDelete());
   look("a rule's delete it", called(".nx-mon-ask", "delete it"));
   clearPage();
 
@@ -332,16 +381,23 @@ export async function deleteColours(
   return out;
 }
 
-/** Every weak word found in `scheme`, each kind said once with where it was first seen. Less motion
- *  is asked for, so nothing is measured half way through fading in. */
-export async function unreadableWords(
+/** The marks a page is read by, each to be among those measured: what a note, a rule's own buttons, a
+ *  holding's and a watched row's are drawn as, a rule's switch either way, and why SPX is not current. */
+const MARKS = [/^about on pace$/, /^about SPX's price$/, /^edit \S/, /^mute \S/, /^unmute \S/, /^delete \S/, /^edit$/,
+  /^close…$/, /^delete…$/, /^record as held$|^record .* as held$/, /^add rule to /, /^about spread 1/,
+  /, on: its knob on its track$/, /, off: its knob on its track$/, /, on: on its card$/, /, off: on its card$/];
+
+/** Every weak word and mark found in `scheme`, each kind said once with where it was first seen. Less
+ *  motion is asked for, so nothing is measured half way through fading in. */
+export async function tooFaint(
   arrangement: Arrangement, scheme: "light" | "dark",
 ): Promise<string[]> {
   await commands.colorScheme(scheme);
   await commands.reducedMotion("reduce");
   const found = new Map<string, string>();
+  const marks = new Set<string>();
   const read: Read = (where) => {
-    for (const w of weakText()) {
+    for (const w of [...weakText(), ...weakMarks(document.body, (what) => marks.add(what))]) {
       const kind = w.replace(/"[^"]*"/, "");
       if (!found.has(kind)) found.set(kind, `${where}: ${w}`);
     }
@@ -349,11 +405,13 @@ export async function unreadableWords(
   await (arrangement === "desk" ? walkDesk : walkPhone)(read);
   clearPage();
   for (const visit of [switchedOff, holdingForms, closedTrade, everyState, unreadable, keptHolding,
-    settings, removal, refused]) {
+    settings, removal, refused, addForms, staleSpx]) {
     await visit(arrangement, read);
     clearPage();
   }
   await account(read);
   clearPage();
+  // worth nothing unless each kind of mark was drawn and measured
+  for (const mark of MARKS) expect([...marks].filter((m) => mark.test(m)), `${mark} measured`).not.toEqual([]);
   return [...found.values()];
 }

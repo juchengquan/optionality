@@ -40,6 +40,7 @@
 import { askedFor } from "./asked";
 import { spx as spxText } from "./shared/numbers";
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { ChevronRight } from "lucide-react";
 import { scaleLinear } from "@visx/scale";
 import { LinePath } from "@visx/shape";
 import { Threshold } from "@visx/threshold";
@@ -58,6 +59,7 @@ import { closeWords, payoffAt } from "./watchhistory";
 import "./payoff.css";
 import { rawError } from "./shared/errors";
 import { ErrorWords } from "./shared/ErrorWords";
+import { InfoNote } from "./shared/InfoLabel";
 
 /** One spread nobody holds: one contract, in points, and no money to hide. */
 /** One spread nobody holds, in points per contract as a holding's are said (part L): it is one
@@ -114,7 +116,9 @@ const PRICE_FIELDS: ReadonlySet<string> = new Set(["mid_price"]);
 /** A holding's payoff, at the Entry it was taken for, over the contracts held. */
 /** `spxSaid`: the strike strip drawn beside it already says SPX's price and why it is not current
  *  (#416), so the line under the chart would say that sentence a second time (2026-11-17) */
-export function HoldingPayoff({ holding, privacy, spxSaid = false }: { holding: Holding; privacy: boolean; spxSaid?: boolean }) {
+export function HoldingPayoff({ holding, privacy, spxSaid = false, folded = false }: {
+  holding: Holding; privacy: boolean; spxSaid?: boolean; folded?: boolean;
+}) {
   const { id, entry, contracts } = holding;
   // asked again for new legs, a new Entry or count (`askedFor`), never for a poll's new valuation
   const state = usePayoff(id, entry === null ? null : askedFor(holding), () => fetchPayoff(id));
@@ -122,7 +126,7 @@ export function HoldingPayoff({ holding, privacy, spxSaid = false }: { holding: 
   const unit: PayoffUnit = { contracts, size: holding.contract_size, hidden: privacy, perContract: true };
   return (
     <PayoffFigure state={state} unit={unit} legs={holding.legs.map(heldLeg)}
-                  spx={holding.spx} spxReason={holding.spx_reason} spxSaid={spxSaid}
+                  spx={holding.spx} spxReason={holding.spx_reason} spxSaid={spxSaid} folded={folded}
                   blank={entry === null ? "no Entry recorded, so there is no credit to draw it at" : null} />
   );
 }
@@ -133,7 +137,9 @@ export function HoldingPayoff({ holding, privacy, spxSaid = false }: { holding: 
  *  Minus is short (ADR 0013) and a combo's value is the signed sum under its signs, so what it would
  *  be sold for is the negative of its value. One spread, in points: nobody holds it, so there is no
  *  count and no size to make money of. */
-export function WatchedPayoff({ entry, session, spxSaid = false }: { entry: Entry; session: boolean; spxSaid?: boolean }) {
+export function WatchedPayoff({ entry, session, spxSaid = false, folded = false }: {
+  entry: Entry; session: boolean; spxSaid?: boolean; folded?: boolean;
+}) {
   // live in the session, at its last close outside it — or where the rule watches no price (#402)
   const at = payoffAt(entry, session, PRICE_FIELDS.has(entry.field));
   const value = at.value;
@@ -160,7 +166,7 @@ export function WatchedPayoff({ entry, session, spxSaid = false }: { entry: Entr
     : "its current value";
   return (
     <PayoffFigure state={state} unit={POINTS} legs={shownLegs(state) ?? (entry.legs ?? []).map(signedLeg)}
-                  spx={entry.spx} spxReason={entry.spx_reason} spxSaid={spxSaid} blank={blank}
+                  spx={entry.spx} spxReason={entry.spx_reason} spxSaid={spxSaid} folded={folded} blank={blank}
                   note={`no Entry: drawn at ${where}, ${Math.abs(credit).toFixed(2)}, as the ${credit < 0 ? "debit" : "credit"}`} />
   );
 }
@@ -220,14 +226,21 @@ function useSettled<T>(value: T | null, ms: number): T | null {
   return value === null ? null : settled;
 }
 
-function PayoffFigure({ state, unit, legs, spx, spxReason, spxSaid = false, blank, note }: {
+function PayoffFigure({ state, unit, legs, spx, spxReason, spxSaid = false, folded = false, blank, note }: {
   state: PayoffState | null; unit: PayoffUnit; legs: WrittenLeg[]; spx: number | null; spxReason: string | null;
   /** SPX's line is said beside the chart already, by the strike strip: not said again here */
   spxSaid?: boolean;
+  /** the phone's detail sheet (the owner, 2026-12-24): the figures on one line, and the chart behind a
+   *  button. Not mounted until first opened, and kept from then on, as the history's charts are */
+  folded?: boolean;
   /** why nothing is drawn, when nothing can be */
   blank: string | null;
   note?: string;
 }) {
+  const chartId = useId();
+  const [open, setOpen] = useState(false);
+  const [opened, setOpened] = useState(false);
+  const drawn = blank === null && state?.error === undefined && Boolean(state?.payoff);
   const body = blank !== null ? <p className="nx-meta">{blank}</p>
     : state?.error !== undefined
       ? <div className="nx-meta">{"the payoff could not be drawn — "}<ErrorWords raw={state.error} again="open it again to retry" /></div>
@@ -235,23 +248,54 @@ function PayoffFigure({ state, unit, legs, spx, spxReason, spxSaid = false, blan
         : (
           <>
             {note ? <p className="nx-meta nx-payoff-note">{note}</p> : null}
-            <Chart payoff={state.payoff} unit={unit} legs={legs} spx={spx} />
+            {folded ? <Figures payoff={state.payoff} unit={unit} line /> : <Chart payoff={state.payoff} unit={unit} legs={legs} spx={spx} />}
             {spxSaid ? null : spx === null ? <p className="nx-meta nx-payoff-spx">{`SPX — ${spxReason ?? "no price"}`}</p>
               // a price that is not current says so (#416): the marker is the last close's level
               : spxReason ? <p className="nx-meta nx-payoff-spx" data-stale="">{`SPX ${spxText(spx)} (${spxReason})`}</p> : null}
-            <dl className="nx-payoff-kv">
-              <div><dt>max profit</dt><dd>{state.payoff.max_profit === null ? "no ceiling" : extremeWords(state.payoff.max_profit, unit)}</dd></div>
-              <div><dt>max loss</dt><dd>{state.payoff.max_loss === null ? "no floor" : extremeWords(state.payoff.max_loss, unit)}</dd></div>
-              <div><dt>breakevens</dt><dd>{state.payoff.breakevens.length === 0 ? "none" : state.payoff.breakevens.map(level).join(" · ")}</dd></div>
-            </dl>
+            {folded ? (
+              <div id={chartId} hidden={!open}>
+                {opened ? <Chart payoff={state.payoff} unit={unit} legs={legs} spx={spx} /> : null}
+              </div>
+            ) : <Figures payoff={state.payoff} unit={unit} />}
           </>
         );
   return (
     <section className="nx-payoff" role="group" aria-label="payoff at expiry" aria-busy={state?.updating && state.payoff ? true : undefined}
              data-updating={blank === null && state?.updating && state.payoff ? "" : undefined}>
-      <h4 className="nx-payoff-h">Payoff at expiry</h4>
+      <div className="nx-noted">
+        <h4 className="nx-payoff-h">Payoff at expiry</h4>
+        <InfoNote about="the payoff chart">
+          {folded ? "Open the chart and tap a price, " : "Point at a price, tap one, or use the arrow keys, "}
+          for the P&amp;L there if SPX expires at it.
+        </InfoNote>
+        {folded && drawn ? (
+          <button type="button" className="nx-payoff-toggle" aria-label="payoff chart" aria-expanded={open}
+                  aria-controls={chartId} onClick={() => { setOpen(!open); setOpened(true); }}>
+            chart
+            <ChevronRight aria-hidden="true" />
+          </button>
+        ) : null}
+      </div>
       {body}
     </section>
+  );
+}
+
+/** The most it can make and lose, and where it breaks even: a list under the chart, or — `line` — one
+ *  line of them, each label short to the eye and in full to a screen reader. */
+function Figures({ payoff, unit, line = false }: { payoff: Payoff; unit: PayoffUnit; line?: boolean }) {
+  const { max_profit: most, max_loss: least, breakevens } = payoff;
+  const quiet = (words: string) => (line ? <span className="sr-only">{words}</span> : words);
+  return (
+    <dl className="nx-payoff-kv" data-line={line ? "" : undefined}>
+      {/* "no ceiling" and "no floor" say which they are: on the line they need no label beside them */}
+      <div data-after=""><dt>{line && most === null ? quiet("max profit") : <>max{quiet(" profit")}</>}</dt>
+        <dd>{most === null ? "no ceiling" : extremeWords(most, unit)}</dd></div>
+      <div data-after=""><dt>{line && least === null ? quiet("max loss") : <>{quiet("max ")}loss</>}</dt>
+        <dd>{least === null ? "no floor" : extremeWords(least, unit)}</dd></div>
+      <div><dt>{quiet("breakevens")}{line ? <span aria-hidden="true">BE</span> : null}</dt>
+        <dd>{breakevens.length === 0 ? "none" : breakevens.map(level).join(" · ")}</dd></div>
+    </dl>
   );
 }
 
@@ -468,9 +512,10 @@ function Chart({ payoff, unit, legs, spx }: { payoff: Payoff; unit: PayoffUnit; 
       {/* a polite live region, announced when a key or a finger chooses a price and never as a mouse
           passes over (its figures are the tooltip's). A live region rather than `role="status"`: the
           inspector's `status` lines are the holding's actions' and the burndown's, and the tests and
-          tools that find "the status" of a holding's actions by role would find two */}
-      <p className="nx-payoff-said" aria-live="polite" aria-atomic="true" data-said="">
-        {chosen && said ? said.words : "point at a price, or use the arrow keys, for the P&L there"}
+          tools that find "the status" of a holding's actions by role would find two. Not drawn: the
+          tooltip shows the same to the eye */}
+      <p className="sr-only" aria-live="polite" aria-atomic="true" data-said="">
+        {chosen && said ? said.words : ""}
       </p>
     </>
   );

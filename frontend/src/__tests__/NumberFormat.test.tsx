@@ -19,6 +19,7 @@ import { hyphenSigns } from "../testing/hyphens";
 import { HOLDINGS, MONITORS, payoffAnswer, QUOTES, samplesAnswer, volAnswer, watchSamplesAnswer } from "../testing/ownerBook";
 import { heldOrNot } from "../testing/held";
 import { bareName } from "../testing/held";
+import { openPayoffCharts } from "../testing/payoffChart";
 
 /** The owner's book with a negative in every figure a holding has: its greeks, its pace gap (ahead,
  *  so negative) and a gamma too small for its places. */
@@ -121,7 +122,7 @@ describe("no figure signed with a hyphen-minus (the owner, 2026-11-16)", () => {
       fireEvent.click(screen.getAllByRole("button", { name: heldOrNot(name) }).find((b) => b.classList.contains("nxd-name"))!);
       await settle();
       const insp = screen.getByRole("complementary", { name: `inspector: ${name}` });
-      charts += insp.querySelectorAll(".nx-hist-chart, .nx-payoff svg").length;
+      charts += insp.querySelectorAll(".nx-hist-chart, .nx-payoff-chart svg").length;
       said.push(...hyphenSigns(insp).map((s) => `${name}: ${s}`));
     }
     expect(names.length).toBeGreaterThan(8);
@@ -138,6 +139,7 @@ describe("no figure signed with a hyphen-minus (the owner, 2026-11-16)", () => {
       fireEvent.click(screen.getByRole("button", { name: label }));
       await settle();
       const sheet = screen.getByRole("dialog");
+      openPayoffCharts(sheet);
       said.push(...hyphenSigns(sheet).map((s) => `${label}: ${s}`));
       fireEvent.click(within(sheet).getAllByRole("button").find((b) => /close/i.test(b.getAttribute("aria-label") ?? b.textContent ?? ""))!);
       await settle();

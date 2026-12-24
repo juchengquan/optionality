@@ -10,6 +10,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
+import { derivedName } from "../add";
 import { contractName, heldLeg, legText, marketDay, namesItsLegs, shortFirst, shortStamp, signedLeg } from "../shared/format";
 
 describe("legs, short as the true minus (#351, 2026-11-16)", () => {
@@ -133,5 +134,35 @@ describe("a card's name that only spells out its expiry and strikes (2026-12-23)
     expect(namesItsLegs("20270129_P6150_P6150", legs)).toBe(false); // one leg counted twice is not two
     expect(namesItsLegs("1612_P6200_P6150", legs)).toBe(false); // no six-digit expiry
     expect(namesItsLegs("20270129", legs)).toBe(false);
+  });
+
+  // the names the Add form writes itself (`derivedName`), a side and a quantity on every leg of
+  // anything but a plain two-leg spread (2026-12-24)
+  const side = (s: "short" | "long", option_type: "PUT" | "CALL", strike: number, qty = 1) => ({ side: s, option_type, strike, qty });
+  type Side = ReturnType<typeof side>;
+  const derived = (legs: Side[]) => derivedName("2027-02-19", legs.map((l) => ({ ...l, strike: String(l.strike), qty: String(l.qty) })));
+  const names = (name: string, legs: Side[]) => namesItsLegs(name, legs.map(heldLeg));
+  const CONDOR = [side("long", "PUT", 6150), side("short", "PUT", 6200), side("short", "CALL", 7800), side("long", "CALL", 7850)];
+  const FLY = [side("long", "CALL", 7300), side("short", "CALL", 7350, 2), side("long", "CALL", 7400)];
+
+  it("does for every name the Add form derives: a condor's, a butterfly's with its quantity, six legs', a plain spread's", () => {
+    expect(derived(CONDOR)).toBe("20270219_+P6150_-P6200_-C7800_+C7850");
+    expect(derived(FLY)).toBe("20270219_+C7300_-2C7350_+C7400");
+    for (const legs of [CONDOR, FLY, [...CONDOR, side("long", "PUT", 6000, 3), side("short", "CALL", 8000, 12)], CONDOR.slice(0, 2)]) {
+      expect(names(derived(legs), legs), derived(legs)).toBe(true);
+      // whatever order the service gives the legs in
+      expect(names(derived(legs), [...legs].reverse()), derived(legs)).toBe(true);
+    }
+  });
+
+  it("does not when a side or a quantity it writes is not the leg's, or one is written with no side", () => {
+    expect(names("20270219_-P6150_+P6200_-C7800_+C7850", CONDOR)).toBe(false); // the put side bought
+    expect(names("20270219_+C7300_-C7350_+C7400", FLY)).toBe(false); // none written is one, and it is two
+    expect(names("20270219_+C7300_-3C7350_+C7400", FLY)).toBe(false);
+    expect(names("20270219_+2P6150_-P6200_-C7800_+C7850", CONDOR)).toBe(false);
+    expect(names("20270219_+C7300_2C7350_+C7400", FLY)).toBe(false); // never a name the form writes
+    expect(names("0219_IC", CONDOR)).toBe(false);
+    // an unsigned name says nothing of sides or quantities, as before
+    expect(names("20270219_C7300_C7350_C7400", FLY)).toBe(true);
   });
 });

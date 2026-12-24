@@ -6,8 +6,12 @@
  *  draft's own, or the service's — is said INSIDE the form, by the button that was pressed: the old
  *  form's toast was drawn underneath it, and a refused form looked like nothing had happened.
  *
- *  The same place adds ONE contract (#331): a choice above the form, and `AddContract.tsx` in the
- *  spread form's stead. Each draft is kept here, so switching back and forth loses neither.
+ *  What to add is one row above the form (the owner, 2026-12-24): a put spread, a call spread, a
+ *  condor as one holding, or ONE contract (#331), whose form, `AddContract.tsx`, stands in this one's
+ *  stead. The first three are the first spread's shape, pressed as its legs are (`shapeOf`), and each
+ *  spread added below it has the same three in its own card. Switching loses nothing typed: each
+ *  shape's legs are remembered, each form's draft is kept here, and the expiry, Opened and hold or
+ *  watch are one between them.
  *
  *  "Record as held" (#408) opens it with a draft already made from a watch rule (`initial`): the
  *  spread or the contract as "I hold it", where the owner types Opened, the Entry and the count —
@@ -17,17 +21,21 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Plus, X } from "lucide-react";
 
 import { addSpreads, type Added, type Monitor, type Payoff } from "./shared/api";
-import { Button } from "@/components/ui/button";
 import { marketDay } from "./shared/format";
-import { SideSign } from "./shared/Legs";
 import {
-  ALL_OR_NONE, addLeg, addSpread, deltaEnabled, isCreditStop, derivedName, deltaShown, flipSide, MAX_LEGS, MIN_LEGS, newDraft, previewOf,
-  removeLeg, removeSpread, keeps, saveWords, setLeg, setSpread, spreadsBody, stopWarning, takenOver, valueChange,
+  addLeg, addSpread, deltaEnabled, isCreditStop, derivedName, deltaShown, flipSide, MAX_LEGS, MIN_LEGS, newDraft, previewOf,
+  removeLeg, removeSpread, keeps, saveWords, setLeg, setShape, setSpread, shapeOf, spreadsBody, stopWarning, takenOver, valueChange,
   valueChoosable, valueDirectionChange, valueDirectionShown, valueEnabled, valueHint, valueShown,
   type AddDraft, type HeldLegs, type Preset, type SpreadDraft,
 } from "./add";
 import { TakeOver } from "./TakeOver";
 import { AddContract } from "./AddContract";
+import { AddFoot } from "./AddFoot";
+import { useStrikeOffers, type StrikeOffers } from "./StrikeOffer";
+import { DateBox } from "./DateBox";
+import { LegRow } from "./LegRow";
+import { MonitorLine } from "./MonitorLine";
+import { ExpiryField } from "./ExpiryField";
 import { HoldOrWatch } from "./HoldOrWatch";
 import { newContract, type ContractDraft } from "./contract";
 import type { DraftKeeper } from "./addKeep";
@@ -38,8 +46,8 @@ export type AddInitial =
   | { kind: "spread"; draft: AddDraft; taken: string[] }
   | { kind: "contract"; draft: ContractDraft };
 import { DraftPreview } from "./Payoff";
-import { DirectionPair, type Direction } from "./DirectionPair";
-import { fieldWords } from "./needs";
+import { InfoNote } from "./shared/InfoLabel";
+import { ruleField } from "./needs";
 import "./add.css";
 import { rawError } from "./shared/errors";
 import { ErrorWords } from "./shared/ErrorWords";
@@ -58,7 +66,8 @@ type Props = {
   onCancel: () => void;
   /** take the focus on opening: the desk's panel does; the phone's sheet moves it itself */
   autoFocus?: boolean;
-  /** injected only by tests: Opened starts as the New York trading day on this clock */
+  /** injected only by tests: Opened starts as the New York trading day on this clock, and the expiry's
+   *  DTE is counted from it */
   now?: Date;
   /** a draft to open with, prefilled from a watch rule (#408) */
   initial?: AddInitial;
@@ -72,18 +81,31 @@ type Props = {
   savingState?: [boolean, (saving: boolean) => void];
 };
 
-/** What to add — a spread, or one contract — and the form for it. */
+/** What a spread and a contract have in common, which switching between them carries over. */
+const shared = ({ held, expiry, opened }: AddDraft | ContractDraft) => ({ held, expiry, opened });
+
+/** What to add — a spread of one of three shapes, or one contract — and the form for it. */
 export function AddSpread(props: Props) {
   // what the page kept from this form drawn in the other arrangement's sheet, if anything
   const [kept] = useState(() => props.keeper?.read() ?? null);
   const [kind, setKind] = useState<"spread" | "contract">(kept?.kind ?? props.initial?.kind ?? "spread");
   // the focus goes into the form when it opens, and stays on the choice when the choice is changed
   const [chosen, setChosen] = useState(false);
-  const choose = (k: "spread" | "contract") => { setKind(k); setChosen(true); };
-  const [spread, setSpreadDraft] = useState<AddDraft>(
-    () => kept?.spread ?? (props.initial?.kind === "spread" ? props.initial.draft : newDraft(marketDay(props.now))));
-  const [contract, setContract] = useState<ContractDraft>(
-    () => kept?.contract ?? (props.initial?.kind === "contract" ? props.initial.draft : newContract(marketDay(props.now))));
+  const { initial } = props;
+  const [spread, setSpreadAlone] = useState<AddDraft>(() => kept?.spread ?? (initial?.kind === "spread" ? initial.draft
+    : { ...newDraft(marketDay(props.now)), ...(initial ? shared(initial.draft) : {}) }));
+  const [contract, setContractAlone] = useState<ContractDraft>(() => kept?.contract ?? (initial?.kind === "contract" ? initial.draft
+    : { ...newContract(marketDay(props.now)), ...(initial ? shared(initial.draft) : {}) }));
+  const setSpreadDraft = (d: AddDraft) => { setSpreadAlone(d); setContractAlone((c) => ({ ...c, ...shared(d) })); };
+  const setContract = (d: ContractDraft) => { setContractAlone(d); setSpreadAlone((s) => ({ ...s, ...shared(d) })); };
+  const first = spread.spreads[0]!;
+  const choose = (to: Preset | "contract") => {
+    setChosen(true);
+    setKind(to === "contract" ? "contract" : "spread");
+    // back from the contract to the shape left there is only that: its legs are as they were
+    if (to === "contract" || (kind === "contract" && first.shape === to)) return;
+    setSpreadDraft(setShape(spread, first.key, to));
+  };
   const { keeper } = props;
   useEffect(() => { keeper?.keep({ kind, spread, contract }); }, [keeper, kind, spread, contract]);
   const prefilled = props.initial !== undefined;
@@ -94,8 +116,15 @@ export function AddSpread(props: Props) {
   return (
     <div className="nx-add-what">
       <div className="nx-seg" role="group" aria-label="what to add">
-        <button type="button" aria-pressed={kind === "spread"} disabled={saving} onClick={() => choose("spread")}>a spread</button>
-        <button type="button" aria-pressed={kind === "contract"} disabled={saving} onClick={() => choose("contract")}>one contract</button>
+        {SHAPES.map((p) => (
+          <button key={p} type="button" aria-label={SHAPE_WORDS[p]} title={SHAPE_TITLES[p]} disabled={saving}
+                  aria-pressed={kind === "spread" && shapeOf(first.legs) === p} onClick={() => choose(p)}>
+            {/* "put" alone on the phone, where the four words do not fit beside the ✕ */}
+            {p}{p === "condor" ? null : <span className="nx-shape-more"> spread</span>}
+          </button>
+        ))}
+        <button type="button" aria-label="contract" aria-pressed={kind === "contract"} disabled={saving}
+                onClick={() => choose("contract")}>contract</button>
       </div>
       {kind === "spread"
         ? <SpreadForm {...props} autoFocus={props.autoFocus && !chosen} draft={spread} setDraft={setSpreadDraft}
@@ -110,7 +139,7 @@ export function AddSpread(props: Props) {
 
 function SpreadForm({
   privacy, monitors, holdings, spx, spxReason, onSaved, onCancel, autoFocus, draft, setDraft, saving, setSaving, prefilled,
-  initial, footerId,
+  initial, footerId, now,
 }: Props & {
   draft: AddDraft; setDraft: (d: AddDraft) => void; saving: boolean; setSaving: (s: boolean) => void;
   /** opened from a watch rule: the focus goes to the Entry, the expiry being there already */
@@ -118,9 +147,12 @@ function SpreadForm({
 }) {
   const [error, setError] = useState<string | null>(null);
   const id = useId();
-  const change = (next: AddDraft) => { setDraft(next); setError(null); };
+  // a refusal goes with the draft it was about, changed here or by the row of shapes above
+  useEffect(() => setError(null), [draft]);
+  const change = setDraft;
   const expiry = useRef<HTMLInputElement>(null);
   const form = useRef<HTMLFormElement>(null);
+  const offers = useStrikeOffers(form);
   useEffect(() => {
     if (!autoFocus) return;
     if (prefilled) form.current?.querySelector<HTMLInputElement>('input[aria-label="spread 1 entry"]')?.focus();
@@ -134,7 +166,10 @@ function SpreadForm({
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     const out = spreadsBody(draft);
-    if ("error" in out) { setError(out.error); return; }
+    if ("error" in out) {
+      if (out.at === "strike") { setError(null); offers.refuse(); } else setError(out.error);
+      return;
+    }
     if (saving) return;
     setSaving(true);
     try {
@@ -152,53 +187,52 @@ function SpreadForm({
       <div className="nx-add-row">
         <HoldOrWatch held={held} onHeld={(h) => change({ ...draft, held: h })} />
       </div>
-      <div className="nx-add-row">
-        <label className="nx-add-field">
-          <span>expiry</span>
-          <input ref={expiry} type="date" aria-label="expiry" value={draft.expiry}
-                 onChange={(e) => change({ ...draft, expiry: e.target.value })} />
-        </label>
+
+      <div className="nx-add-card nx-add-dates">
+        <ExpiryField value={draft.expiry} today={marketDay(now)} inputRef={expiry}
+                     onChange={(day) => change({ ...draft, expiry: day })} />
         {held ? (
-          <label className="nx-add-field">
-            <span>opened</span>
-            <input type="date" aria-label="opened" value={draft.opened}
-                   onChange={(e) => change({ ...draft, opened: e.target.value })} />
-            <small className="nx-meta">the New York trading day</small>
-          </label>
+          <div className="nx-add-field nx-add-date">
+            <DateBox aria-label="opened" value={draft.opened}
+                     onChange={(e) => change({ ...draft, opened: e.target.value })} />
+            <span className="nx-add-labelled">
+              opened
+              {/* what it means behind its icon, as Settings says a note (2026-12-23) */}
+              <InfoNote about="opened">the New York trading day</InfoNote>
+            </span>
+          </div>
         ) : null}
       </div>
 
       {draft.spreads.map((s, i) => (
-        <SpreadFields key={s.key} index={i} spread={s} draft={draft} privacy={privacy} id={id}
+        <SpreadFields key={s.key} index={i} spread={s} draft={draft} privacy={privacy} id={id} offers={offers}
                       keeping={keeping[i] ?? { kept: [], attached: [] }} taking={taking === null ? null : taking[i] ?? []} taken={taken}
                       spx={spx} spxReason={spxReason} onChange={change}
                       onRemove={draft.spreads.length > 1 ? () => change(removeSpread(draft, s.key)) : null} />
       ))}
 
-      <div className="nx-add-row nx-add-more" role="group" aria-label="add another">
-        {(["put", "call", "condor"] as Preset[]).map((p) => (
-          <button key={p} type="button" className="nx-add-ghost" onClick={() => change(addSpread(draft, p))}>
-            <Plus aria-hidden="true" />{PRESET_WORDS[p]}
-          </button>
-        ))}
-      </div>
+      {/* of the last one's shape, which its own card then changes */}
+      <button type="button" className="nx-add-ghost" aria-label="add another spread"
+              onClick={() => change(addSpread(draft, draft.spreads.at(-1)!.shape))}>
+        <Plus aria-hidden="true" />another spread
+      </button>
 
-      {error ? <div className="nx-add-error" role="alert"><ErrorWords raw={error} /></div> : null}
-      <div className="nx-add-row nx-add-actions">
-        <Button type="submit" disabled={saving}>{saving ? "saving…" : saveWords(draft)}</Button>
-        <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
-      </div>
-      <p id={footerId} className="nx-meta">{ALL_OR_NONE}</p>
+      <AddFoot id={footerId} save={saveWords(draft)} saving={saving} onCancel={onCancel}>
+        {error ? <div className="nx-add-error" role="alert"><ErrorWords raw={error} /></div> : null}
+      </AddFoot>
     </form>
   );
 }
 
-const PRESET_WORDS: Record<Preset, string> = {
-  put: "put spread", call: "call spread", condor: "condor as one holding",
-};
+const SHAPES: Preset[] = ["put", "call", "condor"];
+const SHAPE_WORDS: Record<Preset, string> = { put: "put spread", call: "call spread", condor: "condor" };
+/** What a pointer is told besides: a condor may also be entered as two spreads. */
+const SHAPE_TITLES: Record<Preset, string> = { ...SHAPE_WORDS, condor: "condor as one holding" };
 
-function SpreadFields({ index, spread: s, draft, privacy, id, keeping, taking, taken, spx, spxReason, onChange, onRemove }: {
+function SpreadFields({ index, spread: s, draft, privacy, id, offers, keeping, taking, taken, spx, spxReason, onChange, onRemove }: {
   index: number; spread: SpreadDraft; draft: AddDraft; privacy: boolean; id: string;
+  /** which strike is being typed, and what to say of one that is not a multiple of 25 */
+  offers: StrikeOffers;
   /** the watch rules saving this spread keeps beside its holding's own, and the ones it attaches, in
    *  words (#501) */
   keeping: { kept: string[]; attached: string[] };
@@ -229,34 +263,26 @@ function SpreadFields({ index, spread: s, draft, privacy, id, keeping, taking, t
     setFocusAdd(false);
   }, [focusAdd]);
   return (
-    <fieldset className="nx-add-spread" data-spread={n}>
-      <legend>{`spread ${n}`}</legend>
-      <div className="nx-add-split">
+    <div className="nx-add-spread-group" data-spread={n}>
+      <fieldset className="nx-add-card nx-add-spread">
+        <legend>{`spread ${n}`}</legend>
         <div className="nx-add-fields">
-          <label className="nx-add-field nx-add-name">
-            <span>name</span>
-            <input aria-label={`spread ${n} name`} value={s.name} placeholder={derivedName(draft.expiry, s.legs)}
-                   onChange={(e) => set({ name: e.target.value })} />
-          </label>
+          {/* the first spread's shape is the row above the form */}
+          {index > 0 ? (
+            <div className="nx-seg" role="group" aria-label={`spread ${n}'s shape`}>
+              {SHAPES.map((p) => (
+                <button key={p} type="button" aria-label={`spread ${n}: ${SHAPE_WORDS[p]}`} title={SHAPE_TITLES[p]}
+                        aria-pressed={shapeOf(s.legs) === p} onClick={() => onChange(setShape(draft, s.key, p))}>{p}</button>
+              ))}
+            </div>
+          ) : null}
           <ol className="nx-add-legs">
             {s.legs.map((l, j) => (
-              <li key={l.key} className="nx-add-leg" data-side={l.side}>
-                {/* − and +, the book's own notation for a leg (−P6800 +P6750), the word to a pointer and a
-                    reader (2026-11-16) */}
-                <button type="button" className="nx-add-toggle nx-add-side" data-side={l.side} title={l.side}
-                        aria-label={`spread ${n}, leg ${j + 1} side: ${l.side} — flip`}
-                        onClick={() => onChange(flipSide(draft, s.key, j))}><SideSign side={l.side} /></button>
-                {/* how many of the contract, "1" until changed: a butterfly's middle, a ratio's 2 (#351) */}
-                <input aria-label={`spread ${n}, leg ${j + 1} quantity`} className="nx-add-qty" inputMode="numeric"
-                       value={l.qty} autoComplete="off"
-                       onChange={(e) => onChange(setLeg(draft, s.key, j, { qty: e.target.value }))} />
-                <button type="button" className="nx-add-toggle" data-type={l.option_type}
-                        aria-label={`spread ${n}, leg ${j + 1} type: ${l.option_type} — change`}
-                        onClick={() => onChange(setLeg(draft, s.key, j, { option_type: l.option_type === "PUT" ? "CALL" : "PUT" }))}>
-                  {l.option_type}
-                </button>
-                <input aria-label={`spread ${n}, leg ${j + 1} strike`} inputMode="decimal" value={l.strike}
-                       placeholder="strike" onChange={(e) => onChange(setLeg(draft, s.key, j, { strike: e.target.value }))} />
+              <LegRow key={l.key} id={`${id}-${l.key}`} legKey={l.key} of={`spread ${n}, leg ${j + 1} `} offers={offers}
+                      side={l.side} onFlip={() => onChange(flipSide(draft, s.key, j))}
+                      qty={l.qty} onQty={(qty) => onChange(setLeg(draft, s.key, j, { qty }))}
+                      type={l.option_type} onType={(option_type) => onChange(setLeg(draft, s.key, j, { option_type }))}
+                      strike={l.strike} given={l.given} onStrike={(strike) => onChange(setLeg(draft, s.key, j, { strike }))}>
                 {s.legs.length > MIN_LEGS ? (
                   <button type="button" className="nx-add-toggle nx-add-unleg" aria-label={`remove spread ${n}, leg ${j + 1}`}
                           onClick={(e) => {
@@ -267,7 +293,7 @@ function SpreadFields({ index, spread: s, draft, privacy, id, keeping, taking, t
                     <X aria-hidden="true" />
                   </button>
                 ) : null}
-              </li>
+              </LegRow>
             ))}
           </ol>
           {s.legs.length < MAX_LEGS ? (
@@ -292,28 +318,11 @@ function SpreadFields({ index, spread: s, draft, privacy, id, keeping, taking, t
               </label>
             </div>
           ) : null}
-          <div className="nx-add-monitors" role="group" aria-label={`spread ${n}'s rules`}>
-            {/* a held credit's stop is the cost to close at or above its figure, and offers no
-                choice; anything else is its value's size, at or above or at or below (#405) */}
-            <MonitorLine on={valueOn} onToggle={() => set({ valueOn: !valueOn })} label={`spread ${n} value rule`}
-                         words={isCreditStop(held, s) ? "cost to close ≥" : `|${fieldWords("mid_price")}|`}
-                         direction={valueChoosable(held, s)
-                           ? { value: valueDirectionShown(held, s), onChange: (d) => set(valueDirectionChange(held, d)), label: `spread ${n} value direction` }
-                           : null}
-                         hint={valueHint(held, s)}
-                         value={valueShown(held, s)} onValue={(v) => set(valueChange(held, v))}
-                         inputLabel={`spread ${n} value threshold`} />
-            <MonitorLine on={deltaOn} onToggle={() => set({ deltaOn: !deltaOn })} label={`spread ${n} delta rule`}
-                         words={`short leg${shorts === 1 ? "'s" : "s'"} |Δ|`}
-                         direction={{ value: s.deltaDirection, onChange: (d) => set({ deltaDirection: d }), label: `spread ${n} delta direction` }}
-                         // nothing under a watched one's: "Watch it" says its rules are entry signals
-                         hint={shorts === 0 ? "no short leg to watch" : !held ? ""
-                           // a held short leg's delta falling is the spread gone cheap to close, not a risk
-                           : s.deltaDirection === "below" ? "close-cheap signal" : "risk"}
-                         value={deltaShown(held, s)} onValue={(v) => set({ deltaAt: v })}
-                         inputLabel={`spread ${n} delta threshold`} />
-          </div>
-          {warning ? <p className="nx-add-warn" role="status" aria-label={`spread ${n}'s stop`}>{warning}</p> : null}
+          <label className="nx-add-field nx-add-name">
+            <span>name</span>
+            <input aria-label={`spread ${n} name`} value={s.name} placeholder={derivedName(draft.expiry, s.legs)}
+                   onChange={(e) => set({ name: e.target.value })} />
+          </label>
           {held && taken.includes(name) ? (
             <p className="nx-add-warn" role="status" aria-label={`spread ${n}'s name`}>
               {`A holding named ${name} is already on record, closed ones included, so saving under this name is refused. `
@@ -322,38 +331,48 @@ function SpreadFields({ index, spread: s, draft, privacy, id, keeping, taking, t
                   ? `: the watch rule ${name} is then kept, linked to the new holding.` : ".")}
             </p>
           ) : null}
-          <TakeOver held={held} kept={keeping.kept} attached={keeping.attached} taking={taking} />
-          {onRemove ? (
-            <button type="button" className="nx-add-ghost" aria-label={`remove spread ${n}`} onClick={onRemove}>
-              <X aria-hidden="true" />remove
-            </button>
-          ) : null}
         </div>
+      </fieldset>
+
+      <div className="nx-add-card nx-add-rules" role="group" aria-label={`spread ${n}'s rules`}>
+        <h4 className="nx-add-h">rules</h4>
+        {/* a held credit's stop is the cost to close at or above its figure, and offers no
+            choice; anything else is its value's size, at or above or at or below (#405) */}
+        <MonitorLine on={valueOn} onToggle={() => set({ valueOn: !valueOn })} label={`spread ${n} value rule`}
+                     held={held}
+                     // a held debit's value RISING is no stop
+                     kind={!held ? "entry" : isCreditStop(held, s) || valueDirectionShown(held, s) === "below" ? "stop" : "signal"}
+                     words={isCreditStop(held, s) ? `${ruleField("mid_price")} ≥` : ruleField("mid_price")}
+                     direction={valueChoosable(held, s)
+                       ? { value: valueDirectionShown(held, s), onChange: (d) => set(valueDirectionChange(held, d)), label: `spread ${n} value direction` }
+                       : null}
+                     hint={valueHint(held, s)}
+                     value={valueShown(held, s)} onValue={(v) => set(valueChange(held, v))}
+                     inputLabel={`spread ${n} value threshold`} />
+        <MonitorLine on={deltaOn} onToggle={() => set({ deltaOn: !deltaOn })} label={`spread ${n} delta rule`}
+                     words={shorts > 1 ? "each short |Δ|" : "short |Δ|"}
+                     direction={{ value: s.deltaDirection, onChange: (d) => set({ deltaDirection: d }), label: `spread ${n} delta direction` }}
+                     // a held short leg's delta falling is the spread gone cheap to close, not a risk
+                     held={held} kind={!held ? "entry" : s.deltaDirection === "below" ? "close-cheap signal" : "risk"}
+                     // in sight, since it is why the rule does nothing
+                     state={shorts === 0 ? "no short leg to watch" : null}
+                     value={deltaShown(held, s)} onValue={(v) => set({ deltaAt: v })}
+                     inputLabel={`spread ${n} delta threshold`} />
+        {warning ? <p className="nx-add-warn" role="status" aria-label={`spread ${n}'s stop`}>{warning}</p> : null}
+        <TakeOver held={held} kept={keeping.kept} attached={keeping.attached} taking={taking} />
+      </div>
+
+      <div className="nx-add-card nx-add-payoff">
         <DraftPreview subject={`${id}-${s.key}`} draft={preview} spx={spx} spxReason={spxReason} onDrawn={setDrawn}
                       blank="type the strikes"
                       note={`at ${Math.abs(credit).toFixed(2)} ${credit < 0 ? "debit" : "credit"}${held ? "" : ": the value it watches for"}`} />
       </div>
-    </fieldset>
-  );
-}
 
-function MonitorLine({ on, onToggle, label, words, direction, hint, value, onValue, inputLabel }: {
-  on: boolean; onToggle: () => void; label: string; words: string;
-  /** the ≥ / ≤ pair beside the threshold, or null where the direction is fixed and in `words` */
-  direction: { value: Direction; onChange: (d: Direction) => void; label: string } | null;
-  hint: string;
-  value: string; onValue: (v: string) => void; inputLabel: string;
-}) {
-  return (
-    <div className="nx-add-monitor" data-on={on ? "" : undefined}>
-      <button type="button" role="switch" aria-checked={on} aria-label={label} className="nx-add-switch"
-              onClick={onToggle}>{on ? "on" : "off"}</button>
-      <span>{words}</span>
-      {direction ? <DirectionPair aria-label={direction.label} value={direction.value} disabled={!on}
-                                  onChange={direction.onChange} /> : null}
-      <input aria-label={inputLabel} inputMode="decimal" value={value} disabled={!on}
-             onChange={(e) => onValue(e.target.value)} />
-      {hint ? <small className="nx-meta">{hint}</small> : null}
+      {onRemove ? (
+        <button type="button" className="nx-add-ghost" aria-label={`remove spread ${n}`} onClick={onRemove}>
+          <X aria-hidden="true" />remove spread {n}
+        </button>
+      ) : null}
     </div>
   );
 }

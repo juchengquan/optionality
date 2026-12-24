@@ -778,7 +778,8 @@ describe("when part of the service fails", () => {
     render(<Next />);
     const line = await screen.findByRole("status", { name: "needs you" });
     expect(line.textContent).toContain("moomoo down");
-    expect(line.textContent).toContain("quarantined");
+    // the desk's line leaves a quarantined rule to its own list, which is drawn whatever failed
+    expect(document.querySelector(`.nxd-row[data-ref="${quarantined.id}"]`)!.getAttribute("data-state")).toBe("fault");
     // in plain words, the raw status kept for a pointer (part N)
     expect(screen.getByRole("alert").textContent).toContain("the service failed (502); tried again at the next poll");
     expect(screen.getByRole("alert").querySelector("[data-raw] code")!.textContent).toBe("/quotes → 502");
@@ -955,8 +956,18 @@ describe("one page at every hour (#375)", () => {
 
 describe("the needs-you line", () => {
   for (const [when, now] of [["in session", SESSION], ["outside the session", SUNDAY]] as const) {
-    it(`names a quarantined rule as a fault ${when}`, async () => {
+    it(`leaves a quarantined rule on the desk to its highlighted row ${when} (the owner, 2026-12-24)`, async () => {
       document.cookie = "ui_arrangement=desk;path=/";
+      at(now);
+      await open();
+      expect(screen.queryByRole("status", { name: "needs you" })).toBeNull();
+      const row = document.querySelector<HTMLElement>(`.nxd-row[data-ref="${quarantined.id}"]`)!;
+      expect(row.getAttribute("data-state")).toBe("fault");
+      expect(row.textContent).toContain("20261211 C8300");
+    });
+
+    it(`names a quarantined rule as a fault on the phone ${when}`, async () => {
+      document.cookie = "ui_arrangement=phone;path=/";
       at(now);
       await open();
       const line = screen.getByRole("status", { name: "needs you" });
@@ -989,14 +1000,14 @@ describe("a combo drawn in the Watchlist because it names a contract its holding
 
   for (const [when, now] of [["in session", SESSION], ["outside the session", SUNDAY]] as const) {
     it(`does not say its holding's manage-by under its own name ${when}`, async () => {
-      document.cookie = "ui_arrangement=desk;path=/";
+      document.cookie = "ui_arrangement=phone;path=/";
       at(now);
       serve();
       quotes = [spread, shortLeg, moved];
       await open();
       // the holdings have arrived — its row is held — and the combo is drawn apart from it (its
       // overlap is said in its inspector, no longer under its row: 2026-11-17)
-      await screen.findByRole("button", { name: "1231_7000P held" }, { timeout: SLOW });
+      await screen.findByRole("button", { name: "details of 1231_7000P held" }, { timeout: SLOW });
       const line = screen.getByRole("status", { name: "needs you" });
       expect(line.textContent).toContain("quarantined");
       expect(line.textContent).not.toContain("1231_7000W at its manage-by");
@@ -1009,7 +1020,7 @@ describe("the book", () => {
     at(SESSION);
     await open();
     const row = document.querySelector('[data-ref="w1"]')!;
-    expect(row.textContent).toContain("|value| ≥ 6.01 — now 2.00, 4.01 away");
+    expect(row.textContent).toContain("price ≥ 6.01 — now 2.00, 4.01 away");
     expect(document.querySelector('[data-ref="w2"]')!.textContent)
       .toContain("|Δ| ≥ 0.20 — now −0.150, 0.050 away");
     // a contract row of its own, in Contracts: not inside the spread's list item
@@ -1076,6 +1087,7 @@ describe("a banner leads to its row", () => {
     quotes = [spread, { ...shortLeg, triggered: true }];
     await open();
     const banners = screen.getByRole("status", { name: "needs you" });
+    fireEvent.click(within(banners).getByRole("button", { name: /more needs? you/ }));
     fireEvent.click(within(banners).getByRole("button", { name: /20261218 P7150 entry signal/ }));
     await waitFor(() =>
       expect(document.querySelector('[data-ref="w2"]')!.hasAttribute("data-revealed")).toBe(true));
@@ -1087,6 +1099,10 @@ describe("every item that needs you carries its glyph", () => {
     for (const where of ["desk", "phone"]) {
       document.cookie = `ui_arrangement=${where};path=/`;
       at(SESSION);
+      // the desk's line says only what no row shows: the Provider down
+      const book = window.fetch;
+      window.fetch = ((url: string, init?: RequestInit) => (String(url).endsWith("/health")
+        ? reply(true, { ...health, provider: { name: "moomoo", ok: false } }) : book(url, init))) as typeof fetch;
       quotes = [spread, { ...shortLeg, triggered: true }];
       await open();
       const line = screen.getByRole("status", { name: "needs you" });
@@ -1220,9 +1236,11 @@ describe("a holding the service cannot read (#422)", () => {
       // and the readable holding is drawn as ever, while the broken one is no row of the book
       expect(screen.getAllByText("1231_7000P").length).toBeGreaterThan(0);
       expect(document.querySelectorAll("[data-unreadable]").length).toBe(1);
-      // the needs-you line names it, its name drawn apart from its state (2026-12-17)
-      const needs = screen.getByRole("status", { name: "needs you" });
-      expect(screen.getAllByText("1231_broken").filter((el) => !needs.contains(el)),
+      // the phone's needs-you line names it, its name drawn apart from its state (2026-12-17); the
+      // desk's leaves it to its list (the owner, 2026-12-24)
+      const needs = screen.queryByRole("status", { name: "needs you" });
+      expect(needs !== null).toBe(where === "phone");
+      expect(screen.getAllByText("1231_broken").filter((el) => !needs?.contains(el)),
         "drawn once, in its list, and in no row of the book").toHaveLength(1);
     });
   }

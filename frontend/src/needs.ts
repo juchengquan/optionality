@@ -31,6 +31,9 @@ export interface Need {
   text: string;
   /** the row it is about — a watchlist entry's id or a holding's — so a banner can lead to it */
   ref?: string;
+  /** it is about the service itself, which no row of the book shows: all the desk's line says, since a
+   *  row that needs you is highlighted there (the owner, 2026-12-24) */
+  service?: true;
 }
 
 /** Faults lead because they qualify everything after them; then what is bad about something held;
@@ -96,10 +99,10 @@ export function needsYou(
     if (h.unreadable) out.push(need("fault", h.name, UNREADABLE_STATE, h.id));
   }
   if (health && !health.provider.ok) {
-    out.push(need("fault", health.provider.name, "down — the figures are stale"));
+    out.push({ ...need("fault", health.provider.name, "down — the figures are stale"), service: true });
   }
   if (health?.monitor.alarms.bad) {
-    out.push(need("fault", "alarms", health.monitor.alarms.label));
+    out.push({ ...need("fault", "alarms", health.monitor.alarms.label), service: true });
   }
   // A combo the book draws in Spreads because it only partly overlaps a holding (#346) does
   // not speak for that holding's Levels: the holding is drawn on its own, and says them itself.
@@ -126,7 +129,7 @@ export function needsYou(
     const why = !m.enabled && m.disabled_reason ? QUARANTINED[m.disabled_reason] : undefined;
     // named with what it watches: a contract can carry a delta rule and a price rule, and two
     // identical lines would say one thing twice while hiding which rule it was
-    const what = fieldWords(m.field);
+    const what = ruleField(m.field);
     if (why) out.push(need("fault", `${monitorName(m)} ${what}`, `quarantined — ${why}`));
   }
   const spokenFor = new Set(
@@ -177,6 +180,11 @@ export function fieldWords(field: string, _combo?: boolean): string {
   }
 }
 
+/** What a RULE watches, where the rule is named (the owner, 2026-12-24): a price is `price` — the word
+ *  its line says — and a Greek is `fieldWords`' own. A figure drawn on its own is still `value`, with
+ *  the sign a sold spread's carries. */
+export const ruleField = (field: string): string => (field === "mid_price" ? "price" : fieldWords(field));
+
 /** Fixed places per field (ADR 0023): a price to the cent, a delta to three places so a rule 0.004
  *  away does not read "0.00 away", and gamma to four rather than the six a table once showed. */
 const PLACES: Record<string, number> = { option_delta: 3, option_gamma: 4 };
@@ -191,46 +199,54 @@ function isCostToClose(
   return combo && field === "mid_price" && compare === "signed" && direction === "below" && threshold < 0;
 }
 
-/** "|value| ≥ 6.01": a rule in words, with no figure — the sentence's first half, and the whole of
+/** Whether a rule is said of a PRICE (the owner, 2026-12-24): a spread's size, a held credit's stop — the
+ *  same price, what buying the spread back costs — and any contract's, which is never below zero. The
+ *  one word is without a sign, so a spread's rule on its SIGNED value keeps `value`: "price ≥ 6.00"
+ *  beside a spread at −6.25 would say it had rung. */
+const saysPrice = (field: string, combo: boolean, compare: string, cost: boolean) =>
+  field === "mid_price" && (!combo || compare === "abs" || cost);
+
+/** What stands before a rule's sign: "price", "|Δ|", "Δ", or "value" for a spread's signed one. */
+const subjectOf = (field: string, combo: boolean, compare: string, cost: boolean): string =>
+  saysPrice(field, combo, compare, cost) ? "price" : compare === "abs" ? `|${fieldWords(field)}|` : fieldWords(field);
+
+/** "price ≥ 6.01": a rule in words, with no figure — the sentence's first half, and the whole of
  *  what the editor's draft says as it is typed (#292), so the two cannot word it apart. A typed
  *  threshold is printed as typed; a stored number as the short form writes it (#404): two places at
  *  least, every place it carries, and a real minus. */
 export function ruleWords(
-  field: string, _combo: boolean, compare: string, direction: string, threshold: number | string,
+  field: string, combo: boolean, compare: string, direction: string, threshold: number | string,
 ): string {
   const sign = direction === "below" ? "≤" : "≥";
-  const words = fieldWords(field);
   const t = typeof threshold === "string" ? threshold : thresholdText(threshold);
-  return `${compare === "abs" ? `|${words}|` : words} ${sign} ${t}`;
+  return `${subjectOf(field, combo, compare, false)} ${sign} ${t}`;
 }
 
 /** A stored threshold as the short form writes it: to two places at least and every place it
  *  carries, with the real minus. */
 const thresholdText = (t: number) => minus(t.toFixed(typedPlaces(t)));
 
-/** A stored rule in words, as `sentence` begins it: a held credit's signed stop said as the cost to
- *  close it watches (`isCostToClose`), anything else as `ruleWords` says it. What the page says to a
- *  pointer and a reader wherever it DRAWS the rule short, so the two never word a stop apart: the
- *  short form draws "close ≥ 4.05", and this says "cost to close ≥ 4.05", never "value ≤ −4.05". */
+/** A stored rule in words, as `sentence` begins it: a held credit's signed stop said as the price it is
+ *  bought back at (`isCostToClose`), anything else as `ruleWords` says it. What the page says to a
+ *  pointer and a reader wherever it DRAWS the rule short, so the two never word a stop apart:
+ *  "price ≥ 4.05", never "value ≤ −4.05". */
 export function storedRuleWords(
   field: string, combo: boolean, compare: string, direction: string, threshold: number,
 ): string {
-  return isCostToClose(field, combo, compare, direction, threshold) ? `cost to close ≥ ${thresholdText(-threshold)}`
+  return isCostToClose(field, combo, compare, direction, threshold) ? `price ≥ ${thresholdText(-threshold)}`
     : ruleWords(field, combo, compare, direction, threshold);
 }
 
-/** "|value| ≥ 6.01 — now −2.00, 4.01 away"; "cost to close ≥ 11.00 — now 2.00, 9.00 away" for a
- *  held credit's signed stop (`isCostToClose`). The short form's words, places and minus (#404),
+/** "price ≥ 6.01 — now 2.00, 4.01 away", a held credit's signed stop (`isCostToClose`) the same. The short form's words, places and minus (#404),
  *  said in full: the distance in words rather than an arrow.
  *
  *  Every figure in it is the service's: `watched` is the very figure the bell is
  *  drawn from, and `distance` is the domain's `thresholdDistance` (ADR 0005 — nothing is assembled
  *  here).
  *
- *  Under compare `abs` the rule compares the figure's SIZE, and the bars say so: a credit spread
- *  summed with its short leg negative is a negative figure, and a short put's delta is negative,
- *  so "now −2.00, 4.01 away" reads true beside `|value| ≥ 6.01` where it would not beside a bare
- *  "value ≥ 6.01". The figure itself is shown as served, never made absolute here. */
+ *  Under compare `abs` the rule compares the figure's SIZE. Of a Greek the bars say so, and the figure
+ *  is shown as served: "now −0.087" reads true beside `|Δ| ≥ 0.20`. A price is said without bars
+ *  (`saysPrice`), so its figure is written without the sign a sold spread's carries. */
 export function sentence(entry: Entry): string {
   // a signed stop is said as the cost to close it watches, and its figure as that cost
   // (`shortFigure`): the distance is the same either way round
@@ -256,7 +272,8 @@ export function sentence(entry: Entry): string {
 /** A rule as its short form needs it (#388) — the domain's `RuleShape` (`typescript/src/domain/
  *  alarm.ts`), which the page cannot import: the frontend reaches only the backend. The words below
  *  are the domain's, held to its golden cases (`testdata/golden/alarm.json`) case for case by
- *  `NextRuleShort.test.ts`, so the dashboard and Telegram cannot word a rule apart. */
+ *  `NextRuleShort.test.ts` — but for one, the owner's of 2026-12-24: the page says `price` where
+ *  Telegram says `|value|`, or `close` of a held credit's stop. */
 export interface RuleShape {
   field: string;
   combo: boolean;
@@ -278,14 +295,13 @@ const saysAbove = (r: RuleShape) => shapeIsCost(r) || r.direction !== "below";
 /** the real minus, U+2212, as every figure is written (`shared/numbers.ts`) */
 const minus = trueMinus;
 
-/** "|Δ| ≥ 0.20", "close ≥ 9.44": a rule in symbols (#388). A threshold given as a number is written
+/** "|Δ| ≥ 0.20", "price ≥ 9.44": a rule in symbols (#388). A threshold given as a number is written
  *  to two places at least and to every place it carries; one given as TEXT — a draft being typed —
  *  is written as typed, so the editor's draft is this with the owner's own keystrokes. */
 export function shortRule(r: Omit<RuleShape, "threshold"> & { threshold: number | string }): string {
   const typed = typeof r.threshold === "string";
   const cost = !typed && shapeIsCost(r as RuleShape);
-  const symbol = fieldWords(r.field);
-  const subject = cost ? "close" : r.compare === "abs" ? `|${symbol}|` : symbol;
+  const subject = subjectOf(r.field, r.combo, r.compare, cost);
   const sign = cost || r.direction !== "below" ? "≥" : "≤";
   if (typeof r.threshold === "string") return `${subject} ${sign} ${r.threshold}`;
   const t = cost ? -r.threshold : r.threshold;
@@ -306,9 +322,12 @@ const shownPlaces = (r: RuleShape) => Math.max(PLACES[r.field] ?? 2, typedPlaces
 const sizeText = (size: number, places: number) =>
   Number(size.toFixed(places)) === 0 ? `<${(10 ** -places).toFixed(places)}` : size.toFixed(places);
 
-/** The figure as served, to its field's places, with a real minus; for a cost to close, that cost. */
+/** The figure as served, to its field's places, with a real minus; for a cost to close, that cost, and
+ *  for a price compared by its size, the size (`saysPrice`). */
 export function shortFigure(r: RuleShape, value: number): string {
-  return minus((shapeIsCost(r) ? -value : value).toFixed(shownPlaces(r)));
+  if (shapeIsCost(r)) return minus((-value).toFixed(shownPlaces(r)));
+  const size = r.compare === "abs" && saysPrice(r.field, r.combo, r.compare, false);
+  return minus((size ? Math.abs(value) : value).toFixed(shownPlaces(r)));
 }
 
 /** "↑0.113", "▲ at", "▲ past 0.050" (`↓`/`▼` for a rule said `≤`): the service's distance
@@ -325,9 +344,9 @@ export function shortDistance(r: RuleShape, distance: number): string {
 /** The rule's line in the short form (#388), what the page DRAWS — `sentence` stays its title and
  *  its accessible name:
  *
- *    |value| ≥ 4.51   2.10  ↑2.41
+ *    price ≥ 4.51   2.10  ↑2.41
  *    |Δ| ≥ 0.20   −0.087  ▲ past 0.050
- *    |value| ≥ 5.51   —  last 3.05 Fri 16:14
+ *    price ≥ 5.51   —  last 3.05 Fri 16:14
  *
  *  Three spaces after the rule and two before the distance, drawn as they are (`white-space:
  *  pre-wrap` on the line). Every figure is the service's, as in `sentence`. */
@@ -353,10 +372,11 @@ export interface CardFigure { field: string; text: string }
  *  2026-12-23): when the rule watches a field the card draws a figure of, and its current figure is
  *  that very text, the line leaves the figure out —
  *
- *    |value| ≥ 4.51   ↑2.41
- *    close ≥ 4.11   ↑3.36
+ *    price ≥ 4.51   ↑2.41
+ *    price ≥ 4.11   ↑3.36
  *
- *  with three spaces between the rule and what follows, as `shortSentence` writes them. Any other
+ *  with three spaces between the rule and what follows, as `shortSentence` writes them; a card's value
+ *  keeps the sign the price leaves off, and is the same figure. Any other
  *  rule, another field's figure, one that differs from the card's, and one with no figure at all
  *  (out of session, or never read) are `shortSentence` unchanged. The full sentence (`sentence`)
  *  stays the line's title and a reader's words, so nothing the line drops is lost. */
@@ -364,7 +384,8 @@ export function cardShortSentence(entry: Entry, drawn: readonly CardFigure[]): s
   if (entry.watched === null) return shortSentence(entry);
   const card = drawn.find((f) => f.field === entry.field);
   const r = shapeOf(entry);
-  if (!card || card.text !== shortFigure(r, entry.watched)) return shortSentence(entry);
+  const served = minus(entry.watched.toFixed(shownPlaces(r)));
+  if (!card || ![shortFigure(r, entry.watched), served].includes(card.text)) return shortSentence(entry);
   const rule = shortRule(r);
   return entry.distance === null ? rule : `${rule}   ${shortDistance(r, entry.distance)}`;
 }

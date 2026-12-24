@@ -12,6 +12,7 @@ import { Next } from "../Next";
 import { closedBookService } from "../testing/closedBook";
 import { overflowsSideways, serveBook, settle } from "./nextBook";
 import { HOLDINGS, MONITORS, payoffAnswer, QUOTES, samplesAnswer, volAnswer } from "../testing/ownerBook";
+import { openPayoffCharts } from "../testing/payoffChart";
 
 afterEach(async () => {
   // a test that failed with the finger down would leave it down for every test after it
@@ -87,7 +88,11 @@ async function openHolding(): Promise<Opened> {
   serveOwnerBook();
   render(<Next />);
   await settle();
-  return from(screen.getByRole("button", { name: "details of 1218_C7300 held" }));
+  const opened = await from(screen.getByRole("button", { name: "details of 1218_C7300 held" }));
+  // its payoff's chart, folded away until asked for, is what these fingers meet
+  await waitFor(() => { if (openPayoffCharts(opened.sheet) === 0) throw new Error("no payoff yet"); });
+  await settle();
+  return opened;
 }
 async function openAdd(): Promise<Opened> {
   serveBook();
@@ -246,7 +251,7 @@ const FILLED: [string, () => Promise<Opened>, RegExp | null][] = [
   ["Add", SHEETS[0]![1], null],
   ["Settings", SHEETS[1]![1], /^Service/],
   ["a holding's detail", SHEETS[2]![1], null],
-  ["a closed trade's", SHEETS[3]![1], /correct/i],
+  ["a closed trade's", SHEETS[3]![1], /save correction/i],
 ];
 describe.each(FILLED)("the focus, in %s sheet", (_name, open, more) => {
   it("brings a control out from under what sticks at the top, wherever it was scrolled to", async () => {
@@ -275,8 +280,9 @@ describe.each(FILLED)("the focus, in %s sheet", (_name, open, more) => {
       el.focus();
       await frame();
       const under = Math.max(...stuck.map((over) => over.getBoundingClientRect().bottom)) - top(el);
-      // clear of it by more than Safari falls short: it scrolls a text box 7px less far than Chromium
-      if (under > -8) covered.push(`${el.getAttribute("aria-label") ?? el.textContent ?? ""} by ${under.toFixed(1)}px`);
+      // clear of it by more than Safari falls short: it scrolls a text box 7px less far than Chromium.
+      // At the very top nothing was left to scroll: the Add form's first row rests right under the handle
+      if (under > (sheet.scrollTop <= 0 ? 0 : -8)) covered.push(`${el.getAttribute("aria-label") ?? el.textContent ?? ""} by ${under.toFixed(1)}px`);
     }
     expect(tried, "nothing in it could be scrolled there").toBeGreaterThan(0);
     expect(covered).toEqual([]);
@@ -347,12 +353,12 @@ describe("a finger told of from its first pixel, as iOS may", () => {
     const r = svg.getBoundingClientRect();
     return { sheet, on: svg as Element, at: { x: r.left + 60, y: r.top + 40 } };
   }
-  /** The same sheet as it opens, and under the finger the payoff's title, with the chart just below it:
+  /** The same sheet as it opens, and under the finger the payoff's figures, with the chart just below them:
    *  where the finger is over the chart by the time anything is told. */
   async function textAtTop() {
     const { sheet } = await openHolding();
-    const r = sheet.querySelector(".nx-payoff-h")!.getBoundingClientRect();
-    const at = { x: r.left + 10, y: r.top + r.height / 2 }, text = document.elementFromPoint(at.x, at.y)!;
+    const r = sheet.querySelector(".nx-payoff-kv dt")!.getBoundingClientRect();
+    const at = { x: r.left + 4, y: r.top + r.height / 2 }, text = document.elementFromPoint(at.x, at.y)!;
     expect(text.closest(".nxp-sheet-body"), "the finger is not on the text").not.toBeNull();
     expect(document.elementFromPoint(at.x, at.y + 20)?.closest("svg"), "no chart is under the text").toBeTruthy();
     expect(sheet.scrollTop).toBe(0);
@@ -449,8 +455,9 @@ describe("what is inside a sheet, touched", () => {
     expect(document.activeElement).toBe(strike);
     await userEvent.keyboard("7150");
     expect(strike.value).toBe("7150");
-    await tap(within(sheet).getByRole("button", { name: "one contract" }));
-    const field = within(sheet).getByLabelText<HTMLSelectElement>("what it watches");
+    await tap(within(sheet).getByRole("button", { name: "contract" }));
+    await tap(within(sheet).getByRole("button", { name: "add a rule" }));
+    const field = within(sheet).getByLabelText<HTMLSelectElement>("added rule 1 what it watches");
     expect(field.value).not.toBe("option_vega");
     await tap(field);
     expect(document.activeElement).toBe(field);

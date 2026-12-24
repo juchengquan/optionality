@@ -13,7 +13,7 @@ import "../next.css";
 import "./account.css";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { arrangementFor, usePhoneTouch, useViewportWidth } from "../arrangement";
+import { arrangementFor, useViewportWidth } from "../arrangement";
 import { bookHref } from "../pages";
 import { ErrorWords } from "../shared/ErrorWords";
 import { fetchedWords } from "../shared/format";
@@ -21,6 +21,7 @@ import {
   ACCOUNT_REFRESHES, readAccountRefresh, readArrangement, readPrivacy, readUp, writeAccountRefresh,
   writePrivacy, type AccountRefresh,
 } from "../shared/prefs";
+import { useScrolled } from "../shared/useScrolled";
 import { AccountView } from "./AccountView";
 import { useAccount } from "./useAccount";
 
@@ -37,11 +38,11 @@ export function Account({ base }: { base: string }) {
   const [privacy, setPrivacy] = useState(readPrivacy);
   const [choice] = useState(readArrangement);
   const width = useViewportWidth();
-  const phoneTouch = usePhoneTouch();
-  const arrangement = arrangementFor(width, choice, phoneTouch);
+  const arrangement = arrangementFor(width, choice);
   const phone = arrangement === "phone";
   const read = useAccount(refresh);
 
+  useScrolled();
   // on the document as well as the page, as the book does: the phone's 44pt targets are set there
   useEffect(() => {
     document.documentElement.dataset.nxArrangement = arrangement;

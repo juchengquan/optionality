@@ -148,7 +148,7 @@ svg .nx-leg[data-side="short"] { font-weight: 600; }
   --call: var(--muted-foreground); --put: var(--muted-foreground);
   color: var(--muted-foreground);
 }
-:is(.nxd-inspector, .nxp-sheet)[data-stale] :is(.nxd-hero, .nxp-hero) .nx-chip {
+:is(.nxd-inspector, .nxp-sheet)[data-stale] .nxp-head .nx-chip {
   background: var(--muted); color: var(--muted-foreground);
 }
 
@@ -190,6 +190,11 @@ svg .nx-leg[data-side="short"] { font-weight: 600; }
 @media (prefers-reduced-motion: reduce) {
   .nx-head [data-slot="button"] { transition: none; }
 }
+/* The page does not bounce past its end: the bounce lifts the whole page, the held header with it, and
+   cut the tops off its buttons (the owner, 2026-12-24). Under a finger only while it is scrolled
+   (`useScrolled`): at the very top the bounce is pull-to-refresh, which stays. */
+html[data-nx-scrolled] { overscroll-behavior-y: none; }
+@media (hover: hover) and (pointer: fine) { html { overscroll-behavior-y: none; } }
 /* A row brought into view — by a banner, the palette, j and k, a sheet's closing — lands below the
    header, not under it. `--nx-head-h` is the header's measured height (Next.tsx), on the document
    because the document is what scrolls; the desk adds its sticky column heads (desk.css). */
@@ -197,6 +202,14 @@ html { scroll-padding-top: calc(var(--nx-head-h, 0px) + 0.5rem); }
 html[data-nx-arrangement="desk"] { scroll-padding-top: calc(var(--nx-head-h, 0px) + 1.75rem + 0.5rem); }
 .nx-spacer { flex: 1; }
 .nx-main { padding: 0.75rem var(--nx-gutter) 1.5rem; }
+/* an iPhone on its side draws the cards or, from 900px, the terminal, and viewport-fit=cover puts the
+   notch's side inside the page: the gutter grows to clear it, and so does a side sheet's right */
+.nx :is(.nx-head, .nx-main) {
+  padding-left: max(var(--nx-gutter), env(safe-area-inset-left));
+  padding-right: max(var(--nx-gutter), env(safe-area-inset-right));
+}
+[data-slot="sheet-content"][data-side="right"] { padding-right: env(safe-area-inset-right); }
+[data-slot="sheet-content"][data-side="right"] > [data-slot="sheet-close"] { margin-right: env(safe-area-inset-right); }
 .nx-meta { color: var(--muted-foreground); font-size: 0.875rem; }
 .nx-banner {
   margin-bottom: 0.75rem; padding: 0.5rem 0.75rem; border-radius: var(--radius-md);
@@ -259,7 +272,7 @@ html[data-nx-arrangement="desk"] { scroll-padding-top: calc(var(--nx-head-h, 0px
 .nx-pill-words { font-size: 0.75rem; color: var(--muted-foreground); padding-left: 0.6rem; }
 .nx-spx-note { font-size: 0.75rem; }
 
-/* the needs-you line (quieter since 2026-12-17): a label with its count, then each item's glyph, its
+/* the needs-you line (quieter since 2026-12-17): on the desk a label with its count, then each item's glyph, its
    name bold and its state in its kind's colour; a thin bar in the line's tone. Its tone is its worst
    item's, and each item carries its own colour */
 .nx-needs { margin-bottom: 0.75rem; }
@@ -286,16 +299,26 @@ html[data-nx-arrangement="desk"] { scroll-padding-top: calc(var(--nx-head-h, 0px
   display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.6rem;
   padding: 0.125rem 0 0.125rem 0.6rem; border-left: 2px solid var(--chip); font-size: 0.875rem;
 }
-.nx-needs-more { color: var(--muted-foreground); }
 .nx-needs-sep { color: var(--muted-foreground); margin-right: 0.6rem; }
-.nx-needs-rows ul { display: flex; flex-direction: column; gap: 0.375rem; margin-top: 0.375rem; }
+/* the phone's, one line high (the owner, 2026-12-24): no box and no label, the worst item, then the
+   others' count, whose tap lists them under it. Drawn 32px high as every button of the phone's is, and a 44pt target
+   by its invisible area (`button::after` below), so the listed rows keep 44px from one to the next */
+.nx-needs-rows { display: flex; align-items: flex-start; border-left: 2px solid var(--chip); font-size: 0.875rem; }
+.nx-needs-rows ul { flex: 1; min-width: 0; }
 .nx-needs-rows li > * {
-  display: flex; align-items: center; gap: 0.25rem; width: 100%; min-height: 2.75rem; text-align: left;
-  padding: 0.375rem 0.5rem 0.375rem 0.65rem; border-radius: var(--radius-md);
-  border: 1px solid var(--border); border-left: 2px solid var(--chip); background: transparent;
+  display: flex; align-items: center; gap: 0.3rem; width: 100%; min-height: 2rem; text-align: left;
+  padding: 0.25rem 0.25rem 0.25rem 0.5rem; background: transparent;
 }
-.nx-needs-rows .nx-need-name { min-width: 0; overflow-wrap: anywhere; }
-.nx-needs-rows .nx-need-state { font-size: 0.875rem; }
+.nx-needs-rows li + li { margin-top: 0.75rem; }
+.nx-needs-rows .nx-glyph { flex: none; }
+/* one run of text: a long item wraps between its words, never inside a name that fits a line */
+.nx-needs-rows .nx-need-words { min-width: 0; overflow-wrap: anywhere; }
+.nx-needs-rest {
+  flex: none; display: flex; align-items: center; justify-content: center; gap: 0.15rem;
+  min-width: 2.75rem; min-height: 2rem; color: var(--muted-foreground); font-variant-numeric: tabular-nums;
+}
+.nx-needs-rest svg { width: 1rem; height: 1rem; }
+.nx-needs-rest[aria-expanded="true"] svg { transform: rotate(180deg); }
 .nx-need-go { margin-left: auto; flex: none; width: 1rem; height: 1rem; color: var(--muted-foreground); }
 
 /* ---- the book, either arrangement's ---- */
@@ -383,6 +406,14 @@ html[data-nx-arrangement="phone"] .nx-settings-open button { width: 44px; height
 .nx-info-label button { color: var(--muted-foreground); }
 html[data-nx-arrangement="desk"] .nx-info-label button { width: var(--nx-control-h); height: var(--nx-control-h); }
 .nx-info { font-size: 0.8125rem; line-height: 1.5; }
+/* a figure's label or a line with its meaning behind an icon: the icon takes no height of its own,
+   so the row stays level with its neighbours */
+.nx-noted { display: flex; align-items: center; gap: 0.125rem; min-width: 0; }
+.nx-noted > button { color: var(--muted-foreground); margin-block: -0.5rem; }
+/* the phone's 44px-wide target is drawn as an icon in its middle: brought back beside its label, which
+   its ground would then cover, so an open one is said by the icon's own colour instead */
+html[data-nx-arrangement="phone"] .nx-noted > button { margin-inline-start: -0.625rem; background: none; }
+html[data-nx-arrangement="phone"] .nx-noted > button[aria-expanded="true"] { color: var(--foreground); }
 
 /* ---- the controls' drawn height (the owner, 2026-11-16) ----
    One height for the page's buttons on the desk, 26px where they were 28 to 32: the header's, the
@@ -395,12 +426,6 @@ html[data-nx-arrangement="desk"] .nx-info-label button { width: var(--nx-control
 
 /* ---- the phone ---- */
 .nx[data-arrangement="phone"] { --nx-gutter: 16px; }
-/* a landscape iPhone is still the phone (844px), and viewport-fit=cover puts the notch's side
-   inside the page: the gutter grows to clear it */
-.nx[data-arrangement="phone"] :is(.nx-head, .nx-main) {
-  padding-left: max(var(--nx-gutter), env(safe-area-inset-left));
-  padding-right: max(var(--nx-gutter), env(safe-area-inset-right));
-}
 /* the book's header on the phone is its 44pt buttons on one row — six at 320px, seven with the eye
    where they fit (from 375px at the usual text, wider with larger text: `eyeFitsPhone` in Next.tsx): the
    title is dropped (the owner, 2026-11-23, #471) rather than cut to "optio…" — kept for a screen
@@ -445,12 +470,18 @@ html[data-nx-arrangement="phone"] :is(button, a:where([data-slot="button"]))::af
    other control's area, and nothing else of its layer, lies over it */
 html[data-nx-arrangement="phone"] :is(.nx-add-row, [data-slot="alert-dialog-footer"]) { row-gap: 0.75rem; }
 html[data-nx-arrangement="phone"] :is(select, input, textarea) { font-size: 16px; }
+/* ...and on the terminal a phone draws on its side, where iOS would zoom as readily */
+@media (pointer: coarse) and (max-height: 500px) {
+  html[data-nx-arrangement] :is(select, input, textarea) { font-size: 16px; }
+}
+/* A date box gives up the system's look: iOS sizes one that keeps it by its own rule, over the page's
+   — its padding added to its width, and 38px high — so expiry lay over opened on the owner's iPhone
+   (2026-12-24). Everywhere, not only on the phone's page: an iPad draws the desk's. */
+input[type="date"] { appearance: none; }
 /* A rule's short form (#388): its spaces separate the rule, the figure and the distance, so they are
    kept; it may still wrap at one on a narrow screen. */
 .nx-rule-short { white-space: pre-wrap; }
 
-/* a structure's legs in words, one a line's worth each (DetailSections.tsx, part J) */
-.nx-leglist { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
 /* what qualifies a figure — manage-by's threshold — said beside it, quieter (part F) */
 .nx-detail { color: var(--muted-foreground); font-weight: 400; }
 /* the raw text behind an error said plainly (part N): one tap away, never the words themselves */

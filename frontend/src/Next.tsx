@@ -2,9 +2,10 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { ClipboardCopy, Eye, EyeOff, ImageDown, Landmark, Newspaper, Plus, RefreshCw, Search, Settings2 } from "lucide-react";
 
 import "./next.css";
+import { answered } from "./shared/answered";
 import {
-  addReference, chooseSweep, deleteMonitor, fetchCloses, fetchHealth, fetchHoldings, fetchMonitors, fetchPositions,
-  fetchQuotes, fetchReferences,
+  addReference, addSpreads, chooseSweep, deleteMonitor, fetchCloses, fetchHealth, fetchHoldings, fetchMonitors,
+  fetchPositions, fetchQuotes, fetchReferences,
   patchMonitor, removeReference, setTotalEntry,
   type Added, type Closes, type Entry, type Health, type Holding, type Monitor, type Reference,
   type SweepChoice,
@@ -31,7 +32,7 @@ import { contractFromWatch } from "./contract";
 import { keptBesideBy, takenOverBy, type Rule } from "./edit";
 import { ClosedResult } from "./ClosedResult";
 import type { ClosedOutcome, HoldingWrites } from "./HoldingActions";
-import { arrangementFor, usePhoneTouch, useViewportWidth } from "./arrangement";
+import { arrangementFor, useViewportWidth } from "./arrangement";
 import { accountHref, REPORTS_HREF } from "./pages";
 import type { BookProps } from "./Book";
 import { DeskBook } from "./desk/DeskBook";
@@ -41,6 +42,7 @@ import { JournalFold } from "./JournalFold";
 import { rowId, tableRows } from "./desk/columns";
 import { holdOnDesk, NOTHING_SELECTED, type DeskSelection } from "./desk/keys";
 import { MonitorActionsContext, type MonitorActions } from "./MonitorEdit";
+import { alreadyGone } from "./watched";
 import { PhoneBook } from "./phone/PhoneBook";
 import { PhoneJournal } from "./phone/PhoneJournal";
 import { marketPhase, preOpen, servedWhen, sessionEdge, useSessionClock } from "./session";
@@ -58,6 +60,8 @@ import { useSaveImage } from "./snapshot/useSaveImage";
 import { copyView } from "./snapshot/copyText";
 import { plainError, rawError } from "./shared/errors";
 import { ErrorWords } from "./shared/ErrorWords";
+import { keepHeight } from "./shared/keepHeight";
+import { useScrolled } from "./shared/useScrolled";
 
 /** Where the phone's header takes the eye beside its six controls, each a 44pt target: at the
  *  reader's usual text, 375px — the narrowest common phone width it fits at, an iPhone mini or SE
@@ -100,12 +104,10 @@ export function Next({ base = import.meta.env.BASE_URL }: {
   const [privacy, setPrivacy] = useState(readPrivacy);
   const [choice, setChoice] = useState(readArrangement);
   const width = useViewportWidth();
-  // a phone in landscape is 932px wide and still a phone: its arrangement follows the
-  // screen it is held by, not only the width measured
-  const phoneTouch = usePhoneTouch();
-  const arrangement = arrangementFor(width, choice, phoneTouch);
+  const arrangement = arrangementFor(width, choice);
   const phone = arrangement === "phone";
 
+  useScrolled();
   // On the document as well as the page: a dialog or a toast is drawn in a portal outside `.nx`,
   // and on a phone its buttons need the same 44pt targets (next.css).
   useEffect(() => {
@@ -265,6 +267,27 @@ export function Next({ base = import.meta.env.BASE_URL }: {
   const monitorActions = useMemo<MonitorActions>(() => ({
     patch: async (id, body) => { await patchMonitor(id, body as Record<string, unknown>); await reload(); },
     remove: async (id) => { await deleteMonitor(id); await reload(); },
+    // one at a time, and the page read once after, a refusal part way included: what went has gone
+    removeAll: async (ids, gone, still) => {
+      try {
+        for (const id of ids) {
+          await still();
+          try { await deleteMonitor(id); } catch (e: unknown) { if (!alreadyGone(rawError(e))) throw e; }
+          gone(id);
+        }
+      } finally {
+        // what it came to is said after, so a service that has stopped answering must not keep it
+        await answered(reload()).catch(() => undefined);
+      }
+    },
+    readRules: fetchMonitors,
+    readHoldings: fetchPositions,
+    reread: reload,
+    addRule: async (body) => {
+      await addSpreads(body);
+      // stored by now: a page that cannot be read again must neither keep that from being said nor deny it
+      await answered(reload()).catch(() => undefined);
+    },
     totalEntry: async (id, entry) => { await setTotalEntry(id, entry); await reload(); },
     recordAsHeld,
     book: { monitors: ruleMonitors, holdings, privacy },
@@ -294,11 +317,6 @@ export function Next({ base = import.meta.env.BASE_URL }: {
     if (settingsOpen && !sessionNow.current) void Promise.all([loadHoldings(), loadReferences()]);
   }, [settingsOpen, loadHoldings, loadReferences]);
 
-  // the page's header is held at the top of the screen (#410): its height, on the document, so
-  // that a row brought into view — by a banner, the palette, j and k, a sheet's closing — lands
-  // below it (next.css: scroll-padding-top), and what sticks under it sticks at its bottom edge
-  const header = useHeaderHeight();
-
   // The desk's selection, kept here so the palette (#299) can read it and land on a row; the table
   // moves it itself, by a click, j and k, or the price map.
   const deskSelection = useState<DeskSelection>(NOTHING_SELECTED);
@@ -323,7 +341,7 @@ export function Next({ base = import.meta.env.BASE_URL }: {
   // a form open on the desk, read as the palette opens: while one holds, the palette lands on
   // nothing and opens no other form, as j and k move nothing (desk/keys.ts)
   const hold = useMemo(() => (paletteOpen ? holdOnDesk(document.querySelector(".nxd")) : null), [paletteOpen]);
-  const autoIsPhone = arrangementFor(width, "auto", phoneTouch) === "phone";
+  const autoIsPhone = arrangementFor(width, "auto") === "phone";
   const actions = useMemo(
     () => paletteActions({ choice, selected: selectedRow, hold, autoIsPhone }),
     [choice, selectedRow, hold, autoIsPhone],
@@ -451,8 +469,10 @@ export function Next({ base = import.meta.env.BASE_URL }: {
     <MonitorActionsContext.Provider value={monitorActions}>
     <div className="nx" data-arrangement={arrangement} data-up={up}
          data-entry={entryStyle}>
-      {/* held at the top while the page scrolls, on both arrangements, clear of the notch (#410) */}
-      <header ref={header} className="nx-head">
+      {/* held at the top while the page scrolls, on both arrangements, clear of the notch (#410): its height
+          goes on the document, so that a row brought into view — by a banner, the palette, j and k, a
+          sheet's closing — lands below it, and what sticks under it sticks at its bottom edge */}
+      <header ref={keepHeader} className="nx-head">
         {/* the desk's status line under the title, in the header held at the top: the clock, the
             session and the References are read from anywhere down the book */}
         {phone ? <h1>optionality</h1> : (
@@ -539,7 +559,7 @@ export function Next({ base = import.meta.env.BASE_URL }: {
       {/* the phone's two sheets over the book, one component (#410): mounted in both arrangements
           and open only on the phone, for the reason the desk's below are */}
       <PhoneSheet open={adding && phone} onClose={closeAdding} up={up} entryStyle={entryStyle}
-                  title="Add" titleMore="a spread or contract" describedBy={addSaysId}>
+                  title="Add a spread or contract" untitled describedBy={addSaysId}>
         {phone ? addForm : null}
       </PhoneSheet>
       <PhoneSheet open={settingsOpen && phone} onClose={closeSettings} up={up} entryStyle={entryStyle}
@@ -549,7 +569,7 @@ export function Next({ base = import.meta.env.BASE_URL }: {
       {/* Mounted in both arrangements and only OPEN on the desk; their Back entries are the page's,
           kept across a switch of arrangement (above) */}
       <DeskSheet id={panelId} open={adding && !phone} onClose={closeAdding} finalFocus={addReturn}
-                 up={up} entryStyle={entryStyle} title="Add" titleMore="a spread or contract" describedBy={addSaysId} className="data-[side=right]:sm:max-w-3xl">
+                 up={up} entryStyle={entryStyle} title="Add a spread or contract" untitled describedBy={addSaysId} className="data-[side=right]:sm:max-w-3xl">
         {phone ? null : addForm}
       </DeskSheet>
       <DeskSheet open={settingsOpen && !phone} onClose={closeSettings} up={up} entryStyle={entryStyle}
@@ -589,26 +609,8 @@ const SETTINGS_SAYS = "This screen's preferences, and where the service stands i
 
 /** The header's height, kept on the document as `--nx-head-h` while the page is drawn (#410): the
  *  header is sticky, so a row scrolled into view has to land below it (`scroll-padding-top` on the
- *  document, next.css), and the desk's column heads and inspector stick at its bottom edge. Measured
- *  rather than assumed: the safe area's top, the arrangement and the text size all move it. */
-function useHeaderHeight() {
-  const observer = useRef<ResizeObserver | null>(null);
-  useEffect(() => () => {
-    observer.current?.disconnect();
-    document.documentElement.style.removeProperty("--nx-head-h");
-  }, []);
-  return useCallback((el: HTMLElement | null) => {
-    observer.current?.disconnect();
-    observer.current = null;
-    if (!el) return;
-    const keep = () => document.documentElement.style.setProperty("--nx-head-h", `${el.getBoundingClientRect().height}px`);
-    keep();
-    // jsdom has none, and lays nothing out to measure
-    if (typeof ResizeObserver === "undefined") return;
-    observer.current = new ResizeObserver(keep);
-    observer.current.observe(el);
-  }, []);
-}
+ *  document, next.css), and the desk's column heads and inspector stick at its bottom edge. */
+const keepHeader = (el: HTMLElement | null) => (el ? keepHeight(el, document.documentElement, "--nx-head-h") : undefined);
 
 /** What a sheet says it is: a subtitle under its title (Settings'), or, where a subtitle would only
  *  repeat the title, the id of something inside it that says it (the Add form's footer, 2026-11-16). */
@@ -618,22 +620,25 @@ type Described = { description: string; describedBy?: undefined } | { descriptio
  *  Settings' since #410, where Settings had been a screen in the book's place. One component, so the
  *  two open and close alike. Their Back entries are the page's (`useDismissOnBack`, one list for
  *  every sheet the page opens, #408), kept across a switch between this sheet and the desk's. */
-function PhoneSheet({ open, onClose, up, entryStyle, title, titleMore, description, describedBy, children }: {
+function PhoneSheet({ open, onClose, up, entryStyle, title, untitled, description, describedBy, children }: {
   open: boolean; onClose: () => void; up: UpColour; entryStyle: EntryStyle;
   title: string; children: React.ReactNode;
-  /** the rest of the dialog's name, said to a reader only: Add's visible title is "Add", its first
-   *  control saying "a spread / one contract", and its name "Add a spread or contract" (2026-11-17) */
-  titleMore?: string;
+  /** its title said to a reader and drawn nowhere, its content starting level with the close button:
+   *  Add's, since the button that opened it said "add" (the owner, 2026-12-24) */
+  untitled?: boolean;
 } & Described) {
   return (
     <Drawer open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
       <DrawerContent className="nx-tokens nxp-sheet" data-up={up} data-entry={entryStyle}
                      aria-describedby={describedBy}>
-        <DrawerHeader>
-          <DrawerTitle>{titleMore ? `${title} ` : title}{titleMore ? <span className="sr-only">{titleMore}</span> : null}</DrawerTitle>
-          {description !== undefined ? <DrawerDescription>{description}</DrawerDescription> : null}
-        </DrawerHeader>
-        <DrawerBody className="nxp-sheet-body">{children}</DrawerBody>
+        {untitled ? <DrawerTitle className="sr-only">{title}</DrawerTitle> : (
+          <DrawerHeader>
+            <DrawerTitle>{title}</DrawerTitle>
+            {description !== undefined ? <DrawerDescription>{description}</DrawerDescription> : null}
+          </DrawerHeader>
+        )}
+        {/* untitled, it follows the grab handle with some of the sheet's gap, level with the close button */}
+        <DrawerBody className={untitled ? "nxp-sheet-body -mt-1" : "nxp-sheet-body"}>{children}</DrawerBody>
       </DrawerContent>
     </Drawer>
   );
@@ -641,12 +646,12 @@ function PhoneSheet({ open, onClose, up, entryStyle, title, titleMore, descripti
 
 /** A side sheet over the desk's book: Settings', and the Add form's, which was a panel above the
  *  table until it became one like Settings'. */
-function DeskSheet({ id, open, onClose, finalFocus, up, entryStyle, title, titleMore, description, describedBy, className, children }: {
+function DeskSheet({ id, open, onClose, finalFocus, up, entryStyle, title, untitled, description, describedBy, className, children }: {
   id?: string; open: boolean; onClose: () => void; finalFocus?: () => HTMLElement | null;
   up: UpColour; entryStyle: EntryStyle;
   title: string; className?: string; children: React.ReactNode;
   /** as `PhoneSheet`'s */
-  titleMore?: string;
+  untitled?: boolean;
 } & Described) {
   // its Back entry is held by the page (Next), across a switch of arrangement
   return (
@@ -655,11 +660,13 @@ function DeskSheet({ id, open, onClose, finalFocus, up, entryStyle, title, title
           .nx-tokens) and the two settings they depend on — without them every glyph was grey */}
       <SheetContent id={id} finalFocus={finalFocus} className={`overflow-y-auto nx-tokens ${className ?? ""}`} data-up={up} data-entry={entryStyle}
                     aria-describedby={describedBy}>
-        <SheetHeader>
-          <SheetTitle>{titleMore ? `${title} ` : title}{titleMore ? <span className="sr-only">{titleMore}</span> : null}</SheetTitle>
-          {description !== undefined ? <SheetDescription>{description}</SheetDescription> : null}
-        </SheetHeader>
-        <div className="px-4 pb-4">{children}</div>
+        {untitled ? <SheetTitle className="sr-only">{title}</SheetTitle> : (
+          <SheetHeader>
+            <SheetTitle>{title}</SheetTitle>
+            {description !== undefined ? <SheetDescription>{description}</SheetDescription> : null}
+          </SheetHeader>
+        )}
+        <div className={untitled ? "px-4 pt-5 pb-4" : "px-4 pb-4"}>{children}</div>
       </SheetContent>
     </Sheet>
   );

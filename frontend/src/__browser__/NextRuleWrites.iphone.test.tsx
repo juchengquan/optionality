@@ -5,7 +5,7 @@
  *  pushed sideways at 390px; and the count hidden under privacy. Runs in the `iphone` instance only.
  */
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Next } from "../Next";
@@ -14,9 +14,15 @@ import { QUOTES } from "../testing/ownerBook";
 import type { Entry } from "../shared/api";
 import { overflowsSideways, settle } from "./nextBook";
 import { hitBox } from "./targets";
+import { directionOf } from "../testing/direction";
 
 beforeEach(() => { vi.setSystemTime(new Date("2026-11-10T15:00:00Z")); });
-afterEach(() => { cleanup(); vi.useRealTimers(); document.cookie = "ui_privacy=; max-age=0; path=/"; });
+afterEach(async () => {
+  cleanup();
+  vi.useRealTimers();
+  document.cookie = "ui_privacy=; max-age=0; path=/";
+  await page.viewport(390, 664);
+});
 
 async function show(refuse?: Refusals) {
   const writes = serveRuleEdits(refuse);
@@ -70,11 +76,11 @@ describe("renaming a combo from the sheet", () => {
   it("renames it, the name box 16px and 44pt, and keeps the sheet open when Escape cancels", async () => {
     const writes = await show();
     const sheet = await openSheet("1218_P7150");
-    await userEvent.click(within(sheet).getByRole("button", { name: "edit 1218_P7150 value" }));
-    let form = within(sheet).getByRole("form", { name: "editing 1218_P7150 value" });
-    // name, what it watches, compare and threshold, and the direction's ≥ / ≤ pair (#405)
+    await userEvent.click(within(sheet).getByRole("button", { name: "edit 1218_P7150 price" }));
+    let form = within(sheet).getByRole("form", { name: "editing 1218_P7150 price" });
+    // name, what it watches, compare and threshold, and the direction's one ≥ / ≤ button
     expect(form.querySelectorAll("input, select")).toHaveLength(4);
-    expect(within(within(form).getByRole("group", { name: "direction" })).getAllByRole("button")).toHaveLength(2);
+    expect(directionOf(form)).toBe("above");
     measured(sheet, form);
     await userEvent.click(within(form).getByLabelText("name"));
     await userEvent.keyboard("{Escape}");
@@ -82,19 +88,19 @@ describe("renaming a combo from the sheet", () => {
     await animationsDone();
     expect(screen.queryByRole("dialog")).not.toBeNull();
 
-    await userEvent.click(within(sheet).getByRole("button", { name: "edit 1218_P7150 value" }));
-    form = within(sheet).getByRole("form", { name: "editing 1218_P7150 value" });
+    await userEvent.click(within(sheet).getByRole("button", { name: "edit 1218_P7150 price" }));
+    form = within(sheet).getByRole("form", { name: "editing 1218_P7150 price" });
     await userEvent.fill(within(form).getByLabelText("name"), "dec-put");
     await userEvent.click(within(form).getByRole("button", { name: "save" }));
     await waitFor(() => expect(writes).toEqual([{ what: "PATCH /monitors/w-dec18", body: { name: "dec-put" } }]));
-    await within(sheet).findByRole("button", { name: "edit dec-put value" });
+    await within(sheet).findByRole("button", { name: "edit dec-put price" });
   });
 
   it("says a name already taken in the sheet, on screen and on top", async () => {
     await show();
     const sheet = await openSheet("1218_P7150");
-    await userEvent.click(within(sheet).getByRole("button", { name: "edit 1218_P7150 value" }));
-    const form = within(sheet).getByRole("form", { name: "editing 1218_P7150 value" });
+    await userEvent.click(within(sheet).getByRole("button", { name: "edit 1218_P7150 price" }));
+    const form = within(sheet).getByRole("form", { name: "editing 1218_P7150 price" });
     await userEvent.fill(within(form).getByLabelText("name"), "1231_C7600");
     await userEvent.click(within(form).getByRole("button", { name: "save" }));
     const alert = await within(form).findByRole("alert");
@@ -104,12 +110,162 @@ describe("renaming a combo from the sheet", () => {
   });
 });
 
+describe("adding a rule from a sheet", () => {
+  for (const width of [390, 320]) {
+    for (const [card, name] of [["1218_P7150", "1218_P7150"], ["20261231 C8000", "20261231 C8000"], ["1218_C7300 held", "1218_C7300"]] as const) {
+      it(`adds one to ${card}: its button and form 44pt, 16px and inside the screen, a refusal on top, at ${width}px`, async () => {
+        await page.viewport(width, 664);
+        const writes = await show();
+        const sheet = await openSheet(card);
+        const button = within(sheet).getByRole("button", { name: `add rule to ${name}` });
+        expect(visible(button)).toBe(true);
+        const hit = hitBox(button);
+        expect([hit.width >= 44, hit.height >= 44]).toEqual([true, true]);
+        expect(button.getBoundingClientRect().right).toBeLessThanOrEqual(document.documentElement.clientWidth);
+        await userEvent.click(button);
+        const form = within(sheet).getByRole("form", { name: `adding a rule to ${name}` });
+        measured(sheet, form);
+        await userEvent.click(within(form).getByRole("button", { name: "add" }));
+        const alert = await within(form).findByRole("alert");
+        expect(alert.textContent).toBe("type a threshold");
+        expect(visible(alert)).toBe(true);
+        measured(sheet, form);
+        expect(writes).toEqual([]);
+        const lines = () => sheet.querySelectorAll('[data-section="rules"] li').length;
+        const before = lines();
+        await userEvent.fill(within(form).getByLabelText("threshold"), "9.5");
+        await userEvent.click(within(form).getByRole("button", { name: "add" }));
+        await waitFor(() => expect(lines()).toBe(before + 1));
+        expect(writes.map((w) => w.what)).toEqual(["POST /spreads"]);
+        expect(overflowsSideways()).toBe(false);
+      });
+    }
+  }
+});
+
+describe("a watched row's own bar", () => {
+  for (const width of [390, 320]) {
+    for (const [card, name] of [["1218_P7150", "1218_P7150"], ["20261231 C8000", "20261231 C8000"]] as const) {
+      it(`asks before it deletes ${card}: 44pt, inside the screen and on top, then the row is gone, at ${width}px`, async () => {
+        await page.viewport(width, 664);
+        const writes = await show();
+        const sheet = await openSheet(card);
+        const targets = () => [...sheet.querySelectorAll<HTMLElement>('[data-section="actions"] button')];
+        const fits = () => {
+          const edge = document.documentElement.clientWidth;
+          for (const b of targets()) {
+            expect(visible(b), b.textContent!).toBe(true);
+            const hit = hitBox(b);
+            expect([b.textContent, hit.width >= 44, hit.height >= 44]).toEqual([b.textContent, true, true]);
+            expect(b.scrollWidth, b.textContent!).toBeLessThanOrEqual(b.clientWidth);
+          }
+          expect([...sheet.querySelectorAll<HTMLElement>('[data-section="actions"] *')]
+            .filter((el) => el.getBoundingClientRect().right > edge + 0.5)).toEqual([]);
+          expect(overflowsSideways()).toBe(false);
+        };
+        expect(targets()).toHaveLength(2);
+        fits();
+        await userEvent.click(within(sheet).getByRole("button", { name: "delete…" }));
+        // the rules are read afresh first (`WatchedActions.tsx`)
+        await waitFor(() => expect(targets()).toHaveLength(4));
+        fits();
+        expect(visible(within(sheet).getByRole("group", { name: `delete ${name}?` }).querySelector("p")!)).toBe(true);
+        await userEvent.click(within(sheet).getByRole("button", { name: "delete it" }));
+        await waitFor(() => expect(screen.queryByRole("button", { name: `details of ${card}` })).toBeNull());
+        expect(writes.map((w) => w.what)).toEqual([`DELETE /monitors/${card === "1218_P7150" ? "w-dec18" : "w-lone"}`]);
+      });
+    }
+  }
+});
+
+describe("a watched row's own bar, at every text size", () => {
+  afterEach(() => { document.documentElement.style.fontSize = ""; });
+  for (const [width, size] of [[390, ""], [320, ""], [390, "24px"], [320, "24px"]] as const) {
+    it(`keeps each button's words inside it, the two side by side and as tall, at ${width}px${size ? ` and a ${size} text size` : ""}`, async () => {
+      await page.viewport(width, 664);
+      document.documentElement.style.fontSize = size;
+      await show();
+      const sheet = await openSheet("1218_P7150");
+      const buttons = [...sheet.querySelectorAll<HTMLElement>('[data-section="actions"] button')];
+      expect(buttons.map((b) => b.textContent)).toEqual(["record as held", "delete…"]);
+      for (const b of buttons) {
+        const inside = document.createRange();
+        inside.selectNodeContents(b);
+        const [at, words] = [b.getBoundingClientRect(), inside.getBoundingClientRect()];
+        // its border and the room at its sides, less the last fraction of a pixel
+        expect(words.left - at.left, `${b.textContent}: left`).toBeGreaterThan(5);
+        expect(at.right - words.right, `${b.textContent}: right`).toBeGreaterThan(5);
+        expect(words.top, `${b.textContent}: top`).toBeGreaterThanOrEqual(at.top);
+        expect(words.bottom, `${b.textContent}: bottom`).toBeLessThanOrEqual(at.bottom);
+      }
+      const [a, b] = buttons.map((el) => el.getBoundingClientRect());
+      expect([a!.top, a!.height]).toEqual([b!.top, b!.height]);
+      // the usual text size leaves it on one line, as it was
+      if (size === "") expect(a!.height).toBe(40);
+      expect(overflowsSideways()).toBe(false);
+    });
+  }
+});
+
+/** What is wrong with a rule's own line as it is drawn, in words: a button under 44pt, off its line,
+ *  cut short, covered, or over another button or the rule's words. */
+function lineFaults(line: HTMLElement): string[] {
+  const out: string[] = [];
+  const over = (a: Element, b: Element) => {
+    const [r, s] = [a.getBoundingClientRect(), b.getBoundingClientRect()];
+    return r.left < s.right - 0.5 && s.left < r.right - 0.5 && r.top < s.bottom - 0.5 && s.top < r.bottom - 0.5;
+  };
+  const buttons = [...line.querySelectorAll<HTMLElement>(".nx-mon-actions button")];
+  for (const [i, b] of buttons.entries()) {
+    const name = b.getAttribute("aria-label")!, hit = hitBox(b);
+    if (hit.width < 44 || hit.height < 44) out.push(`${name}: ${hit.width}×${hit.height}`);
+    const at = b.getBoundingClientRect(), edge = line.getBoundingClientRect();
+    if (at.left < edge.left - 0.5 || at.right > edge.right + 0.5) out.push(`${name}: off its line`);
+    if (b.scrollWidth > b.clientWidth) out.push(`${name}: cut short`);
+    if (!visible(b)) out.push(`${name}: covered`);
+    for (const o of buttons.slice(i + 1)) if (over(b, o)) out.push(`${name}: over ${o.getAttribute("aria-label")}`);
+    for (const words of line.querySelectorAll(".nxp-name, .nxp-rule-name, .nxp-sentence, .nxp-meta, .nx-chip, .nx-mon-note")) {
+      if (over(words, b)) out.push(`${name}: over "${words.textContent}"`);
+    }
+  }
+  if (line.getBoundingClientRect().right > document.documentElement.clientWidth + 0.5) out.push("past the screen");
+  return out;
+}
+
+describe("a rule's own line, every button it can have (2026-12-23)", () => {
+  for (const width of [390, 320]) {
+    it(`over several holdings, "split entry" stands with its icons, at ${width}px`, async () => {
+      await page.viewport(width, 664);
+      await show();
+      const sheet = await openSheet("1218_P6400 held");
+      const split = within(sheet).getByRole("button", { name: "split a total entry across 1218_IC price" });
+      const line = split.closest<HTMLElement>(".nxp-rule")!;
+      expect([...line.querySelectorAll(".nx-mon-actions button")].map((b) => b.textContent || b.getAttribute("title")))
+        .toEqual(["edit", "mute", "split entry", "delete…"]);
+      expect(lineFaults(line)).toEqual([]);
+      expect(overflowsSideways()).toBe(false);
+    });
+
+    it(`switched off by the service, and muted by hand: its icons and what puts it back, at ${width}px`, async () => {
+      await page.viewport(width, 664);
+      await show();
+      const off = screen.getByRole("region", { name: "Switched off" });
+      const drawn = new Map([...off.querySelectorAll<HTMLElement>("[data-monitor]")].map((line) =>
+        [line.dataset.monitor!, [...line.querySelectorAll(".nx-mon-actions button")].map((b) => b.textContent || b.getAttribute("title"))]));
+      expect(drawn.get("q-unknown")).toEqual(["edit", "switch back on", "delete…"]);
+      expect(drawn.get("m-muted")).toEqual(["edit", "unmute", "delete…"]);
+      for (const line of off.querySelectorAll<HTMLElement>("[data-monitor]")) expect(lineFaults(line), line.dataset.monitor).toEqual([]);
+      expect(overflowsSideways()).toBe(false);
+    });
+  }
+});
+
 describe("splitting a total entry from a holding's sheet", () => {
   it("shows what each holding gets inside 390px, and the holding's Entry is the service's after", async () => {
     const writes = await show();
     const sheet = await openSheet("1218_P6400 held");
-    await userEvent.click(within(sheet).getByRole("button", { name: "split a total entry across 1218_IC value" }));
-    const form = within(sheet).getByRole("form", { name: "split a total entry across 1218_IC value" });
+    await userEvent.click(within(sheet).getByRole("button", { name: "split a total entry across 1218_IC price" }));
+    const form = within(sheet).getByRole("form", { name: "split a total entry across 1218_IC price" });
     await userEvent.fill(within(form).getByLabelText("total entry, per contract"), "6.4");
     const table = within(form).getByRole("table");
     expect(table.getBoundingClientRect().right).toBeLessThanOrEqual(form.getBoundingClientRect().right + 0.5);
@@ -118,7 +274,7 @@ describe("splitting a total entry from a holding's sheet", () => {
     await userEvent.keyboard("{Escape}");
     await animationsDone();
     expect(screen.queryByRole("dialog")).not.toBeNull();
-    await userEvent.click(within(sheet).getByRole("button", { name: "split a total entry across 1218_IC value" }));
+    await userEvent.click(within(sheet).getByRole("button", { name: "split a total entry across 1218_IC price" }));
     await userEvent.fill(within(sheet).getByLabelText("total entry, per contract"), "6.4");
     await userEvent.click(within(sheet).getByRole("button", { name: "save the split" }));
     await waitFor(() => expect(writes).toEqual([{ what: "POST /monitors/r-condor/total-entry", body: { entry: 6.4 } }]));
@@ -129,8 +285,8 @@ describe("splitting a total entry from a holding's sheet", () => {
     const refusal = "set the other wings' credits first";
     await show({ totalEntry: () => [422, refusal] });
     const sheet = await openSheet("1218_P6400 held");
-    await userEvent.click(within(sheet).getByRole("button", { name: "split a total entry across 1218_IC value" }));
-    const form = within(sheet).getByRole("form", { name: "split a total entry across 1218_IC value" });
+    await userEvent.click(within(sheet).getByRole("button", { name: "split a total entry across 1218_IC price" }));
+    const form = within(sheet).getByRole("form", { name: "split a total entry across 1218_IC price" });
     await userEvent.fill(within(form).getByLabelText("total entry, per contract"), "6.4");
     await userEvent.click(within(form).getByRole("button", { name: "save the split" }));
     const alert = await within(form).findByRole("alert");
@@ -150,7 +306,7 @@ describe("Record as held from a watch rule's sheet (#408)", () => {
     .map((el) => el.className || el.tagName);
 
   for (const [card, label, kind] of [
-    ["1218_P7150", "1218_P7150 value", "add a spread"], ["20261231 C8000", "20261231 C8000 Δ", "add one contract"],
+    ["1218_P7150", "1218_P7150 price", "add a spread"], ["20261231 C8000", "20261231 C8000 Δ", "add one contract"],
   ] as const) {
     it(`opens the add sheet over ${card}'s, prefilled, 44pt and inside the screen, and records it`, async () => {
       const writes = await show();
@@ -187,6 +343,25 @@ describe("Record as held from a watch rule's sheet (#408)", () => {
     });
   }
 
+  // the phone's sheet hands it back as Base UI does by itself, so there is no line of the page to break:
+  // `finalFocus={false}` on `PhoneSheet`'s content is what turns these three red
+  for (const way of ["Cancel", "close sheet", "Back"]) {
+    it(`gives the focus back to its button in the sheet beneath, the add sheet left by ${way}`, async () => {
+      await show();
+      const detail = await openSheet("1218_P7150");
+      const button = within(detail).getByRole("button", { name: "record 1218_P7150 price as held" });
+      await userEvent.click(button);
+      const sheet = await screen.findByRole("dialog", { name: "Add a spread or contract" });
+      await animationsDone();
+      if (way === "Back") window.history.back();
+      else await userEvent.click(within(sheet).getByRole("button", { name: way }));
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add a spread or contract" })).toBeNull());
+      await animationsDone();
+      expect(screen.getByRole("dialog")).toBe(detail);
+      expect(document.activeElement).toBe(button);
+    });
+  }
+
   it("says what it keeps, what it takes over and a name already on record, all inside the screen", async () => {
     const THETA = { ...QUOTES.find((q) => q.id === "w-dec18")!, id: "w-theta", field: "option_theta", threshold: 0.5 } as Entry;
     serveRuleEdits({}, [THETA], { names: ["1218_P7150"] });
@@ -195,7 +370,7 @@ describe("Record as held from a watch rule's sheet (#408)", () => {
     await userEvent.click((await screen.findAllByRole("button", { name: "details of 1218_P7150" }))[0]!);
     const detail = await screen.findByRole("dialog");
     await animationsDone();
-    await userEvent.click(within(detail).getByRole("button", { name: "record 1218_P7150 value as held" }));
+    await userEvent.click(within(detail).getByRole("button", { name: "record 1218_P7150 price as held" }));
     const sheet = await screen.findByRole("dialog", { name: "Add a spread or contract" });
     await animationsDone();
     const form = within(sheet).getByRole("form", { name: "add a spread" });

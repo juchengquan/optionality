@@ -7,11 +7,12 @@ import { useRef, type RefObject } from "react";
 import type { Entry, Holding, Monitor } from "../shared/api";
 import { Drawer, DrawerBody, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { readUp, type EntryStyle } from "../shared/prefs";
+import { keepHeight } from "../shared/keepHeight";
 import { useDismissOnBack } from "../shared/useDismissOnBack";
 import type { HoldingWrites } from "../HoldingActions";
 import { DetailBoundary } from "../DetailBoundary";
 import { entryName } from "../needs";
-import { HoldingSections, holdingMeta, RuleSections, ruleMeta } from "../DetailSections";
+import { HoldingHead, HoldingSections, holdingMeta, RuleHead, RuleSections, ruleMeta } from "../DetailSections";
 import { RuleLine } from "./Cards";
 import { HoldingStrip } from "../StrikeStrip";
 import { STALE_WORDS } from "../kept";
@@ -21,6 +22,13 @@ import { ruleOfEntry } from "../edit";
 export type Subject =
   | { kind: "holding"; holding: Holding; rules: Entry[] }
   | { kind: "rule"; entry: Entry; overlap?: string | null };
+
+/** Its title's height, on the sheet that scrolls under it, as the page's header's is on the document:
+ *  a long name in large text makes it half the sheet (phone.css: scroll-padding-top). */
+const keepHead = (el: HTMLElement | null) => {
+  const sheet = el?.closest<HTMLElement>(".nxp-sheet");
+  return el && sheet ? keepHeight(el, sheet, "--nxp-head-h") : undefined;
+};
 
 export function DetailSheet({ subject, onClose, quotes, monitors, privacy, entryStyle, writes, session, stale = false }: {
   /** what is open, from the figures as they are NOW, or null for nothing */
@@ -70,7 +78,7 @@ export function DetailSheet({ subject, onClose, quotes, monitors, privacy, entry
             {shown.kind === "holding" ? (
               <HoldingDetail title={title} holding={shown.holding} rules={shown.rules} quotes={quotes} monitors={monitors}
                              privacy={privacy} session={session && !stale} writes={writes} stale={stale} />
-            ) : <RuleDetail title={title} entry={shown.entry} overlap={shown.overlap ?? null}
+            ) : <RuleDetail title={title} entry={shown.entry} quotes={quotes} overlap={shown.overlap ?? null}
                             session={session} />}
           </DetailBoundary>
         ) : null}
@@ -89,8 +97,10 @@ function HoldingDetail({ title, holding, rules, quotes, monitors, privacy, sessi
 }) {
   return (
     <>
-      <DrawerHeader className="nxp-sheet-head">
-        <DrawerTitle ref={title} tabIndex={-1}>{holding.name}</DrawerTitle>
+      <DrawerHeader ref={keepHead} className="nxp-sheet-head">
+        <HoldingHead holding={holding} rules={rules} heading={(className, words) => (
+          <DrawerTitle ref={title} tabIndex={-1} className={className}>{words}</DrawerTitle>
+        )} />
         <DrawerDescription>{holdingMeta(holding)}</DrawerDescription>
         {stale ? <p className="nxp-meta nxp-stale" role="status">{STALE_WORDS}</p> : null}
       </DrawerHeader>
@@ -105,18 +115,20 @@ function HoldingDetail({ title, holding, rules, quotes, monitors, privacy, sessi
   );
 }
 
-function RuleDetail({ title, entry, overlap = null, session }: {
+function RuleDetail({ title, entry, quotes, overlap = null, session }: {
   title: RefObject<HTMLHeadingElement | null>;
-  entry: Entry; overlap?: string | null; session: boolean;
+  entry: Entry; quotes: Entry[]; overlap?: string | null; session: boolean;
 }) {
   return (
     <>
-      <DrawerHeader className="nxp-sheet-head">
-        <DrawerTitle ref={title} tabIndex={-1}>{entryName(entry)}</DrawerTitle>
+      <DrawerHeader ref={keepHead} className="nxp-sheet-head">
+        <RuleHead entry={entry} heading={(className, words) => (
+          <DrawerTitle ref={title} tabIndex={-1} className={className}>{words}</DrawerTitle>
+        )} />
         <DrawerDescription>{ruleMeta(entry)}</DrawerDescription>
       </DrawerHeader>
       <DrawerBody className="nxp-sheet-body">
-        <RuleSections surface="phone" entry={entry} overlap={overlap} session={session}
+        <RuleSections surface="phone" entry={entry} quotes={quotes} overlap={overlap} session={session}
                       ruleLine={(r, own) => <EditableLine key={r.id} entry={r} own={own} within={entryName(entry)} />} />
       </DrawerBody>
     </>
@@ -127,7 +139,7 @@ function RuleDetail({ title, entry, overlap = null, session }: {
 function EditableLine({ entry, own = false, within }: { entry: Entry; own?: boolean; within: string }) {
   return (
     <RuleLine entry={entry} marked={false} own={own} within={within}>
-      <MonitorControls rule={ruleOfEntry(entry)} served={entry} />
+      <MonitorControls rule={ruleOfEntry(entry)} />
     </RuleLine>
   );
 }

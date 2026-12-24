@@ -66,7 +66,7 @@ describe("a quarantined rule is a fault", () => {
     ], health(), null);
     expect(items.map((n) => n.text)).toEqual([
       "20261211 P6800 Δ quarantined — its figure never arrives",
-      "20261211 P6800 value quarantined — its figure never arrives",
+      "20261211 P6800 price quarantined — its figure never arrives",
     ]);
   });
 
@@ -189,12 +189,11 @@ describe("a rule said as a sentence", () => {
     expect(sentence(entry({ compare: "signed" }))).toBe("value ≥ 6.01 — now 2.00, 4.01 away");
   });
 
-  it("marks a rule that compares the size of its figure, and shows the figure as it is", () => {
+  it("says a spread's rule on its size as a price, its figure without the sign (2026-12-24)", () => {
     // a credit spread summed with the short leg negative is a negative figure; under compare abs
-    // the bell, the bar and the distance all compare its size, which the bars say without the
-    // page computing an absolute value of its own (ADR 0005)
+    // the bell and the distance compare its size, so the figure beside "price" is said as that size
     expect(sentence(entry({ watched: -2, distance: 4.01 })))
-      .toBe("|value| ≥ 6.01 — now −2.00, 4.01 away");
+      .toBe("price ≥ 6.01 — now 2.00, 4.01 away");
   });
 
   it("names a single leg's figure and keeps the digits a delta needs", () => {
@@ -208,12 +207,12 @@ describe("a rule said as a sentence", () => {
       .toBe("Δ ≤ −0.30 — now −0.250, 0.050 away");
   });
 
-  it("says a held credit's signed stop as the cost to close it watches, not as a negative value", () => {
+  it("says a held credit's signed stop as the price it is bought back at, not as a negative value", () => {
     // the add form's stop (review of #343): the value at or below -11, which is closing at 11 or more
     expect(sentence(entry({ threshold: -11, direction: "below", compare: "signed", watched: -2, distance: 9 })))
-      .toBe("cost to close ≥ 11.00 — now 2.00, 9.00 away");
+      .toBe("price ≥ 11.00 — now 2.00, 9.00 away");
     expect(sentence(entry({ threshold: -11, direction: "below", compare: "signed", watched: -12.5, distance: -1.5 })))
-      .toBe("cost to close ≥ 11.00 — now 12.50, past it by 1.50");
+      .toBe("price ≥ 11.00 — now 12.50, past it by 1.50");
     // a signed rule ABOVE, or on a leg, is said as it is
     expect(sentence(entry({ threshold: -11, direction: "above", compare: "signed", watched: -2, distance: 9 })))
       .toBe("value ≥ −11.00 — now −2.00, 9.00 away");
@@ -221,14 +220,14 @@ describe("a rule said as a sentence", () => {
 
   it("says a breached rule is past its threshold, or at it", () => {
     expect(sentence(entry({ watched: 6.2, distance: -0.19 })))
-      .toBe("|value| ≥ 6.01 — now 6.20, past it by 0.19");
+      .toBe("price ≥ 6.01 — now 6.20, past it by 0.19");
     expect(sentence(entry({ watched: 6.01, distance: 0 })))
-      .toBe("|value| ≥ 6.01 — now 6.01, at the threshold");
+      .toBe("price ≥ 6.01 — now 6.01, at the threshold");
   });
 
   it("says when there is no figure rather than printing a stale one", () => {
     expect(sentence(entry({ watched: null, distance: null })))
-      .toBe("|value| ≥ 6.01 — no figure");
+      .toBe("price ≥ 6.01 — no figure");
   });
 });
 

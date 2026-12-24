@@ -68,8 +68,10 @@ describe.each(arrangements)("on the %s, the strip", (arrangement) => {
     // rules that fired, so the line has something to say.
     await open(arrangement, [SPX]);
     await waitFor(() => expect(strip()).toBeTruthy());
-    const needs = screen.getByRole("status", { name: "needs you" });
-    expect(needs.compareDocumentPosition(strip()!) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    // on the desk the rows say it, highlighted, and no line does (the owner, 2026-12-24)
+    const needs = screen.queryByRole("status", { name: "needs you" });
+    expect(needs !== null).toBe(arrangement === "phone");
+    if (needs) expect(needs.compareDocumentPosition(strip()!) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
     // on the desk on the status line's first row, in the header; on the phone under the status line
     const status = document.querySelector(".nx-status")!;
     if (arrangement === "desk") expect(status.querySelector(".nx-status-main")!.contains(strip())).toBe(true);

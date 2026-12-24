@@ -105,7 +105,7 @@ describe("a watched rule out of hours (F8)", () => {
     const [e] = withLastKnown([rule], [stored(3.05, FRIDAY_CLOSE)], "close");
     expect(e!.last_reading).toEqual({ value: 3.05, at: FRIDAY_CLOSE });
     // on New York's clock, as the market-closed line names the same close: one clock on the page
-    expect(sentence(e!)).toBe("|value| ≥ 6.01 — no figure out of session; last 3.05 at Fri 20261113 16:14 ET");
+    expect(sentence(e!)).toBe("price ≥ 6.01 — no figure out of session; last 3.05 at Fri 20261113 16:14 ET");
   });
 
   it("never presents a reading taken while nothing trades — the 0 a bid 0 / ask 0 once stored", () => {
@@ -113,7 +113,7 @@ describe("a watched rule out of hours (F8)", () => {
     // New York on a Saturday
     expect(lastKnown(rule, stored(0, "2026-11-14 14:47:28+08:00"), false)).toBeNull();
     const [e] = withLastKnown([rule], [stored(0, "2026-11-14 14:47:28+08:00")], "close");
-    expect(sentence(e!)).toBe("|value| ≥ 6.01 — no figure");
+    expect(sentence(e!)).toBe("price ≥ 6.01 — no figure");
   });
 
   it("presents a reading taken while SPX options trade out of the session, in the Curb or overnight (2026-11-17)", () => {

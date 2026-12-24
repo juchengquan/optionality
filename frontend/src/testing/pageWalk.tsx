@@ -2,7 +2,8 @@
  *  draws words or a figure, opened and read from the page itself (`<Next />`) behind a service —
  *  the table or the cards, every inspector and sheet with its payoff's crosshair moved along, the
  *  References' pills, the price map, the closed trades each opened, a holding's edit form (its
- *  quantity changed, so its payoff comparison draws) and its close form, a rule's total Entry split,
+ *  quantity changed, so its payoff comparison draws) and its close form, each note behind an icon there,
+ *  a rule's total Entry split, a rule's and a watched spread's delete questions,
  *  and Settings. Each place is handed to `read` with where it is, and `PageWalk.test.tsx` applies
  *  every guard there, in one walk per state: the sign of every figure (`hyphens.ts`), the page's
  *  words — "rule", never "Monitor"; a zone on every clock; no ISO date; no raw error (`words.ts`) —
@@ -20,6 +21,7 @@ import { closedBookService } from "./closedBook";
 import { watchSamplesAnswer } from "./ownerBook";
 import { CONDOR } from "./ruleEdits";
 import { bareName } from "../testing/held";
+import { openPayoffCharts } from "./payoffChart";
 
 export type Read = (where: string, root: Element) => void;
 
@@ -119,7 +121,7 @@ async function readAdd(read: Read): Promise<void> {
   await settle();
   const sheet = screen.getAllByRole("dialog").at(-1)!;
   read("add: a spread", sheet);
-  const contract = within(sheet).queryByRole("button", { name: "one contract" });
+  const contract = within(sheet).queryByRole("button", { name: "contract" });
   if (contract) {
     fireEvent.click(contract);
     await settle();
@@ -127,6 +129,45 @@ async function readAdd(read: Read): Promise<void> {
   }
   act(() => { window.history.back(); });
   await settle();
+}
+
+/** A holding's bar in `root`: edit, close and delete. A watched spread or contract has a bar of its own
+ *  (2026-12-24), in the same place, which holds none of the three. */
+const holdingBar = (root: Element) => [...root.querySelectorAll<HTMLElement>(".nx-hold-actions")]
+  .find((bar) => within(bar).queryByRole("button", { name: "edit" })) ?? null;
+
+/** What was in sight until 2026-12-23 and is behind an icon now: each note in `root` opened, read and
+ *  shut again, each kind once in a walk. `seen` keeps the kinds. */
+async function readNotes(where: string, root: Element, read: Read, seen: Set<string>): Promise<void> {
+  const icons = [...root.querySelectorAll<HTMLButtonElement>("button[aria-label^='about ']")];
+  for (const icon of icons) {
+    const about = icon.getAttribute("aria-label")!;
+    if (seen.has(about)) continue;
+    fireEvent.click(icon);
+    await settle();
+    read(`${where}, ${about}`, screen.getByRole("dialog", { name: about }));
+    seen.add(about);
+    fireEvent.click(icon);
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: about })).toBeNull());
+  }
+}
+/** The kinds a holding's detail and its forms put behind one. */
+const DETAIL_NOTES = ["about on pace", "about what vol did"];
+
+/** A watched row's own bar: the question its "delete…" asks, read, and answered with "keep it".
+ *  Returns whether there was one. */
+async function readWatchedDelete(where: string, root: Element, read: Read): Promise<boolean> {
+  const bar = root.querySelector<HTMLElement>(".nx-hold-actions");
+  const del = bar === null || holdingBar(root) ? null : within(bar).queryByRole("button", { name: "delete…" });
+  if (!del) return false;
+  fireEvent.click(del);
+  await settle();
+  const ask = root.querySelector<HTMLElement>(".nx-hold-ask")!;
+  expect(within(ask).getByRole("button", { name: "delete it" })).toBeTruthy();
+  read(`${where} delete, watched`, root);
+  fireEvent.click(within(ask).getByRole("button", { name: "keep it" }));
+  await settle();
+  return true;
 }
 
 /** A rule's editor and its delete question, opened in `root` (an inspector or a sheet) and read,
@@ -188,6 +229,7 @@ export async function walkDesk(read: Read, now: Date = MONDAY, shape?: (path: st
 
   // each holding's forms, and each payoff's crosshair
   let charts = 0, compared = 0, split = 0;
+  const notes = new Set<string>();
   const names = [...document.querySelectorAll<HTMLButtonElement>(".nxd-row .nxd-name")].map(bareName);
   for (const name of names) {
     fireEvent.click([...document.querySelectorAll<HTMLButtonElement>(".nxd-row .nxd-name")].find((b) => bareName(b) === name)!);
@@ -195,7 +237,8 @@ export async function walkDesk(read: Read, now: Date = MONDAY, shape?: (path: st
     const insp = screen.getByRole("complementary", { name: `inspector: ${name}` });
     read(name, insp);
     charts += await moveCrosshairs(insp, read);
-    const actions = insp.querySelector<HTMLElement>(".nx-hold-actions");
+    await readNotes(name, insp, read, notes);
+    const actions = holdingBar(insp);
     if (actions) {
       // the edit form, a leg's quantity changed: the payoff as recorded and as corrected
       fireEvent.click(within(actions).getByRole("button", { name: "edit" }));
@@ -208,11 +251,13 @@ export async function walkDesk(read: Read, now: Date = MONDAY, shape?: (path: st
         if (change?.querySelector(".nx-payoff-kv")) compared++;
       }
       read(`${name} edit`, insp);
+      await readNotes(`${name} edit`, insp, read, notes);
       fireEvent.click(within(insp.querySelector<HTMLElement>(".nx-hold")!).getByRole("button", { name: "cancel" }));
       // the close form
       fireEvent.click(within(actions).getByRole("button", { name: "close…" }));
       await settle();
       read(`${name} close`, insp);
+      await readNotes(`${name} close`, insp, read, notes);
       charts += await moveCrosshairs(insp, read);
       fireEvent.click(within(insp).getByRole("button", { name: "keep it" }));
     }
@@ -226,6 +271,7 @@ export async function walkDesk(read: Read, now: Date = MONDAY, shape?: (path: st
       await settle();
       if (insp.querySelector("table")) split++;
       read(`${name} split`, insp);
+      await readNotes(`${name} split`, insp, read, notes);
     }
   }
   expect(names.length).toBeGreaterThan(8);
@@ -233,15 +279,20 @@ export async function walkDesk(read: Read, now: Date = MONDAY, shape?: (path: st
   expect(charts, "crosshairs moved").toBeGreaterThan(3);
   expect(compared, "quantity comparisons drawn").toBeGreaterThan(1);
   expect(split, "split tables drawn").toBeGreaterThan(0);
+  expect([...notes], "notes read").toEqual(expect.arrayContaining(DETAIL_NOTES));
   // a rule's editor and its delete question, from the first rule row's inspector
-  let ruleForms = 0;
+  let ruleForms = 0, watchedDeletes = 0;
   for (const name of names) {
     fireEvent.click([...document.querySelectorAll<HTMLButtonElement>(".nxd-row .nxd-name")].find((b) => bareName(b) === name)!);
     await settle();
     const insp = screen.getByRole("complementary", { name: `inspector: ${name}` });
-    if (!insp.querySelector(".nx-hold-actions") && await readRuleForms(name, insp, read)) { ruleForms++; break; }
+    if (holdingBar(insp)) continue;
+    if (watchedDeletes === 0 && await readWatchedDelete(name, insp, read)) watchedDeletes++;
+    if (ruleForms === 0 && await readRuleForms(name, insp, read)) ruleForms++;
+    if (ruleForms > 0 && watchedDeletes > 0) break;
   }
   expect(ruleForms, "a rule's forms read").toBe(1);
+  expect(watchedDeletes, "a watched row's delete read").toBe(1);
   await readSettings(read);
   await readAdd(read);
   await readPalette(read);
@@ -262,20 +313,25 @@ export async function walkPhone(read: Read, now: Date = MONDAY, shape?: (path: s
     read("journal", journal);
   }
   let charts = 0, closes = 0;
+  const notes = new Set<string>();
   const opens = [...document.querySelectorAll<HTMLButtonElement>(".nxp-open")].map((b) => b.getAttribute("aria-label")!);
   for (const label of opens) {
     fireEvent.click(screen.getByRole("button", { name: label }));
     await settle();
     const sheet = screen.getByRole("dialog");
     read(label, sheet);
+    // its payoff's chart is folded away until asked for
+    openPayoffCharts(sheet);
     charts += await moveCrosshairs(sheet, read);
-    const actions = sheet.querySelector<HTMLElement>(".nx-hold-actions");
+    await readNotes(label, sheet, read, notes);
+    const actions = holdingBar(sheet);
     // a closed trade's sheet offers no close
     if (actions && within(actions).queryByRole("button", { name: "close…" })) {
       closes++;
       fireEvent.click(within(actions).getByRole("button", { name: "close…" }));
       await settle();
       read(`${label} close`, sheet);
+      await readNotes(`${label} close`, sheet, read, notes);
       fireEvent.click(within(sheet).getByRole("button", { name: "keep it" }));
     }
     act(() => { window.history.back(); });
@@ -285,18 +341,23 @@ export async function walkPhone(read: Read, now: Date = MONDAY, shape?: (path: s
   // out of the session a watched spread with no close recorded has no payoff to draw
   expect(charts).toBeGreaterThan(now === MONDAY ? 3 : 2);
   expect(closes, "close forms read").toBeGreaterThan(1);
+  expect([...notes], "notes read").toEqual(expect.arrayContaining(DETAIL_NOTES));
   // a rule's editor and its delete question, in a watched row's sheet
-  let ruleForms = 0;
+  let ruleForms = 0, watchedDeletes = 0;
   for (const label of opens) {
     fireEvent.click(screen.getByRole("button", { name: label }));
     await settle();
     const sheet = screen.getByRole("dialog");
-    const done = !sheet.querySelector(".nx-hold-actions") && await readRuleForms(label, sheet, read);
+    if (!holdingBar(sheet)) {
+      if (watchedDeletes === 0 && await readWatchedDelete(label, sheet, read)) watchedDeletes++;
+      if (ruleForms === 0 && await readRuleForms(label, sheet, read)) ruleForms++;
+    }
     act(() => { window.history.back(); });
     await settle();
-    if (done) { ruleForms++; break; }
+    if (ruleForms > 0 && watchedDeletes > 0) break;
   }
   expect(ruleForms, "a rule's forms read").toBe(1);
+  expect(watchedDeletes, "a watched row's delete read").toBe(1);
   await readSettings(read);
   await readAdd(read);
   return { opens: opens.length, charts, closes };

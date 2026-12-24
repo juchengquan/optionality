@@ -19,6 +19,7 @@ import { serveEditing } from "../testing/editBook";
 import { until } from "../testing/until";
 import { PhoneBook } from "../phone/PhoneBook";
 import { HOLDINGS, MONITORS, QUOTES } from "../testing/ownerBook";
+import { directionOf, setDirection } from "../testing/direction";
 
 afterEach(cleanup);
 
@@ -49,25 +50,18 @@ function controls(subject: { entry?: Entry; monitor?: Monitor }, over: Partial<M
   const rule = subject.entry ? ruleOfEntry(subject.entry) : ruleOfMonitor(subject.monitor!);
   render(
     <MonitorActionsContext.Provider value={a.value}>
-      <MonitorControls rule={rule} served={subject.entry ?? null} />
+      <MonitorControls rule={rule} />
     </MonitorActionsContext.Provider>,
   );
   return a;
 }
 
-/** The direction is a pair of buttons (#405), every other field a box. */
+/** The direction is one button that flips (2026-12-24), every other field a box. */
 const choose = (form: HTMLElement, label: string, value: string) => label === "direction"
-  ? fireEvent.click(within(within(form).getByRole("group", { name: "direction" }))
-    .getByRole("button", { name: value === "below" ? "≤ at or below" : "≥ at or above" }))
+  ? setDirection(form, value as "above" | "below")
   : fireEvent.change(within(form).getByLabelText(label), { target: { value } });
 
-/** Which of the pair is pressed, as the direction it posts. */
-const direction = (form: HTMLElement) => {
-  const pair = within(within(form).getByRole("group", { name: "direction" }));
-  const above = pair.getByRole("button", { name: "≥ at or above" }).getAttribute("aria-pressed") === "true";
-  const below = pair.getByRole("button", { name: "≤ at or below" }).getAttribute("aria-pressed") === "true";
-  return above === below ? "neither or both" : above ? "above" : "below";
-};
+const direction = (form: HTMLElement) => directionOf(form);
 
 async function openEditor(label: string) {
   fireEvent.click(screen.getByRole("button", { name: `edit ${label}` }));
@@ -156,7 +150,7 @@ describe("editing a rule in place", () => {
     await waitFor(() => expect(screen.queryByRole("form", { name: `editing ${label}` })).toBeNull());
   });
 
-  it("turns a rule at or below back to at or above with the pair, and sends only that (#405)", async () => {
+  it("turns a rule at or below back to at or above with its button, and sends only that (#405)", async () => {
     const { sent } = controls({ entry: { ...DELTA, direction: "below" } });
     const form = await openEditor("20261218 P7150 Δ");
     expect(direction(form)).toBe("below");
@@ -208,7 +202,7 @@ describe("editing a rule in place", () => {
     const a = actions();
     const ui = (e: Entry) => (
       <MonitorActionsContext.Provider value={a.value}>
-        <MonitorControls rule={ruleOfEntry(e)} served={e} />
+        <MonitorControls rule={ruleOfEntry(e)} />
       </MonitorActionsContext.Provider>
     );
     const { rerender } = render(ui(DELTA));
@@ -223,7 +217,7 @@ describe("editing a rule in place", () => {
 
   it("offers a combo no IV, which does not add up across its legs", async () => {
     controls({ entry: SPREAD });
-    const form = await openEditor("1218_P7150 value");
+    const form = await openEditor("1218_P7150 price");
     const options = [...within(form).getByLabelText<HTMLSelectElement>("what it watches").options].map((o) => o.value);
     expect(options).not.toContain("option_implied_volatility");
     expect(options).toContain("mid_price");
@@ -381,7 +375,7 @@ describe("while a write is in flight, and after it", () => {
     // own since 2026-11-17, and a sheet whose subject is the rule closes with it)
     fireEvent.click(await screen.findByRole("button", { name: "details of 1218_C7300 held" }));
     const sheet = await screen.findByRole("dialog");
-    fireEvent.click(within(sheet).getByRole("button", { name: "delete 1218_C7300 value" }));
+    fireEvent.click(within(sheet).getByRole("button", { name: "delete 1218_C7300 price" }));
     fireEvent.click(within(sheet).getByRole("button", { name: "delete it" }));
     await waitFor(() => expect(writes).toHaveLength(1));
     await until(() => expect(document.activeElement?.tagName).toMatch(/^H[234]$/));
@@ -407,7 +401,7 @@ describe("while a write is in flight, and after it", () => {
           {open ? (
             <aside>
               <h3>the inspector</h3>
-              <MonitorControls rule={ruleOfEntry(DELTA)} served={DELTA} />
+              <MonitorControls rule={ruleOfEntry(DELTA)} />
             </aside>
           ) : null}
         </main>
@@ -480,7 +474,7 @@ describe("a rule the service switched off", () => {
     const q = monitor("q-unknown");
     const ui = (m: Monitor) => (
       <MonitorActionsContext.Provider value={a.value}>
-        <MonitorControls rule={ruleOfMonitor(m)} served={null} />
+        <MonitorControls rule={ruleOfMonitor(m)} />
       </MonitorActionsContext.Provider>
     );
     const { rerender } = render(ui(q));
@@ -547,7 +541,7 @@ describe("from both arrangements", () => {
     wrap(value, <DeskBook {...book()} />);
     fireEvent.click(screen.getByRole("button", { name: "1218_P7150" }));
     let inspector = screen.getByRole("complementary", { name: /^inspector/ });
-    expect(within(inspector).getByRole("button", { name: "edit 1218_P7150 value" })).toBeTruthy();
+    expect(within(inspector).getByRole("button", { name: "edit 1218_P7150 price" })).toBeTruthy();
     // the leg's rule is not under the spread (2026-11-17): it is a contract row of its own
     expect(within(inspector).queryByRole("button", { name: "mute 20261218 P7150 Δ" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "20261218 P7150" }));
@@ -574,7 +568,7 @@ describe("from both arrangements", () => {
     wrap(value, <div className="nx"><PhoneBook {...book()} /></div>);
     fireEvent.click(screen.getByRole("button", { name: "details of 1218_P7150" }));
     let sheet = await screen.findByRole("dialog");
-    fireEvent.click(within(sheet).getByRole("button", { name: "mute 1218_P7150 value" }));
+    fireEvent.click(within(sheet).getByRole("button", { name: "mute 1218_P7150 price" }));
     fireEvent.click(within(sheet).getByRole("button", { name: "close sheet" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     // the leg's rule from its own card's sheet: a contract row since 2026-11-17

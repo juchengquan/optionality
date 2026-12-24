@@ -132,7 +132,7 @@ describe("saving the desk as an image", () => {
     const png = await decode(file);
     expect(png.at(2, 2)).toBe(PLAIN_GROUND);
     // and words are painted on it: a holding's name, a rule's sentence, the header block
-    const ringing = [...root.querySelectorAll("td")].find((td) => td.textContent!.startsWith("|value| ≥ 6.00 — now 6.20"))!;
+    const ringing = [...root.querySelectorAll("td")].find((td) => td.textContent!.startsWith("price ≥ 6.00 — now 6.20"))!;
     for (const el of [rowNamed(root, "1218_P6400 held").children[0]!, ringing, root.querySelector(".nx-still-lines dd")!]) {
       expect(inkIn(png, root, el), `no words painted where "${el.textContent}" is`).toBe(true);
     }

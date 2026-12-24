@@ -9,14 +9,17 @@
 import type { ReactNode } from "react";
 
 import type { Entry, Holding, Monitor } from "./shared/api";
-import { heldLeg, shortFirst, signedLeg, type WrittenLeg } from "./shared/format";
-import { Leg } from "./shared/Legs";
-import { Money } from "./Book";
+import { DASH, heldLeg, signedLeg } from "./shared/format";
+import { CardHead, HoldingHero, RuleHero } from "./CardFace";
+import { levelWhen } from "./levels";
 import { HoldingActions, type HoldingWrites } from "./HoldingActions";
 import { HoldingPayoff, WatchedPayoff } from "./Payoff";
-import { PaceExplained } from "./PaceExplained";
+import { OnPaceNote, PaceExplained } from "./PaceExplained";
 import { manageBy, paceOutcome, paceWords } from "./pace";
-import { fieldWords } from "./needs";
+import { entryName } from "./needs";
+import { RulesWithAdd } from "./AddRule";
+import { structureOfEntry, structureOfHolding } from "./add-rule";
+import { useWatchedActions } from "./WatchedActions";
 import { RuleFigures } from "./RuleFigures";
 import { HistoryOnDemand } from "./HistoryOnDemand";
 import { ShortDeltaWords } from "./phone/Cards";
@@ -26,7 +29,7 @@ import { figureOf, percent, points } from "./shared/numbers";
 import { POSITION_GREEKS, SHORT_DELTA } from "./shared/words";
 import { writtenDate } from "./shared/times";
 import { AttentionChip } from "./AttentionChip";
-import { attentionOf, chipWords, type DeskRow } from "./desk/columns";
+import { attentionOf } from "./desk/columns";
 import { ruleState } from "./phone/state";
 import { RawDetails } from "./shared/ErrorWords";
 import { rawReason } from "./shared/errors";
@@ -35,9 +38,9 @@ import { HOLDING_GROUPS, RULE_GROUPS, SECTION_HEADINGS, type HoldingSection, typ
 type Surface = "desk" | "phone";
 
 /** The class names each surface draws its parts in, so each looks like the rest of it. */
-const CLASSES: Record<Surface, { facts: string; meta: string; heading: string; hero: string; heroSub: string; rules: string }> = {
-  desk: { facts: "nxd-kv", meta: "nx-meta", heading: "nxd-h", hero: "nxd-hero", heroSub: "nxd-hero-sub", rules: "nxd-rules" },
-  phone: { facts: "nxp-facts", meta: "nxp-meta", heading: "nxp-h", hero: "nxp-hero", heroSub: "nxp-hero-sub", rules: "nxp-rules" },
+const CLASSES: Record<Surface, { facts: string; meta: string; heading: string; rules: string }> = {
+  desk: { facts: "nxd-kv", meta: "nx-meta", heading: "nxd-h", rules: "nxd-rules" },
+  phone: { facts: "nxp-facts", meta: "nxp-meta", heading: "nxp-h", rules: "nxp-rules" },
 };
 
 /** The line under a holding's name: its expiry in prose, its DTE once, and the day it was opened in
@@ -51,22 +54,35 @@ export function ruleMeta(e: Pick<Entry, "strike_date" | "dte">): string {
   return `${writtenDate(e.strike_date)} · ${e.dte} DTE`;
 }
 
-/** A structure's legs in words, short first, `short 2× CALL 8150`, each type in its colour (#391). */
-function LegList({ legs }: { legs: WrittenLeg[] }) {
-  return (
-    <ul className="nx-leglist" aria-label="legs">
-      {shortFirst(legs).map((l, i) => <li key={`${i}:${l.option_type}${l.strike}`}><Leg leg={l} form="words" /></li>)}
-    </ul>
-  );
+/** The head of a detail, which is its card's in the book (the owner, 2026-12-24): the same title, tag
+ *  and chip, the chip in its short words; when its Level was valued is under the P&L. */
+type DetailHeading = (className: string, words: ReactNode) => ReactNode;
+
+export function HoldingHead({ holding, rules, heading }: { holding: Holding; rules: Entry[]; heading: DetailHeading }) {
+  const level = attentionOf({ kind: "holding", holding, rules });
+  return <CardHead name={holding.name} legs={holding.legs.map(heldLeg)} held heading={heading}
+                   chip={level ? <AttentionChip kind={level} /> : null} />;
 }
 
-/** A figure: its label, what it says, and the outcome its value is drawn in, if any. */
-type Fact = [string, ReactNode, ("loss" | "gain")?];
+export function RuleHead({ entry, heading }: { entry: Entry; heading: DetailHeading }) {
+  const state = ruleState(entry);
+  return <CardHead name={entryName(entry)} legs={entry.legs ? entry.legs.map(signedLeg) : null} heading={heading}
+                   chip={state ? <AttentionChip kind={state} /> : null} />;
+}
+
+/** A figure: its label, what it says, the outcome its value is drawn in, if any, and what it means, behind
+ *  an icon beside its label. */
+type Fact = [string, ReactNode, ("loss" | "gain" | null)?, ReactNode?];
 
 function Facts({ surface, items, label }: { surface: Surface; items: Fact[]; label?: string }) {
   return (
     <dl className={CLASSES[surface].facts} aria-label={label}>
-      {items.map(([k, v, outcome]) => <div key={k}><dt>{k}</dt><dd data-outcome={outcome}>{v}</dd></div>)}
+      {items.map(([k, v, outcome, note]) => (
+        <div key={k}>
+          <dt className={note ? "nx-noted" : undefined}>{note ? <span>{k}</span> : k}{note}</dt>
+          <dd data-outcome={outcome ?? undefined}>{v}</dd>
+        </div>
+      ))}
     </dl>
   );
 }
@@ -107,32 +123,31 @@ export function HoldingSections({
    *  once (review of #420) */
   ruleLine: (e: Entry, own: boolean) => ReactNode;
   writes?: HoldingWrites;
-  /** drawn at the end of the legs section: the desk's link to a condor's other spread */
+  /** drawn at the end of the level section: the desk's link to a condor's other spread */
   extra?: ReactNode;
 }) {
   const c = CLASSES[surface];
   const s = holding.schedule;
   const g = holding.greeks;
   const manage = manageBy(holding);
-  // its Level or its Manage-by: one chip, one reading of it, on both surfaces (review of #420)
-  const row: DeskRow = { kind: "holding", holding, rules };
-  const attention = attentionOf(row);
-  const chip = attention ? <AttentionChip kind={attention} words={chipWords(row, session)} /> : null;
+  // its Level or its Manage-by is the head's chip; which valuation that is from is said here (#354)
+  const when = attentionOf({ kind: "holding", holding, rules }) ? levelWhen(holding, session) : null;
   const drawn: Record<HoldingSection, ReactNode> = {
     level: (
-      <div className={c.hero}>
-        <Money value={holding.pnl} privacy={privacy} />
-        <span className={c.heroSub}>{`captured ${percent(holding.captured)}`}</span>
-        {chip}
-      </div>
+      <>
+        <HoldingHero holding={holding} privacy={privacy} surface={surface} />
+        {when ? <p className={c.meta} data-level-when="">{when}</p> : null}
+        {extra}
+      </>
     ),
-    legs: <><LegList legs={holding.legs.map(heldLeg)} />{extra}</>,
     strip,
-    payoff: <HoldingPayoff holding={holding} privacy={privacy} spxSaid={stripDraws(stripOfHolding(holding))} />,
+    payoff: <HoldingPayoff holding={holding} privacy={privacy} spxSaid={stripDraws(stripOfHolding(holding))}
+                           folded={surface === "phone"} />,
     figures: (
       <Facts surface={surface} label="figures" items={[
         ["cost to close", points(holding.cost_to_close)],
         ["entry", points(holding.entry)],
+        ["captured", percent(holding.captured)],
         // privacy hides the count too: contracts × points × the contract size is the money it hides
         ["contracts", privacy ? "×•••" : `×${holding.contracts}`],
         [SHORT_DELTA, <ShortDeltaWords holding={holding} quotes={quotes} monitors={monitors} />],
@@ -146,21 +161,22 @@ export function HoldingSections({
           <Facts surface={surface} label="exit schedule" items={[
             ["target", points(s.target)],
             ["stop", points(s.stop)],
-            ["on pace", points(s.on_pace)],
+            ["on pace", points(s.on_pace), null, <OnPaceNote holding={holding} />],
             ["pace gap", paceWords(s.pace_gap), paceOutcome(s.pace_gap)],
             ["manage-by", <>{manage.text}{manage.detail ? <span className="nx-detail">{` ${manage.detail}`}</span> : null}</>],
+            ["target on decay alone", s.target_dte === null ? DASH : `${s.target_dte} DTE`],
           ]} />
         ) : <p className={c.meta}>no schedule — Opened not recorded</p>}
       </>
     ),
     pace: s ? <PaceExplained holding={holding} /> : null,
     rules: (
-      <>
-        <Heading surface={surface} of="rules" />
+      <RulesWithAdd key={holding.id} heading={<Heading surface={surface} of="rules" />} on={structureOfHolding(holding, rules, monitors)}
+                    label={holding.name} of={{ holding }} listed={rules.map((r) => r.id)}>
         {rules.length > 0
           ? <ul className={c.rules}>{rules.map((r) => ruleLine(r, false))}</ul>
           : <p className={c.meta}>no rule on it</p>}
-      </>
+      </RulesWithAdd>
     ),
     actions: writes ? (
       <HoldingActions key={holding.id} holding={holding} monitors={monitors} rules={rules} privacy={privacy} writes={writes} />
@@ -173,50 +189,51 @@ export function HoldingSections({
 }
 
 export function RuleSections({
-  surface, entry, overlap, session, ruleLine,
+  surface, entry, quotes, overlap, session, ruleLine,
 }: {
   surface: Surface;
   entry: Entry;
+  /** every rule on, for the others on the same spread or contract */
+  quotes: Entry[];
   /** what a watchlist spread shares with a holding it partly overlaps (#346) */
   overlap: string | null;
   session: boolean;
   ruleLine: (e: Entry, own: boolean) => ReactNode;
 }) {
   const c = CLASSES[surface];
-  const state = ruleState(entry);
+  const actions = useWatchedActions(entry);
+  // every rule on what this row watches: the book draws each as a row of its own, and one added here must
+  // be seen here. A combo name means one structure and a code one contract, so the code is enough. This
+  // row's own is first: the palette's "Edit the selected rule" opens the first
+  const rules = [entry, ...quotes.filter((q) => q.code === entry.code && q.id !== entry.id)];
   // a combo drawn in the watchlist because it names a contract its holding does not hold is a
   // watched spread here too (#346): its note says what it shares, in place of "on something held"
   const watched = !entry.held || Boolean(overlap);
   const drawn: Record<RuleSection, ReactNode> = {
     level: (
       <>
-        {state ? <p><AttentionChip kind={state} /></p> : null}
+        <RuleHero entry={entry} overlap={overlap} surface={surface} />
         {overlap ? null : <p className={c.meta}>{entry.held ? "on something held" : "watch only"}</p>}
         {overlap ? <p className={`${c.meta} nx-overlap`} data-overlap="">{overlap}</p> : null}
         {/* the fault in plain words, what was served one tap away (part N) */}
         {entry.error ? <div className="nx-why">{entry.error}<RawDetails plain={entry.error} raw={rawReason(entry, "error")} /></div> : null}
       </>
     ),
-    legs: entry.legs ? <LegList legs={entry.legs.map(signedLeg)} /> : null,
     strip: entry.legs ? <StrikeStrip strip={stripOfEntry(entry)!} /> : null,
-    payoff: entry.legs && watched ? <WatchedPayoff entry={entry} session={session} spxSaid={stripDraws(stripOfEntry(entry))} /> : null,
-    figures: (
-      <>
-        {/* what it watches, the line both surfaces open its figures with (part J) */}
-        <Facts surface={surface} label="watches" items={[
-          ["watches", fieldWords(entry.field)],
-          ["compare", entry.compare === "abs" ? "its size" : "signed"],
-        ]} />
-        {/* every figure of its contract or combo, the reason beside each dash (#332) */}
-        <RuleFigures entry={entry} held={entry.held && !overlap} className={c.facts} />
-      </>
-    ),
+    payoff: entry.legs && watched ? (
+      <WatchedPayoff entry={entry} session={session} spxSaid={stripDraws(stripOfEntry(entry))} folded={surface === "phone"} />
+    ) : null,
+    // every figure of its contract or combo, the reason beside each dash (#332), but a watched row's
+    // value and Δ, which its main line says (2026-12-24). What it watches, and whether by its size,
+    // is said by its rule below, `price ≥ 6.00`, and not here (2026-12-24)
+    figures: <RuleFigures entry={entry} held={entry.held && !overlap} underMain={watched} className={c.facts} />,
     rules: (
-      <>
-        <Heading surface={surface} of="rules" />
-        <ul className={c.rules}>{ruleLine(entry, true)}</ul>
-      </>
+      <RulesWithAdd key={entry.id} heading={<Heading surface={surface} of="rules" />} on={structureOfEntry(entry)}
+                    label={entryName(entry)} of={{ entry }} listed={rules.map((r) => r.id)}>
+        <ul className={c.rules}>{rules.map((r) => ruleLine(r, r.id === entry.id))}</ul>
+      </RulesWithAdd>
     ),
+    actions,
     // a watched row's daily closes (#402), opened as a holding's history is (#372)
     history: watched ? <HistoryOnDemand watched={entry} defaultOpen={!session} /> : null,
   };

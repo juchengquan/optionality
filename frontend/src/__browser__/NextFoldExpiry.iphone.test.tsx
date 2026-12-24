@@ -101,6 +101,7 @@ describe("under the iPhone profile", () => {
     const card = document.querySelector<HTMLElement>('article[data-ref="w-lone"]')!;
     expect(card.getBoundingClientRect().height, "folded away to begin with").toBe(0);
     const banners = screen.getByRole("status", { name: "needs you" });
+    await userEvent.click(within(banners).getByRole("button", { name: /more needs? you/ }));
     await userEvent.click(within(banners).getByRole("button", { name: /20261231 C8000 entry signal/ }));
     await new Promise((r) => setTimeout(r, 900));
     expect(b.getAttribute("aria-expanded")).toBe("true");

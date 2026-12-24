@@ -40,3 +40,32 @@ export function weakText(root: Element = document.body): string[] {
   }
   return out;
 }
+
+/** What is drawn for the eye and is no word, too faint to make out (2026-12-24): every icon, by the
+ *  line it is drawn in, and every switch, by its knob against its track and by the track or the knob
+ *  against what the switch stands on, at the 3:1 a mark needs. A disabled one is let off, as a word is.
+ *  `seen` is told of each one measured. */
+export function weakMarks(root: Element = document.body, seen: (what: string) => void = () => {}): string[] {
+  const out: string[] = [];
+  const say = (el: Element, what: string, ratio: number) => {
+    seen(what);
+    if (ratio < 3) out.push(`${ratio.toFixed(2)}:1 "${what}" ${el.tagName.toLowerCase()} in ${placeOf(el)}`);
+  };
+  for (const icon of root.querySelectorAll("svg.lucide")) {
+    if (!drawn(icon) || icon.closest(":disabled, [aria-disabled=true]")) continue;
+    const { stroke, fill } = getComputedStyle(icon);
+    const on = icon.closest("button") ?? icon.closest("[aria-label]") ?? icon.parentElement!;
+    const named = on.getAttribute("aria-label") ?? on.textContent!.trim();
+    say(icon, named, contrastSeen(icon, stroke === "none" ? fill : stroke));
+  }
+  for (const track of root.querySelectorAll(".nx-add-track")) {
+    const knob = getComputedStyle(track, "::before").backgroundColor;
+    const button = track.closest<HTMLElement>("[role=switch]")!;
+    if (!drawn(track)) continue;
+    const name = `${button.getAttribute("aria-label")!}, ${button.getAttribute("aria-checked") === "true" ? "on" : "off"}`;
+    say(track, `${name}: its knob on its track`, contrastSeen(track, knob));
+    say(track, `${name}: on its card`, Math.max(
+      contrastSeen(button, knob), contrastSeen(button, getComputedStyle(track).backgroundColor)));
+  }
+  return out;
+}

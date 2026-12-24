@@ -6,17 +6,22 @@ import { describe, expect, it } from "vitest";
 
 import { SpreadsIn } from "backend/schemas";
 import {
-  CONTRACT_FIELDS, contractBody, contractName, contractNote, contractKeeps, contractPreview,
-  contractSaveWords, newContract, refusalSpot, thresholdFault, type ContractDraft,
+  addRule, CONTRACT_FIELDS, contractBody, contractName, contractNote, contractKeeps, contractPreview,
+  contractSaveWords, newContract, refusalSpot, setRule, thresholdFault, type AddedRule, type ContractDraft,
 } from "../contract";
 import type { Monitor } from "../shared/api";
 
 /** The New York trading day the form is opened on. */
 const TODAY = "2026-11-11";
 
-/** A put at 7150 on the 18 December expiry, its delta watched at 0.15. */
+/** A put at 7150 on the 18 December expiry, its delta alone watched, at 0.15. */
 function put(over: Partial<ContractDraft> = {}): ContractDraft {
-  return { ...newContract(TODAY), expiry: "2026-12-18", strike: "7150", threshold: "0.15", ...over };
+  return { ...newContract(TODAY), expiry: "2026-12-18", strike: "7150", valueOn: false, deltaAt: "0.15", ...over };
+}
+/** The same put with one rule, added with "+ rule", and neither line. */
+function ruled(rule: Partial<AddedRule>, over: Partial<ContractDraft> = {}): ContractDraft {
+  const d = addRule(put({ deltaOn: false, deltaAt: null, ...over }));
+  return setRule(d, d.rules[0]!.key, rule);
 }
 
 const bodyOf = (d: ContractDraft) => {
@@ -28,10 +33,10 @@ const bodyOf = (d: ContractDraft) => {
 const refusal = (d: ContractDraft) => contractBody(d, TODAY) as { error: string; at: string };
 
 describe("a new contract draft", () => {
-  it("is a put's delta, watched, |x| ≥, with its rule, opened on the New York trading day it is given", () => {
+  it("is a put, watched, its two lines as they start and nothing added, opened on the New York trading day it is given", () => {
     expect(newContract(TODAY)).toMatchObject({
-      held: false, rule: true, option_type: "PUT", field: "option_delta", direction: "above", compare: "abs",
-      side: "short", contracts: "1", opened: TODAY, expiry: "", strike: "", threshold: "",
+      held: false, option_type: "PUT", valueOn: null, deltaOn: null, deltaDirection: "above", rules: [],
+      side: "short", contracts: "1", opened: TODAY, expiry: "", strike: "",
     });
   });
 
@@ -55,7 +60,7 @@ describe("what a watched contract posts", () => {
 
   it("carries every field, direction and compare as chosen", () => {
     for (const field of CONTRACT_FIELDS) {
-      const body = bodyOf(put({ field, direction: "below", compare: "signed", threshold: "-0.4", option_type: "CALL" }));
+      const body = bodyOf(ruled({ field, direction: "below", compare: "signed", threshold: "-0.4" }, { option_type: "CALL" }));
       expect(body.spreads[0]!.monitors).toEqual([
         { option_type: "CALL", strike: 7150, field, threshold: -0.4, direction: "below", compare: "signed" },
       ]);
@@ -82,11 +87,11 @@ describe("what a held contract posts", () => {
   });
 
   it("records the holding with no rule when asked, and then needs no threshold", () => {
-    expect(bodyOf(put({ held: true, rule: false, threshold: "" })).spreads[0]!.monitors).toEqual([]);
+    expect(bodyOf(put({ held: true, deltaOn: false, deltaAt: "" })).spreads[0]!.monitors).toEqual([]);
   });
 
-  it("always has its rule when only watched: a watched contract with none would record nothing", () => {
-    expect(bodyOf(put({ held: false, rule: false })).spreads[0]!.monitors).toHaveLength(1);
+  it("is refused with no rule when only watched: a watched contract with none would record nothing", () => {
+    expect(refusal(put({ held: false, deltaOn: false })).at).toBe("rules");
   });
 
   it("takes a typed name over the derived one", () => {
@@ -100,7 +105,8 @@ describe("the name", () => {
     for (const typed of ["+7150", "7150.0", "07150", " 7150 "]) {
       expect(bodyOf(put({ strike: typed })).spreads[0]!.name).toBe("20261218_P7150");
     }
-    expect(bodyOf(put({ strike: "7152.5" })).spreads[0]!.name).toBe("20261218_P7152.5");
+    // a decimal in the name itself; the form refuses to save such a strike (`strikes.ts`)
+    expect(contractName("2026-12-18", "PUT", 7152.5)).toBe("20261218_P7152.5");
   });
 });
 
@@ -109,8 +115,8 @@ describe("what it refuses before asking the service", () => {
     expect(refusal(put({ expiry: "" }))).toEqual({ error: "type the expiry", at: "expiry" });
     expect(refusal(put({ strike: "" }))).toEqual({ error: "type the strike", at: "strike" });
     expect(refusal(put({ strike: "-5" }))).toEqual({ error: "type the strike", at: "strike" });
-    expect(refusal(put({ threshold: "" }))).toEqual({ error: "type a threshold", at: "threshold" });
-    expect(refusal(put({ threshold: "0x10" }))).toEqual({ error: "the threshold is not a number", at: "threshold" });
+    expect(refusal(put({ deltaAt: "" }))).toEqual({ error: "type the delta its rule watches for", at: "rule:delta" });
+    expect(refusal(put({ deltaAt: "0x10" }))).toEqual({ error: "the threshold is not a number", at: "rule:delta" });
   });
 
   it("an expiry already past, though today's own is taken", () => {
@@ -127,9 +133,10 @@ describe("what it refuses before asking the service", () => {
   });
 
   it("a signed threshold of exactly 0, and an |x| threshold that is not above 0", () => {
-    expect(refusal(put({ compare: "signed", threshold: "0" }))).toEqual({ error: thresholdFault("signed", "0"), at: "threshold" });
-    expect(refusal(put({ compare: "abs", threshold: "-0.2" })).error).toBe(thresholdFault("abs", "-0.2"));
-    expect(contractBody(put({ compare: "signed", threshold: "-0.2" }), TODAY)).not.toHaveProperty("error");
+    const zero = ruled({ compare: "signed", threshold: "0" });
+    expect(refusal(zero)).toEqual({ error: thresholdFault("signed", "0"), at: `rule:${zero.rules[0]!.key}` });
+    expect(refusal(put({ deltaAt: "-0.2" }))).toEqual({ error: thresholdFault("abs", "-0.2"), at: "rule:delta" });
+    expect(contractBody(ruled({ compare: "signed", threshold: "-0.2" }), TODAY)).not.toHaveProperty("error");
   });
 
   it("a held contract's Entry that is not a number, or signed, and a count that is not whole", () => {
@@ -154,10 +161,10 @@ describe("the threshold's fault, said beside the box as it is typed", () => {
 
 describe("where the route's refusal is said", () => {
   it("beside the box it is about, in `POST /spreads`'s own words", () => {
-    expect(refusalSpot("position '20261218_P7150' already exists")).toBe("name");
-    expect(refusalSpot("monitor for (US.SPXW261218P7150000, option_delta) already exists")).toBe("field");
-    expect(refusalSpot("signed threshold cannot be 0 (zero-width hysteresis band); use e.g. ±0.01")).toBe("threshold");
-    expect(refusalSpot("contract does not exist: US.SPXW261218P7150000 — check strike and expiry")).toBe("form");
+    expect(refusalSpot("position '20261218_P7150' already exists", put())).toBe("name");
+    expect(refusalSpot("monitor for (US.SPXW261218P7150000, option_delta) already exists: |Δ| ≥ 0.15", put())).toBe("rule:delta");
+    expect(refusalSpot("signed threshold cannot be 0 (zero-width hysteresis band); use e.g. ±0.01", put())).toBe("rule:delta");
+    expect(refusalSpot("contract does not exist: US.SPXW261218P7150000 — check strike and expiry", put())).toBe("form");
   });
 });
 
@@ -170,20 +177,20 @@ describe("the watch rule a held contract keeps beside its own, or attaches (#501
   };
 
   it("is named as kept, worded as the spread form words one, when held on the same field", () => {
-    expect(contractKeeps(put({ held: true, threshold: "0.2" }), [watching])).toEqual({ kept: ["7150 put |Δ| ≥ 0.15"], attached: [] });
+    expect(contractKeeps(put({ held: true, deltaAt: "0.2" }), [watching])).toEqual({ kept: ["7150 put |Δ| ≥ 0.15"], attached: [] });
   });
 
   it("is named as attached when the rule typed is it exactly", () => {
-    expect(contractKeeps(put({ held: true, threshold: "0.15" }), [watching]))
+    expect(contractKeeps(put({ held: true, deltaAt: "0.15" }), [watching]))
       .toEqual({ kept: [], attached: ["7150 put |Δ| ≥ 0.15 is already set: attached to this holding"] });
   });
 
   it("is nothing when watched, on another field, owned by a holding, or with no rule", () => {
     const none = { kept: [], attached: [] };
     expect(contractKeeps(put(), [watching])).toEqual(none);
-    expect(contractKeeps(put({ held: true, field: "mid_price" }), [watching])).toEqual(none);
+    expect(contractKeeps(ruled({ field: "mid_price", threshold: "0.15" }, { held: true }), [watching])).toEqual(none);
     expect(contractKeeps(put({ held: true }), [{ ...watching, positions: [{ id: "p", name: "x" }] }])).toEqual(none);
-    expect(contractKeeps(put({ held: true, rule: false }), [watching])).toEqual(none);
+    expect(contractKeeps(put({ held: true, deltaOn: false }), [watching])).toEqual(none);
   });
 });
 
@@ -210,6 +217,6 @@ describe("the save button's words", () => {
   it("says what a save makes, never a count of contracts", () => {
     expect(contractSaveWords(put())).toBe("Watch it + 1 rule");
     expect(contractSaveWords(put({ held: true, contracts: "7" }))).toBe("Record holding + 1 rule");
-    expect(contractSaveWords(put({ held: true, rule: false }))).toBe("Record holding");
+    expect(contractSaveWords(put({ held: true, deltaOn: false }))).toBe("Record holding");
   });
 });

@@ -66,15 +66,31 @@ export interface Refusals {
   /** the service's refusal for a PATCH, as [status, words], or null to take it */
   patch?: (id: string, body: Record<string, unknown>) => [number, string] | null;
   totalEntry?: (id: string, body: { entry: number }) => [number, string] | null;
+  remove?: (id: string) => [number, string] | null;
   spreads?: (body: unknown) => [number, string] | null;
+  /** a watched `POST /spreads` is stored, and its answer lost on the way */
+  spreadsLost?: () => boolean;
 }
 
 /** How the reads are served, where a test needs them otherwise (#408). */
 export interface Reads {
   /** `/monitors` fails: the page has the rows of `/quotes` and no rules from `/monitors` */
   monitorsFail?: boolean;
-  /** every holding's name on record, closed ones too, as `GET /positions` lists them */
+  /** `/monitors` is asked and never answers */
+  monitorsSilent?: boolean;
+  /** what `/monitors` answers in place of the book's rules: what changed elsewhere since `/quotes` */
+  rules?: (served: Monitor[]) => Monitor[];
+  /** what `/quotes` answers in place of the book's rows, once it says the same */
+  quotes?: (served: Entry[]) => Entry[];
+  /** the names of the closed holdings `GET /positions` lists beside the open ones */
   names?: string[];
+  /** what `/positions` and `/positions/values` answer in place of the open holdings: what was
+   *  recorded, corrected or deleted elsewhere since the page read them */
+  holdings?: (served: Holding[]) => Holding[];
+  /** `/positions` alone fails */
+  positionsFail?: boolean;
+  /** `/positions/values` alone fails, as while the Provider is down */
+  valuesFail?: boolean;
 }
 
 /** @param extra rules served beside the book: `CS`, to see a holding take a watched spread */
@@ -84,6 +100,7 @@ export function serveRuleEdits(refuse: Refusals = {}, extra: Entry[] = [], reads
   let quotes = [...book.quotes, ...structuredClone(extra)];
   let monitors = [...book.monitors, ...monitorsOf(structuredClone(extra))];
   const holdings = book.holdings;
+  let added = 0;
   const reply = (status: number, body: unknown) =>
     Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) });
   const refused = (r: [number, string] | null | undefined) => (r ? reply(r[0], { detail: r[1] }) : null);
@@ -119,9 +136,19 @@ export function serveRuleEdits(refuse: Refusals = {}, extra: Entry[] = [], reads
       }
       const change = name === undefined ? fields : { ...fields, code: name };
       Object.assign(m, change);
+      if ("enabled" in fields) m.disabled_reason = fields.enabled ? null : "manual";
       const q = quotes.find((r) => r.id === id);
       if (q) Object.assign(q, change);
       return reply(200, m);
+    }
+
+    if (method === "DELETE" && id) {
+      if (!monitors.some((r) => r.id === id)) return reply(404, { detail: "monitor not found" });
+      const no = refused(refuse.remove?.(id));
+      if (no) return no;
+      monitors = monitors.filter((r) => r.id !== id);
+      quotes = quotes.filter((q) => q.id !== id);
+      return reply(204, null);
     }
 
     const total = /^\/monitors\/([^/]+)\/total-entry$/.exec(path)?.[1];
@@ -147,7 +174,7 @@ export function serveRuleEdits(refuse: Refusals = {}, extra: Entry[] = [], reads
       const sent = body as unknown as {
         strike_date: string;
         spreads: { name: string; legs: { side: string; option_type: string; strike: number; qty?: number }[];
-          entry: number | null; contracts: number; opened_at: string | null;
+          held: boolean; entry: number | null; contracts: number; opened_at: string | null;
           monitors: { option_type?: string; strike?: number; field?: string; threshold: number;
             direction?: string; compare?: string }[] }[];
       };
@@ -170,6 +197,34 @@ export function serveRuleEdits(refuse: Refusals = {}, extra: Entry[] = [], reads
       // on a (code, field) it makes stays beside its own, a watch rule still (#501)
       const same = (m: Monitor, k: (typeof keyed)[number]) => m.code === k.code && m.field === k.field
         && m.direction === (k.n.direction ?? "above") && m.compare === (k.n.compare ?? "abs") && m.threshold === k.n.threshold;
+      // watched (`held: false`): the rules and no holding, an exact copy refused, each linked to the
+      // holding that holds what it watches (`create-spread.ts`)
+      if (!s.held) {
+        for (const k of keyed) {
+          const twin = monitors.find((m) => same(m, k));
+          const owner = twin?.positions[0]?.name;
+          if (twin) {
+            return reply(409, { detail: owner ? `holding '${owner}' already has the rule on (${k.code}, ${k.field}): give this one a different threshold`
+              : `monitor for (${k.code}, ${k.field}) already exists` });
+          }
+        }
+        const made = keyed.map((k) => {
+          // a contract two holdings have links the rule to neither (`positionsHolding`)
+          const having = s.legs.map((l) => holdings.filter((h) => h.strike_date === sent.strike_date
+            && h.legs.some((x) => x.option_type === l.option_type && x.strike === l.strike)));
+          const on = having.some((h) => h.length > 1) ? [] : [...new Set(having.flat())];
+          const row = { ...quotes[0]!, id: `m-added-${++added}`, code: k.code, field: k.field, threshold: k.n.threshold,
+            direction: k.n.direction ?? "above", compare: k.n.compare ?? "abs", legs: k.legs, strike_date: sent.strike_date,
+            option_type: k.n.option_type ?? "CMB", triggered: false, error: undefined, held: having.some((h) => h.length > 0),
+            scope: on.length ? (on[0]!.legs.length === s.legs.length ? "all" : "leg") : null,
+            positions: on.map((h) => ({ id: h.id, name: h.name })) } as Entry;
+          quotes.push(row);
+          monitors = [...monitors, ...monitorsOf([row])];
+          return { id: row.id, code: k.code, field: k.field };
+        });
+        if (refuse.spreadsLost?.()) return Promise.reject(new TypeError("Failed to fetch"));
+        return reply(201, { positions: [], monitors: made });
+      }
       const attached = keyed.map((k) => monitors.find((m) => m.positions.length === 0 && same(m, k)) ?? null);
       const holding = {
         ...HOLDINGS[0]!, id: "h-new", name: s.name, strike_date: sent.strike_date, contracts: s.contracts,
@@ -215,13 +270,24 @@ export function serveRuleEdits(refuse: Refusals = {}, extra: Entry[] = [], reads
     }
 
     if (method === "GET") {
-      if (path === "/quotes") return reply(200, quotes);
-      if (path === "/monitors") return reads.monitorsFail ? reply(503, { detail: "monitors are not served" }) : reply(200, monitors);
+      // a rule switched off is in no `/quotes`, as the service serves it
+      if (path === "/quotes") {
+        const on = quotes.filter((q) => monitors.find((m) => m.id === q.id)?.enabled !== false);
+        return reply(200, reads.quotes?.(on) ?? on);
+      }
+      if (path === "/monitors" && reads.monitorsSilent) return new Promise(() => undefined);
+      if (path === "/monitors") return reads.monitorsFail ? reply(503, { detail: "monitors are not served" }) : reply(200, reads.rules?.(monitors) ?? monitors);
       if (path === "/health") return reply(200, EDIT_HEALTH);
-      if (path === "/positions/values") return reply(200, holdings);
+      const held = reads.holdings?.(holdings) ?? holdings;
+      if (path === "/positions/values" && reads.valuesFail) return reply(502, { detail: "moomoo call failed" });
+      if (path === "/positions/values") return reply(200, held.filter((h) => h.closed_on === null));
       if (path === "/references") return reply(200, []);
-      // the closed trades' fold (#296, #373): none here
-      if (path === "/positions") return reply(200, (reads.names ?? []).map((name, i) => ({ ...HOLDINGS[0]!, id: `closed-${i}`, name })));
+      // every holding on record as stored: the open ones, and the closed ones named (#296, #373)
+      if (path === "/positions") {
+        if (reads.positionsFail) return reply(503, { detail: "positions are not served" });
+        return reply(200, [...held.map((h) => ({ ...h, unreadable: h.unreadable ?? null })),
+          ...(reads.names ?? []).map((name, i) => ({ ...HOLDINGS[0]!, id: `closed-${i}`, name, closed_on: "2026-11-02", unreadable: null }))]);
+      }
     }
     return reply(404, { detail: `${method} ${path} is not served here` });
   }) as unknown as typeof fetch;

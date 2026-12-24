@@ -7,7 +7,8 @@ import { ColumnPicker } from "../shared/ColumnPickers";
 import { Legs } from "../shared/Legs";
 import { SHORT_DELTA } from "../shared/words";
 import { writtenDate } from "../shared/times";
-import { HoldingSections, holdingMeta, RuleSections, ruleMeta } from "../DetailSections";
+import { CardHead } from "../CardFace";
+import { HoldingHead, HoldingSections, holdingMeta, RuleHead, RuleSections, ruleMeta } from "../DetailSections";
 
 import { reasonLabel } from "../shared/groups";
 import { readHidden, readInspectorWidth, readPriceMap, writeHidden, writePriceMap } from "../shared/prefs";
@@ -454,7 +455,7 @@ function Muted({ monitors }: { monitors: Monitor[] }) {
             <span><ShortWords short={shortRule(shapeOf(m))}
                               full={storedRuleWords(m.field, Boolean(m.legs), m.compare, m.direction, m.threshold)} /></span>
             <span className="nx-meta">{reason(m)}</span>
-            <MonitorControls rule={ruleOfMonitor(m)} served={null} expiredSaid={m.disabled_reason === "expired"} />
+            <MonitorControls rule={ruleOfMonitor(m)} expiredSaid={m.disabled_reason === "expired"} />
           </li>
         ))}
       </ul>
@@ -601,10 +602,15 @@ function Inspector({ id, row, session, privacy, partners, onSelect, onClose, quo
   const heading = useRef<HTMLHeadingElement>(null);
   const subject = rowId(row);
   useEffect(() => { heading.current?.focus(); }, [subject]);
+  const title = (className: string, words: React.ReactNode) => (
+    <h3 ref={heading} tabIndex={-1} className={className}>{words}</h3>
+  );
   return (
     <aside id={id} className="nxd-inspector" aria-label={`inspector: ${name}`} data-stale={stale ? "" : undefined}>
       <div className="nxd-insp-head">
-        <h3 ref={heading} tabIndex={-1}>{name}</h3>
+        {row.kind === "holding" ? <HoldingHead holding={row.holding} rules={row.rules} heading={title} />
+          : row.kind === "rule" ? <RuleHead entry={row.entry} heading={title} />
+            : <CardHead name={name} legs={null} heading={title} />}
         <button type="button" className="nxd-close" aria-label="close the inspector" onClick={onClose}>
           <X aria-hidden="true" />
         </button>
@@ -622,7 +628,7 @@ function Inspector({ id, row, session, privacy, partners, onSelect, onClose, quo
         {/* stale, its Level says which valuation it is from, as outside the session */}
         {row.kind === "holding" ? <HoldingDetail row={row} session={session && !stale} privacy={privacy} partners={partners}
                                                  onSelect={onSelect} quotes={quotes} monitors={monitors} writes={writes} />
-          : row.kind === "rule" ? <RuleDetail entry={row.entry} overlap={row.overlap ?? null}
+          : row.kind === "rule" ? <RuleDetail entry={row.entry} quotes={quotes} overlap={row.overlap ?? null}
                                               session={session} />
             : <QuarantinedDetail row={row} />}
       </DetailBoundary>
@@ -659,11 +665,11 @@ function InspectorStrip({ holding, partner }: { holding: Holding; partner: Holdi
   return strip ? <StrikeStrip strip={strip} /> : null;
 }
 
-function RuleDetail({ entry, overlap, session }: {
-  entry: Entry; overlap: string | null; session: boolean;
+function RuleDetail({ entry, quotes, overlap, session }: {
+  entry: Entry; quotes: Entry[]; overlap: string | null; session: boolean;
 }) {
   return (
-    <RuleSections surface="desk" entry={entry} overlap={overlap}
+    <RuleSections surface="desk" entry={entry} quotes={quotes} overlap={overlap}
                   session={session}
                   ruleLine={(e, own) => <RuleItem key={e.id} entry={e} own={own} />} />
   );
@@ -680,7 +686,7 @@ function QuarantinedDetail({ row }: { row: Extract<DeskRow, { kind: "quarantined
         <span><ShortWords short={text} full={words} /></span>
       </div>
       <p className="nx-meta">Nothing watches what this rule watched until it is fixed or removed.</p>
-      <MonitorControls rule={ruleOfMonitor(m)} served={null} />
+      <MonitorControls rule={ruleOfMonitor(m)} />
     </>
   );
 }
@@ -698,7 +704,7 @@ function RuleItem({ entry, own = false }: {
     <li className="nxd-monitor" data-state={a ?? "calm"}>
       {a && !own ? <AttentionChip kind={a} /> : null}
       <span><ShortWords short={ALARM_COLUMN.text(row, false)} full={ALARM_COLUMN.words!(row, false)} /></span>
-      <MonitorControls rule={ruleOfEntry(entry)} served={entry} />
+      <MonitorControls rule={ruleOfEntry(entry)} />
     </li>
   );
 }

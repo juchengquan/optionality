@@ -143,3 +143,69 @@ export function scaleOf(strip: Strip): (price: number) => number {
   const [from, to] = [lo - pad, hi + pad];
   return (price) => 6 + (88 * (price - from)) / (to - from);
 }
+
+/** A stretch across the drawn strip, in pixels. */
+export interface Span {
+  left: number;
+  right: number;
+}
+
+/** The room a label that slides leaves beside what it clears, and between two distances: small enough
+ *  for a condor on a 320px screen, whose two distances leave under 13px between them and its two long
+ *  strikes' labels. */
+const CLEAR_PX = 3;
+const APART_PX = 6;
+
+/** Whether a label with its middle at `at` is inside `box` and at least `room` from every block. Half a
+ *  pixel past either is not. */
+const clears = (at: number, width: number, room: number, blocks: readonly Span[], box: Span): boolean =>
+  at - width / 2 >= box.left - 0.5 && at + width / 2 <= box.right + 0.5
+  && blocks.every((b) => at + width / 2 <= b.left - room || at - width / 2 >= b.right + room);
+
+/** Whether a label fits where it stands, touching nothing. */
+export const stands = ({ middle, width }: { middle: number; width: number }, blocks: readonly Span[], box: Span): boolean =>
+  clears(middle, width, -0.5, blocks, box);
+
+/** How far each label of one row slides from its own middle so that all of them can be read
+ *  (2026-12-24): 0 where it fits as it stands, null for one the row has no room for.
+ *
+ *  `labels` come in the order they are to be read, which they keep; `blocks` are what they must
+ *  clear, and `box` what they must stay inside. The most labels are placed, then the fewest left
+ *  nearer a block than they should be, then the fewest moved, then the least distance. The best row always has each label unmoved, against a block or an edge,
+ *  or against a neighbour that is, so those places are all that is tried. */
+export function slideRow(labels: readonly { middle: number; width: number }[], blocks: readonly Span[], box: Span): (number | null)[] {
+  // the middles two labels need between them, with every label between them placed too
+  const between = (i: number, j: number): number => {
+    let need = 0;
+    for (let k = Math.min(i, j); k < Math.max(i, j); k++) need += (labels[k]!.width + labels[k + 1]!.width) / 2 + APART_PX;
+    return i < j ? -need : need;
+  };
+  const stops = labels.map(({ middle, width }) => [
+    middle, box.left + width / 2, box.right - width / 2,
+    ...blocks.flatMap((b) => [b.left - CLEAR_PX - width / 2, b.right + CLEAR_PX + width / 2]),
+  ]);
+  const roomy = (i: number, at: number) => clears(at, labels[i]!.width, CLEAR_PX - 0.01, blocks, box);
+  // nearer than that only where it stands already, and only where no place in the row has the room:
+  // "−249.50 pts" touched "7100" on a strip 238px wide (2026-12-24)
+  const fits = (i: number, at: number) => roomy(i, at) || (at === labels[i]!.middle && stands(labels[i]!, blocks, box));
+  // the best row so far for each place its last label may end
+  let rows: { end: number; cost: number; at: (number | null)[] }[] = [{ end: -Infinity, cost: 0, at: [] }];
+  labels.forEach(({ middle, width }, i) => {
+    const places = [...new Set(stops.flatMap((all, j) => all.map((at) => at + between(i, j))))].filter((at) => fits(i, at));
+    const best = new Map<number, (typeof rows)[number]>();
+    const keep = (row: (typeof rows)[number]) => {
+      if (row.cost < (best.get(row.end)?.cost ?? Infinity)) best.set(row.end, row);
+    };
+    for (const row of rows) {
+      keep({ end: row.end, cost: row.cost + 1e9, at: [...row.at, null] });
+      for (const at of places) {
+        if (at - width / 2 < row.end + APART_PX - 0.01) continue;
+        const by = at - middle;
+        const cost = by !== 0 ? 1e5 + Math.abs(by) : roomy(i, at) ? 0 : 1e7;
+        keep({ end: at + width / 2, cost: row.cost + cost, at: [...row.at, by] });
+      }
+    }
+    rows = [...best.values()];
+  });
+  return rows.reduce((a, b) => (b.cost < a.cost ? b : a)).at;
+}

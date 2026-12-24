@@ -134,6 +134,11 @@ for (const arrangement of ["desk", "phone"] as const) {
       const trade = await openTrade("1120_P6000");
       expect(fig(trade, "made")).toBe("••• pts");
       expect(fig(trade, "contracts")).toBe("×•••");
+      // why it is points and no dollar figure is behind the icon beside "made"
+      expect(trade.textContent).not.toMatch(/dollar size/);
+      fireEvent.click(within(trade).getByRole("button", { name: "about made" }));
+      expect((await screen.findByRole("dialog", { name: "about made" })).textContent)
+        .toMatch(/closed holding has no quote to give it a dollar size\.$/);
       expect(trade.textContent).not.toMatch(/×3|3 contracts/);
       expect(trade.textContent).not.toMatch(/4\.50/);
     });

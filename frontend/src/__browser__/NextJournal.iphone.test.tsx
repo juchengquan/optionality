@@ -22,8 +22,7 @@ afterEach(async () => {
   for (const side of ["width", "height"]) Reflect.deleteProperty(window.screen, side);
 });
 
-/** A tablet's screen: touch, and too large to be a phone, so its width decides the arrangement. A
- *  phone's own never leaves the phone's, whatever its width (`usePhoneTouch`). */
+/** A tablet's screen: touch, and too large to be a phone, so its width decides the arrangement. */
 function onATablet(): void {
   for (const [side, value] of [["width", 820], ["height", 1180]] as const) {
     Object.defineProperty(window.screen, side, { configurable: true, get: () => value });

@@ -246,7 +246,7 @@ describe("its actions", () => {
     const { user } = await open();
     await run(user, "1218_C7300 holding");
     await run(user, "edit the selected");
-    const form = await screen.findByRole("form", { name: "editing 1218_C7300 value" });
+    const form = await screen.findByRole("form", { name: "editing 1218_C7300 price" });
     expect(inspector()!.contains(form)).toBe(true);
     await waitFor(() => expect(document.activeElement).toBe(within(form).getByLabelText("threshold")));
   });

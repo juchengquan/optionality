@@ -13,7 +13,7 @@ import { DeskBook } from "../desk/DeskBook";
 import { COLUMNS, type DeskRow } from "../desk/columns";
 import { PhoneBook } from "../phone/PhoneBook";
 import { StrikeStrip } from "../StrikeStrip";
-import { cellWords, compactWords, distanceWords, joinStrips, nearest, scaleOf, stripOfEntry, stripOfHolding, type Strip } from "../strip";
+import { cellWords, compactWords, distanceWords, joinStrips, nearest, scaleOf, slideRow, stripOfEntry, stripOfHolding, type Strip } from "../strip";
 import { HOLDINGS, MONITORS, QUOTES, served } from "../testing/ownerBook";
 import { legMarks } from "../testing/legs";
 
@@ -106,6 +106,43 @@ describe("what a strip is made of", () => {
   });
 });
 
+describe("a row of labels, slid so each can be read (2026-12-24)", () => {
+  const label = (middle: number, width = 40) => ({ middle, width });
+  const box = { left: 0, right: 300 };
+
+  it("leaves labels that fit, and moves only the one that does not, the shorter way", () => {
+    expect(slideRow([label(80), label(200)], [{ left: 250, right: 280 }], box)).toEqual([0, 0]);
+    expect(slideRow([label(80), label(235)], [{ left: 250, right: 280 }], box)).toEqual([0, -8]);
+    expect(slideRow([label(235)], [{ left: 200, right: 220 }], box)).toEqual([8]);
+    expect(slideRow([label(10)], [], box)).toEqual([10]);
+  });
+
+  it("gives a label nearly touching what it must clear its 3px too, and leaves it there only where no place has them", () => {
+    // 0.4px over the block, 1px short of it, and just clear enough to stand
+    expect(slideRow([label(230.4)], [{ left: 250, right: 280 }], box)[0]).toBeCloseTo(-3.4);
+    expect(slideRow([label(229)], [{ left: 250, right: 280 }], box)).toEqual([-2]);
+    expect(slideRow([label(227)], [{ left: 250, right: 280 }], box)).toEqual([0]);
+    // no room to move, so it stands: a line under the strip would be worse
+    expect(slideRow([label(229)], [{ left: 250, right: 280 }], { left: 208.5, right: 300 })).toEqual([0]);
+    // and never the last of it given up so that another may move clear
+    expect(slideRow([label(229), label(310)], [{ left: 250, right: 280 }], { left: 208.5, right: 340 })).toEqual([0, 0]);
+  });
+
+  it("moves a neighbour too where moving one is not enough, their order kept and a gap between them", () => {
+    // the right one stops at 247, so the left one gives way: 247 - 40 - 6 - 20 = 181
+    expect(slideRow([label(200), label(235)], [{ left: 250, right: 280 }], { left: 160, right: 300 })).toEqual([-19, -8]);
+    // both on one spot, and three
+    const [a, b, c] = slideRow([label(150), label(150), label(150)], [], box) as number[];
+    expect([a, b, c]).toEqual([-46, 0, 46]);
+  });
+
+  it("gives up only as many as there is no room for", () => {
+    expect(slideRow([label(40, 90), label(60, 90)], [], { left: 0, right: 150 }).filter((by) => by === null)).toHaveLength(1);
+    expect(slideRow([label(40, 90)], [], { left: 0, right: 80 })).toEqual([null]);
+    expect(slideRow([], [], box)).toEqual([]);
+  });
+});
+
 describe("the strip as drawn", () => {
   const text = () => document.querySelector(".nxs")!.textContent;
 
@@ -122,6 +159,20 @@ describe("the strip as drawn", () => {
     expect(said(fig)).toContain("P6300 Δ −0.250 · 600.50 pts · 1.50σ away");
     // each short strike named with its type marked for its colour, bold as a short leg is (#391)
     expect(legMarks(fig.querySelector("figcaption")!)).toEqual(["C7400 short CALL", "P6300 short PUT"]);
+  });
+
+  it("marks each strike and each spread's band with its own option type, for its colour, whole and compact (2026-12-24)", () => {
+    const types = (sel: string) => [...document.querySelectorAll<HTMLElement>(sel)].map((e) => e.dataset.type);
+    // the condor; then a put spread SPX has fallen through, whose strikes both stand above it: the
+    // type is the leg's own, never the side of SPX it is on
+    const past: Strip = { ...stripOfHolding(holding("h-puts"))!, spx: 6300 };
+    for (const compact of [false, true]) {
+      const { rerender } = render(<StrikeStrip strip={stripOfHolding(holding("h-ic"))!} compact={compact} />);
+      for (const sel of [".nxs-wing", ".nxs-k[data-side=short]", ".nxs-k[data-side=long]"]) expect(types(sel), sel).toEqual(["CALL", "PUT"]);
+      rerender(<StrikeStrip strip={past} compact={compact} />);
+      expect(types(".nxs-wing, .nxs-k")).toEqual(["PUT", "PUT", "PUT"]);
+      cleanup();
+    }
   });
 
   it("draws each short strike's distance on the scale, from SPX's dot to the strike, and says it to a reader only below (2026-11-17)", () => {
@@ -203,14 +254,34 @@ describe("the strip as drawn", () => {
     expect(fig.querySelector(".nxs-spx[data-stale]")).toBeTruthy();
   });
 
-  it("says SPX's reason in the caption instead of a label in a detail, where the page has not said it (2026-12-23)", () => {
-    const strip: Strip = { ...stripOfHolding(holding("h-puts"))!, spx: 6900.5, reason: "index not computed overnight — the last close's level" };
-    render(<StrikeStrip strip={strip} />);
+  it("puts why SPX is not current behind an icon beside its label in a detail, where the page has not said it (2026-12-24)", async () => {
+    const reason = "index not computed overnight — the last close's level";
+    render(<StrikeStrip strip={{ ...stripOfHolding(holding("h-puts"))!, spx: 6900.5, reason }} />);
     const fig = screen.getByRole("figure", { name: "strike strip" });
-    expect(fig.querySelector(".nxs-spx-l")).toBeNull();
+    expect(fig.querySelector(".nxs-spx-l b")!.textContent).toBe("6900.50*");
+    // the caption says it to a reader only: nothing under the scale
     const words = fig.querySelector<HTMLElement>(".nxs-spx-words")!;
+    expect(words.className).toContain("sr-only");
+    expect(words.textContent).toBe(`SPX 6900.50 (${reason})`);
+    // the icon stands over the dot with the label, and outside the scale, which a reader never enters
+    const icon = within(fig).getByRole("button", { name: "about SPX's price" });
+    expect(icon.closest("[aria-hidden]")).toBeNull();
+    expect(icon.closest<HTMLElement>(".nxs-note")!.style.left).toBe(fig.querySelector<HTMLElement>(".nxs-spx")!.style.left);
+    fireEvent.click(icon);
+    expect((await screen.findByRole("dialog", { name: "about SPX's price" })).textContent).toContain(reason);
+  });
+
+  it("has no icon where SPX is current, where the page says the reason, or with no price, whose reason stays in sight (2026-12-24)", () => {
+    const strip = stripOfHolding(holding("h-puts"))!;
+    const { rerender } = render(<StrikeStrip strip={{ ...strip, reason: null }} />);
+    expect(screen.queryByRole("button")).toBeNull();
+    rerender(<StrikeStrip strip={{ ...strip, reason: "stale" }} reasonSaid />);
+    expect(screen.queryByRole("button")).toBeNull();
+    rerender(<StrikeStrip strip={{ ...stripOfHolding(bare(holding("h-puts")))! }} />);
+    expect(screen.queryByRole("button")).toBeNull();
+    const words = document.querySelector<HTMLElement>(".nxs-spx-words")!;
     expect(words.className).not.toContain("sr-only");
-    expect(words.textContent).toBe("SPX 6900.50 (index not computed overnight — the last close's level)");
+    expect(words.textContent).toBe(`SPX — ${REASON}`);
   });
 
   it("draws no SPX label without a price", () => {

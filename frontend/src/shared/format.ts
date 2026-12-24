@@ -48,6 +48,8 @@ export const signedLeg = (l: Leg): WrittenLeg =>
 export const heldLeg = (l: { side: string; option_type: string; strike: number; qty?: number }): WrittenLeg =>
   ({ short: l.side === "short", option_type: l.option_type, strike: l.strike, qty: l.qty });
 
+const NAMED_LEG = /^(?:([+-])([1-9]\d*)?)?([CP]\d+)$/;
+
 /** Whether a card's name only spells out its expiry and its legs' strikes — `20270129_P6200_P6150`
  *  for −P6200 +P6150 — so the card can draw the legs themselves as its title (2026-12-23). A name the
  *  owner chose (`1231_IC`) does not: its legs stay a line of their own under it.
@@ -55,18 +57,20 @@ export const heldLeg = (l: { side: string; option_type: string; strike: number; 
  *  Every part after the first must be one `[CP]<strike>`, each naming one of the spread's own legs
  *  (as a multiset: one leg never counts twice, whatever order the name writes them in), and the
  *  first is the expiry — eight digits as the page writes a date, or six as a code does. Anything
- *  else, a rule's single contract included, is a chosen name. */
-export function namesItsLegs(
-  name: string, legs: readonly { option_type: string; strike: number }[],
-): boolean {
+ *  else, a rule's single contract included, is a chosen name.
+ *
+ *  A part may carry its leg's side, and then its quantity, as `derivedName` (`add.ts`) writes every
+ *  leg of anything but a plain two-leg spread: `+P6150`, `-2C7350` (2026-12-24). Both must then be
+ *  the leg's, a quantity not written being one: a name that says another structure is not its legs. */
+export function namesItsLegs(name: string, legs: readonly WrittenLeg[]): boolean {
   const [expiry, ...parts] = name.split("_");
   if (expiry === undefined || !/^\d{6}(\d{2})?$/.test(expiry)) return false;
   if (legs.length === 0 || parts.length !== legs.length) return false;
-  const wanted = legs.map((l) => `${l.option_type[0]}${l.strike}`);
   const used = new Set<number>();
   for (const part of parts) {
-    if (!/^[CP]\d+$/.test(part)) return false;
-    const i = wanted.findIndex((w, j) => !used.has(j) && w === part);
+    const [, sign, qty, contract] = NAMED_LEG.exec(part) ?? [];
+    const i = legs.findIndex((l, j) => !used.has(j) && legText(l, "name") === contract
+      && (sign === undefined || (l.short === (sign === "-") && (l.qty ?? 1) === Number(qty ?? 1))));
     if (i < 0) return false;
     used.add(i);
   }
@@ -133,6 +137,15 @@ const MARKET_DAY = new Intl.DateTimeFormat("en-CA", {
 export function marketDay(now: Date = new Date()): string {
   return MARKET_DAY.format(now);
 }
+
+/** A market date in its dashed spelling: an expiry is stored either way, 2026-12-18 or 20261218,
+ *  as `daysToExpiry` and `dteAtOpen` read it (`normalizeStrikeDate`). */
+const dashed = (iso: string) => iso.replace(/^(\d{4})-?(\d{2})-?(\d{2})$/, "$1-$2-$3");
+
+/** Calendar days from a market date to the expiry, as `daysToExpiry` counts the DTE the service serves:
+ *  the samples' own (`dte` on each row), and with `marketDay` the book's headings'. */
+export const daysTo = (on: string, expiry: string) =>
+  Math.round((Date.parse(`${dashed(expiry)}T00:00:00Z`) - Date.parse(`${dashed(on)}T00:00:00Z`)) / 86_400_000);
 
 /** "21:04:37": the wall clock the service wrote on something it served (`fetched_at`, rendered in
  *  DISPLAY_TZ as `2026-11-12 21:04:37+08:00`), read as written — the zone the owner reads every

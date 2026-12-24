@@ -252,7 +252,7 @@ describe("how a rule looks in each state", () => {
     expect(group.textContent).not.toContain("261211");
   });
 
-  it("says a held credit's stop as the cost to close it draws, quarantined or muted (review of #388)", () => {
+  it("says a held credit's stop as the price it is bought back at, quarantined or muted (review of #388)", () => {
     const stop = { code: "1218_C7300", option_type: "CMB", strike: 0, field: "mid_price", threshold: -4.05,
       direction: "below", compare: "signed", enabled: false,
       legs: [{ sign: -1, option_type: "CALL", strike: 7300 }, { sign: 1, option_type: "CALL", strike: 7350 }] } satisfies Partial<Monitor>;
@@ -260,11 +260,12 @@ describe("how a rule looks in each state", () => {
       monitor("q-stop", { ...stop, disabled_reason: "no-figure" }),
       monitor("m-stop", { ...stop, disabled_reason: "manual" })] })} />);
     const drawn = cell("q-stop", "alarm")!.querySelector<HTMLElement>(".nxd-v")!;
-    expect(drawn.textContent).toBe("close ≥ 4.05 — its figure never arrives");
-    expect(drawn.title).toBe("cost to close ≥ 4.05 — its figure never arrives");
+    expect(drawn.textContent).toBe("price ≥ 4.05 — its figure never arrives");
+    // drawn short it is the sentence itself, so there is no longer one to say to a pointer
+    expect(drawn.title).toBe("");
     const muted = [...screen.getByText(/muted and expired/i).closest("details")!.querySelectorAll<HTMLElement>(".nx-rule-short")]
-      .find((el) => el.textContent === "close ≥ 4.05")!;
-    expect(muted.title).toBe("cost to close ≥ 4.05");
+      .filter((el) => el.textContent === "price ≥ 4.05");
+    expect(muted.map((el) => el.title)).toEqual([""]);
   });
 
   it("changes only the fired entry row when entries are set to look like risk", () => {
@@ -288,13 +289,11 @@ describe("the inspector", () => {
     fireEvent.click(within(row("h-calls")).getByRole("button", { name: "1218_C7300 held" }));
     const insp = screen.getByRole("complementary", { name: "inspector: 1218_C7300" });
     expect(within(insp).getByRole("heading", { name: "1218_C7300" })).toBeTruthy();
-    expect(insp.textContent).toContain("short CALL 7300");
-    expect(insp.textContent).toContain("long CALL 7350");
-    expect(legMarks(within(insp).getByRole("list", { name: "legs" })))
-      .toEqual(["short CALL 7300 short CALL", "long CALL 7350 long CALL"]);
+    // its legs in its head, as its card in the phone's book draws them (the owner, 2026-12-24)
+    expect(legMarks(insp.querySelector(".nxp-head .nxp-legs")!)).toEqual(["−C7300 short CALL", "+C7350 long CALL"]);
     expect(within(insp).getByText("cost to close").nextElementSibling!.textContent).toBe("4.40");
     // its Monitors, each with its sentence
-    expect(insp.textContent).toContain("|value| ≥ 4.00 — now 4.40, past it by 0.40");
+    expect(insp.textContent).toContain("price ≥ 4.00 — now 4.40, past it by 0.40");
     // the condor's other spread is one step away
     fireEvent.click(within(insp).getByRole("button", { name: /condor with 1218_P6400/ }));
     expect(screen.getByRole("complementary", { name: "inspector: 1218_P6400" })).toBeTruthy();
@@ -307,7 +306,7 @@ describe("the inspector", () => {
     const insp = screen.getByRole("complementary", { name: "inspector: 1218_P7150" });
     expect(insp.getAttribute("aria-modal")).toBeNull();
     expect(insp.closest("[data-poll]")).toBeNull();
-    expect(insp.textContent).toMatch(/\|value\| ≥ /);
+    expect(insp.textContent).toMatch(/price ≥ /);
     // another row is still one click away
     fireEvent.click(within(row("w-dec31")).getByRole("button", { name: "1231_C7600" }));
     expect(screen.getByRole("complementary", { name: "inspector: 1231_C7600" })).toBeTruthy();
@@ -524,7 +523,10 @@ describe("one column set, in session and out of it (#372)", () => {
       fireEvent.click(within(row("h-calls")).getByRole("button", { name: "1218_C7300 held" }));
       let insp = screen.getByRole("complementary", { name: /inspector/ });
       const terms = () => [...insp.querySelectorAll(".nxd-kv dt")].map((d) => d.textContent);
-      expect(within(insp).getByText("on pace").nextElementSibling!.textContent).toBe("1.23");
+      // its label has an icon beside it, which says what it means (2026-12-23)
+      const onPace = within(insp).getByText("on pace").closest("dt")!;
+      expect(onPace.nextElementSibling!.textContent).toBe("1.23");
+      expect(within(onPace).getByRole("button", { name: "about on pace" })).toBeTruthy();
       expect(within(insp).getByText("pace gap").nextElementSibling!.textContent).toBe("behind by 0.47");
       // beside the pace gap it is the plan of, and its two parts each said once
       expect(terms().indexOf("pace gap") - terms().indexOf("on pace")).toBe(1);
@@ -729,7 +731,8 @@ describe("a combo that only partly overlaps a holding (#346)", () => {
     fireEvent.click(within(row("r-8100")).getByRole("button", { name: "1231_8100" }));
     const insp = screen.getByRole("complementary", { name: "inspector: 1231_8100" });
     const labels = [...within(insp).getByRole("group", { name: "figures" }).querySelectorAll("dt")].map((d) => d.textContent);
-    expect(labels).toEqual(["value", "Δ", "Γ", "Θ", "ν"]);
+    // its value and Δ are its main line's (2026-12-24)
+    expect(labels).toEqual(["Γ", "Θ", "ν"]);
   });
 
   it("says it in the inspector too, and the note survives privacy, having no $ and no count in it", () => {

@@ -5,7 +5,7 @@ import { commands, page } from "vitest/browser";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { computedGround } from "./outcomes";
-import { clearPage, deleteColours, keptInks, unreadableWords } from "../testing/readable";
+import { clearPage, deleteColours, keptInks, tooFaint } from "../testing/readable";
 
 afterEach(async () => {
   clearPage();
@@ -14,11 +14,11 @@ afterEach(async () => {
   await page.viewport(1280, 900);
 });
 
-describe("every word on the desk is readable where it is drawn", () => {
+describe("every word on the desk is readable where it is drawn, and every icon and switch can be made out", () => {
   for (const scheme of ["light", "dark"] as const) {
     it(`in the ${scheme} scheme`, async () => {
       await page.viewport(1440, 900);
-      expect(await unreadableWords("desk", scheme)).toEqual([]);
+      expect(await tooFaint("desk", scheme)).toEqual([]);
     }, 90_000);
   }
 });

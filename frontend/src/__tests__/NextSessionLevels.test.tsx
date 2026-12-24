@@ -163,7 +163,10 @@ describe("outside the session, a holding's chip and the needs-you line never con
       const row = document.querySelector<HTMLElement>('.nxd-row[data-ref="p1"]')!;
       fireEvent.click(within(row).getByRole("button", { name: "1231_7000P held" }));
       const inspector = await screen.findByRole("complementary", { name: "inspector: 1231_7000P" });
-      expect(inspector.querySelector(".nx-chip")?.textContent).toBe(`at stop · as valued at ${t} SGT`);
+      // the inspector's chip is the Level alone, as the card's is, and when it was valued is under the
+      // P&L (the owner, 2026-12-24)
+      expect(inspector.querySelector(".nx-chip")?.textContent).toBe("at stop");
+      expect(inspector.querySelector("[data-section='level'] [data-level-when]")?.textContent).toBe(`as valued at ${t} SGT`);
       expect(inspector.textContent).toContain("as last valued");
     });
   }
@@ -173,12 +176,14 @@ describe("outside the session, a holding's chip and the needs-you line never con
       await open("phone", now);
       const t = valuedTime(now);
       const card = document.querySelector<HTMLElement>('article[data-ref="p1"]')!;
-      // the card's chip is the Level alone (the owner, 2026-11-17): when it was valued is the sheet's
+      // the card's chip is the Level alone (the owner, 2026-11-17): when it was valued is the sheet's,
+      // in a line under its P&L since 2026-12-24
       expect(card.querySelector(".nx-chip")?.textContent).toBe("at stop");
       expect(line()).not.toContain("1231_7000P");
       fireEvent.click(within(card).getByRole("button", { name: "details of 1231_7000P held" }));
       const sheet = await screen.findByRole("dialog");
-      await until(() => expect(sheet.querySelector(".nx-chip")?.textContent).toBe(`at stop · as valued at ${t} SGT`));
+      await until(() => expect(sheet.querySelector("[data-section='level'] [data-level-when]")?.textContent).toBe(`as valued at ${t} SGT`));
+      expect(sheet.querySelector(".nx-chip")?.textContent).toBe("at stop");
     });
   }
 });
@@ -186,10 +191,11 @@ describe("outside the session, a holding's chip and the needs-you line never con
 describe("in session they read the same poll and agree, so the chip carries no time", () => {
   it("on the desk", async () => {
     await open("desk", SESSION, true);
-    await until(() => expect(line()).toContain("1231_7000P at stop"));
-    expect(chipIn(document, "p1")).toBe("at stop");
-    expect(line()).toContain("1204_6900P at its manage-by");
+    await until(() => expect(chipIn(document, "p1")).toBe("at stop"));
     expect(chipIn(document, "p2")).toBe("manage-by");
+    // the rows say it, highlighted, and no line does (the owner, 2026-12-24)
+    expect(document.querySelector('.nxd-row[data-ref="p1"]')!.getAttribute("data-state")).toBe("stop");
+    expect(line()).toBe("");
 
     // the inspector draws the row's chip, bare as the row's is
     fireEvent.click(within(document.querySelector<HTMLElement>('.nxd-row[data-ref="p1"]')!)
@@ -208,23 +214,29 @@ describe("in session they read the same poll and agree, so the chip carries no t
     await until(() => expect(sheet.querySelector(".nx-chip")?.textContent).toBe("at stop"));
   });
 
-  it("still holds across the close: the chip takes its time as the line lets the Level go", async () => {
+  it("still holds across the close: the chip takes its time", async () => {
     stamp = "2026-11-10 06:00:30+08:00"; // Monday 17:00:30 New York, valued just after the Curb
     await open("desk", "2026-11-09T21:14:00Z"); // Monday 16:14 New York
-    await until(() => expect(line()).toContain("1231_7000P at stop"));
-    expect(chipIn(document, "p1")).toBe("at stop");
+    await until(() => expect(chipIn(document, "p1")).toBe("at stop"));
     vi.setSystemTime(new Date("2026-11-09T22:01:00Z")); // 17:01, the window focused: nothing trades
     await act(async () => { window.dispatchEvent(new Event("focus")); });
     await until(() => expect(chipIn(document, "p1")).toBe("at stop · as valued at 06:00 SGT"));
-    expect(line()).not.toContain("1231_7000P");
+  });
+
+  it("and the phone's line lets the Level go at the close", async () => {
+    stamp = "2026-11-10 06:00:30+08:00";
+    await open("phone", "2026-11-09T21:14:00Z");
+    await until(() => expect(line()).toContain("1231_7000P at stop"));
+    vi.setSystemTime(new Date("2026-11-09T22:01:00Z"));
+    await act(async () => { window.dispatchEvent(new Event("focus")); });
+    await until(() => expect(line()).not.toContain("1231_7000P"));
   });
 });
 
 describe("outside the session a rule linked to a holding does not say the holding's Levels either (#354)", () => {
   it("names no Level the holding's chip already says, and keeps the rule's own alarm", async () => {
     quotes = [spread, linked({ triggered: true })];
-    await open("desk", SUNDAY);
-    expect(chipIn(document, "p1")).toBe("at stop · as valued at 23:04 SGT");
+    await open("phone", SUNDAY);
     // the rule rings: that is the rule's, from the poll, and it is said
     await until(() => expect(line()).toContain("1231_7000P ringing"));
     expect(line()).not.toContain("at stop");
@@ -234,8 +246,7 @@ describe("outside the session a rule linked to a holding does not say the holdin
     // the stop reached since the holdings were valued: the poll's schedule says it, the row cannot
     holdings = [{ ...holding, schedule }, due];
     quotes = [spread, linked()];
-    await open("desk", EVENING, false);
-    expect(chipIn(document, "p1")).toBeNull();
+    await open("phone", EVENING, false);
     await act(async () => { vi.advanceTimersByTime(15_000); });
     expect(line()).not.toContain("at stop");
     expect(line()).not.toContain("1231_7000P");
@@ -243,7 +254,7 @@ describe("outside the session a rule linked to a holding does not say the holdin
 
   it("while in session it says it, from the poll", async () => {
     quotes = [spread, linked()];
-    await open("desk", SESSION, true);
+    await open("phone", SESSION, true);
     await until(() => expect(line()).toContain("1231_7000P at stop"));
   });
 });
@@ -285,7 +296,8 @@ describe("a valuation from another day says its date (#371's review)", () => {
     fireEvent.click(within(document.querySelector<HTMLElement>('.nxd-row[data-ref="p1"]')!)
       .getByRole("button", { name: "1231_7000P held" }));
     const inspector = await screen.findByRole("complementary", { name: "inspector: 1231_7000P" });
-    expect(inspector.querySelector(".nx-chip")?.textContent).toBe("at stop · as valued at Fri 23:04 SGT");
+    expect(inspector.querySelector(".nx-chip")?.textContent).toBe("at stop");
+    expect(inspector.querySelector("[data-section='level'] [data-level-when]")?.textContent).toBe("as valued at Fri 23:04 SGT");
   });
 
   it("in the phone's sheet, the card's chip saying the Level alone (the owner, 2026-11-17)", async () => {
@@ -295,7 +307,9 @@ describe("a valuation from another day says its date (#371's review)", () => {
     expect(card.querySelector(".nx-chip")?.textContent).toBe("at stop");
     fireEvent.click(within(card).getByRole("button", { name: "details of 1231_7000P held" }));
     const sheet = await screen.findByRole("dialog");
-    await until(() => expect(sheet.querySelector(".nx-chip")?.textContent).toBe("at stop · as valued at Fri 20261030 23:04 SGT"));
+    await until(() => expect(sheet.querySelector("[data-section='level'] [data-level-when]")?.textContent)
+      .toBe("as valued at Fri 20261030 23:04 SGT"));
+    expect(sheet.querySelector(".nx-chip")?.textContent).toBe("at stop");
   });
 });
 

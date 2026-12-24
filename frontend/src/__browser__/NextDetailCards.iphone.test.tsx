@@ -14,6 +14,7 @@ import { closedBookService } from "../testing/closedBook";
 import { serveGreeks } from "../testing/greekLabels";
 import { serveRuleEdits } from "../testing/ruleEdits";
 import { tintedBookService } from "../testing/tintedBook";
+import { firstRow, titleDrawn } from "./addTop";
 import { overflowsSideways, settle } from "./nextBook";
 import { computedGround } from "./outcomes";
 import { sectionsIn } from "./sections";
@@ -24,6 +25,7 @@ afterEach(async () => {
   await commands.reducedMotion("no-preference");
   await commands.colorScheme("light");
   await page.viewport(390, 664);
+  document.documentElement.style.fontSize = "";
 });
 
 const cardsOf = (sheet: Element) => [...sheet.querySelectorAll<HTMLElement>(".nx-group")];
@@ -31,6 +33,21 @@ const cardsOf = (sheet: Element) => [...sheet.querySelectorAll<HTMLElement>(".nx
 /** What a card holds after its first of a kind: a rule after a rule, the pace after the schedule. */
 const partsIn = (g: Element) => [...g.querySelectorAll<HTMLElement>(
   '.nxp-rule + .nxp-rule, [data-section="schedule"] + [data-section="pace"]')];
+
+/** The words in `root` drawn on more than one line. */
+function brokenWords(root: Element): string[] {
+  const out: string[] = [];
+  const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  while (texts.nextNode()) {
+    for (const word of texts.currentNode.textContent!.matchAll(/\S+/g)) {
+      const at = document.createRange();
+      at.setStart(texts.currentNode, word.index);
+      at.setEnd(texts.currentNode, word.index + word[0].length);
+      if (new Set([...at.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size > 1) out.push(word[0]);
+    }
+  }
+  return out;
+}
 
 /** What is wrong with how `sheet` draws its groups as cards, or nothing. */
 function cardWrongs(sheet: HTMLElement): string[] {
@@ -128,6 +145,29 @@ describe("a detail sheet's cards", () => {
     expect(parted).toBeGreaterThan(0);
   }, 90_000);
 
+  // the figures are three to a row (the owner, 2026-12-24), and fewer where a word has no room
+  for (const [width, size, across] of [[390, "", 3], [320, "", 3], [390, "24px", 2], [320, "24px", 2]] as const) {
+    it(`sets the figures ${across} to a row at ${width}px${size && ` with ${size} text`}, no word broken`, async () => {
+      document.documentElement.style.fontSize = size;
+      await page.viewport(width, 664);
+      serveGreeks();
+      render(<Next />);
+      await settle();
+      const rows: number[] = [];
+      const broken: string[] = [];
+      await eachSheet((sheet, label) => {
+        const list = sheet.querySelector<HTMLElement>('[data-section="figures"] dl');
+        if (!list) return;
+        const tops = [...list.children].map((el) => el.getBoundingClientRect().top);
+        rows.push(tops.filter((top) => top === tops[0]).length);
+        broken.push(...brokenWords(list).map((w) => `${label}: ${w}`));
+      });
+      expect(broken).toEqual([]);
+      expect(rows.length).toBeGreaterThan(5);
+      expect([...new Set(rows)]).toEqual([across]);
+    }, 90_000);
+  }
+
   it("draws a closed trade's sheet the same way", async () => {
     window.fetch = closedBookService().fetch;
     render(<Next />);
@@ -156,7 +196,8 @@ it("lines the book's headings up on one left edge", async () => {
   expect([left(contracts), left(off), left(closed!.querySelector("svg")!)]).toEqual([left(spreads), left(spreads), left(spreads)]);
 });
 
-it.each(["add", "settings"])("keeps the %s sheet, which has no cards, in line with its own title", async (name) => {
+// the Add sheet draws no title (the owner, 2026-12-24): its first line is the choice of what to add
+it.each([["add", "first choice"], ["settings", "title"]])("keeps the %s sheet, which has no cards, in line with its own %s", async (name, first) => {
   serveGreeks();
   render(<Next />);
   await settle();
@@ -164,7 +205,9 @@ it.each(["add", "settings"])("keeps the %s sheet, which has no cards, in line wi
   await settle();
   const sheet = screen.getByRole("dialog");
   const words = document.createRange();
-  words.selectNodeContents(within(sheet).getByRole("heading", { level: 2 }));
+  if (first === "title") words.selectNodeContents(within(sheet).getByRole("heading", { level: 2 }));
+  else words.selectNode(within(firstRow(sheet)).getAllByRole("button")[0]!);
+  expect(titleDrawn(sheet)).toBe(first === "title" ? "Settings" : "");
   const body = sheet.querySelector(".nxp-sheet-body")!;
   expect(body.querySelector(".nx-group")).toBeNull();
   expect(left(body) + parseFloat(getComputedStyle(body).paddingLeft)).toBe(Math.round(words.getBoundingClientRect().left * 10) / 10);

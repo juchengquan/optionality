@@ -1,13 +1,10 @@
-import { BellRing, ChevronRight, Clock, OctagonAlert, OctagonX, Sparkles, Target } from "lucide-react";
+import { useState } from "react";
+import { BellRing, ChevronDown, ChevronRight, Clock, OctagonAlert, OctagonX, Sparkles, Target } from "lucide-react";
 
 import type { EntryStyle } from "./shared/prefs";
 import type { Arrangement } from "./arrangement";
 import { toneOf, type Need, type NeedKind } from "./needs";
 import { unfolding } from "./unfold";
-
-/** How many the desk's line names before it counts the rest: a bad day must not become a
- *  paragraph, and a count without names makes you hunt (decided for the old page's top line, #301). */
-const NAMED = 3;
 
 /** Each kind's glyph. Attention is told apart from the "down" colour by its shape as well as its
  *  hue (ADR 0023), so every item carries one, wherever it is drawn. */
@@ -22,16 +19,23 @@ export function Glyph({ kind }: { kind: NeedKind }) {
   return <Icon className="nx-glyph" aria-hidden="true" />;
 }
 
-/** The needs-you line: a label and its count, then one line of items on the desk and an outlined
- *  row per item on the phone (ADR 0023; quieter since 2026-12-17, the owner: no filled box, a thin
- *  bar in its tone's colour). Each item is its glyph, its NAME bold and its STATE in its kind's
+/** The needs-you line (ADR 0023; quieter since 2026-12-17, the owner: no filled box, a thin bar in
+ *  its tone's colour). Each item is its glyph, its NAME bold and its STATE in its kind's
  *  colour, both as `needs.ts` gives them, never split out of its words.
+ *
+ *  On the desk it says only what no row shows (the owner, 2026-12-24): the Provider down, the alarms
+ *  not running. Everything else is a row highlighted in its state's colour, or a chip on the heading
+ *  of the folded group the row is in, a quarantined rule and an unreadable holding in their own lists.
+ *
+ *  On the phone it is one line high (the owner, 2026-12-24): the most serious item, which leads to its
+ *  card, and beside it a count of the others, which a tap lists. Its glyph and its state say what it
+ *  is, so the label is a reader's alone.
  *
  *  It APPEARS rather than reports, as the old page's top line did, and for its reason: a line that is
  *  almost always the same becomes furniture and stops being read. So with nothing to say it is not
  *  drawn at all — and that is not an all-clear, which only Settings' full list can give.
  */
-export function NeedsLine({ items, arrangement, entryStyle, onReveal = reveal }: {
+export function NeedsLine({ items: all, arrangement, entryStyle, onReveal = reveal }: {
   items: Need[];
   arrangement: Arrangement;
   entryStyle: EntryStyle;
@@ -39,21 +43,18 @@ export function NeedsLine({ items, arrangement, entryStyle, onReveal = reveal }:
    *  Settings, where the book is not drawn */
   onReveal?: (ref: string) => void;
 }) {
+  const [open, setOpen] = useState(false);
+  const items = arrangement === "desk" ? all.filter((n) => n.service) : all;
   if (items.length === 0) return null;
   const tone = toneOf(items, entryStyle === "risk");
   // the index too: two items can say the same words about two rows, and a key must not
   const key = (n: Need, i: number) => `${i}:${n.kind}:${n.text}`;
-  const label = (
-    // the colon a reader hears and a copy takes; the eye has the line's own spacing
-    <span className="nx-needs-label">needs you <span className="nx-needs-count">{items.length}</span><span className="sr-only">: </span></span>
-  );
-
   if (arrangement === "phone") {
+    const rest = items.length - 1;
     return (
       <div className="nx-needs nx-needs-rows" role="status" aria-label="needs you" data-tone={tone}>
-        {label}
         <ul>
-          {items.map((n, i) => (
+          {(open ? items : items.slice(0, 1)).map((n, i) => (
             <li key={key(n, i)} data-kind={n.kind}>
               {n.ref ? (
                 <button type="button" onClick={() => onReveal(n.ref!)}>
@@ -63,22 +64,26 @@ export function NeedsLine({ items, arrangement, entryStyle, onReveal = reveal }:
             </li>
           ))}
         </ul>
+        {rest > 0 ? (
+          <button type="button" className="nx-needs-rest" aria-expanded={open} aria-label={`${rest} more need${rest === 1 ? "s" : ""} you`}
+                  onClick={() => setOpen(!open)}>
+            {`+${rest}`}<ChevronDown aria-hidden="true" />
+          </button>
+        ) : null}
       </div>
     );
   }
 
-  const named = items.slice(0, NAMED);
-  const rest = items.length - named.length;
   return (
     <div className="nx-needs nx-needs-line" role="status" aria-label="needs you" data-tone={tone}>
-      {label}
+      {/* the colon a reader hears and a copy takes; the eye has the line's own spacing */}
+      <span className="nx-needs-label">needs you <span className="nx-needs-count">{items.length}</span><span className="sr-only">: </span></span>
       {/* a separator in the TEXT between items, so a reader and a copy hear them apart */}
-      {named.map((n, i) => (
+      {items.map((n, i) => (
         <span key={key(n, i)} className="nx-need" data-kind={n.kind}>
           {i > 0 ? <span className="nx-needs-sep">{" · "}</span> : null}<Item need={n} />
         </span>
       ))}
-      {rest > 0 ? <span className="nx-needs-more"><span className="nx-needs-sep">{" · "}</span>{`+${rest} more`}</span> : null}
     </div>
   );
 }
@@ -89,8 +94,10 @@ function Item({ need }: { need: Need }) {
   return (
     <>
       <Glyph kind={need.kind} />
-      {need.name ? <><span className="nx-need-name">{need.name}</span>{" "}</> : null}
-      <span className="nx-need-state">{need.state}</span>
+      <span className="nx-need-words">
+        {need.name ? <><span className="nx-need-name">{need.name}</span>{" "}</> : null}
+        <span className="nx-need-state">{need.state}</span>
+      </span>
     </>
   );
 }

@@ -3,10 +3,11 @@
 import { waitFor, within } from "@testing-library/react";
 import { userEvent } from "vitest/browser";
 
-/** The payoff inside `root`, once its chart is drawn. */
+/** The payoff inside `root`, once its chart is drawn: opened first where the phone folds it away. */
 export async function payoffIn(root: HTMLElement): Promise<HTMLElement> {
   const payoff = await within(root).findByRole("group", { name: "payoff at expiry" });
   await waitFor(() => {
+    payoff.querySelector<HTMLButtonElement>(".nx-payoff-toggle[aria-expanded='false']")?.click();
     if (!payoff.querySelector(".nx-payoff-chart svg [data-curve]")) throw new Error("no chart yet");
   });
   return payoff;

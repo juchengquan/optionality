@@ -126,7 +126,7 @@ function DrawerContent({
             className="sticky top-0 z-3 h-3 w-full shrink-0 touch-none rounded-t-2xl bg-popover"
           >
             <div className="absolute top-0 left-1/2 h-7 w-32 -translate-x-1/2">
-              <div className="mx-auto mt-2 h-1 w-10 rounded-full bg-muted-foreground/25" />
+              <div data-slot="sheet-grip" className="mx-auto mt-2 h-1 w-10 rounded-full bg-muted-foreground/25" />
             </div>
           </div>
           {children}

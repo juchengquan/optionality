@@ -1,4 +1,4 @@
-/** The rule's short form at the desk (#388), MEASURED: the RULE column draws "|value| ≥ 4.51   2.10
+/** The rule's short form at the desk (#388), MEASURED: the RULE column draws "price ≥ 4.51   2.10
  *  ↑2.41" where it drew the sentence, so it must come out narrower than the sentences would make it,
  *  at the widths the desk is used at — on the owner-shaped book the desk's table is held to.
  *

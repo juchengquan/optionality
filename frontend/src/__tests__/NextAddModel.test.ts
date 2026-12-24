@@ -41,14 +41,20 @@ const bodyOf = (d: AddDraft) => {
 };
 
 describe("a new draft", () => {
-  it("is one put spread, held, opened on the New York trading day it is given", () => {
+  it("is one put spread, watched, opened on the New York trading day it is given once held", () => {
     const d = newDraft("2026-11-11");
-    expect(d.held).toBe(true);
+    expect(d.held).toBe(false);
     expect(d.opened).toBe("2026-11-11");
     expect(d.expiry).toBe("");
     expect(d.spreads).toHaveLength(1);
     expect(d.spreads[0]!.legs.map((l) => [l.side, l.option_type])).toEqual([["short", "PUT"], ["long", "PUT"]]);
     expect([valueEnabled(d.held, d.spreads[0]!), deltaEnabled(d.spreads[0]!)]).toEqual([true, true]);
+  });
+
+  it("fills in no figure for either choice, so pressing I hold it later is what starting held was (2026-12-24)", () => {
+    const [s] = newDraft("2026-11-11").spreads;
+    expect([s!.valueOn, s!.valueAt, s!.watchAt, s!.deltaOn, s!.deltaAt, s!.valueDirection, s!.watchDirection, s!.entry])
+      .toEqual([null, null, null, null, null, null, null, ""]);
   });
 
   it("adds a call spread, and a condor as ONE four-leg holding", () => {
@@ -122,7 +128,7 @@ describe("the body a save posts", () => {
   });
 
   it("gives a delta Monitor to EVERY short leg of a four-leg holding", () => {
-    let d = addSpread({ ...newDraft("2026-11-11"), expiry: "2026-12-18", spreads: [] }, "condor");
+    let d = addSpread({ ...newDraft("2026-11-11"), held: true, expiry: "2026-12-18", spreads: [] }, "condor");
     const key = d.spreads[0]!.key;
     ["7150", "7100", "7700", "7750"].forEach((k, i) => { d = setLeg(d, key, i, { strike: k }); });
     d = { ...d, spreads: [{ ...d.spreads[0]!, entry: "2.75" }] };
@@ -136,9 +142,9 @@ describe("the body a save posts", () => {
   it("posts a held credit's stop as its cost to close, so it never rings at max profit", () => {
     // the review's demo: an iron condor taken in for 5.50, whose value reaches +30 past its call
     // side — the size of which, compared abs, rang the old ">= 11" stop at max profit
-    let d = addSpread({ ...newDraft("2026-11-11"), expiry: "2026-12-18", spreads: [] }, "condor");
+    let d = addSpread({ ...newDraft("2026-11-11"), held: true, expiry: "2026-12-18", spreads: [] }, "condor");
     const key = d.spreads[0]!.key;
-    ["7000", "6990", "7230", "7200"].forEach((k, i) => { d = setLeg(d, key, i, { strike: k }); });
+    ["7000", "6975", "7225", "7200"].forEach((k, i) => { d = setLeg(d, key, i, { strike: k }); });
     d = { ...d, spreads: [{ ...d.spreads[0]!, entry: "5.50" }] };
     const body = bodyOf(d);
     expect(SpreadsIn.safeParse(body).success).toBe(true);
@@ -246,6 +252,14 @@ describe("a debit spread's stop", () => {
     expect(bodyOf(d).spreads[0]!.monitors).toEqual([{ option_type: "PUT", strike: 7100, threshold: 0.3 }]);
   });
 
+  it("is called the stop at or below alone: at or above it is a signal, with no note and its place kept", () => {
+    const s = debit().spreads[0]!;
+    expect(valueHint(true, { ...s, valueDirection: "above" })).toBeNull();
+    expect(valueHint(true, { ...s, valueDirection: "below" })).toBe("a debit spread's stop is a fall in its value: at or below");
+    // watched, there is never one, so no place for it either
+    expect(valueHint(false, s)).toBeUndefined();
+  });
+
   it("can still be switched on by hand, and then wants its threshold typed", () => {
     const d = debit();
     const on = { ...d, spreads: [{ ...d.spreads[0]!, valueOn: true }] };
@@ -292,7 +306,7 @@ describe("a stop that can never fire", () => {
     const rich = { ...d.spreads[0]!, entry: "25" };
     expect(at(d, rich, -25)).toBe("the stop at 50.00 can never fire: this spread costs at most 50.00 to close");
     // a condor as one holding costs at most its wider side: whatever the payoff route says it is
-    let c = addSpread({ ...newDraft("2026-11-11"), expiry: "2026-12-18", spreads: [] }, "condor");
+    let c = addSpread({ ...newDraft("2026-11-11"), held: true, expiry: "2026-12-18", spreads: [] }, "condor");
     ["7150", "7100", "7700", "7800"].forEach((k, i) => { c = setLeg(c, c.spreads[0]!.key, i, { strike: k }); });
     const s = { ...c.spreads[0]!, entry: "60" };
     expect(at(c, s, -40)).toBe("the stop at 120.00 can never fire: this spread costs at most 100.00 to close");
@@ -330,7 +344,7 @@ describe("a stop that can never fire", () => {
 
 /** A six-leg spread on one expiry: the condor with a further wing bought on each side. */
 function sixLegs(): AddDraft {
-  let d = addSpread({ ...newDraft("2026-11-11"), expiry: "2026-12-18", spreads: [] }, "condor");
+  let d = addSpread({ ...newDraft("2026-11-11"), held: true, expiry: "2026-12-18", spreads: [] }, "condor");
   const key = d.spreads[0]!.key;
   d = addLeg(addLeg(d, key), key);
   ["7150", "7100", "7700", "7750", "7050", "7800"].forEach((k, i) => { d = setLeg(d, key, i, { strike: k }); });
@@ -458,7 +472,7 @@ describe("the watch rules a held spread keeps beside its own, or attaches (#501)
     expect(contractCode("2026-12-18", "PUT", 7150)).toBe("US.SPXW261218P7150000");
     const d = condor();
     expect(keeps(d, [value, delta])).toEqual([
-      { kept: ["20261218_P7150_P7100 |value| ≥ 1.80", "7150 put |Δ| ≥ 0.15"], attached: [] }, { kept: [], attached: [] },
+      { kept: ["20261218_P7150_P7100 price ≥ 1.80", "7150 put |Δ| ≥ 0.15"], attached: [] }, { kept: [], attached: [] },
     ]);
   });
 
@@ -467,7 +481,7 @@ describe("the watch rules a held spread keeps beside its own, or attaches (#501)
     const body = spreadsBody(d) as { body: { spreads: { monitors: { option_type?: string; threshold: number }[] }[] } };
     const at = body.body.spreads[0]!.monitors.find((m) => m.option_type)!.threshold;
     expect(keeps(d, [value, { ...delta, threshold: at }])[0]).toEqual({
-      kept: ["20261218_P7150_P7100 |value| ≥ 1.80"],
+      kept: ["20261218_P7150_P7100 price ≥ 1.80"],
       attached: [`7150 put |Δ| ≥ ${at.toFixed(2)} is already set: attached to this holding`],
     });
     // muted by hand, it is switched back on; switched off by the service, it is not (#501)
@@ -480,15 +494,15 @@ describe("the watch rules a held spread keeps beside its own, or attaches (#501)
     expect(keeps(d, [{ ...delta, threshold: at, direction: "below" }])[0]!.attached).toEqual([]);
   });
 
-  it("say a signed stop as the cost to close it watches, not as a negative value", () => {
+  it("say a signed stop as the price it is bought back at, not as a negative value", () => {
     const signed = { ...value, threshold: -11, direction: "below" as const, compare: "signed" as const };
-    expect(keeps(condor(), [signed])[0]!.kept).toEqual(["20261218_P7150_P7100 cost to close ≥ 11.00"]);
+    expect(keeps(condor(), [signed])[0]!.kept).toEqual(["20261218_P7150_P7100 price ≥ 11.00"]);
   });
 
   it("are none for a rule another holding owns, a default switched off, or a watched spread", () => {
     const d = condor();
     expect(keeps(d, [{ ...value, positions: [{ id: "p", name: "other" }] }, delta])[0]!.kept).toEqual(["7150 put |Δ| ≥ 0.15"]);
-    expect(keeps({ ...d, spreads: [{ ...d.spreads[0]!, deltaOn: false }] }, [value, delta])[0]!.kept).toEqual(["20261218_P7150_P7100 |value| ≥ 1.80"]);
+    expect(keeps({ ...d, spreads: [{ ...d.spreads[0]!, deltaOn: false }] }, [value, delta])[0]!.kept).toEqual(["20261218_P7150_P7100 price ≥ 1.80"]);
     expect(keeps(condor(false), [value, delta])).toEqual([{ kept: [], attached: [] }, { kept: [], attached: [] }]);
   });
 
@@ -631,7 +645,7 @@ describe("the direction of a spread's two rules (#405)", () => {
     ]);
   });
 
-  it("posts a watched spread's |value| ≤ and |Δ| ≤ as below", () => {
+  it("posts a watched spread's price ≤ and |Δ| ≤ as below", () => {
     const body = bodyOf(one(false, { watchDirection: "below", deltaDirection: "below" }));
     expect(SpreadsIn.safeParse(body).success).toBe(true);
     expect(body.spreads[0]!.monitors).toEqual([

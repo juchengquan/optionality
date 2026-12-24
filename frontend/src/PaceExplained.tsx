@@ -25,39 +25,41 @@ import { useEffect, useState } from "react";
 
 import { fetchVol, type Holding, type Vol } from "./shared/api";
 import { askedFor } from "./asked";
-import { DASH } from "./shared/format";
 import { writtenDate } from "./shared/times";
 import { paceOutcome, paceWords } from "./pace";
 import "./pace.css";
 import { rawError } from "./shared/errors";
 import { ErrorWords } from "./shared/ErrorWords";
+import { InfoNote } from "./shared/InfoLabel";
 
-export function PaceExplained({ holding }: { holding: Holding }) {
+/** What "on pace" means, behind its icon beside the figure: the DTE it was opened at, the working, and
+ *  the two things the shape cannot see, named rather than implied (ADR 0011). */
+export function OnPaceNote({ holding }: { holding: Holding }) {
   const s = holding.schedule;
   if (!s) return null;
   const working = s.on_pace !== null && holding.entry !== null
     ? `on pace ${points(s.on_pace)} = ${points(holding.entry)} × √(${holding.dte} ÷ ${s.dte_at_open})`
     : null;
   return (
-    <section className="nx-pace" aria-label="the pace explained">
+    <InfoNote about="on pace">
       <p>{`opened at ${s.dte_at_open} DTE`}</p>
       {working ? <p className="nx-pace-working">{working}</p> : null}
-      <dl className="nx-pace-kv">
-        <div>
-          <dt>target on decay alone</dt>
-          <dd>{s.target_dte === null ? DASH : `${s.target_dte} DTE`}</dd>
-        </div>
-      </dl>
-      {/* the two things the shape cannot see, named rather than implied (ADR 0011) */}
       {working ? (
-        <p className="nx-pace-note">
+        <p>
           A shape, not a price: time value decays as √time. Assumes IV holds, and says nothing about
           where SPX is.
         </p>
       ) : null}
+    </InfoNote>
+  );
+}
+
+export function PaceExplained({ holding }: { holding: Holding }) {
+  return holding.schedule ? (
+    <section className="nx-pace" aria-label="the pace explained">
       <Split id={holding.id} ask={askedFor(holding)} />
     </section>
-  );
+  ) : null;
 }
 
 interface VolState {
@@ -125,13 +127,15 @@ function Split({ id, ask }: { id: string; ask: string }) {
       {noGap ? <p className="nx-pace-why">{`no gap to split: ${noGap}`}</p> : null}
       {v.reason === null && v.vol !== null ? (
         <>
-          <p>
-            {`vol ${costWords(v.vol)}`}
-            {v.rest === null ? null : ` · the rest ${costWords(v.rest)}`}
-          </p>
-          <p className="nx-pace-note">
-            {`over ${v.days} day${v.days === 1 ? "" : "s"} from ${dayWords(v.from!)}`}{vega}
-          </p>
+          <div className="nx-noted">
+            <span>
+              {`vol ${costWords(v.vol)}`}
+              {v.rest === null ? null : ` · the rest ${costWords(v.rest)}`}
+            </span>
+            <InfoNote about="what vol did">
+              <p>{`over ${v.days} day${v.days === 1 ? "" : "s"} from ${dayWords(v.from!)}`}{vega}</p>
+            </InfoNote>
+          </div>
         </>
       ) : (
         <>

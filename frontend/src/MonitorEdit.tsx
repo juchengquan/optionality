@@ -27,27 +27,43 @@
 import { fixed } from "./shared/numbers";
 import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { Bell, BellOff, Pencil, Trash2 } from "lucide-react";
 
-import type { Entry, Holding, Monitor } from "./shared/api";
+import type { SpreadsBody } from "./add";
+import type { Entry, Holding, Monitor, Recorded } from "./shared/api";
 import { Button } from "@/components/ui/button";
 import { DASH } from "./shared/format";
 import {
-  deletesOn, draftOf, draftSentence, draftWords, fieldsFor, patchOf, QUARANTINE_WHY, quarantineFound, recordOffered, renameNote,
-  ruleLabel, splitCounts, splitOffered, splitPreview, spotOf, stateOf, totalOf,
+  deletesOn, draftOf, draftSentence, draftWords, fieldsFor, patchOf, QUARANTINE_WHY, quarantineFound, renameNote,
+  ruleLabelAmong, splitCounts, splitOffered, splitPreview, spotOf, stateOf, totalOf,
   type Draft, type PatchBody, type Rule, type Spot,
 } from "./edit";
-import { fieldWords } from "./needs";
+import { ruleField, storedRuleWords } from "./needs";
 import { ShortWords } from "./RuleWords";
-import { DirectionPair } from "./DirectionPair";
+import { DirectionButton } from "./DirectionButton";
 import { writtenDate } from "./shared/times";
 import "./monitor-edit.css";
 import { rawError } from "./shared/errors";
 import { ErrorWords } from "./shared/ErrorWords";
+import { InfoNote } from "./shared/InfoLabel";
 
 export interface MonitorActions {
   /** a change, then the page as the service now tells it; throws the service's refusal */
   patch: (id: string, body: PatchBody) => Promise<void>;
   remove: (id: string) => Promise<void>;
+  /** every rule of a watched spread (`watched.ts`), in this order, then the page as the service now tells
+   *  it; `gone` is told of each as it goes, and the first refusal stops it and is thrown, as is what
+   *  `still` throws, which is asked before each */
+  removeAll?: (ids: string[], gone: (id: string) => void, still: () => Promise<void>) => Promise<void>;
+  /** `/monitors` read now, for a question about what is stored; throws where it cannot be read */
+  readRules?: () => Promise<Monitor[]>;
+  /** `/positions` read now, closed ones and all: the holdings as stored, which asks no vendor */
+  readHoldings?: () => Promise<Recorded[]>;
+  /** the page read again, where something it draws was found to have changed elsewhere */
+  reread?: () => Promise<void>;
+  /** a rule added to what a detail is of (`add-rule.ts`), then the page as the service now tells it;
+   *  throws the service's refusal */
+  addRule?: (body: SpreadsBody) => Promise<void>;
   /** a total entry split across a rule's holdings (#336); throws the service's refusal */
   totalEntry?: (id: string, entry: number) => Promise<void>;
   /** "Record as held" (#408): the add form opened as "I hold it", prefilled from this watch rule */
@@ -63,17 +79,16 @@ export interface MonitorActions {
 
 export const MonitorActionsContext = createContext<MonitorActions | null>(null);
 
-/** @param served the rule's row of `/quotes`, for a rule that is on: its sentence is the service's */
 /** @param expiredSaid the row beside it already says "expired" (its reason's label): the note says
  *  the day and when the service deletes it, without the word again (2026-11-17) */
-export function MonitorControls({ rule, served, expiredSaid = false }: { rule: Rule; served: Entry | null; expiredSaid?: boolean }) {
+export function MonitorControls({ rule, expiredSaid = false }: { rule: Rule; expiredSaid?: boolean }) {
   const actions = useContext(MonitorActionsContext);
-  return actions ? <Controls actions={actions} rule={rule} served={served} expiredSaid={expiredSaid} /> : null;
+  return actions ? <Controls actions={actions} rule={rule} expiredSaid={expiredSaid} /> : null;
 }
 
 type Doing = "idle" | "editing" | "deleting" | "enabling" | "splitting";
 
-function Controls({ actions, rule, served, expiredSaid }: { actions: MonitorActions; rule: Rule; served: Entry | null; expiredSaid: boolean }) {
+function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rule: Rule; expiredSaid: boolean }) {
   const [doing, setDoing] = useState<Doing>("idle");
   const [draft, setDraft] = useState<Draft>(() => draftOf(rule));
   // the rule as it was when the editor opened: the draft is a change to THAT, so a poll serving a
@@ -85,12 +100,11 @@ function Controls({ actions, rule, served, expiredSaid }: { actions: MonitorActi
   const editButton = useRef<HTMLButtonElement>(null);
   const splitButton = useRef<HTMLButtonElement>(null);
   const root = useRef<HTMLDivElement>(null);
-  const label = ruleLabel(rule);
+  const label = ruleLabelAmong(rule, actions.book?.monitors ?? []);
   const now = actions.now?.() ?? new Date();
   const state = stateOf(rule, now.toISOString().slice(0, 10));
   const book = actions.book;
   const splits = Boolean(actions.totalEntry && book) && splitOffered(rule);
-  const records = Boolean(actions.recordAsHeld) && recordOffered(rule);
 
   const to = (next: Doing) => { setError(null); setSaidSplit(false); setDoing(next); };
   const close = () => { to("idle"); editButton.current?.focus(); };
@@ -141,10 +155,10 @@ function Controls({ actions, rule, served, expiredSaid }: { actions: MonitorActi
   // this form's own state moves on, so the row can be back on while the question is still asked
   const why = state === "quarantined" ? QUARANTINE_WHY[rule.disabled_reason!]!(rule) : null;
   // unmuting a rule switched off with its holding watches contracts nobody holds: the button says so
-  const toggle = state === "on" ? { words: "mute", label: `mute ${label}`, body: { enabled: false } }
+  const toggle = state === "on" ? { words: "mute", icon: BellOff, label: `mute ${label}`, body: { enabled: false } }
     : state === "muted" ? (rule.disabled_reason === "holding-closed"
-      ? { words: "unmute (no longer held)", label: `unmute ${label}, no longer held`, body: { enabled: true } }
-      : { words: "unmute", label: `unmute ${label}`, body: { enabled: true } }) : null;
+      ? { words: "unmute (no longer held)", icon: null, label: `unmute ${label}, no longer held`, body: { enabled: true } }
+      : { words: "unmute", icon: Bell, label: `unmute ${label}`, body: { enabled: true } }) : null;
 
   return (
     <div className="nx-mon" ref={root}>
@@ -158,21 +172,16 @@ function Controls({ actions, rule, served, expiredSaid }: { actions: MonitorActi
       {why !== null && doing !== "enabling" ? <p className="nx-mon-note">{`${quarantineFound(rule)}.`}</p> : null}
 
       <div className="nx-mon-actions">
-        <button ref={editButton} type="button" className="nx-mon-button" aria-label={`edit ${label}`}
+        <button ref={editButton} type="button" className="nx-mon-icon" aria-label={`edit ${label}`} title="edit"
                 disabled={busy} aria-expanded={doing === "editing"}
                 onClick={() => { if (doing === "editing") { close(); return; } setOpened(rule); setDraft(draftOf(rule)); to("editing"); }}>
-          edit
+          <Pencil aria-hidden="true" />
         </button>
         {toggle ? (
-          <button type="button" className="nx-mon-button" aria-label={toggle.label} disabled={busy}
+          <button type="button" className={toggle.icon ? "nx-mon-icon" : "nx-mon-button"} aria-label={toggle.label}
+                  title={toggle.icon ? toggle.words : undefined} disabled={busy}
                   onClick={() => void run(() => actions.patch(rule.id, toggle.body), () => to("idle"), true)}>
-            {toggle.words}
-          </button>
-        ) : null}
-        {records ? (
-          <button type="button" className="nx-mon-button" aria-label={`record ${label} as held`} disabled={busy}
-                  onClick={(e) => actions.recordAsHeld!(rule, served, e.currentTarget)}>
-            record as held
+            {toggle.icon ? <toggle.icon aria-hidden="true" /> : toggle.words}
           </button>
         ) : null}
         {splits ? (
@@ -189,10 +198,9 @@ function Controls({ actions, rule, served, expiredSaid }: { actions: MonitorActi
             switch back on
           </button>
         ) : null}
-        <button type="button" className="nx-mon-button" data-destructive="" aria-label={`delete ${label}`}
+        <button type="button" className="nx-mon-icon" data-destructive="" aria-label={`delete ${label}`} title="delete…"
                 disabled={busy} aria-expanded={doing === "deleting"} onClick={() => to("deleting")}>
-          {/* an ellipsis, as a holding's delete…: a question follows it (part H) */}
-          delete…
+          <Trash2 aria-hidden="true" />
         </button>
       </div>
       {error && !["editing", "splitting"].includes(doing) ? <Refusal text={error.text} /> : null}
@@ -202,7 +210,8 @@ function Controls({ actions, rule, served, expiredSaid }: { actions: MonitorActi
       {doing === "deleting" ? (
         <Ask label={`delete ${label}?`} yes="delete it" no="keep it" busy={busy} destructive
              onYes={() => void run(() => actions.remove(rule.id), () => to("idle"), true)} onNo={close}>
-          Delete this rule for good? The service forgets it; a holding it watched is kept.
+          {`Delete the rule ${storedRuleWords(rule.field, rule.combo, rule.compare, rule.direction, rule.threshold)} for good? `
+            + "The service forgets it; a holding it watched is kept."}
         </Ask>
       ) : null}
       {doing === "enabling" && why !== null ? (
@@ -229,7 +238,7 @@ function Controls({ actions, rule, served, expiredSaid }: { actions: MonitorActi
 }
 
 /** The surface a rule's controls are drawn in: the phone's sheet, the desk's inspector, a section. */
-function homeOf(el: HTMLElement | null): HTMLElement | null {
+export function homeOf(el: HTMLElement | null): HTMLElement | null {
   return el?.closest<HTMLElement>('[role="dialog"], aside, details, section') ?? null;
 }
 
@@ -242,7 +251,7 @@ function homeOf(el: HTMLElement | null): HTMLElement | null {
  *  closed it during the write and went on, and where they went is theirs. (A sheet that is still
  *  open may have moved the focus itself when the rule's button left, so only a CLOSED surface
  *  says the focus is the owner's.) */
-function settleFocus(root: HTMLElement | null, edit: HTMLButtonElement | null, home: HTMLElement | null) {
+export function settleFocus(root: HTMLElement | null, edit: HTMLButtonElement | null, home: HTMLElement | null) {
   if (root?.isConnected && edit && !edit.disabled) { edit.focus(); return; }
   const active = document.activeElement;
   const closed = home !== null && !home.isConnected;
@@ -255,9 +264,9 @@ function settleFocus(root: HTMLElement | null, edit: HTMLButtonElement | null, h
   target.focus();
 }
 
-function Refusal({ text, id }: { text: string; id?: string }) {
+function Refusal({ text, id, lead, again }: { text: string; id?: string; lead?: string; again?: string }) {
   // what was thrown kept one tap away, the words plain (part N)
-  return <div id={id} className="nx-mon-error" role="alert"><ErrorWords raw={text} /></div>;
+  return <div id={id} className="nx-mon-error" role="alert">{lead}<ErrorWords raw={text} again={again} /></div>;
 }
 
 /** A question asked in place, its safe answer focused so an Enter pressed by habit keeps things as
@@ -281,9 +290,12 @@ function Ask({ label, yes, no, busy, destructive, onYes, onNo, children }: {
   );
 }
 
-function EditForm({ rule, label, draft, busy, error, onDraft, onSave, onCancel }: {
-  rule: Rule; label: string; draft: Draft; busy: boolean;
-  error: { text: string; at: Spot } | null;
+/** @param adding a rule not made yet (`AddRule.tsx`): no name box, since a spread's rules share its name,
+ *  and "add" where an edit saves; while it is on its way it cannot be cancelled */
+export function EditForm({ rule, label, draft, busy, error, adding = false, onDraft, onSave, onCancel }: {
+  rule: Rule; label: string; draft: Draft; busy: boolean; adding?: boolean;
+  /** `lead`: the page's own words before what was thrown; `again`: how a retry is said (`plainWords`) */
+  error: { text: string; at: Spot; lead?: string; again?: string } | null;
   onDraft: (d: Draft) => void; onSave: (e: React.FormEvent) => void; onCancel: () => void;
 }) {
   const id = useId();
@@ -293,10 +305,10 @@ function EditForm({ rule, label, draft, busy, error, onDraft, onSave, onCancel }
   /** the props that tie a control to its refusal, when it has one */
   const tie = (spot: Spot) => error?.at === spot
     ? { "aria-invalid": true, "aria-describedby": `${id}-${spot}-error` } : {};
-  const said = (spot: Spot) => error?.at === spot ? <Refusal id={`${id}-${spot}-error`} text={error.text} /> : null;
+  const said = (spot: Spot) => error?.at === spot ? <Refusal id={`${id}-${spot}-error`} text={error.text} lead={error.lead} again={error.again} /> : null;
 
   return (
-    <form className="nx-mon-form" aria-label={`editing ${label}`} data-poll="hold" noValidate onSubmit={onSave}
+    <form className="nx-mon-form" aria-label={adding ? `adding a rule to ${label}` : `editing ${label}`} data-poll="hold" noValidate onSubmit={onSave}
           onKeyDown={(e) => {
             // Escape is the form's: it cancels the edit and goes no further, so the desk's
             // inspector, which closes on an Escape nobody handled, stays open
@@ -306,7 +318,7 @@ function EditForm({ rule, label, draft, busy, error, onDraft, onSave, onCancel }
         <ShortWords short={draftWords(rule, draft)} full={draftSentence(rule, draft)} />
       </p>
       <div className="nx-mon-fields">
-        {rule.combo ? (
+        {rule.combo && !adding ? (
           <div className="nx-mon-field nx-mon-name">
             <label htmlFor={`${id}-name`}>name</label>
             <input id={`${id}-name`} autoComplete="off" value={draft.name}
@@ -318,16 +330,15 @@ function EditForm({ rule, label, draft, busy, error, onDraft, onSave, onCancel }
         <div className="nx-mon-field">
           <label htmlFor={`${id}-field`}>what it watches</label>
           <select id={`${id}-field`} value={draft.field} onChange={(e) => set({ field: e.target.value })} {...tie("field")}>
-            {fieldsFor(rule).map((f) => <option key={f} value={f}>{fieldWords(f)}</option>)}
+            {fieldsFor(rule).map((f) => <option key={f} value={f}>{ruleField(f)}</option>)}
           </select>
           {said("field")}
         </div>
         <div className="nx-mon-field">
-          {/* a pair, as the add form chooses a rule's direction (#405) */}
-          {/* a span, not a label: it names the group, and labels no control of its own */}
-          <span id={`${id}-direction`}>direction</span>
-          <DirectionPair aria-labelledby={`${id}-direction`} value={draft.direction}
-                         onChange={(d) => set({ direction: d })} />
+          {/* one button, as the add form chooses a rule's direction. A span, not a label: a press on a
+              button's label presses the button, and this one flips. Its own name says "direction" */}
+          <span aria-hidden="true">direction</span>
+          <DirectionButton of="direction" value={draft.direction} onChange={(d) => set({ direction: d })} />
         </div>
         <div className="nx-mon-field">
           <label htmlFor={`${id}-compare`}>compare</label>
@@ -347,8 +358,8 @@ function EditForm({ rule, label, draft, busy, error, onDraft, onSave, onCancel }
       </div>
       {said("form")}
       <div className="nx-mon-actions">
-        <Button type="submit" size="sm" disabled={busy}>{busy ? "saving…" : "save"}</Button>
-        <Button type="button" size="sm" variant="ghost" onClick={onCancel}>cancel</Button>
+        <Button type="submit" size="sm" disabled={busy}>{adding ? (busy ? "adding…" : "add") : busy ? "saving…" : "save"}</Button>
+        <Button type="button" size="sm" variant="ghost" disabled={adding && busy} onClick={onCancel}>cancel</Button>
       </div>
     </form>
   );
@@ -400,13 +411,21 @@ function SplitForm({ rule, label, book, busy, error, onError, onSave, onCancel }
           onSubmit={save} onKeyDown={escapeCancels(onCancel, busy)}>
       <div className="nx-mon-fields">
         <div className="nx-mon-field">
-          <label htmlFor={`${id}-total`}>total entry, per contract</label>
+          <div className="nx-noted">
+            <label htmlFor={`${id}-total`}>total entry, per contract</label>
+            <InfoNote about="total entry">
+              <p>Signed as an Entry is: received positive, paid negative.</p>
+              <p>
+                The service writes one holding: the one no rule watches alone takes the total less the
+                others&apos; Entries, so each holding&apos;s own Entry stays the one record of what it took in.
+              </p>
+            </InfoNote>
+          </div>
           <input ref={box} id={`${id}-total`} inputMode="decimal" autoComplete="off" value={text}
                  placeholder="credit +, debit −" aria-invalid={error ? true : undefined}
-                 aria-describedby={error ? `${id}-error ${id}-hint` : `${id}-hint`}
+                 aria-describedby={error ? `${id}-error` : undefined}
                  onChange={(e) => { setText(e.target.value); onError(null); }} />
           {error ? <Refusal id={`${id}-error`} text={error.text} /> : null}
-          <small id={`${id}-hint`} className="nx-meta">signed as an Entry: received positive, paid negative</small>
         </div>
       </div>
       <table className="nx-mon-split">
@@ -427,10 +446,6 @@ function SplitForm({ rule, label, book, busy, error, onError, onSave, onCancel }
       {preview.why ? (
         <p className="nx-mon-note" data-testid="split-why">{`The service will refuse this: ${preview.why}.`}</p>
       ) : null}
-      <p className="nx-meta">
-        The service writes one holding: the one no rule watches alone takes the total less the others&apos;
-        Entries, so each holding&apos;s own Entry stays the one record of what it took in.
-      </p>
       <div className="nx-mon-actions">
         <Button type="submit" size="sm" disabled={busy}>{busy ? "saving…" : "save the split"}</Button>
         <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={onCancel}>cancel</Button>

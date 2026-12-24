@@ -238,20 +238,19 @@
 .nxd-inspector .nx-group { display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; }
 .nxd-inspector .nx-group + .nx-group { padding-top: 0.75rem; border-top: 1px solid var(--nxd-line); }
 .nxd-inspector .nx-hold { margin-top: 0; }
-.nxd-insp-head { display: flex; align-items: center; gap: 0.5rem; }
-.nxd-insp-head h3 { flex: 1; font-family: var(--nxd-mono); font-size: 1rem; font-weight: 700; overflow-wrap: anywhere; }
+.nxd-insp-head { display: flex; align-items: flex-start; gap: 0.5rem; }
+.nxd-insp-head > .nxp-head { flex: 1; min-height: 1.75rem; }
+.nxd-insp-head h3 { font-family: var(--nxd-mono); font-size: 1rem; font-weight: 700; overflow-wrap: anywhere; }
 .nxd-close { display: inline-grid; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: var(--radius-md); }
 .nxd-close:hover { background: color-mix(in oklch, var(--foreground) 8%, transparent); }
 .nxd-close svg { width: 1rem; height: 1rem; }
 .nxd-link { align-self: flex-start; text-decoration: underline; text-underline-offset: 2px; }
-.nxd-inspector .nx-leglist { font-family: var(--nxd-mono); }
 /* the P&L and Level, the inspector's first section as the phone's sheet's (part J) */
 .nxd-hero { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.625rem; }
-.nxd-hero [data-money] { font-family: var(--nxd-mono); font-size: 1.375rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.nxd-hero :is([data-money], .nxp-figure) { font-family: var(--nxd-mono); font-size: 1.375rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .nxd-hero-sub { color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
-/* the chip says which valuation outside the session, with its zone (part F): in the inspector's narrow
-   column it wraps, rather than reaching past it */
-.nxd-hero .nx-chip { white-space: normal; max-width: 100%; }
+.nxd-hero :is(.nxp-hero-cost, [data-delta]) { font-family: var(--nxd-mono); font-size: 0.9375rem; }
+.nxd-hero :is(dt, .nxp-figure-when) { font-family: var(--sans); font-size: 0.8125rem; }
 .nxd-kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: 0.5rem 1rem; }
 .nxd-kv div { min-width: 0; }
 /* a figure's label as written, never in capitals: an upper-case ν is "Ν", which reads as N (2026-11-16) */

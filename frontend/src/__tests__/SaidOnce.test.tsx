@@ -96,13 +96,15 @@ const count = (text: string, part: string) => text.split(part).length - 1;
 
 for (const arrangement of ["desk", "phone"] as const) {
   describe(`on the ${arrangement}`, () => {
-    it("says SPX's reason once in a detail: on its strike strip, not again under the payoff", async () => {
+    it("says SPX's reason once in a detail: behind its strike strip's icon (2026-12-24), not again under the payoff", async () => {
       await openPage(arrangement, MONDAY, stale);
       for (const name of ["1218_C7300", "1218_P7150"]) {
         const d = await detail(arrangement, name);
         await waitFor(() => expect(d.querySelector("[aria-label='payoff at expiry'] dl")).toBeTruthy());
-        expect(count(seen(d), REASON), name).toBe(1);
-        expect(d.querySelector("[aria-label='strike strip']")!.textContent).toContain(REASON);
+        expect(count(seen(d), REASON), name).toBe(0);
+        const strip = d.querySelector<HTMLElement>("[aria-label='strike strip']")!;
+        expect(within(strip).getAllByRole("button", { name: "about SPX's price" }), name).toHaveLength(1);
+        expect(strip.textContent).toContain(REASON);
         expect(d.querySelector("[aria-label='payoff at expiry']")!.textContent).not.toContain(REASON);
         if (arrangement === "phone") { act(() => { window.history.back(); }); await settle(); }
       }
@@ -217,12 +219,12 @@ for (const arrangement of ["desk", "phone"] as const) {
     it("edits a rule under its own line, without repeating that line \"as saved\"", async () => {
       await openPage(arrangement);
       const d = await detail(arrangement, "1218_P7150");
-      fireEvent.click(within(d).getByRole("button", { name: "edit 1218_P7150 value" }));
-      const form = within(d).getByRole("form", { name: "editing 1218_P7150 value" });
+      fireEvent.click(within(d).getByRole("button", { name: "edit 1218_P7150 price" }));
+      const form = within(d).getByRole("form", { name: "editing 1218_P7150 price" });
       expect(form.textContent).not.toMatch(/as saved/);
       // the served figure and its distance: on the rule's own line, still there above the form
-      expect(count(seen(d), "|value| ≥ 6.00 — now")).toBe(0);
-      expect(within(d).getAllByText("|value| ≥ 6.00 — now 2.40, 3.60 away")).toHaveLength(1);
+      expect(count(seen(d), "price ≥ 6.00 — now")).toBe(0);
+      expect(within(d).getAllByText("price ≥ 6.00 — now 2.40, 3.60 away")).toHaveLength(1);
       expect(seen(d.querySelector("[data-section='rules']")!)).toContain("↑3.60");
       expect(count(seen(form), "↑3.60")).toBe(0);
     });
@@ -234,10 +236,12 @@ for (const arrangement of ["desk", "phone"] as const) {
       const why = "a leg has no figure, and no sum is taken from part of them";
       expect(count(figures.textContent!, why)).toBe(1);
       expect(figures.querySelector("[data-figures-why]")!.textContent).toBe(`Δ Γ Θ ν: ${why}`);
-      // each figure still draws its dash
-      for (const k of ["option_delta", "option_gamma", "option_theta", "option_vega"]) {
+      // each figure still draws its dash, Δ in the main line over them and there alone (2026-12-24)
+      for (const k of ["option_gamma", "option_theta", "option_vega"]) {
         expect(figures.querySelector(`[data-figure='${k}'] dd`)!.textContent).toBe("—");
       }
+      expect(figures.querySelector("[data-figure='option_delta']")).toBeNull();
+      expect(d.querySelector(".nxp-watch-figs [data-delta] dd")!.textContent).toBe("—");
     });
 
     it("says what a quarantine found once, under a line that already ends in its clause", async () => {
@@ -256,18 +260,17 @@ for (const arrangement of ["desk", "phone"] as const) {
       expect(seen(where)).toContain("US.SPXW261211C8300000: its strike or its expiry is not one it lists.");
     });
 
-    it("titles the Add sheet once: its choices say a spread or one contract", async () => {
+    it("draws no title on the Add sheet: the button said add, its choices say a spread or a contract", async () => {
       await openPage(arrangement);
       fireEvent.click(screen.getByRole("button", { name: "add" }));
-      // named in full to a reader, titled "Add" on screen: its first control says the rest
+      // named in full to a reader, and nothing of it on screen (the owner, 2026-12-24)
       const sheet = await screen.findByRole("dialog", { name: "Add a spread or contract" });
-      expect(seen(sheet)).not.toContain("Add a spread or contract");
-      expect(seen(sheet.querySelector("h2, [data-slot='sheet-title']")!).trim()).toBe("Add");
+      expect(seen(sheet)).not.toMatch(/\bAdd\b/);
       const choice = within(sheet).getByRole("group", { name: "what to add" });
-      expect(within(choice).getByRole("button", { name: "a spread" })).toBeTruthy();
-      expect(within(choice).getByRole("button", { name: "one contract" })).toBeTruthy();
+      expect(within(choice).getByRole("button", { name: "put spread" })).toBeTruthy();
+      expect(within(choice).getByRole("button", { name: "contract" })).toBeTruthy();
       // the payoff preview's note says no "per contract": every figure under it does
-      fireEvent.click(within(sheet).getByRole("button", { name: "one contract" }));
+      fireEvent.click(within(sheet).getByRole("button", { name: "contract" }));
       fireEvent.click(within(sheet).getByRole("button", { name: "I hold it" }));
       fireEvent.change(within(sheet).getByLabelText("strike"), { target: { value: "7150" } });
       expect(await within(sheet).findByText("no Entry given, so drawn at 0")).toBeTruthy();

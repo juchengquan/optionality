@@ -1,6 +1,6 @@
 /** The phone's rule line in its short form (#388), MEASURED under the iPhone profile at 390px: every
  *  rule line of the owner-shaped book fits on ONE line, in session and with a last reading out of it
- *  ("|value| ≥ 5.51   —  last 3.05 Fri 16:14") — the longest the short form gets. */
+ *  ("price ≥ 5.51   —  last 3.05 Fri 16:14") — the longest the short form gets. */
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -61,7 +61,7 @@ describe("the phone's rule line, short (#388)", () => {
     await settle();
     const drawn = lines();
     console.log(`#388 phone lines, out of session: ${JSON.stringify(drawn)}`);
-    expect(drawn.some(([t]) => t.includes("last \u221212.35 Fri 16:14"))).toBe(true);
+    expect(drawn.some(([t]) => t.includes("last 12.35 Fri 16:14"))).toBe(true);
     expect(drawn.filter(([, n]) => n !== 1)).toEqual([]);
   });
 });

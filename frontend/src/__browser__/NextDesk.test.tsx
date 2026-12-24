@@ -334,7 +334,7 @@ describe("the owner's book, drawn once per width, session and row inspected", ()
       if (PAYOFF.includes(id) && inSession && SIDEWAYS.includes(width)) {
         // its chart is drawn at the inspector's measured width: every piece of it inside the
         // inspector's own box, and the inspector scrolling nothing sideways (#291)
-        const svg = insp.querySelector<SVGSVGElement>(".nx-payoff svg");
+        const svg = insp.querySelector<SVGSVGElement>(".nx-payoff-chart svg");
         // worth nothing unless the chart is there to be measured, at a usable size
         expect(svg, say("the payoff chart")).toBeTruthy();
         expect.soft(svg!.getBoundingClientRect().width, say("the payoff's width")).toBeGreaterThan(200);
@@ -446,8 +446,10 @@ describe("a Level's chip outside the session, with its valuation's time, fits", 
 
         await inspect("h-ic");
         const insp = document.querySelector<HTMLElement>(".nxd-inspector")!;
-        expect(insp.querySelector(".nx-chip")!.textContent)
-          .toBe(outsideIt ? "manage-by · as valued at 00:59 SGT" : "manage-by");
+        // the inspector's chip is its card's, and when it was valued is under the P&L (2026-12-24)
+        expect(insp.querySelector(".nx-chip")!.textContent).toBe("manage-by");
+        expect(insp.querySelector("[data-section='level'] [data-level-when]")?.textContent)
+          .toBe(outsideIt ? "as valued at 00:59 SGT" : undefined);
         expect(overflowsSideways()).toBe(false);
         expect(misfits()).toEqual([]);
         expect(cutChips(table())).toEqual([]);

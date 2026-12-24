@@ -519,3 +519,12 @@ export function notAChip(el: Element): string | null {
   if (c < 4.5) return `ink contrast ${c.toFixed(2)}`;
   return null;
 }
+
+/** The book as `serveBook` serves it, but for the Provider, which is down: the one kind of thing the
+ *  desk's needs-you line still says (the owner, 2026-12-24). Called after it. */
+export function providerDown(): void {
+  const book = window.fetch;
+  window.fetch = ((url: string, init?: RequestInit) => (String(url).endsWith("/health")
+    ? Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ...health, provider: { name: "moomoo", ok: false } }) })
+    : book(url, init))) as typeof fetch;
+}

@@ -23,6 +23,7 @@
  *    without a word (ADR 0011).
  */
 import { readNumber } from "./shared/numbers";
+import { strikeFault } from "./strikes";
 import type { DraftPayoff, Monitor, Payoff } from "./shared/api";
 import { storedRuleWords } from "./needs";
 
@@ -37,6 +38,8 @@ interface LegDraft {
   option_type: OptionType;
   /** as typed */
   strike: string;
+  /** the strike "Record as held" brought in: as it came, it need be no multiple of 25 (`strikes.ts`) */
+  given?: string;
   /** how many of the contract one of the spread holds, as typed; "1" until changed (#351) */
   qty: string;
 }
@@ -44,6 +47,10 @@ interface LegDraft {
 export interface SpreadDraft {
   key: string;
   legs: LegDraft[];
+  /** the shape its legs are, or were last: what they are remembered under once another is chosen */
+  shape: Preset;
+  /** the legs typed under the other shapes, so switching and back loses none (`setShape`); never sent */
+  others: Partial<Record<Preset, LegDraft[]>>;
   /** as typed; blank takes `derivedName` */
   name: string;
   /** a holding's, per contract, signed as a Position's: a credit received is positive */
@@ -117,7 +124,7 @@ export interface SpreadsBody {
 
 export type Preset = "put" | "call" | "condor";
 
-/** A spread's legs, fewest and most: a single contract is the "one contract" form's (#331), and six
+/** A spread's legs, fewest and most: a single contract is the contract's form's (#331), and six
  *  is what `POST /spreads` takes (#334). */
 export const MIN_LEGS = 2;
 export const MAX_LEGS = 6;
@@ -126,7 +133,7 @@ export const MAX_LEGS = 6;
 const MAX_QTY = 10;
 
 /** A held spread's short-leg delta Monitor, unless another is typed (ADR 0023). */
-const HELD_DELTA = "0.30";
+export const HELD_DELTA = "0.30";
 
 let keys = 0;
 const nextKey = () => `s${++keys}`;
@@ -142,15 +149,49 @@ const LEGS: Record<Preset, () => LegDraft[]> = {
 
 function spread(preset: Preset): SpreadDraft {
   return {
-    key: nextKey(), legs: LEGS[preset](), name: "", entry: "", contracts: "1",
+    key: nextKey(), legs: LEGS[preset](), shape: preset, others: {}, name: "", entry: "", contracts: "1",
     valueOn: null, valueAt: null, watchAt: null, deltaOn: null, deltaAt: null, valueDirection: null, watchDirection: null,
     deltaDirection: "above",
   };
 }
 
-/** A put spread, held, opened `today` — a New York trading day, which the caller supplies. */
+/** The shape these legs ARE, by their sides, their types and one quantity between them, whatever their
+ *  order and strikes — or null: a ratio, a butterfly, two legs bought. It is what the row of shapes
+ *  presses (the owner, 2026-12-24). A quantity not yet readable is taken as 1, as the preview takes it. */
+export function shapeOf(legs: readonly Pick<LegDraft, "side" | "option_type" | "qty">[]): Preset | null {
+  if (new Set(legs.map((l) => quantity(l.qty) ?? 1)).size !== 1) return null;
+  const said = (ls: readonly Pick<LegDraft, "side" | "option_type">[]) => ls.map((l) => `${l.side} ${l.option_type}`).sort().join();
+  return (Object.keys(LEGS) as Preset[]).find((p) => said(LEGS[p]()) === said(legs)) ?? null;
+}
+
+/** The spread with these legs, and the shape they are — or the one they were, where they are none now. */
+const withLegs = (s: SpreadDraft, legs: LegDraft[]): SpreadDraft => ({ ...s, legs, shape: shapeOf(legs) ?? s.shape });
+
+/** Another shape chosen for one spread: its legs as they were left, or empty ones, those it had being
+ *  remembered. Its name, its Entry and its rules stay. Pressed on legs that are no longer the shape
+ *  they started as, that shape's own button makes them it again. */
+export function setShape(d: AddDraft, key: string, shape: Preset): AddDraft {
+  const s = d.spreads.find((x) => x.key === key);
+  if (!s || shapeOf(s.legs) === shape) return d;
+  if (s.shape === shape) return setSpread(d, key, { legs: straightened(shape, s.legs) });
+  return setSpread(d, key, { shape, legs: s.others[shape] ?? LEGS[shape](), others: { ...s.others, [s.shape]: s.legs } });
+}
+
+/** These legs made the plain shape, keeping the strikes that fit it: each in its place where none was
+ *  added or taken out, so a side or a type flipped by mistake is flipped back; else by side and type. */
+function straightened(shape: Preset, from: LegDraft[]): LegDraft[] {
+  const plain = LEGS[shape](), left = [...from];
+  return plain.map((l, i) => {
+    const at = from.length === plain.length ? i : left.findIndex((x) => x.side === l.side && x.option_type === l.option_type);
+    const was = from.length === plain.length ? from[at] : at < 0 ? undefined : left.splice(at, 1)[0];
+    return was ? { ...l, key: was.key, strike: was.strike, given: was.given } : l;
+  });
+}
+
+/** A put spread, watched until "I hold it" is pressed (the owner, 2026-12-24; held until then), as a
+ *  new contract is — and opened, once held, `today`: a New York trading day, which the caller supplies. */
 export function newDraft(today: string): AddDraft {
-  return { held: true, expiry: "", opened: today, spreads: [spread("put")] };
+  return { held: false, expiry: "", opened: today, spreads: [spread("put")] };
 }
 
 /** A watched spread's rule as `/monitors` serves it: its name, its expiry and its legs, each SIGNED —
@@ -171,9 +212,12 @@ interface WatchedCombo {
 export function heldFromWatch(w: WatchedCombo, today: string): AddDraft {
   const legs: LegDraft[] = w.legs.map((l) => ({
     key: `l${++keys}`, side: l.sign < 0 ? "short" : "long", option_type: l.option_type === "CALL" ? "CALL" : "PUT",
-    strike: String(l.strike), qty: String(l.qty ?? 1),
+    strike: String(l.strike), given: String(l.strike), qty: String(l.qty ?? 1),
   }));
-  return { held: true, expiry: w.strike_date, opened: today, spreads: [{ ...spread("put"), legs, name: w.code, fromWatch: true }] };
+  // legs that are no shape of the row's are remembered under the nearest to them
+  const types = new Set(legs.map((l) => l.option_type));
+  const near: Preset = types.size > 1 ? "condor" : types.has("CALL") ? "call" : "put";
+  return { held: true, expiry: w.strike_date, opened: today, spreads: [{ ...withLegs(spread(near), legs), name: w.code, fromWatch: true }] };
 }
 
 export function addSpread(d: AddDraft, preset: Preset): AddDraft {
@@ -191,9 +235,8 @@ export function setSpread(d: AddDraft, key: string, change: Partial<SpreadDraft>
 export function setLeg(d: AddDraft, key: string, index: number, change: Partial<LegDraft>): AddDraft {
   return {
     ...d,
-    spreads: d.spreads.map((s) => (s.key !== key ? s : {
-      ...s, legs: s.legs.map((l, i) => (i === index ? { ...l, ...change } : l)),
-    })),
+    spreads: d.spreads.map((s) => (s.key !== key ? s
+      : withLegs(s, s.legs.map((l, i) => (i === index ? { ...l, ...change } : l))))),
   };
 }
 
@@ -202,14 +245,14 @@ export function setLeg(d: AddDraft, key: string, index: number, change: Partial<
 export function addLeg(d: AddDraft, key: string): AddDraft {
   const s = d.spreads.find((x) => x.key === key);
   if (!s || s.legs.length >= MAX_LEGS) return d;
-  return setSpread(d, key, { legs: [...s.legs, leg("long", s.legs.at(-1)?.option_type ?? "PUT")] });
+  return setSpread(d, key, withLegs(s, [...s.legs, leg("long", s.legs.at(-1)?.option_type ?? "PUT")]));
 }
 
 /** The leg at `index` taken out, the others kept in their order — or the draft as it was at two. */
 export function removeLeg(d: AddDraft, key: string, index: number): AddDraft {
   const s = d.spreads.find((x) => x.key === key);
   if (!s || s.legs.length <= MIN_LEGS) return d;
-  return setSpread(d, key, { legs: s.legs.filter((_, i) => i !== index) });
+  return setSpread(d, key, withLegs(s, s.legs.filter((_, i) => i !== index)));
 }
 
 /** Short becomes long and long short: the mistake the preview exists to show (ADR 0023). */
@@ -318,8 +361,14 @@ const directed = (d: "above" | "below") => (d === "below" ? { direction: "below"
  *  where the threshold is the owner's entry signal. None for a debit either: its value FALLS as it
  *  loses, and "value ≥ 2x" would ring on a gain. */
 export function valueDefault(held: boolean, s: SpreadDraft): string {
-  const entry = typed(s.entry);
-  return held && entry !== null && entry > 0 ? cents(entry * 2).toFixed(2) : "";
+  return held ? twiceEntry(s.entry) : "";
+}
+
+/** 2x an Entry received, as the stop's box says it, or nothing for one paid or not typed: a short
+ *  contract's stop too (`contract.ts`). */
+export function twiceEntry(typedEntry: string): string {
+  const entry = typed(typedEntry);
+  return entry !== null && entry > 0 ? cents(entry * 2).toFixed(2) : "";
 }
 
 /** Whether the value Monitor is on: as switched, or by default on — except for a held debit
@@ -337,11 +386,14 @@ export function valueEnabled(held: boolean, s: SpreadDraft): boolean {
   return s.valueOn ?? (!isDebit(held, s) || s.valueAt !== null || s.watchAt !== null || s.fromWatch === true);
 }
 
-/** The words beside the value Monitor. */
-export function valueHint(held: boolean, s: SpreadDraft): string {
+/** What the value Monitor means, behind its icon: only where it is the stop. A debit's turned to at or
+ *  above is a signal, which its line already says: null, for no note but its place kept, so that pressing
+ *  ≥ or ≤ moves nothing (`contract.ts`'s `priceHint`). */
+export function valueHint(held: boolean, s: SpreadDraft): string | null | undefined {
   // none for a watched spread: "Watch it" says its rules are entry signals (2026-11-16)
-  if (!held) return "";
-  return isDebit(held, s) ? "a debit spread's stop is a fall in its value: at or below" : "2× the Entry: the stop";
+  if (!held) return undefined;
+  if (!isDebit(held, s)) return "2× the Entry: the stop";
+  return valueDirectionShown(held, s) === "below" ? "a debit spread's stop is a fall in its value: at or below" : null;
 }
 
 /** What closing the legs would cost at expiry with SPX at `x`: the short legs' worth less the
@@ -419,14 +471,19 @@ export const deltaShown = (held: boolean, s: SpreadDraft) => s.deltaAt ?? deltaD
 
 const strikes = (s: SpreadDraft) => s.legs.map((l) => typed(l.strike));
 
-/** The draft as the request that saves it, or the first thing wrong with it. */
-export function spreadsBody(d: AddDraft): { body: SpreadsBody } | { error: string } {
+/** The draft as the request that saves it, or the first thing wrong with it: `at` a strike where that is
+ *  said under its own box (`StrikeOffer`). */
+export function spreadsBody(d: AddDraft): { body: SpreadsBody } | { error: string; at?: "strike" } {
   if (d.expiry.trim() === "") return { error: "type the expiry" };
   const spreads: SpreadBody[] = [];
   for (const [i, s] of d.spreads.entries()) {
     const which = `spread ${i + 1}`;
     const ks = strikes(s);
     if (ks.some((k) => k === null || k <= 0)) return { error: `${which}: type every strike` };
+    for (const [j, l] of s.legs.entries()) {
+      const fault = strikeFault(l.strike, l.given);
+      if (fault) return { error: `${which}, leg ${j + 1}: ${fault.words}`, at: "strike" };
+    }
     const unread = s.legs.findIndex((l) => quantity(l.qty) === null);
     if (unread >= 0) return { error: `${which}, leg ${unread + 1}: the quantity is a whole number from 1 to ${MAX_QTY}` };
     const legs = s.legs.map((l, j) => legBody(l, ks[j]!));

@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Next } from "../Next";
 import { serveEditing } from "../testing/editBook";
 import { settle } from "./nextBook";
+import { flipMovesNothing } from "../testing/flips";
 
 /* The page's clock, on a day before every expiry in the owner's book but the expired rule's: a rule
    past its expiry offers no unmute (#292), so a suite on the real clock would change its answers
@@ -77,8 +78,7 @@ describe("editing a Monitor from the inspector", () => {
     await userEvent.click(within(panel).getByRole("button", { name: `edit ${DELTA}` }));
     const form = within(panel).getByRole("form", { name: `editing ${DELTA}` });
     await userEvent.selectOptions(within(form).getByLabelText("what it watches"), "option_vega");
-    await userEvent.click(within(within(form).getByRole("group", { name: "direction" }))
-      .getByRole("button", { name: "≤ at or below" }));
+    await flipMovesNothing(form);
     await userEvent.selectOptions(within(form).getByLabelText("compare"), "signed");
     await userEvent.fill(within(form).getByLabelText("threshold"), "-0.5");
     expect(within(form).getByTestId("draft").textContent).toBe("ν ≤ -0.5");

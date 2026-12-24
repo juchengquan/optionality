@@ -12,6 +12,7 @@ import { Next } from "../Next";
 import { serveEditing } from "../testing/editBook";
 import { overflowsSideways, settle } from "./nextBook";
 import { hitBox } from "./targets";
+import { flipMovesNothing } from "../testing/flips";
 
 /* The page's clock, on a day before every expiry in the owner's book but the expired rule's: a rule
    past its expiry offers no unmute (#292), so a suite on the real clock would change its answers
@@ -19,7 +20,7 @@ import { hitBox } from "./targets";
 beforeEach(() => { vi.setSystemTime(new Date("2026-11-10T15:00:00Z")); });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
-const SPREAD = "1218_P7150 value";
+const SPREAD = "1218_P7150 price";
 const DELTA = "20261218 P7150 Δ";
 /** The short leg's rule's own card: a contract row since 2026-11-17. */
 const LEG = "20261218 P7150";
@@ -68,16 +69,16 @@ describe("editing a Monitor from the sheet", () => {
     const sheet = await openSheet();
     const form = await openEditor(sheet, SPREAD);
     await userEvent.fill(within(form).getByLabelText("threshold"), "3");
-    expect(within(form).getByTestId("draft").querySelector(".nx-rule-short")!.textContent).toBe("|value| ≥ 3");
+    expect(within(form).getByTestId("draft").querySelector(".nx-rule-short")!.textContent).toBe("price ≥ 3");
     // the short form as typed IS its words: written once (2026-11-16)
-    expect(within(form).getByTestId("draft").textContent).toBe("|value| ≥ 3");
+    expect(within(form).getByTestId("draft").textContent).toBe("price ≥ 3");
     await userEvent.click(within(form).getByRole("button", { name: "save" }));
     await waitFor(() => expect(writes).toEqual([{ what: "PATCH /monitors/w-dec18", body: { threshold: 3 } }]));
     await waitFor(() => expect(within(sheet).queryByRole("form")).toBeNull());
     // the service's: 3 − |−2.4|, as it now serves the row
-    expect(within(sheet).getByText(/^\|value\| ≥ 3\.00 — now 2\.40, 0\.60 away$/)).toBeTruthy();
+    expect(within(sheet).getByText(/^price ≥ 3\.00 — now 2\.40, 0\.60 away$/)).toBeTruthy();
     expect([...sheet.querySelectorAll(".nx-rule-short")].map((el) => el.textContent))
-      .toContain("|value| ≥ 3.00   2.40  ↑0.60");
+      .toContain("price ≥ 3.00   2.40  ↑0.60");
   });
 
   it("says a signed threshold of 0 in the sheet beside the threshold, on screen and on top", async () => {
@@ -103,9 +104,9 @@ describe("editing a Monitor from the sheet", () => {
     const sheet = await openSheet(LEG);
     const form = await openEditor(sheet, DELTA);
     const boxes = [...form.querySelectorAll("input, select")];
-    // what it watches, compare and threshold: the direction is a pair of buttons (#405), measured below
+    // what it watches, compare and threshold: the direction is one button that flips, measured below
     expect(boxes).toHaveLength(3);
-    expect(within(within(form).getByRole("group", { name: "direction" })).getAllByRole("button")).toHaveLength(2);
+    await flipMovesNothing(form);
     const small = boxes.filter((el) => parseFloat(getComputedStyle(el).fontSize) < 16)
       .map((el) => `${el.id} ${getComputedStyle(el).fontSize}`);
     expect(small).toEqual([]);

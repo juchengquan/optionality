@@ -42,25 +42,31 @@ export function valuedStamp(holdings: readonly Holding[]): string | null {
  *  outside it — and its date too where the time alone would mislead (`servedWhen`, #371's review)
  *  @param now the clock that decides that, the page's own */
 export function levelWords(level: Level, holding: Holding, session: boolean, now: Date = new Date()): string {
-  const words = LEVEL_WORDS[level];
+  const when = levelWhen(holding, session, now);
+  return when === null ? LEVEL_WORDS[level] : `${LEVEL_WORDS[level]} · ${when}`;
+}
+
+/** The second half of those words alone, which a detail says under its P&L, its chip being the card's
+ *  own short one (the owner, 2026-12-24); null where the chip is bare. */
+export function levelWhen(holding: Holding, session: boolean, now: Date = new Date()): string | null {
   // valued from a stored close outside the session (#380) — or in the Curb or GTH where a leg had
   // no quote (#416): the session line says which close and when, on New York's clock; the chip says
   // only that it is that close, so the two state ONE clock between them (#354) and the chip stays short
   if (holding.valued_from === "close") {
-    return `${words} · ${holding.valued_timing === "close" ? "as of the close" : "as of the last reading"}`;
+    return holding.valued_timing === "close" ? "as of the close" : "as of the last reading";
   }
   if (session) {
     // polled: bare in the regular session; in the Curb and GTH (#416) a live valuation from thin
     // quotes, so the chip says when it was made
     const made = servedInstant(holding.fetched_at);
     const thin = made !== null && ["overnight", "curb"].includes(marketPhase(made));
-    if (!thin) return words;
+    if (!thin) return null;
     // a session's time, so New York's clock (part F): "live at 03:12 ET"
-    return `${words} · live at ${newYorkClock(made)}`;
+    return `live at ${newYorkClock(made)}`;
   }
   const at = servedWhen(holding.fetched_at, now);
   // a valuation with no time on it is still not live, and is said to be as last valued
-  return `${words} · ${at ? `as valued at ${at}` : "as last valued"}`;
+  return at ? `as valued at ${at}` : "as last valued";
 }
 
 /** Which stored row a holding was valued from, in words: "as of the close, Fri 20261113 16:14 ET", on New

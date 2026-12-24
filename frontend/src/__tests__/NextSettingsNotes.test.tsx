@@ -48,7 +48,7 @@ const NOTES: [string, string, RegExp][] = [
   ["Look", "up / down colours", /price moves and P&L/],
   ["Look", "entry signal colour", /a watchlist rule that has fired/],
   ["Look", "dollar amounts", /when others can see your screen/],
-  ["Look", "layout", /phones and narrow windows/],
+  ["Look", "layout", /a large phone turned on its side/],
   ["Refresh", "this page refreshes every", /It doesn't affect alarms/],
 ];
 

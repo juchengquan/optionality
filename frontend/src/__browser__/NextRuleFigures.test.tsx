@@ -99,7 +99,10 @@ describe("a rule's figures fit the inspector, from a 900px desk to a 2560px one"
           const insp = document.querySelector<HTMLElement>(".nxd-inspector")!;
           const figures = within(insp).getByRole("group", { name: "figures" });
           // worth nothing unless the list is the long one, and each dash carries its words
-          expect(figures.querySelectorAll("[data-figure]").length).toBe(id === "w-lone" ? 10 : 5);
+          // a contract's or a spread's own, less the value and Δ its main line says (the owner, 2026-12-24)
+          expect([...figures.querySelectorAll<HTMLElement>("[data-figure]")].map((f) => f.dataset.figure)).toEqual(id === "w-lone"
+            ? ["option_gamma", "option_theta", "option_vega", "option_implied_volatility", "bid_price", "ask_price", "last_price", "update_time"]
+            : ["option_gamma", "option_theta", "option_vega"]);
           // every dash has its reason: beside it where it is that dash's alone, and once, under the list,
           // naming its figures, where several share it (2026-11-17)
           const shared = [...figures.parentElement!.querySelectorAll<HTMLElement>("[data-figures-why]")];

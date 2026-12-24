@@ -15,6 +15,8 @@ import { Next } from "../Next";
 import { PhoneBook } from "../phone/PhoneBook";
 import { QUOTES } from "../testing/ownerBook";
 import { CONDOR, CS, serveRuleEdits, splitBook } from "../testing/ruleEdits";
+import { useWatchedActions } from "../WatchedActions";
+import { directionOf } from "../testing/direction";
 
 afterEach(cleanup);
 
@@ -45,9 +47,17 @@ function controls(entry: Entry, over: Partial<MonitorActions> = {}) {
   const a = actions(over);
   render(
     <MonitorActionsContext.Provider value={a.value}>
-      <MonitorControls rule={ruleOfEntry(entry)} served={entry} />
+      <MonitorControls rule={ruleOfEntry(entry)} />
     </MonitorActionsContext.Provider>,
   );
+  return a;
+}
+
+/** A watched row's own bar, which has "record as held" since the owner's 2026-12-24. */
+function bar(entry: Entry) {
+  const a = actions();
+  const Bar = () => <>{useWatchedActions(entry)}</>;
+  render(<MonitorActionsContext.Provider value={a.value}><Bar /></MonitorActionsContext.Provider>);
   return a;
 }
 
@@ -62,7 +72,7 @@ async function openEditor(label: string) {
 describe("renaming a combo from its editor", () => {
   it("has a name box for a combo, which sends the new name through PATCH", async () => {
     const { sent } = controls(SPREAD);
-    const form = await openEditor("1218_P7150 value");
+    const form = await openEditor("1218_P7150 price");
     const box = within(form).getByLabelText("name") as HTMLInputElement;
     expect(box.value).toBe("1218_P7150");
     type(form, "name", "dec-put-spread");
@@ -79,7 +89,7 @@ describe("renaming a combo from its editor", () => {
   it("says a name already taken beside the name, in the service's words", async () => {
     const refusal = "monitor for (1231_C7600, mid_price) already exists";
     controls(SPREAD, { patch: vi.fn(async () => { throw new Error(refusal); }) });
-    const form = await openEditor("1218_P7150 value");
+    const form = await openEditor("1218_P7150 price");
     type(form, "name", "1231_C7600");
     fireEvent.click(within(form).getByRole("button", { name: "save" }));
     const alert = await within(form).findByRole("alert");
@@ -91,7 +101,7 @@ describe("renaming a combo from its editor", () => {
 
   it("refuses a blank name beside the name, and sends nothing", async () => {
     const { sent } = controls(SPREAD);
-    const form = await openEditor("1218_P7150 value");
+    const form = await openEditor("1218_P7150 price");
     type(form, "name", " ");
     fireEvent.click(within(form).getByRole("button", { name: "save" }));
     const alert = within(form).getByRole("alert");
@@ -102,7 +112,7 @@ describe("renaming a combo from its editor", () => {
 
   it("says, for a held spread, that its holding keeps the name it was recorded with", async () => {
     controls(HELD);
-    const form = await openEditor("1218_C7300 value");
+    const form = await openEditor("1218_C7300 price");
     expect(form.textContent).toContain("the holding 1218_C7300 keeps its name");
     // said once: "renames this rule only" and "never renames a holding" said it twice more (2026-11-17)
     expect(form.textContent).not.toMatch(/Renames this rule only|never renames/);
@@ -110,7 +120,7 @@ describe("renaming a combo from its editor", () => {
 });
 
 describe("splitting a total entry", () => {
-  const LABEL = "1218_IC value";
+  const LABEL = "1218_IC price";
 
   it("is offered on a rule over two holdings, and not on a rule over one", () => {
     controls(CONDOR);
@@ -126,6 +136,16 @@ describe("splitting a total entry", () => {
     const form = screen.getByRole("form", { name: `split a total entry across ${LABEL}` });
     // the focus is in the box, and nothing has been worked out from nothing
     expect(document.activeElement).toBe(within(form).getByLabelText("total entry, per contract"));
+    // what the split writes, and how the total is signed, behind the icon beside its label
+    expect(form.textContent).not.toMatch(/The service writes one holding/);
+    const icon = within(form).getByRole("button", { name: "about total entry" });
+    fireEvent.click(icon);
+    const note = await screen.findByRole("dialog", { name: "about total entry" });
+    expect(note.textContent).toMatch(/received positive, paid negative.*The service writes one holding/);
+    // its Escape is the note's, not the form's
+    fireEvent.keyDown(note, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "about total entry" })).toBeNull());
+    expect(screen.getByRole("form", { name: `split a total entry across ${LABEL}` })).toBe(form);
     type(form, "total entry, per contract", "6.4");
     const rows = within(form).getAllByRole("row").slice(1).map((r) => r.textContent);
     expect(rows).toEqual([
@@ -181,26 +201,35 @@ describe("splitting a total entry", () => {
 
 describe("Record as held (#408)", () => {
   it("is offered on a watched spread and a watched contract, and not on a rule on something held", () => {
-    controls(LONE);
+    bar(LONE);
     expect(screen.getByRole("button", { name: "record 20261231 C8000 Δ as held" }).textContent).toBe("record as held");
     cleanup();
-    controls(SPREAD);
-    expect(screen.getByRole("button", { name: "record 1218_P7150 value as held" })).toBeTruthy();
+    bar(SPREAD);
+    expect(screen.getByRole("button", { name: "record 1218_P7150 price as held" })).toBeTruthy();
     cleanup();
-    controls({ ...LONE, held: true });
+    bar({ ...LONE, held: true });
     expect(screen.queryByRole("button", { name: /as held$/ })).toBeNull();
     cleanup();
-    controls(HELD);
+    bar(HELD);
     expect(screen.queryByRole("button", { name: /as held$/ })).toBeNull();
   });
 
   it("retires #336's in-place form: the press hands the rule to the page, which opens the add form", () => {
-    const { sent, value } = controls(SPREAD);
+    const { sent, value } = bar(SPREAD);
     expect(screen.queryByRole("button", { name: /^I hold/ })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "record 1218_P7150 value as held" }));
+    fireEvent.click(screen.getByRole("button", { name: "record 1218_P7150 price as held" }));
     expect(value.recordAsHeld).toHaveBeenCalledOnce();
     expect(sent).toEqual([{ what: "RECORD", id: SPREAD.id }]);
     expect(screen.queryByRole("form")).toBeNull();
+  });
+});
+
+describe("deleting one rule", () => {
+  it("asks about a signed stop as its own line draws it, the price it is bought back at", () => {
+    controls({ ...SPREAD, compare: "signed", direction: "below", threshold: -4.05 });
+    fireEvent.click(screen.getByRole("button", { name: "delete 1218_P7150 price" }));
+    expect(screen.getByRole("group", { name: "delete 1218_P7150 price?" }).textContent)
+      .toContain("Delete the rule price ≥ 4.05 for good?");
   });
 });
 
@@ -209,11 +238,11 @@ describe("a draft against the rule as it was opened", () => {
     const a = actions();
     const ui = (e: Entry) => (
       <MonitorActionsContext.Provider value={a.value}>
-        <MonitorControls rule={ruleOfEntry(e)} served={e} />
+        <MonitorControls rule={ruleOfEntry(e)} />
       </MonitorActionsContext.Provider>
     );
     const { rerender } = render(ui(SPREAD));
-    const form = await openEditor("1218_P7150 value");
+    const form = await openEditor("1218_P7150 price");
     // renamed elsewhere — another tab — and served by the next poll while this editor is open
     rerender(ui({ ...SPREAD, code: "dec-put" }));
     type(form, "threshold", "3");
@@ -223,7 +252,7 @@ describe("a draft against the rule as it was opened", () => {
 });
 
 describe("the split, guarded", () => {
-  const LABEL = "1218_IC value";
+  const LABEL = "1218_IC price";
 
   it("sends once for two submits in one tick, and cannot be cancelled while it is on its way", () => {
     const totalEntry = vi.fn(() => new Promise<void>(() => undefined));
@@ -264,14 +293,14 @@ describe("from both arrangements", () => {
     wrap(value, <DeskBook {...book()} />);
     fireEvent.click(screen.getByRole("button", { name: "1218_P6400 held" }));
     let panel = screen.getByRole("complementary", { name: /^inspector/ });
-    fireEvent.click(within(panel).getByRole("button", { name: "split a total entry across 1218_IC value" }));
+    fireEvent.click(within(panel).getByRole("button", { name: "split a total entry across 1218_IC price" }));
     fireEvent.change(within(panel).getByLabelText("total entry, per contract"), { target: { value: "6.4" } });
     fireEvent.click(within(panel).getByRole("button", { name: "save the split" }));
     await waitFor(() => expect(sent).toHaveLength(1));
 
     fireEvent.click(screen.getByRole("button", { name: "1218_P7150" }));
     panel = screen.getByRole("complementary", { name: /^inspector/ });
-    fireEvent.click(within(panel).getByRole("button", { name: "edit 1218_P7150 value" }));
+    fireEvent.click(within(panel).getByRole("button", { name: "edit 1218_P7150 price" }));
     fireEvent.change(within(panel).getByLabelText("name"), { target: { value: "dec-put" } });
     fireEvent.click(within(panel).getByRole("button", { name: "save" }));
     await waitFor(() => expect(sent).toHaveLength(2));
@@ -287,12 +316,12 @@ describe("from both arrangements", () => {
     wrap(value, <div className="nx"><PhoneBook {...book()} /></div>);
     fireEvent.click(screen.getByRole("button", { name: "details of 1218_P6400 held" }));
     let sheet = await screen.findByRole("dialog");
-    fireEvent.click(within(sheet).getByRole("button", { name: "split a total entry across 1218_IC value" }));
+    fireEvent.click(within(sheet).getByRole("button", { name: "split a total entry across 1218_IC price" }));
     // Escape cancels the form and leaves the sheet open: its dismissal does not ask if it was handled
     fireEvent.keyDown(within(sheet).getByLabelText("total entry, per contract"), { key: "Escape" });
     await new Promise((r) => setTimeout(r, 50));
     expect(screen.queryByRole("dialog")).not.toBeNull();
-    fireEvent.click(within(sheet).getByRole("button", { name: "split a total entry across 1218_IC value" }));
+    fireEvent.click(within(sheet).getByRole("button", { name: "split a total entry across 1218_IC price" }));
     fireEvent.change(within(sheet).getByLabelText("total entry, per contract"), { target: { value: "6.4" } });
     fireEvent.click(within(sheet).getByRole("button", { name: "save the split" }));
     await waitFor(() => expect(sent).toHaveLength(1));
@@ -301,11 +330,11 @@ describe("from both arrangements", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "details of 1218_P7150" }));
     sheet = await screen.findByRole("dialog");
-    fireEvent.click(within(sheet).getByRole("button", { name: "edit 1218_P7150 value" }));
+    fireEvent.click(within(sheet).getByRole("button", { name: "edit 1218_P7150 price" }));
     fireEvent.keyDown(within(sheet).getByLabelText("name"), { key: "Escape" });
     await new Promise((r) => setTimeout(r, 50));
     expect(screen.queryByRole("dialog")).not.toBeNull();
-    fireEvent.click(within(sheet).getByRole("button", { name: "edit 1218_P7150 value" }));
+    fireEvent.click(within(sheet).getByRole("button", { name: "edit 1218_P7150 price" }));
     fireEvent.change(within(sheet).getByLabelText("name"), { target: { value: "dec-put" } });
     fireEvent.click(within(sheet).getByRole("button", { name: "save" }));
     await waitFor(() => expect(sent).toHaveLength(2));
@@ -333,7 +362,7 @@ describe("through the page, against a service that writes", () => {
     render(<Next />);
     fireEvent.click(await screen.findByRole("button", { name: "details of 1218_P7150" }));
     const detail = await screen.findByRole("dialog");
-    fireEvent.click(within(detail).getByRole("button", { name: "record 1218_P7150 value as held" }));
+    fireEvent.click(within(detail).getByRole("button", { name: "record 1218_P7150 price as held" }));
     const sheet = await addSheet();
     // over the detail, which stays beneath it
     expect(screen.getAllByRole("dialog", { hidden: true })).toHaveLength(2);
@@ -346,7 +375,7 @@ describe("through the page, against a service that writes", () => {
     expect(within(form).getByRole("button", { name: "spread 1, leg 2 side: long — flip" })).toBeTruthy();
     expect([value(form, "spread 1, leg 1 quantity"), value(form, "spread 1, leg 2 quantity")]).toEqual(["1", "1"]);
     // the watch rules it keeps beside its own, named before the save
-    expect(within(form).getByText("Kept beside this holding's rules: 1218_P7150 |value| ≥ 6.00, 7150 put |Δ| ≥ 0.20 — still watch rules.")).toBeTruthy();
+    expect(within(form).getByText("Kept beside this holding's rules: 1218_P7150 price ≥ 6.00, 7150 put |Δ| ≥ 0.20 — still watch rules.")).toBeTruthy();
     fireEvent.change(within(form).getByLabelText("spread 1 entry"), { target: { value: "2.40" } });
     fireEvent.change(within(form).getByLabelText("spread 1 contracts"), { target: { value: "3" } });
     fireEvent.click(within(form).getByRole("button", { name: "Record holding + 2 rules" }));
@@ -361,12 +390,12 @@ describe("through the page, against a service that writes", () => {
       }],
     });
     expect(await screen.findByText(
-      "added 1 holding and 2 rules; kept beside it: 1218_P7150 |value| ≥ 6.00, 7150 put |Δ| ≥ 0.20 — still watch rules")).toBeTruthy();
+      "added 1 holding and 2 rules; kept beside it: 1218_P7150 price ≥ 6.00, 7150 put |Δ| ≥ 0.20 — still watch rules")).toBeTruthy();
     // the add form gone, the holding in the book — and the watch rule's detail still open beneath it,
     // the rule being kept (#501), but no longer offering itself as one to record: its contracts are held
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add a spread or contract" })).toBeNull());
     expect(detail.isConnected).toBe(true);
-    await waitFor(() => expect(screen.queryByRole("button", { name: /record 1218_P7150 value as held/ })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("button", { name: /record 1218_P7150 price as held/ })).toBeNull());
     fireEvent.keyDown(detail, { key: "Escape" });
     await screen.findByRole("button", { name: "details of 1218_P7150 held" });
   });
@@ -377,12 +406,12 @@ describe("through the page, against a service that writes", () => {
     render(<Next />);
     fireEvent.click(await screen.findByRole("button", { name: "details of 1218_P7150" }));
     const detail = await screen.findByRole("dialog");
-    fireEvent.click(within(detail).getByRole("button", { name: "record 1218_P7150 value as held" }));
+    fireEvent.click(within(detail).getByRole("button", { name: "record 1218_P7150 price as held" }));
     await addSheet();
     act(() => { window.history.back(); });
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add a spread or contract" })).toBeNull());
     expect(screen.getByRole("dialog")).toBe(detail);
-    fireEvent.click(within(detail).getByRole("button", { name: "record 1218_P7150 value as held" }));
+    fireEvent.click(within(detail).getByRole("button", { name: "record 1218_P7150 price as held" }));
     fireEvent.click(within(await addSheet()).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add a spread or contract" })).toBeNull());
     await new Promise((r) => setTimeout(r, 50));
@@ -401,12 +430,13 @@ describe("through the page, against a service that writes", () => {
     fireEvent.click(within(detail).getByRole("button", { name: "record 20261231 C8000 Δ as held" }));
     const form = within(await addSheet()).getByRole("form", { name: "add one contract" });
     expect(within(form).getByRole("button", { name: "I hold it" }).getAttribute("aria-pressed")).toBe("true");
-    expect([value(form, "expiry"), value(form, "strike"), value(form, "what it watches"), value(form, "compare"),
-      value(form, "threshold"), value(form, "name"), value(form, "opened")])
-      .toEqual(["2026-12-31", "8000", "option_delta", "abs", "0.1", "20261231_C8000", "2026-11-10"]);
-    expect(within(form).getByRole("button", { name: "CALL" }).getAttribute("aria-pressed")).toBe("true");
-    expect(within(within(form).getByRole("group", { name: "side" })).getByRole("button", { name: "short" })
-      .getAttribute("aria-pressed")).toBe("true");
+    expect([value(form, "expiry"), value(form, "strike"), value(form, "delta threshold"), value(form, "name"), value(form, "opened")])
+      .toEqual(["2026-12-31", "8000", "0.1", "20261231_C8000", "2026-11-10"]);
+    // its delta by size is the |Δ| line's; the price line is off, so no rule is made that was not asked for
+    const on = (name: string) => within(form).getByRole("switch", { name }).getAttribute("aria-checked");
+    expect([on("price rule"), on("delta rule"), within(form).queryByLabelText(/^added rule/)]).toEqual(["false", "true", null]);
+    expect(within(form).getByRole("button", { name: "type: CALL — change" })).toBeTruthy();
+    expect(within(form).getByRole("button", { name: "side: short — flip" })).toBeTruthy();
     // the rule carried over is the watch rule exactly: attached, not copied (#501)
     expect(within(form).getByText(
       "Also links to this holding: 8000 call |Δ| ≥ 0.10 is already set: attached to this holding.")).toBeTruthy();
@@ -437,7 +467,7 @@ describe("through the page, against a service that writes", () => {
     render(<Next />);
     fireEvent.click(await screen.findByRole("button", { name: "1231_+C7700_-2C7750" }));
     const panel = screen.getByRole("complementary", { name: /^inspector/ });
-    fireEvent.click(within(panel).getByRole("button", { name: "record 1231_+C7700_-2C7750 value as held" }));
+    fireEvent.click(within(panel).getByRole("button", { name: "record 1231_+C7700_-2C7750 price as held" }));
     const add = await screen.findByRole("dialog", { name: "Add a spread or contract" });
     const form = within(add).getByRole("form", { name: "add a spread" });
     await waitFor(() => expect(document.activeElement).toBe(within(form).getByLabelText("spread 1 entry")));
@@ -456,7 +486,7 @@ describe("through the page, against a service that writes", () => {
         monitors: [{ threshold: -1, direction: "below", compare: "signed" }, { option_type: "CALL", strike: 7750, threshold: 0.3 }],
       }],
     });
-    expect(await screen.findByText(/^added 1 holding and 2 rules; kept beside it: 1231_\+C7700_-2C7750 \|value\| ≥ /)).toBeTruthy();
+    expect(await screen.findByText(/^added 1 holding and 2 rules; kept beside it: 1231_\+C7700_-2C7750 price ≥ /)).toBeTruthy();
   });
 
   it("starts a watched debit's stop on at ≤ and empty, and says so in words before sending anything (owner, #408)", async () => {
@@ -467,16 +497,15 @@ describe("through the page, against a service that writes", () => {
     render(<Next />);
     fireEvent.click(await screen.findByRole("button", { name: "1218_P7150" }));
     const panel = screen.getByRole("complementary", { name: /^inspector/ });
-    fireEvent.click(within(panel).getByRole("button", { name: "record 1218_P7150 value as held" }));
+    fireEvent.click(within(panel).getByRole("button", { name: "record 1218_P7150 price as held" }));
     const form = within(await screen.findByRole("dialog", { name: "Add a spread or contract" }))
       .getByRole("form", { name: "add a spread" });
     // bought, as the owner says by typing a debit: the stop is a fall in its value
     fireEvent.change(within(form).getByLabelText("spread 1 entry"), { target: { value: "-2.40" } });
     expect(within(form).getByRole("switch", { name: "spread 1 value rule" }).getAttribute("aria-checked")).toBe("true");
-    expect(within(within(form).getByRole("group", { name: "spread 1 value direction" })).getByRole("button", { name: "≤ at or below" })
-      .getAttribute("aria-pressed")).toBe("true");
+    expect(directionOf(form, "spread 1 value direction")).toBe("below");
     expect(value(form, "spread 1 value threshold")).toBe("");
-    expect(within(form).getByText(/^Kept beside this holding's rules: 1218_P7150 \|value\| ≥ 6\.00/)).toBeTruthy();
+    expect(within(form).getByText(/^Kept beside this holding's rules: 1218_P7150 price ≥ 6\.00/)).toBeTruthy();
     fireEvent.click(within(form).getByRole("button", { name: /^Record holding/ }));
     expect(within(form).getByRole("alert").textContent).toBe("spread 1: type the value its rule watches for");
     expect(writes).toEqual([]);
@@ -490,15 +519,15 @@ describe("through the page, against a service that writes", () => {
     render(<Next />);
     // two cards share the name: the value rule's is the one before the Θ's
     fireEvent.click((await screen.findAllByRole("button", { name: "details of 1218_P7150" }))[0]!);
-    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "record 1218_P7150 value as held" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "record 1218_P7150 price as held" }));
     const form = within(await addSheet()).getByRole("form", { name: "add a spread" });
-    expect(within(form).getByText("Kept beside this holding's rules: 1218_P7150 |value| ≥ 6.00, 7150 put |Δ| ≥ 0.20 — still watch rules.")).toBeTruthy();
+    expect(within(form).getByText("Kept beside this holding's rules: 1218_P7150 price ≥ 6.00, 7150 put |Δ| ≥ 0.20 — still watch rules.")).toBeTruthy();
     expect(within(form).getByText(
       "Also links to this holding: 1218_P7150 |Θ| ≥ 0.50 — kept as they are; edit or delete them after.")).toBeTruthy();
     fireEvent.change(within(form).getByLabelText("spread 1 entry"), { target: { value: "2.40" } });
     fireEvent.click(within(form).getByRole("button", { name: "Record holding + 2 rules" }));
     await waitFor(() => expect(writes.map((w) => w.what)).toEqual(["POST /spreads"]));
-    expect(await screen.findByText("added 1 holding and 2 rules; kept beside it: 1218_P7150 |value| ≥ 6.00, "
+    expect(await screen.findByText("added 1 holding and 2 rules; kept beside it: 1218_P7150 price ≥ 6.00, "
       + "7150 put |Δ| ≥ 0.20 — still watch rules; also linked to it: 1218_P7150 |Θ| ≥ 0.50")).toBeTruthy();
   });
 
@@ -511,10 +540,10 @@ describe("through the page, against a service that writes", () => {
     const form = within(await addSheet()).getByRole("form", { name: "add one contract" });
     // the contract's own watch rule, as carried, is attached; the spread holding it taken over (#501)
     expect(within(form).getByText(
-      /^Also links to this holding: 8000 call \|Δ\| ≥ 0\.10 is already set: attached to this holding; cs \|value\| ≥ /)).toBeTruthy();
+      /^Also links to this holding: 8000 call \|Δ\| ≥ 0\.10 is already set: attached to this holding; cs price ≥ /)).toBeTruthy();
     fireEvent.change(within(form).getByLabelText("entry"), { target: { value: "0.8" } });
     fireEvent.click(within(form).getByRole("button", { name: "Record holding + 1 rule" }));
-    expect(await screen.findByText(/^added 1 holding; also linked to it: .*cs \|value\| ≥ /)).toBeTruthy();
+    expect(await screen.findByText(/^added 1 holding; also linked to it: .*cs price ≥ /)).toBeTruthy();
   });
 
   it("opens a watched spread from its row's own legs where /monitors has not been read", async () => {
@@ -522,7 +551,7 @@ describe("through the page, against a service that writes", () => {
     const writes = serveRuleEdits({}, [], { monitorsFail: true });
     render(<Next />);
     fireEvent.click(await screen.findByRole("button", { name: "details of 1218_P7150" }));
-    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "record 1218_P7150 value as held" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "record 1218_P7150 price as held" }));
     const form = within(await addSheet()).getByRole("form", { name: "add a spread" });
     expect([value(form, "spread 1, leg 1 strike"), value(form, "spread 1, leg 2 strike"), value(form, "spread 1 name")])
       .toEqual(["7150", "7100", "1218_P7150"]);
@@ -549,7 +578,7 @@ describe("through the page, against a service that writes", () => {
     serveRuleEdits({}, [], { names: ["1218_P7150"] });
     render(<Next />);
     fireEvent.click(await screen.findByRole("button", { name: "details of 1218_P7150" }));
-    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "record 1218_P7150 value as held" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "record 1218_P7150 price as held" }));
     const form = within(await addSheet()).getByRole("form", { name: "add a spread" });
     expect(within(form).getByRole("status", { name: "spread 1's name" }).textContent).toBe(
       "A holding named 1218_P7150 is already on record, closed ones included, so saving under this name is refused. "
@@ -559,7 +588,7 @@ describe("through the page, against a service that writes", () => {
     // renamed, the value rule is on nothing the save makes: it is taken over, as it is
     expect(within(form).getByText("Kept beside this holding's rules: 7150 put |Δ| ≥ 0.20 — still watch rules.")).toBeTruthy();
     expect(within(form).getByText(
-      "Also links to this holding: 1218_P7150 |value| ≥ 6.00 — kept as they are; edit or delete them after.")).toBeTruthy();
+      "Also links to this holding: 1218_P7150 price ≥ 6.00 — kept as they are; edit or delete them after.")).toBeTruthy();
   });
 
   it("hands the focus back to the desk's Record as held when the panel it opened is cancelled", async () => {
@@ -570,7 +599,7 @@ describe("through the page, against a service that writes", () => {
     render(<Next />);
     fireEvent.click(await screen.findByRole("button", { name: "1218_P7150" }));
     const record = within(screen.getByRole("complementary", { name: /^inspector/ }))
-      .getByRole("button", { name: "record 1218_P7150 value as held" });
+      .getByRole("button", { name: "record 1218_P7150 price as held" });
     fireEvent.click(record);
     const add = await screen.findByRole("dialog", { name: "Add a spread or contract" });
     fireEvent.click(within(add).getByRole("button", { name: "Cancel" }));
@@ -591,7 +620,7 @@ describe("through the page, against a service that writes", () => {
     render(<Next />);
     fireEvent.click(await screen.findByRole("button", { name: "details of 1218_P6400 held" }));
     const sheet = await screen.findByRole("dialog");
-    fireEvent.click(within(sheet).getByRole("button", { name: "split a total entry across 1218_IC value" }));
+    fireEvent.click(within(sheet).getByRole("button", { name: "split a total entry across 1218_IC price" }));
     fireEvent.change(within(sheet).getByLabelText("total entry, per contract"), { target: { value: "6.4" } });
     fireEvent.click(within(sheet).getByRole("button", { name: "save the split" }));
     await waitFor(() => expect(writes).toEqual([{ what: "POST /monitors/r-condor/total-entry", body: { entry: 6.4 } }]));
@@ -606,10 +635,10 @@ describe("through the page, against a service that writes", () => {
     render(<Next />);
     fireEvent.click(await screen.findByRole("button", { name: "details of 1218_P7150" }));
     const sheet = await screen.findByRole("dialog");
-    fireEvent.click(within(sheet).getByRole("button", { name: "edit 1218_P7150 value" }));
+    fireEvent.click(within(sheet).getByRole("button", { name: "edit 1218_P7150 price" }));
     fireEvent.change(within(sheet).getByLabelText("name"), { target: { value: "dec-put" } });
     fireEvent.click(within(sheet).getByRole("button", { name: "save" }));
     await waitFor(() => expect(writes).toEqual([{ what: "PATCH /monitors/w-dec18", body: { name: "dec-put" } }]));
-    await within(sheet).findByRole("button", { name: "edit dec-put value" });
+    await within(sheet).findByRole("button", { name: "edit dec-put price" });
   });
 });

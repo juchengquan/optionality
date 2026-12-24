@@ -8,8 +8,9 @@ import { SpreadsIn } from "backend/schemas";
 import { AddSpread } from "../AddSpread";
 import { Next } from "../Next";
 import type { Monitor } from "../shared/api";
-import { fieldWords } from "../needs";
 import { draftPayoff } from "../__browser__/nextBook";
+import { directionButton, directionOf, setDirection } from "../testing/direction";
+import { addAnother } from "../testing/shapes";
 
 /** Every request, as `METHOD path` with its parsed body. */
 let asked: { what: string; body: unknown }[] = [];
@@ -49,6 +50,13 @@ function open(over: { privacy?: boolean; monitors?: Monitor[] } = {}) {
   return { form: screen.getByRole("form", { name: "add a spread" }), onSaved };
 }
 
+/** The same, recorded as a holding: the form starts as "Watch it" (the owner, 2026-12-24). */
+function openHeld(over: Parameters<typeof open>[0] = {}) {
+  const opened = open(over);
+  fireEvent.click(screen.getByRole("button", { name: "I hold it" }));
+  return opened;
+}
+
 const type = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
@@ -58,7 +66,7 @@ function enterCondor() {
   type("spread 1, leg 1 strike", "7150");
   type("spread 1, leg 2 strike", "7100");
   type("spread 1 entry", "1.50");
-  fireEvent.click(screen.getByRole("button", { name: "call spread" }));
+  addAnother(document.body, 2, "call spread");
   type("spread 2, leg 1 strike", "7700");
   type("spread 2, leg 2 strike", "7750");
   type("spread 2 entry", "1.25");
@@ -67,13 +75,64 @@ function enterCondor() {
 const posted = () => asked.filter((a) => a.what === "POST /spreads");
 
 describe("the add form", () => {
+  it("starts as Watch it, what tapping it gives, and I hold it brings the holding's date and stop (2026-12-24)", async () => {
+    const pressed = () => ["I hold it", "Watch it"].map((name) => screen.getByRole("button", { name }).getAttribute("aria-pressed"));
+    // the buttons by their words and what they are, the boxes by what is in them: everything drawn but ids
+    const drawn = () => [screen.getByRole("form", { name: "add a spread" }).textContent,
+      ...[...document.querySelectorAll<HTMLElement>("form input, form [role=switch], form button")].map((el) =>
+        `${el.getAttribute("aria-label") ?? el.textContent}: ${(el as HTMLInputElement).value ?? ""} ${el.getAttribute("aria-checked") ?? ""} ${(el as HTMLInputElement).disabled}`)];
+    const { onSaved } = open();
+    expect(pressed()).toEqual(["false", "true"]);
+    expect(screen.queryByLabelText("opened")).toBeNull();
+    const fresh = drawn();
+    fireEvent.click(screen.getByRole("button", { name: "Watch it" }));
+    expect(drawn()).toEqual(fresh);
+
+    fireEvent.click(screen.getByRole("button", { name: "I hold it" }));
+    expect((screen.getByLabelText("opened") as HTMLInputElement).value).toBe("2026-11-10");
+    type("spread 1 entry", "1.50");
+    expect((screen.getByLabelText("spread 1 value threshold") as HTMLInputElement).value).toBe("3.00");
+    expect((screen.getByLabelText("spread 1 delta threshold") as HTMLInputElement).value).toBe("0.30");
+
+    // back to watching, and what it sends: the owner's own thresholds, no holding's figure among them
+    fireEvent.click(screen.getByRole("button", { name: "Watch it" }));
+    type("expiry", "2026-12-18");
+    type("spread 1, leg 1 strike", "7150");
+    type("spread 1, leg 2 strike", "7100");
+    fireEvent.click(screen.getByRole("button", { name: /^Watch it \+/ }));
+    expect(screen.getByRole("alert").textContent).toBe("spread 1: type the value its rule watches for");
+    expect(posted()).toEqual([]);
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+
   it("starts Opened on the New York trading day, not the local one", () => {
-    open();
+    openHeld();
     expect((screen.getByLabelText("opened") as HTMLInputElement).value).toBe("2026-11-10");
   });
 
+  it("says how far the expiry is on its label, counted from New York's day as the book's headings are, and nothing until there is one ahead (2026-12-24)", () => {
+    // it is already the 11th in Singapore, whose count would be a day short of each of these
+    open();
+    const box = screen.getByLabelText("expiry");
+    const label = () => box.closest("label")!.textContent;
+    expect(label()).toBe("expiry");
+    expect(box.getAttribute("aria-describedby")).toBeNull();
+    for (const choice of ["I hold it", "Watch it"]) {
+      fireEvent.click(screen.getByRole("button", { name: choice }));
+      for (const [day, words] of [["2026-12-18", "expiry · 38 DTE"], ["2026-11-11", "expiry · 1 DTE"], ["2026-11-10", "expiry · 0 DTE"],
+        ["2026-11-09", "expiry"], ["0002-12-18", "expiry"], ["", "expiry"]] as const) {
+        type("expiry", day);
+        expect(label(), day).toBe(words);
+      }
+    }
+    // the box is still called "expiry" and nothing more; the count is its description
+    type("expiry", "2026-12-18");
+    expect(box.getAttribute("aria-label")).toBe("expiry");
+    expect(document.getElementById(box.getAttribute("aria-describedby")!)!.textContent).toBe("38 DTE");
+  });
+
   it("saves a condor as two holdings and four Monitors in one request the route accepts", async () => {
-    const { onSaved } = open();
+    const { onSaved } = openHeld();
     enterCondor();
     const save = screen.getByRole("button", { name: "Record 2 holdings + 4 rules" });
     fireEvent.click(save);
@@ -86,7 +145,7 @@ describe("the add form", () => {
   });
 
   it("creates no Monitor that was switched off", async () => {
-    const { onSaved } = open();
+    const { onSaved } = openHeld();
     enterCondor();
     fireEvent.click(screen.getByRole("switch", { name: "spread 2 delta rule" }));
     expect(screen.getByRole("switch", { name: "spread 2 delta rule" }).getAttribute("aria-checked")).toBe("false");
@@ -98,7 +157,7 @@ describe("the add form", () => {
 
   it("says a refusal from the service IN the form, and keeps what was typed", async () => {
     answer = { status: 409, body: { detail: "position '20261218_P7150_P7100' already exists" } };
-    const { form, onSaved } = open();
+    const { form, onSaved } = openHeld();
     enterCondor();
     fireEvent.click(screen.getByRole("button", { name: /^Record/ }));
     const alert = await within(form).findByRole("alert");
@@ -108,7 +167,7 @@ describe("the add form", () => {
   });
 
   it("says what is missing before asking the service anything", () => {
-    const { form } = open();
+    const { form } = openHeld();
     type("spread 1, leg 1 strike", "7150");
     fireEvent.click(screen.getByRole("button", { name: /^Record/ }));
     expect(within(form).getByRole("alert").textContent).toBe("type the expiry");
@@ -138,34 +197,51 @@ describe("the add form", () => {
   });
 
   it("hides the contract count under privacy, with the class that masks it", () => {
-    open({ privacy: true });
+    openHeld({ privacy: true });
     // the class is what draws the digits as dots (add.css); the browser suite measures that it does
     expect(screen.getByLabelText("spread 1 contracts").classList.contains("nx-private")).toBe(true);
     cleanup();
-    open({ privacy: false });
+    openHeld({ privacy: false });
     expect(screen.getByLabelText("spread 1 contracts").classList.contains("nx-private")).toBe(false);
   });
 
-  it("words a held credit's stop as its cost to close, and a watched spread's as its value", () => {
-    open();
+  it("words a held credit's stop and a watched spread's rule alike, on its price (2026-12-24)", () => {
+    openHeld();
     const line = () => screen.getByRole("switch", { name: "spread 1 value rule" }).parentElement!.textContent;
-    expect(line()).toMatch(/^on\s*cost to close ≥/);
+    expect(line()).toMatch(/^on\s*stop\s*price ≥/);
     fireEvent.click(screen.getByRole("button", { name: "Watch it" }));
-    expect(line()).toMatch(/^on\s*\|/);
-    expect(line()).toContain(`|${fieldWords("mid_price")}|`);
+    expect(line()).toMatch(/^on\s*entry\s*price\s*≥/);
   });
 
-  it("starts a debit spread's stop switched off, and says why", () => {
-    open();
+  it("starts a debit spread's stop switched off, and says why", async () => {
+    openHeld();
     type("spread 1, leg 1 strike", "7150");
     type("spread 1, leg 2 strike", "7100");
     type("spread 1 entry", "-1.50");
     expect(screen.getByRole("switch", { name: "spread 1 value rule" }).getAttribute("aria-checked")).toBe("false");
-    expect(screen.getByText("a debit spread's stop is a fall in its value: at or below")).toBeTruthy();
+    // why, behind the rule's icon (2026-12-23)
+    fireEvent.click(screen.getByRole("button", { name: "about spread 1 value rule" }));
+    expect((await screen.findByRole("dialog", { name: "about spread 1 value rule" })).textContent)
+      .toBe("a debit spread's stop is a fall in its value: at or below");
+  });
+
+  it("explains a held debit's value rule as the stop only at or below, where it is one", () => {
+    openHeld();
+    type("spread 1 entry", "-1.50");
+    fireEvent.click(screen.getByRole("switch", { name: "spread 1 value rule" }));
+    const note = () => screen.queryByRole("button", { name: "about spread 1 value rule" });
+    const kind = () => screen.getByRole("switch", { name: "spread 1 value rule" }).parentElement!.querySelector(".nx-add-kind")!.textContent;
+    expect(kind()).toBe("stop");
+    expect(note()).not.toBeNull();
+    setDirection(document.body, "above", "spread 1 value direction");
+    expect([kind(), note()]).toEqual(["signal", null]);
+    setDirection(document.body, "below", "spread 1 value direction");
+    expect(kind()).toBe("stop");
+    expect(note()).not.toBeNull();
   });
 
   it("warns, and keeps it on, when a credit's stop can never fire — from the payoff served", async () => {
-    open();
+    openHeld();
     type("spread 1, leg 1 strike", "7150");
     type("spread 1, leg 2 strike", "7100");
     type("spread 1 entry", "30");
@@ -189,7 +265,7 @@ describe("the add form", () => {
       last_checked_at: null, created_at: null,
     };
     answer = { status: 201, body: { positions: [{ id: "p1", name: "x" }], monitors: [] } };
-    const { onSaved } = open({ monitors: [watching] });
+    const { onSaved } = openHeld({ monitors: [watching] });
     type("expiry", "2026-12-18");
     type("spread 1, leg 1 strike", "7150");
     type("spread 1, leg 2 strike", "7100");
@@ -208,7 +284,7 @@ describe("the add form", () => {
       scope: null, positions: [], disabled_reason: null, triggered: false, last_value: null,
       last_checked_at: null, created_at: null,
     };
-    open({ monitors: [watching] });
+    openHeld({ monitors: [watching] });
     type("expiry", "2026-12-18");
     type("spread 1, leg 1 strike", "7150");
     type("spread 1, leg 2 strike", "7100");
@@ -227,12 +303,12 @@ describe("a watch rule saved under #293's name (#351)", () => {
       scope: null, positions: [], disabled_reason: null, triggered: false, last_value: null,
       last_checked_at: null, created_at: null,
     };
-    const { onSaved } = open({ monitors: [watching] });
+    const { onSaved } = openHeld({ monitors: [watching] });
     type("expiry", "2026-12-18");
     type("spread 1, leg 1 strike", "7150");
     type("spread 1, leg 2 strike", "7100");
     type("spread 1 entry", "1.50");
-    expect(screen.getByText(/^Kept beside this holding's rules: 20261218_P7150_P7100 \|value\| ≥ 1\.80/)).toBeTruthy();
+    expect(screen.getByText(/^Kept beside this holding's rules: 20261218_P7150_P7100 price ≥ 1\.80/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /^Record/ }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
     expect((posted()[0]!.body as { spreads: { name: string }[] }).spreads[0]!.name).toBe("20261218_P7150_P7100");
@@ -248,7 +324,7 @@ describe("legs added and removed (#334)", () => {
 
   for (const n of [3, 5, 6]) {
     it(`saves a ${n}-leg combo, each leg its own side, type and strike, previewed whole`, async () => {
-      const { onSaved } = open();
+      const { onSaved } = openHeld();
       type("expiry", "2026-12-18");
       const strikes = ["7150", "7100", "7050", "7000", "6950", "6900"];
       for (let i = 2; i < n; i++) addLeg();
@@ -317,7 +393,7 @@ describe("legs added and removed (#334)", () => {
   });
 
   it("gives a structure with no short leg no |Δ| Monitor, and saves it without one", async () => {
-    const { onSaved } = open();
+    const { onSaved } = openHeld();
     type("expiry", "2026-12-18");
     type("spread 1, leg 1 strike", "7150");
     type("spread 1, leg 2 strike", "7100");
@@ -332,7 +408,7 @@ describe("legs added and removed (#334)", () => {
 
 describe("a quantity per leg (#351)", () => {
   it("saves a butterfly as three legs, its middle sold twice over, previewed with the quantity", async () => {
-    const { onSaved } = open();
+    const { onSaved } = openHeld();
     type("expiry", "2026-12-18");
     fireEvent.click(screen.getByRole("button", { name: "spread 1: add a leg" }));
     ["7100", "7150", "7200"].forEach((k, i) => type(`spread 1, leg ${i + 1} strike`, k));
@@ -356,7 +432,7 @@ describe("a quantity per leg (#351)", () => {
   });
 
   it("says a quantity it cannot read before asking the service anything", () => {
-    open();
+    openHeld();
     type("expiry", "2026-12-18");
     type("spread 1, leg 1 strike", "7150");
     type("spread 1, leg 2 strike", "7100");
@@ -371,7 +447,7 @@ describe("a quantity per leg (#351)", () => {
 describe("the preview", () => {
 
   it("redraws as a strike is typed: the legs named under it, and the readout off the new curve (#396)", async () => {
-    open();
+    openHeld();
     type("spread 1, leg 1 strike", "7150");
     type("spread 1, leg 2 strike", "7100");
     type("spread 1 entry", "1.50");
@@ -396,7 +472,7 @@ describe("the preview", () => {
   });
 
   it("asks for the payoff once the strikes are typed, per contract, and again when a side flips", async () => {
-    open();
+    openHeld();
     expect(screen.getByText("type the strikes")).toBeTruthy();
     type("spread 1, leg 1 strike", "7150");
     type("spread 1, leg 2 strike", "7100");
@@ -457,7 +533,7 @@ describe("the desk's sheet", () => {
     expect(document.getElementById(described!)?.textContent)
       .toBe("One save makes all of it, or none of it if anything is refused.");
     // the one contract's form keeps the same footer, so the description never points at nothing
-    fireEvent.click(within(panel).getByRole("button", { name: "one contract" }));
+    fireEvent.click(within(panel).getByRole("button", { name: "contract" }));
     fireEvent.click(within(panel).getByRole("button", { name: "Watch it" }));
     expect(document.getElementById(panel.getAttribute("aria-describedby")!)?.textContent)
       .toBe("One save makes all of it, or none of it if anything is refused.");
@@ -479,7 +555,7 @@ describe("nothing said twice (2026-11-16)", () => {
     expect(side(2).title).toBe("short");
   });
 
-  it("says no hint under a watched spread's rules that repeats what Watch it says of them", () => {
+  it("says no hint under a watched spread's rules that repeats what Watch it says of them", async () => {
     open();
     fireEvent.click(screen.getByRole("button", { name: "Watch it" }));
     const form = screen.getByRole("form", { name: "add a spread" });
@@ -488,7 +564,10 @@ describe("nothing said twice (2026-11-16)", () => {
     expect(form.textContent!.split("entry signals")).toHaveLength(2);
     // a held spread's hints say something the choice does not, and stay
     fireEvent.click(screen.getByRole("button", { name: "I hold it" }));
-    expect(form.textContent).toContain("2× the Entry: the stop");
+    expect(form.textContent).not.toContain("2× the Entry: the stop");
+    fireEvent.click(screen.getByRole("button", { name: "about spread 1 value rule" }));
+    expect((await screen.findByRole("dialog", { name: "about spread 1 value rule" })).textContent)
+      .toBe("2× the Entry: the stop");
   });
 
   it("says only \"type the strikes\" under the payoff's own heading", () => {
@@ -500,14 +579,25 @@ describe("nothing said twice (2026-11-16)", () => {
 
 
 describe("a spread's rules at or above, or at or below (#405)", () => {
-  const pair = (which: string) => screen.getByRole("group", { name: `spread 1 ${which} direction` });
-  const press = (which: string, words: string) =>
-    fireEvent.click(within(pair(which)).getByRole("button", { name: words }));
-  const pressed = (which: string) =>
-    within(pair(which)).getAllByRole("button").filter((b) => b.getAttribute("aria-pressed") === "true")
-      .map((b) => b.textContent);
+  const button = (which: string) => directionButton(document.body, `spread 1 ${which} direction`);
+  const flip = (which: string) => fireEvent.click(button(which));
+  const shown = (which: string) => directionOf(document.body, `spread 1 ${which} direction`);
 
-  it("saves a watched spread's |value| ≤ and |Δ| ≤, each posted below", async () => {
+  it("draws each as one button, the sign in force on it, which says what it means, whose it is and that a press flips it", () => {
+    open();
+    expect(["value", "delta"].map((w) => [button(w).textContent, button(w).getAttribute("aria-label")])).toEqual([
+      ["≥", "≥ at or above, spread 1 value direction — flip"], ["≥", "≥ at or above, spread 1 delta direction — flip"],
+    ]);
+    flip("delta");
+    expect([button("value").textContent, button("delta").textContent]).toEqual(["≥", "≤"]);
+    expect(button("delta").getAttribute("aria-label")).toBe("≤ at or below, spread 1 delta direction — flip");
+    const line = screen.getByRole("switch", { name: "spread 1 delta rule" }).parentElement!;
+    expect(line.textContent!.match(/[≥≤]/g)).toEqual(["≤"]);
+    flip("delta");
+    expect(button("delta").textContent).toBe("≥");
+  });
+
+  it("saves a watched spread's price ≤ and |Δ| ≤, each posted below", async () => {
     const { onSaved } = open();
     fireEvent.click(screen.getByRole("button", { name: "Watch it" }));
     type("expiry", "2026-12-18");
@@ -515,10 +605,10 @@ describe("a spread's rules at or above, or at or below (#405)", () => {
     type("spread 1, leg 2 strike", "7100");
     type("spread 1 value threshold", "0.40");
     type("spread 1 delta threshold", "0.05");
-    expect([pressed("value"), pressed("delta")]).toEqual([["≥"], ["≥"]]);
-    press("value", "≤ at or below");
-    press("delta", "≤ at or below");
-    expect([pressed("value"), pressed("delta")]).toEqual([["≤"], ["≤"]]);
+    expect([shown("value"), shown("delta")]).toEqual(["above", "above"]);
+    flip("value");
+    flip("delta");
+    expect([shown("value"), shown("delta")]).toEqual(["below", "below"]);
     fireEvent.click(screen.getByRole("button", { name: "Watch it + 2 rules" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
     const body = posted()[0]!.body as { spreads: { monitors: unknown[] }[] };
@@ -529,34 +619,33 @@ describe("a spread's rules at or above, or at or below (#405)", () => {
     ]);
   });
 
-  it("words a watched spread's value as its size, and goes back to ≥ when asked", async () => {
+  it("words a watched spread's rule on its price, and goes back to ≥ when asked", async () => {
     const { onSaved } = open();
     fireEvent.click(screen.getByRole("button", { name: "Watch it" }));
     const line = screen.getByRole("switch", { name: "spread 1 value rule" }).parentElement!;
-    expect(line.textContent).toMatch(/^on\s*\|/);
-    expect(line.textContent).toContain(`|${fieldWords("mid_price")}|`);
+    expect(line.textContent).toMatch(/^on\s*entry\s*price\s*≥/);
     type("expiry", "2026-12-18");
     type("spread 1, leg 1 strike", "7150");
     type("spread 1, leg 2 strike", "7100");
     type("spread 1 value threshold", "1.8");
     fireEvent.click(screen.getByRole("switch", { name: "spread 1 delta rule" }));
-    press("value", "≤ at or below");
-    press("value", "≥ at or above");
+    flip("value");
+    flip("value");
     fireEvent.click(screen.getByRole("button", { name: "Watch it + 1 rule" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
     expect((posted()[0]!.body as { spreads: { monitors: unknown[] }[] }).spreads[0]!.monitors).toEqual([{ threshold: 1.8 }]);
   });
 
-  it("keeps a held credit's stop the cost to close ≥, offering a choice for its delta only", async () => {
-    const { onSaved } = open();
+  it("keeps a held credit's stop at price ≥, offering a choice for its delta only", async () => {
+    const { onSaved } = openHeld();
     type("expiry", "2026-12-18");
     type("spread 1, leg 1 strike", "7150");
     type("spread 1, leg 2 strike", "7100");
     type("spread 1 entry", "1.50");
     const line = screen.getByRole("switch", { name: "spread 1 value rule" }).parentElement!;
-    expect(line.textContent).toMatch(/^on\s*cost to close ≥/);
-    expect(screen.queryByRole("group", { name: "spread 1 value direction" })).toBeNull();
-    press("delta", "≤ at or below");
+    expect(line.textContent).toMatch(/^on\s*stop\s*price ≥/);
+    expect(screen.queryByRole("button", { name: /spread 1 value direction/ })).toBeNull();
+    flip("delta");
     fireEvent.click(screen.getByRole("button", { name: "Record holding + 2 rules" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
     expect((posted()[0]!.body as { spreads: { monitors: unknown[] }[] }).spreads[0]!.monitors).toEqual([
@@ -566,14 +655,13 @@ describe("a spread's rules at or above, or at or below (#405)", () => {
   });
 
   it("starts a held debit's value rule at ≤ when switched on, and posts it below (owner, #405)", async () => {
-    const { onSaved } = open();
+    const { onSaved } = openHeld();
     type("expiry", "2026-12-18");
     type("spread 1, leg 1 strike", "7150");
     type("spread 1, leg 2 strike", "7100");
     type("spread 1 entry", "-1.50");
     fireEvent.click(screen.getByRole("switch", { name: "spread 1 value rule" }));
-    expect(pressed("value")).toEqual(["≤"]);
-    expect(pressed("delta")).toEqual(["≥"]);
+    expect([shown("value"), shown("delta")]).toEqual(["below", "above"]);
     type("spread 1 value threshold", "0.75");
     fireEvent.click(screen.getByRole("button", { name: "Record holding + 2 rules" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
@@ -582,34 +670,34 @@ describe("a spread's rules at or above, or at or below (#405)", () => {
   });
 
   it("calls a held spread's |Δ| ≥ a risk, and its |Δ| ≤ a close-cheap signal", () => {
-    open();
+    openHeld();
     const line = () => screen.getByRole("switch", { name: "spread 1 delta rule" }).parentElement!;
     expect(line().querySelector("small")!.textContent).toBe("risk");
-    press("delta", "≤ at or below");
+    flip("delta");
     expect(line().querySelector("small")!.textContent).toBe("close-cheap signal");
-    press("delta", "≥ at or above");
+    flip("delta");
     expect(line().querySelector("small")!.textContent).toBe("risk");
   });
 
-  it("lets a held debit's value rule be pressed back to ≥, posting no direction", async () => {
-    const { onSaved } = open();
+  it("lets a held debit's value rule be flipped back to ≥, posting no direction", async () => {
+    const { onSaved } = openHeld();
     type("expiry", "2026-12-18");
     type("spread 1, leg 1 strike", "7150");
     type("spread 1, leg 2 strike", "7100");
     type("spread 1 entry", "-1.50");
     fireEvent.click(screen.getByRole("switch", { name: "spread 1 value rule" }));
-    press("value", "≥ at or above");
-    expect(pressed("value")).toEqual(["≥"]);
+    flip("value");
+    expect(shown("value")).toBe("above");
     type("spread 1 value threshold", "3");
     fireEvent.click(screen.getByRole("button", { name: "Record holding + 2 rules" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
     expect((posted()[0]!.body as { spreads: { monitors: unknown[] }[] }).spreads[0]!.monitors[0]).toEqual({ threshold: 3 });
   });
 
-  it("switches a rule's pair off with its rule", () => {
+  it("switches a rule's direction off with its rule", () => {
     open();
     fireEvent.click(screen.getByRole("switch", { name: "spread 1 delta rule" }));
-    for (const b of within(pair("delta")).getAllByRole("button")) expect((b as HTMLButtonElement).disabled).toBe(true);
+    expect([button("value").disabled, button("delta").disabled]).toEqual([false, true]);
   });
 });
 
@@ -622,7 +710,7 @@ describe("what each choice does, said on it (#408)", () => {
     });
     const expected = ["records a holding; its rules become a stop and risk", "rules only, as entry signals"];
     expect(said()).toEqual(expected);
-    fireEvent.click(screen.getByRole("button", { name: "one contract" }));
+    fireEvent.click(screen.getByRole("button", { name: "contract" }));
     expect(said()).toEqual(expected);
   });
 });
@@ -631,6 +719,7 @@ describe("what a held save takes over (#408)", () => {
   it("says it cannot say yet while the holdings are not read, in both forms, and nothing for a watched one", () => {
     render(<AddSpread privacy={false} spx={null} spxReason={null} onSaved={vi.fn()} monitors={[]} holdings={null}
                       onCancel={() => undefined} now={SGT_MORNING} />);
+    fireEvent.click(screen.getByRole("button", { name: "I hold it" }));
     const words = "The holdings are not read yet, so which other rules this holding takes over is the service's to say once it is saved.";
     type("expiry", "2026-12-18");
     type("spread 1, leg 1 strike", "7150");
@@ -638,7 +727,7 @@ describe("what a held save takes over (#408)", () => {
     expect(screen.getByText(words)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Watch it" }));
     expect(screen.queryByText(words)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "one contract" }));
+    fireEvent.click(screen.getByRole("button", { name: "contract" }));
     fireEvent.click(screen.getByRole("button", { name: "I hold it" }));
     type("expiry", "2026-12-18");
     type("strike", "7150");
@@ -648,9 +737,7 @@ describe("what a held save takes over (#408)", () => {
 
 describe("switching Watch and Hold (#408)", () => {
   const value = (label: string) => (screen.getByLabelText(label) as HTMLInputElement).value;
-  const pressedIn = (group: string) =>
-    within(screen.getByRole("group", { name: group })).getAllByRole("button")
-      .filter((b) => b.getAttribute("aria-pressed") === "true").map((b) => b.textContent);
+  const shown = (named: string) => directionOf(document.body, named);
   const toWatch = () => fireEvent.click(screen.getByRole("button", { name: "Watch it" }));
   const toHold = () => fireEvent.click(screen.getByRole("button", { name: "I hold it" }));
 
@@ -668,12 +755,12 @@ describe("switching Watch and Hold (#408)", () => {
     type("spread 1 name", "my ratio");
     type("spread 1 value threshold", "0.40");
     type("spread 1 delta threshold", "0.12");
-    fireEvent.click(within(screen.getByRole("group", { name: "spread 1 delta direction" })).getByRole("button", { name: "≤ at or below" }));
-    fireEvent.click(screen.getByRole("button", { name: "call spread" }));
+    setDirection(document.body, "below", "spread 1 delta direction");
+    addAnother(document.body, 2, "call spread");
     type("spread 2, leg 1 strike", "7700");
     type("spread 2, leg 2 strike", "7750");
     type("spread 2 value threshold", "1.10");
-    fireEvent.click(within(screen.getByRole("group", { name: "spread 2 value direction" })).getByRole("button", { name: "≤ at or below" }));
+    setDirection(document.body, "below", "spread 2 value direction");
     fireEvent.click(screen.getByRole("switch", { name: "spread 2 delta rule" }));
 
     toHold();
@@ -685,7 +772,7 @@ describe("switching Watch and Hold (#408)", () => {
     // the watched figures, entry signals, give way to the holding's defaults (owner, #408): a
     // debit's stop on, at or below, empty for the stop; a credit's at 2× its Entry
     expect(screen.getByRole("switch", { name: "spread 1 value rule" }).getAttribute("aria-checked")).toBe("true");
-    expect(pressedIn("spread 1 value direction")).toEqual(["≤"]);
+    expect(shown("spread 1 value direction")).toBe("below");
     expect([value("spread 1 value threshold"), value("spread 2 value threshold")]).toEqual(["", "2.50"]);
     type("spread 1 value threshold", "0.30");
 
@@ -699,9 +786,9 @@ describe("switching Watch and Hold (#408)", () => {
       expect(screen.getByRole("button", { name: "spread 1, leg 3 side: short — flip" })).toBeTruthy();
       expect(value("spread 1 name")).toBe("my ratio");
       expect([value("spread 1 value threshold"), value("spread 2 value threshold")]).toEqual(["0.40", "1.10"]);
-      expect([pressedIn("spread 1 value direction"), pressedIn("spread 2 value direction")]).toEqual([["≥"], ["≤"]]);
+      expect([shown("spread 1 value direction"), shown("spread 2 value direction")]).toEqual(["above", "below"]);
       expect(value("spread 1 delta threshold")).toBe("0.12");
-      expect(pressedIn("spread 1 delta direction")).toEqual(["≤"]);
+      expect(shown("spread 1 delta direction")).toBe("below");
       expect(screen.getByRole("switch", { name: "spread 2 delta rule" }).getAttribute("aria-checked")).toBe("false");
       expect(screen.queryByLabelText("opened")).toBeNull();
       expect(screen.queryByLabelText("spread 1 entry")).toBeNull();
@@ -712,7 +799,7 @@ describe("switching Watch and Hold (#408)", () => {
       expect([value("spread 2 entry"), value("spread 2 contracts")]).toEqual(["1.25", "2"]);
       // the held figures, the one typed and the default, and the |Δ| as typed
       expect([value("spread 1 value threshold"), value("spread 2 value threshold")]).toEqual(["0.30", "2.50"]);
-      expect(pressedIn("spread 1 value direction")).toEqual(["≤"]);
+      expect(shown("spread 1 value direction")).toBe("below");
       expect(value("spread 1 delta threshold")).toBe("0.12");
     }
 

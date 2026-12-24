@@ -71,7 +71,8 @@ export function holdOnDesk(desk: Element | null): Hold {
   const form = held[0]!;
   if (held.length === 1 && inspector?.contains(form)) {
     // the selected rule's controls are the inspector's first; a rule under it has its own
-    if (form.matches("form.nx-mon-form") && form.closest(".nx-mon") === inspector.querySelector(".nx-mon")) return "edit";
+    if (form.matches("form.nx-mon-form") && !form.closest(".nx-rules-new")
+      && form.closest(".nx-mon") === inspector.querySelector(".nx-mon")) return "edit";
     const pressed = inspector.querySelector('.nx-hold-actions button[aria-expanded="true"]');
     if (form.closest(".nx-hold") && pressed?.textContent === "close…") return "close";
   }

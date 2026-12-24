@@ -111,12 +111,12 @@ describe("a holding's payoff, in the desk's inspector", () => {
     render(<DeskBook {...props()} />);
     fireEvent.click(within(deskRow("h-ic")).getByRole("button", { name: "1231_IC held" }));
     const first = await payoffOf(screen.getByRole("complementary", { name: /inspector/ }));
-    await waitFor(() => expect(first.querySelector("svg")).toBeTruthy());
+    await waitFor(() => expect(first.querySelector(".nx-payoff-chart svg")).toBeTruthy());
     vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
     fireEvent.click(within(deskRow("h-calls")).getByRole("button", { name: "1218_C7300 held" }));
     const insp = screen.getByRole("complementary", { name: "inspector: 1218_C7300" });
     await waitFor(() => expect(within(insp).getByText("drawing…")).toBeTruthy());
-    expect(insp.querySelector(".nx-payoff svg")).toBeNull();
+    expect(insp.querySelector(".nx-payoff-chart svg")).toBeNull();
   });
 
   it("asks for nothing for a holding with no Entry, and says why", async () => {
@@ -157,11 +157,9 @@ describe("a watched spread's payoff", () => {
     fireEvent.click(within(deskRow("w-dec18")).getByRole("button", { name: "1218_P7150" }));
     await waitFor(() => expect(asked).toHaveLength(1));
     expect(asked[0]).toContain('{"side":"long","option_type":"PUT","strike":7100,"qty":2}');
-    // and the inspector writes it beside its side
-    expect(screen.getByRole("list", { name: "legs" }).textContent).toContain("long 2× PUT 7100");
-    // a watched spread's legs in the inspector, each type marked for its colour (#391)
-    expect(legMarks(screen.getByRole("list", { name: "legs" })))
-      .toEqual(["short PUT 7150 short PUT", "long 2× PUT 7100 long PUT"]);
+    // and the inspector's head writes it after its sign, each type marked for its colour (#391)
+    expect(legMarks(screen.getByRole("complementary", { name: /inspector/ }).querySelector(".nxp-head .nxp-legs")!))
+      .toEqual(["−P7150 short PUT", "+2P7100 long PUT"]);
   });
 
   it("asks again when its value moves, since the curve is drawn at it", async () => {
@@ -181,7 +179,7 @@ describe("a watched spread's payoff", () => {
     const insp = await inspect("w-dec18", "1218_P7150", { quotes: onDelta });
     expect(within(insp).getByText(/watches the Δ, which is no price to draw it at, and no close is recorded/))
       .toBeTruthy();
-    expect(insp.querySelector(".nx-payoff svg")).toBeNull();
+    expect(insp.querySelector(".nx-payoff-chart svg")).toBeNull();
     expect(asked).toEqual([]);
   });
 
@@ -189,7 +187,7 @@ describe("a watched spread's payoff", () => {
     const view = render(<DeskBook {...props()} />);
     fireEvent.click(within(deskRow("w-dec18")).getByRole("button", { name: "1218_P7150" }));
     const payoff = await payoffOf(screen.getByRole("complementary", { name: /inspector/ }));
-    await waitFor(() => expect(payoff.querySelector("svg")).toBeTruthy());
+    await waitFor(() => expect(payoff.querySelector(".nx-payoff-chart svg")).toBeTruthy());
     // the next answer is held back, as a slow service would
     let release: () => void = () => {};
     vi.stubGlobal("fetch", vi.fn(() => new Promise((resolve) => {
@@ -198,7 +196,7 @@ describe("a watched spread's payoff", () => {
     const moved = QUOTES.map((q) => (q.id === "w-dec18" ? { ...q, combo_value: -2.55 } : q) as Entry);
     view.rerender(<DeskBook {...props({ quotes: moved })} />);
     await waitFor(() => expect(payoff.dataset.updating).toBe(""));
-    expect(payoff.querySelector("svg")).toBeTruthy();
+    expect(payoff.querySelector(".nx-payoff-chart svg")).toBeTruthy();
     expect(within(payoff).queryByText("drawing…")).toBeNull();
     // the label is the curve's on screen, not the value still being asked for
     expect(within(payoff).getByText(/current value, 2\.40, as the credit/)).toBeTruthy();
@@ -228,13 +226,46 @@ describe("in the phone's detail sheet", () => {
   const card = (ref: string) =>
     [...document.querySelectorAll<HTMLElement>("[data-ref]")].find((el) => el.dataset.ref === ref)!;
 
+  const figures = (payoff: HTMLElement) => [...payoff.querySelectorAll(".nx-payoff-kv > div")]
+    .map((d) => [d.querySelector("dt")!.textContent, d.querySelector("dd")!.textContent]);
+
+  it.each([["a holding", "h-calls", /details of 1218_C7300/], ["a watched spread", "w-dec18", /details of 1218_P7150/]])(
+    "folds %s's chart away behind a button, its figures in sight, and keeps it once opened (2026-12-24)", async (_, ref, name) => {
+      draw();
+      fireEvent.click(within(card(ref)).getByRole("button", { name }));
+      const payoff = await payoffOf(await screen.findByRole("dialog"));
+      expect(figures(payoff)).toHaveLength(3);
+      const toggle = within(payoff).getByRole("button", { name: "payoff chart" });
+      expect(toggle.getAttribute("aria-expanded")).toBe("false");
+      const body = document.getElementById(toggle.getAttribute("aria-controls")!)!;
+      expect(body.hidden).toBe(true);
+      expect(payoff.querySelector(".nx-payoff-chart")).toBeNull();
+      const before = asked.length;
+      fireEvent.click(toggle);
+      expect(toggle.getAttribute("aria-expanded")).toBe("true");
+      expect(body.hidden).toBe(false);
+      const chart = body.querySelector(".nx-payoff-chart svg");
+      expect(chart).toBeTruthy();
+      expect(figures(payoff)).toHaveLength(3);
+      fireEvent.click(toggle);
+      expect(body.hidden).toBe(true);
+      expect(body.querySelector(".nx-payoff-chart svg")).toBe(chart);
+      expect(asked.length).toBe(before);
+    });
+
+  it("folds nothing on the desk: the chart is drawn, and no button hides it", async () => {
+    const payoff = await payoffOf(await inspect("h-calls", "1218_C7300"));
+    expect(payoff.querySelector(".nx-payoff-chart svg")).toBeTruthy();
+    expect(within(payoff).queryByRole("button", { name: "payoff chart" })).toBeNull();
+  });
+
   it("draws a holding's, with its $ figures hidden under privacy", async () => {
     draw({ privacy: true });
     fireEvent.click(within(card("h-calls")).getByRole("button", { name: /details of 1218_C7300/ }));
     const payoff = await payoffOf(await screen.findByRole("dialog"));
     expect(asked).toEqual(["GET /positions/h-calls/payoff"]);
     expect(payoff.textContent).not.toMatch(/\$\d/);
-    expect(within(payoff).getByText("breakevens").nextElementSibling?.textContent).toBe("7302.00");
+    expect(figures(payoff)).toEqual([["max profit", "+2.00"], ["max loss", "−48.00"], ["breakevensBE", "7302.00"]]);
   });
 
   it("draws a watched spread's at its current value, labelled so", async () => {
@@ -308,7 +339,8 @@ describe("the crosshair readout (#396)", () => {
     expect(line.getAttribute("aria-live")).toBe("polite");
     return line.textContent;
   };
-  const HINT = "point at a price, or use the arrow keys, for the P&L there";
+  /** nothing chosen: how the chart is read is behind its icon, and the live line is empty */
+  const HINT = "";
   const tip = (payoff: HTMLElement) => payoff.querySelector("[data-tip]")?.textContent ?? null;
   /** The x of the curve's zero crossing nearest `near`, from the path drawn: where the curve itself
    *  meets the zero line, whatever the labels say. */
@@ -379,6 +411,16 @@ describe("the crosshair readout (#396)", () => {
     expect(tip(payoff)).toContain("+5.00 pts per contract");
     expect(payoff.textContent).not.toMatch(/\$\d/);
     expect(within(payoff).getByText("max profit").nextElementSibling?.textContent).toBe("+5.00");
+  });
+
+  it("says how the chart is read behind an icon by its heading, and draws no line for what is announced", async () => {
+    const payoff = await payoffOf(await inspect("h-ic", "1231_IC"));
+    expect(payoff.textContent).not.toMatch(/arrow keys/);
+    fireEvent.click(within(payoff).getByRole("button", { name: "about the payoff chart" }));
+    expect((await screen.findByRole("dialog", { name: "about the payoff chart" })).textContent)
+      .toMatch(/^Point at a price, tap one, or use the arrow keys, for the P&L there/);
+    // the tooltip says the same for the eye, so the line is a screen reader's alone
+    expect(payoff.querySelector("[data-said]")!.className).toBe("sr-only");
   });
 
   it("chooses a price by a tap, and lets go of it on a second", async () => {

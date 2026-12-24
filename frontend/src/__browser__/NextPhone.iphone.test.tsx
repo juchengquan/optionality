@@ -7,7 +7,7 @@
  *  button laid over it), Back closes the sheet and leaves the page where it was, and a holding's
  *  history fits the sheet, shut in session and open from the start outside it (#374).
  */
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -15,8 +15,13 @@ import { Next } from "../Next";
 import { overflowsSideways, settle } from "./nextBook";
 import { HOLDINGS, MONITORS, payoffAnswer, QUOTES, samplesAnswer, volAnswer } from "../testing/ownerBook";
 import { hitBox } from "./targets";
+import { openPayoffCharts } from "../testing/payoffChart";
 
-afterEach(cleanup);
+afterEach(async () => {
+  cleanup();
+  document.documentElement.style.fontSize = "";
+  await page.viewport(390, 664);
+});
 
 /** The owner-shaped book (`testing/ownerBook.ts`), the same fixture the desk's table is held to,
  *  so "the same book as A" is a fact about the data rather than a claim. Served from this file
@@ -128,6 +133,7 @@ describe("the cards", () => {
     // worth nothing unless the card starts out of view
     expect(target.getBoundingClientRect().top).toBeGreaterThan(window.innerHeight);
     const banners = screen.getByRole("status", { name: "needs you" });
+    await userEvent.click(within(banners).getByRole("button", { name: /more needs? you/ }));
     await userEvent.click(within(banners).getByRole("button", { name: /20261231 C8000 entry signal/ }));
     await new Promise((r) => setTimeout(r, 900));
     const r = target.getBoundingClientRect();
@@ -157,11 +163,13 @@ describe("the detail sheet", () => {
     expect(pastTheEdge(sheet)).toEqual([]);
   });
 
-  it("keeps the sheet's hero at 2rem — 32px — where the card's P&L is 1.75rem (2026-12-23)", async () => {
+  it("draws the sheet's P&L at its card's 1.75rem — 28px —, the two being one card (2026-12-24)", async () => {
     const sheet = await openSheet("h-calls");
     const money = sheet.querySelector<HTMLElement>(".nxp-hero [data-money]")!;
     expect(money).toBeTruthy();
-    expect(parseFloat(getComputedStyle(money).fontSize)).toBe(32);
+    expect(parseFloat(getComputedStyle(money).fontSize)).toBe(28);
+    expect(getComputedStyle(money).fontSize)
+      .toBe(getComputedStyle(card("h-calls").querySelector(".nxp-hero [data-money]")!).fontSize);
   });
 
   for (const [ref, what] of [["h-ic", "a held condor"], ["w-dec18", "a watched spread"]] as const) {
@@ -169,7 +177,8 @@ describe("the detail sheet", () => {
       const sheet = await openSheet(ref);
       const payoff = await within(sheet).findByRole("group", { name: "payoff at expiry" });
       const svg = await waitFor(() => {
-        const found = payoff.querySelector<SVGSVGElement>("svg");
+        openPayoffCharts(payoff);
+        const found = payoff.querySelector<SVGSVGElement>(".nx-payoff-chart svg");
         if (!found) throw new Error("no chart yet");
         return found;
       });
@@ -249,6 +258,35 @@ describe("the detail sheet", () => {
   });
 });
 
+describe("a sheet's title, held at its top", () => {
+  const LONG = "20261231 the condor with a longer name of its own";
+  const named = HOLDINGS.map((h) => (h.id === "h-ic" ? { ...h, name: LONG } : h));
+  for (const [width, size] of [[390, ""], [320, ""], [390, "24px"], [320, "24px"]] as const) {
+    it(`leaves every control the focus comes back up to clear of it, however tall a long name makes it, at ${width}px${size && ` with ${size} text`}`, async () => {
+      document.documentElement.style.fontSize = size;
+      await page.viewport(width, 664);
+      await show(QUOTES, named);
+      await userEvent.click(within(card("h-ic")).getByRole("button", { name: /details of/ }));
+      const sheet = await screen.findByRole("dialog");
+      await animationsDone();
+      const head = sheet.querySelector<HTMLElement>(".nxp-sheet-head")!;
+      const controls = [...sheet.querySelectorAll<HTMLElement>(".nxp-sheet-body :is(button, input, select, a, [tabindex='0'])")]
+        .filter((el) => el.getClientRects().length > 0 && !el.matches(":disabled"));
+      // worth nothing unless there are some to come back up to, and the last is under the fold
+      expect(controls.length).toBeGreaterThan(5);
+      controls.at(-1)!.focus();
+      expect(sheet.scrollTop).toBeGreaterThan(200);
+      const under: string[] = [];
+      for (const el of controls.reverse()) {
+        el.focus();
+        const over = head.getBoundingClientRect().bottom - el.getBoundingClientRect().top;
+        if (over > 0.5) under.push(`${el.getAttribute("aria-label") ?? el.textContent} by ${Math.round(over)}px`);
+      }
+      expect(under).toEqual([]);
+    });
+  }
+});
+
 describe("a holding's history in its sheet: on demand in session (#353), open outside it (#374)", () => {
   for (const [ref, days, session] of [
     ["h-calls", 7, true], ["h-ic", 2, true], ["h-calls", 7, false], ["h-ic", 2, false],
@@ -299,7 +337,7 @@ describe("the pace explained, in a holding's sheet (#333)", () => {
 
   // the call spread's split is declined with the route's longest sentence and what would cover it;
   // the put spread's is split whole
-  for (const ref of ["h-calls", "h-puts"]) {
+  for (const [ref, icons] of [["h-calls", []], ["h-puts", ["about what vol did"]]] as const) {
     it(`fits ${ref}'s inside the screen, scrolling nothing sideways`, async () => {
       await show(QUOTES, scheduled);
       await userEvent.click(within(card(ref)).getByRole("button", { name: /details of/ }));
@@ -309,13 +347,34 @@ describe("the pace explained, in a holding's sheet (#333)", () => {
       await waitFor(() => expect(pace.querySelector("[data-split]")).toBeTruthy());
       // worth nothing unless it is there to be measured, across the sheet rather than squeezed
       expect(pace.getBoundingClientRect().width).toBeGreaterThan(300);
-      expect(pace.textContent).toMatch(/opened at 45 DTE/);
+      expect(pace.textContent).toMatch(/at the 20261109 close/);
       expect(pastTheEdge(sheet)).toEqual([]);
       expect(sheet.scrollWidth).toBeLessThanOrEqual(sheet.clientWidth);
       expect(overflowsSideways()).toBe(false);
-      // it adds no control, and leaves every one on the sheet a finger's width
-      expect(pace.querySelectorAll("button, a, input, select")).toHaveLength(0);
+      // it adds no control but a note's icon, and leaves every one on the sheet a finger's width
+      expect([...pace.querySelectorAll("button, a, input, select")].map((el) => el.getAttribute("aria-label"))).toEqual(icons);
       expect(tooSmall()).toEqual([]);
+      // what "on pace" means is behind its icon (2026-12-23), whole on the screen when it is opened
+      await userEvent.click(within(sheet).getByRole("button", { name: "about on pace" }));
+      const note = await screen.findByRole("dialog", { name: "about on pace" });
+      await animationsDone();
+      expect(note.textContent).toMatch(/opened at 45 DTE/);
+      const r = note.getBoundingClientRect();
+      expect(r.left >= 0 && r.right <= window.innerWidth && r.top >= 0 && r.bottom <= window.innerHeight, "note on the screen").toBe(true);
+      expect(note.scrollWidth).toBeLessThanOrEqual(note.clientWidth);
+      expect(overflowsSideways()).toBe(false);
+      // and shut by its icon, and by a tap elsewhere in the sheet, which stays open under it
+      const icon = within(sheet).getByRole("button", { name: "about on pace" });
+      await userEvent.click(icon);
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "about on pace" })).toBeNull());
+      await userEvent.click(icon);
+      await screen.findByRole("dialog", { name: "about on pace" });
+      await animationsDone();
+      await userEvent.click(within(sheet).getByRole("heading", { level: 2 }), { force: true });
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "about on pace" })).toBeNull());
+      await animationsDone();
+      expect(sheet.isConnected).toBe(true);
+      expect(screen.getByRole("dialog")).toBe(sheet);
     });
   }
 });
@@ -338,6 +397,7 @@ describe("the book outside the session (#374)", () => {
     outsideTheSession();
     await show(ringing);
     const banners = screen.getByRole("status", { name: "needs you" });
+    await userEvent.click(within(banners).getByRole("button", { name: /more needs? you/ }));
     await userEvent.click(within(banners).getByRole("button", { name: /1231_IC ringing/ }));
     await new Promise((r) => setTimeout(r, 1200));
     const row = card("r-ic");
@@ -393,7 +453,7 @@ describe("the market-closed line on the phone", () => {
 /** Outside the session the Level chips say when the holding was valued (#354, #371), and got longer
  *  for it: measured on the cards, in the sheet and with the longest of the three Levels, at the
  *  iPhone's 390px. */
-/** The hero (the owner, 2026-12-23): the P&L largest — 1.75rem, a step under the sheet's 2rem —
+/** The hero (the owner, 2026-12-23): the P&L largest — 1.75rem, in the sheet too since 2026-12-24 —
  *  and the cost to close smaller at its right, one row; and a card whose name only spells out its
  *  expiry and strikes draws its legs as the title without pushing anything sideways. */
 describe("a held card's hero", () => {
@@ -409,7 +469,7 @@ describe("a held card's hero", () => {
       const cost = hero.querySelector<HTMLElement>(".nxp-hero-cost")!;
       const mr = money.getBoundingClientRect();
       const cr = cost.getBoundingClientRect();
-      // 1.75rem at the 16px root — a step under the sheet's hero — and larger than the cost beside it
+      // 1.75rem at the 16px root, and larger than the cost beside it
       expect(parseFloat(getComputedStyle(money).fontSize), `${ref} P&L size`).toBe(28);
       expect(parseFloat(getComputedStyle(cost).fontSize), `${ref} cost size`).toBe(17);
       expect(parseFloat(getComputedStyle(money).fontSize), `${ref} P&L over cost`)
@@ -469,7 +529,9 @@ describe("a Level's chip outside the session: short on the card, its valuation's
     await userEvent.click(within(card("h-calls")).getByRole("button", { name: /details of/ }));
     const sheet = await screen.findByRole("dialog");
     await animationsDone();
-    expect(sheet.querySelector(".nx-chip")!.textContent).toBe("at stop · as valued at 00:59 SGT");
+    // the sheet's chip is its card's, and when it was valued is under the P&L (2026-12-24)
+    expect(sheet.querySelector(".nx-chip")!.textContent).toBe("at stop");
+    expect(sheet.querySelector("[data-section='level'] [data-level-when]")!.textContent).toBe("as valued at 00:59 SGT");
     expect(pastTheEdge(sheet)).toEqual([]);
     expect(overflowsSideways()).toBe(false);
   });

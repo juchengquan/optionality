@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { BookProps } from "../Book";
 import { DeskBook } from "../desk/DeskBook";
+import { MonitorActionsContext, type MonitorActions } from "../MonitorEdit";
 import { PhoneBook } from "../phone/PhoneBook";
 import { HOLDING_SECTIONS, RULE_SECTIONS, SECTION_HEADINGS } from "../sections";
 import { HOLDINGS, MONITORS, QUOTES } from "../testing/ownerBook";
@@ -22,10 +23,16 @@ const props = (): BookProps => ({
   session: true, privacy: false, entryStyle: "opportunity", writes,
 });
 
+/** What the page lets be done to a rule, which is what draws a watched row's bar (2026-12-24). */
+const actions: MonitorActions = {
+  patch: async () => {}, remove: async () => {}, retentionDays: 7, recordAsHeld: () => {},
+};
+const acting = (book: React.ReactNode) => <MonitorActionsContext.Provider value={actions}>{book}</MonitorActionsContext.Provider>;
+
 const sections = (root: Element) => [...root.querySelectorAll<HTMLElement>("[data-section]")].map((s) => s.dataset.section!);
 
 function onDesk(ref: string, name: string): string[] {
-  render(<DeskBook {...props()} />);
+  render(acting(<DeskBook {...props()} />));
   const row = [...document.querySelectorAll<HTMLElement>(".nxd-row[data-ref]")].find((r) => r.dataset.ref === ref)!;
   fireEvent.click(within(row).getByRole("button", { name: heldOrNot(name) }));
   const drawn = sections(screen.getByRole("complementary", { name: `inspector: ${name}` }));
@@ -34,7 +41,7 @@ function onDesk(ref: string, name: string): string[] {
 }
 
 async function onPhone(ref: string, name: string): Promise<string[]> {
-  render(<div className="nx"><PhoneBook {...props()} /></div>);
+  render(acting(<div className="nx"><PhoneBook {...props()} /></div>));
   const card = [...document.querySelectorAll<HTMLElement>("article[data-ref]")].find((c) => c.dataset.ref === ref)!;
   fireEvent.click(within(card).getByRole("button", { name: heldOrNot(`details of ${name}`) }));
   const drawn = sections(await screen.findByRole("dialog"));
@@ -50,8 +57,8 @@ const inListOrder = (drawn: string[], list: readonly string[]) =>
 
 describe("one section order, on the desk and the phone (part J)", () => {
   it("is the list the owner chose, for a holding and for a rule", () => {
-    expect(HOLDING_SECTIONS).toEqual(["level", "legs", "strip", "payoff", "figures", "schedule", "pace", "rules", "actions", "history"]);
-    expect(RULE_SECTIONS).toEqual(["level", "legs", "strip", "payoff", "figures", "rules", "history"]);
+    expect(HOLDING_SECTIONS).toEqual(["level", "strip", "payoff", "figures", "schedule", "pace", "rules", "actions", "history"]);
+    expect(RULE_SECTIONS).toEqual(["level", "strip", "payoff", "figures", "rules", "actions", "history"]);
     expect(SECTION_HEADINGS).toEqual({ schedule: "Exit schedule", rules: "Rules" });
   });
 
@@ -67,7 +74,7 @@ describe("one section order, on the desk and the phone (part J)", () => {
   }
 
   for (const [ref, name] of [["w-dec04", "1204_P6900"], ["w-dec18", "1218_P7150"], ["w-dec31", "1231_C7600"]] as const) {
-    it(`draws the watched spread ${name} in the same order on both, with a "watches" line on both`, async () => {
+    it(`draws the watched spread ${name} in the same order on both`, async () => {
       const desk = onDesk(ref, name);
       const phone = await onPhone(ref, name);
       expect(desk).toEqual(phone);
@@ -81,21 +88,22 @@ describe("one section order, on the desk and the phone (part J)", () => {
     const phone = await onPhone("w-lone", name);
     expect(desk).toEqual(phone);
     expect(inListOrder(desk, RULE_SECTIONS)).toBe(true);
-    // no legs, no strip and no payoff for one contract: its figures and its rules still
-    expect(desk).toEqual(["level", "figures", "rules", "history"]);
+    // no strip and no payoff for one contract: its figures, its rules and its bar still
+    expect(desk).toEqual(["level", "figures", "rules", "actions", "history"]);
   });
 
-  it("says what a rule watches first in its figures, on both", async () => {
+  it("leaves a rule's value to its main line, and says what it watches in its rule alone, on both (2026-12-24)", async () => {
     render(<DeskBook {...props()} />);
     const row = [...document.querySelectorAll<HTMLElement>(".nxd-row[data-ref]")].find((r) => r.dataset.ref === "w-dec18")!;
     fireEvent.click(within(row).getByRole("button", { name: "1218_P7150" }));
-    const desk = screen.getByRole("complementary", { name: "inspector: 1218_P7150" }).querySelector("[data-section='figures'] dt")!;
-    expect(desk.textContent).toBe("watches");
+    const said = (root: Element) => [root.querySelector("[data-section='figures'] dt")!.textContent,
+      [...root.querySelectorAll("dt")].filter((d) => /^(watches|compare)$/.test(d.textContent!)).length,
+      root.querySelector("[data-section='rules'] .nx-rule-short")!.textContent!.startsWith("price ≥ ")];
+    expect(said(screen.getByRole("complementary", { name: "inspector: 1218_P7150" }))).toEqual(["Γ", 0, true]);
     cleanup();
     render(<div className="nx"><PhoneBook {...props()} /></div>);
     fireEvent.click(screen.getByRole("button", { name: "details of 1218_P7150" }));
-    const phone = (await screen.findByRole("dialog")).querySelector("[data-section='figures'] dt")!;
-    expect(phone.textContent).toBe("watches");
+    expect(said(await screen.findByRole("dialog"))).toEqual(["Γ", 0, true]);
   });
 });
 
@@ -103,7 +111,7 @@ describe("each thing said once in a detail (review of #420)", () => {
   const faulted = QUOTES.map((q) => q.id === "w-dec18" ? { ...q, error: "contract not found", triggered: true } : q);
   const drawn = (quotes = faulted): BookProps => ({ ...props(), quotes });
 
-  it("draws a rule's chip and its fault once, in its level section, on the desk and the phone", async () => {
+  it("draws a rule's chip once, in its head, and its fault once, in its level section, on the desk and the phone", async () => {
     render(<DeskBook {...drawn()} />);
     const row = [...document.querySelectorAll<HTMLElement>(".nxd-row[data-ref]")].find((r) => r.dataset.ref === "w-dec18")!;
     fireEvent.click(within(row).getByRole("button", { name: "1218_P7150" }));
@@ -111,21 +119,22 @@ describe("each thing said once in a detail (review of #420)", () => {
     const counts = (root: Element) => ({
       chips: root.querySelectorAll(".nx-chip").length,
       faults: [...root.querySelectorAll(".nx-why, .nxp-error")].filter((el) => el.textContent!.includes("contract not found")).length,
-      chipInLevel: root.querySelector("[data-section='level'] .nx-chip") !== null,
+      chipInHead: root.querySelector(".nxp-head .nx-chip") !== null,
+      faultInLevel: root.querySelector("[data-section='level'] .nx-why") !== null,
     });
     const desk = counts(insp);
     cleanup();
     render(<div className="nx"><PhoneBook {...drawn()} /></div>);
     fireEvent.click(screen.getByRole("button", { name: "details of 1218_P7150" }));
     const phone = counts(await screen.findByRole("dialog"));
-    expect(desk).toEqual({ chips: 1, faults: 1, chipInLevel: true });
+    expect(desk).toEqual({ chips: 1, faults: 1, chipInHead: true, faultInLevel: true });
     expect(phone).toEqual(desk);
   });
 
   it("draws a holding's chip the same on both: its Level or its Manage-by, with its words", async () => {
     const due = HOLDINGS.map((h) => h.id === "h-puts"
       ? { ...h, schedule: { ...h.schedule!, reached: null, manage_by_due: true } } : h);
-    const chipOf = (root: Element) => root.querySelector("[data-section='level'] .nx-chip")?.textContent ?? null;
+    const chipOf = (root: Element) => root.querySelector(".nxp-head .nx-chip")?.textContent ?? null;
     render(<DeskBook {...{ ...props(), holdings: due }} />);
     const row = [...document.querySelectorAll<HTMLElement>(".nxd-row[data-ref]")].find((r) => r.dataset.ref === "h-puts")!;
     fireEvent.click(within(row).getByRole("button", { name: "1218_P6400 held" }));
@@ -138,7 +147,7 @@ describe("each thing said once in a detail (review of #420)", () => {
     expect(phone).toBe(desk);
   });
 
-  it("leads a holding's level section with its P&L and its captured share, on both", async () => {
+  it("leads a holding's level section with its card's main line, its P&L, its captured share and its cost to close, on both", async () => {
     const h = HOLDINGS.find((x) => x.id === "h-calls")!;
     render(<DeskBook {...props()} />);
     const row = [...document.querySelectorAll<HTMLElement>(".nxd-row[data-ref]")].find((r) => r.dataset.ref === "h-calls")!;
@@ -149,8 +158,9 @@ describe("each thing said once in a detail (review of #420)", () => {
     render(<div className="nx"><PhoneBook {...props()} /></div>);
     fireEvent.click(screen.getByRole("button", { name: heldOrNot(`details of ${h.name}`) }));
     const phone = level(await screen.findByRole("dialog"));
-    expect(desk).toMatch(/^−\$240captured \d+%/);
-    expect(phone).toBe(desk);
+    expect(desk).toMatch(/^−\$240· 50%cost to close 4\.40, entry 2\.00/);
+    // the desk's level section ends with its link to the condor's other spread, which was the legs'
+    expect(desk).toBe(`${phone}condor with 1218_P6400 →`);
   });
 });
 

@@ -73,7 +73,7 @@ describe("in the desk's inspector", () => {
       it(`${what}'s, at ${width}px: on visx, every label clear, the readout by mouse inside the chart`, async () => {
         const insp = await inspector(width, id);
         const payoff = await payoffIn(insp);
-        const svg = payoff.querySelector<SVGSVGElement>("svg")!;
+        const svg = payoff.querySelector<SVGSVGElement>(".nx-payoff-chart svg")!;
         expect(svg.getBoundingClientRect().width).toBeGreaterThan(200);
         expect(chartFaults(payoff).join(" | ")).toBe("");
         // a real mouse over the breakeven's dot lands on the breakeven: nothing made, nothing lost
@@ -133,6 +133,7 @@ describe("in the add form's preview", () => {
       render(<Next />);
       await settle();
       await userEvent.click(screen.getByRole("button", { name: "add" }));
+      await userEvent.click(screen.getByRole("button", { name: "I hold it" }));
       await userEvent.fill(screen.getByLabelText("spread 1, leg 1 strike"), "7150");
       await userEvent.fill(screen.getByLabelText("spread 1, leg 2 strike"), "7100");
       await userEvent.fill(screen.getByLabelText("spread 1 entry"), "1.50");

@@ -46,6 +46,15 @@ async function detail(arrangement: "desk" | "phone", id: string): Promise<HTMLEl
 }
 
 const typeIn = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
+/** The words behind `inside`'s icon for `about`, shut again once read. */
+async function noteOf(inside: HTMLElement, about: string): Promise<string> {
+  const icon = within(inside).getByRole("button", { name: `about ${about}` });
+  fireEvent.click(icon);
+  const words = (await screen.findByRole("dialog", { name: `about ${about}` })).textContent!;
+  fireEvent.click(icon);
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: `about ${about}` })).toBeNull());
+  return words;
+}
 const writes = (s: HoldingService) => s.writes().map((w) => `${w.method} ${w.path}`);
 
 /** A 4-leg condor whose Cost to close is a half-cent mid, and a long put bought for a debit whose
@@ -95,15 +104,16 @@ for (const arrangement of ["desk", "phone"] as const) {
       fireEvent.click(within(d).getByRole("button", { name: "edit" }));
       const form = within(d).getByRole("form", { name: "edit 1231_IC" });
       expect(within(form).queryByLabelText(/strike|name/)).toBeNull();
-      expect(form.textContent).toMatch(/The name, the contracts and their sides stay as recorded\./);
+      expect(form.textContent).toMatch(/The name, the contracts and their sides stay as recorded/);
+      const words = await noteOf(form, "what stays as recorded");
       // a wrong name is not worth the samples; delete-and-add-again is for wrong LEGS, and says the cost
-      expect(form.textContent).toMatch(/Keep a wrong name: the daily samples are worth more than it\./);
+      expect(words).toMatch(/Keep a wrong name: the daily samples are worth more than it\./);
       // said once: "the service does not edit them" repeated "stay as recorded", and the quantities
       // are the fields just above the note (2026-11-17)
-      expect(form.textContent).not.toMatch(/does not edit them|cannot be changed|corrected above/);
-      expect(form.textContent).toMatch(/A wrong strike or side is a different holding: delete it and add it again — which deletes its daily samples for good/);
-      expect(form.textContent).toMatch(/its 1 rule is kept/);
-      expect(form.textContent).not.toMatch(/Recorded wrongly\? Delete it/);
+      expect(form.textContent + words).not.toMatch(/does not edit them|cannot be changed|corrected above/);
+      expect(words).toMatch(/A wrong strike or side is a different holding: delete it and add it again — which deletes its daily samples for good/);
+      expect(words).toMatch(/its 1 rule is kept/);
+      expect(form.textContent + words).not.toMatch(/Recorded wrongly\? Delete it/);
     });
 
     it("corrects a leg's quantity, previewing what changes and saying what becomes of the samples (#359)", async () => {
@@ -124,9 +134,9 @@ for (const arrangement of ["desk", "phone"] as const) {
       const asked = s.sent.filter((w) => w.path === "/positions/payoff").map((w) => w.body as { legs: { qty?: number }[] });
       expect(asked.map((b) => b.legs.map((l) => l.qty ?? 1))).toEqual([[1, 1, 1, 1], [1, 1, 2, 1]]);
       await waitFor(() => expect(change.textContent).toMatch(/max loss/));
-      expect(qty.textContent).toMatch(/daily samples are kept as they are/);
       // worded from the rules the page has: 1231_IC values the whole condor, so it follows
       expect(qty.textContent).toMatch(/1231_IC values the whole structure, so it takes the new quantities and starts unrung/);
+      expect(await noteOf(qty, "correcting a quantity")).toMatch(/daily samples are kept as they are/);
       fireEvent.click(within(form).getByRole("button", { name: "save" }));
       await waitFor(() => expect(writes(s)).toEqual(["PATCH /positions/h-ic"]));
       // ...and said after it from what the service answered, with the rule's editor to rename it
@@ -239,6 +249,8 @@ for (const arrangement of ["desk", "phone"] as const) {
       expect(document.querySelector('[data-ref="h-ic"]')).toBeNull();
       // (5 − 1.5) × 2 contracts, as the service answered it
       expect(within(result).getByTestId("realized").textContent).toBe("7 pts");
+      expect(await noteOf(result, "made")).toMatch(/^Points, Entry less Exit across the contracts held/);
+      expect(await noteOf(result, "correcting the close")).toMatch(/the holding and its samples are kept either way/);
       const fates = within(result).getAllByRole("listitem").map((li) => li.textContent);
       expect(fates).toEqual([
         expect.stringMatching(/switched off — holding closed$/),
@@ -304,9 +316,41 @@ for (const arrangement of ["desk", "phone"] as const) {
       fireEvent.click(within(d).getByRole("button", { name: "close…" }));
       const exit = within(d).getByLabelText("exit, per contract");
       const hint = document.getElementById(exit.getAttribute("aria-describedby") ?? "")!;
-      expect(hint.textContent).toMatch(/signed like the Cost to close/);
+      // the sign in short stays in sight, since a wrong one is a wrong record; the rest is behind the icon
+      expect(hint.textContent).toMatch(/^\+ when closing cost you, − when it paid you\./);
       expect(hint.textContent).toMatch(/Starts at the Cost to close as last valued, at Thu 20261112 23:14:05 SGT/);
       expect(hint.textContent).not.toMatch(/Cost to close now/);
+      const form = within(d).getByRole("form", { name: "close 1231_IC" });
+      expect(await noteOf(form, "exit, per contract")).toMatch(/signed like the Cost to close.*a long sold.*Blank if you do not know it/);
+    });
+
+    it("says in short what a close does, the rest behind an icon, and keeps the form through its Escape", async () => {
+      const s = holdingService({ holdings: book() });
+      await open(arrangement, s);
+      const d = await detail(arrangement, "h-ic");
+      fireEvent.click(within(d).getByRole("button", { name: "close…" }));
+      const form = within(d).getByRole("form", { name: "close 1231_IC" });
+      expect(form.textContent).toMatch(/Kept with its samples; its rules are handed on or switched off/);
+      expect(form.textContent).not.toMatch(/still holds its contracts|the New York trading day/);
+      expect(await noteOf(form, "closed on")).toBe("the New York trading day");
+      typeIn(within(form).getByLabelText("exit, per contract"), "1.25");
+      fireEvent.click(within(form).getByRole("button", { name: "about closing" }));
+      const note = await screen.findByRole("dialog", { name: "about closing" });
+      expect(note.textContent).toMatch(/handed to an open holding that still holds its contracts, or switched off/);
+      // the note's Escape, from inside it: the form, and what was typed in it, stays
+      fireEvent.keyDown(note, { key: "Escape" });
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "about closing" })).toBeNull());
+      expect((within(d).getByLabelText("exit, per contract") as HTMLInputElement).value).toBe("1.25");
+      // ...and from its icon, which holds the focus while it is open on some browsers
+      const icon = within(form).getByRole("button", { name: "about closing" });
+      fireEvent.click(icon);
+      await screen.findByRole("dialog", { name: "about closing" });
+      fireEvent.keyDown(icon, { key: "Escape" });
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "about closing" })).toBeNull());
+      expect((within(d).getByLabelText("exit, per contract") as HTMLInputElement).value).toBe("1.25");
+      // with no note open, it is the form's again
+      fireEvent.keyDown(icon, { key: "Escape" });
+      expect(within(d).queryByRole("form", { name: "close 1231_IC" })).toBeNull();
     });
 
     it("sends one close however fast the button is pressed twice", async () => {

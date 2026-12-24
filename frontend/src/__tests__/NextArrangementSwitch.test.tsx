@@ -1,5 +1,5 @@
 /** Crossing 900px with a sheet open: the window dragged narrower, a tablet's split view
- *  widened (a phone keeps its own arrangement when turned). The Add form is the page's, drawn in the phone's bottom sheet or the desk's
+ *  widened, a large phone turned. The Add form is the page's, drawn in the phone's bottom sheet or the desk's
  *  side sheet, and moving from one to the other must not lose what was typed in it — it remounts,
  *  so its draft is kept by the page (`Next`), next to the prefill it was opened with.
  *
@@ -66,13 +66,13 @@ describe("the Add form across a switch of arrangement", () => {
     await waitFor(() => expect(document.querySelector('[data-ref="h-ic"]')).not.toBeNull());
     fireEvent.click(screen.getByRole("button", { name: "add" }));
     const sheet = await addSheet();
-    fireEvent.click(within(sheet).getByRole("button", { name: "one contract" }));
+    fireEvent.click(within(sheet).getByRole("button", { name: "contract" }));
     const strike = within(sheet).getByLabelText("strike");
     fireEvent.change(strike, { target: { value: "7150" } });
 
     widen(1000);
     const after = await addSheet();
-    expect(within(after).getByRole("button", { name: "one contract" }).getAttribute("aria-pressed")).toBe("true");
+    expect(within(after).getByRole("button", { name: "contract" }).getAttribute("aria-pressed")).toBe("true");
     expect((within(after).getByLabelText("strike") as HTMLInputElement).value).toBe("7150");
   });
 
@@ -108,6 +108,7 @@ describe("a save out across a switch of arrangement", () => {
     fireEvent.click(screen.getByRole("button", { name: "add" }));
     const form = within(await addSheet()).getByRole("form", { name: "add a spread" });
     const type = (l: string, v: string) => fireEvent.change(within(form).getByLabelText(l), { target: { value: v } });
+    fireEvent.click(within(form).getByRole("button", { name: "I hold it" }));
     type("expiry", "2026-12-18"); type("spread 1, leg 1 strike", "7150"); type("spread 1, leg 2 strike", "7100");
     type("spread 1 entry", "1.50");
     fireEvent.click(within(form).getByRole("button", { name: /^Record/ }));
@@ -138,7 +139,7 @@ describe("Record as held over the phone's detail, across a switch to the desk", 
     render(<Next />);
     fireEvent.click(await screen.findByRole("button", { name: "details of 1218_P7150" }));
     const detail = await screen.findByRole("dialog");
-    fireEvent.click(within(detail).getByRole("button", { name: "record 1218_P7150 value as held" }));
+    fireEvent.click(within(detail).getByRole("button", { name: "record 1218_P7150 price as held" }));
     const form = within(await addSheet()).getByRole("form", { name: "add a spread" });
     fireEvent.change(within(form).getByLabelText("spread 1 entry"), { target: { value: "2.40" } });
     widen(1000);
