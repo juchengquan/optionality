@@ -121,19 +121,20 @@ export function AddContract({
         <ExpiryField value={draft.expiry} today={today} inputRef={expiry}
                      errorId={error?.at === "expiry" ? errorId("expiry") : undefined}
                      onChange={(day) => set({ expiry: day })} />
+        {/* what is wrong with a date, under its own line */}
+        {said("expiry")}
         {held ? (
-          <div className="nx-add-field">
+          <div className="nx-add-field nx-add-date">
+            <input type="date" aria-label="opened" value={draft.opened} {...tie("opened")}
+                   onChange={(e) => set({ opened: e.target.value })} />
             <span className="nx-add-labelled">
               opened
               <InfoNote about="opened">the New York trading day</InfoNote>
             </span>
-            <input type="date" aria-label="opened" value={draft.opened} {...tie("opened")}
-                   onChange={(e) => set({ opened: e.target.value })} />
           </div>
         ) : null}
+        {said("opened")}
       </div>
-      {said("expiry")}
-      {said("opened")}
 
       <div className="nx-add-contract-group">
         <fieldset className="nx-add-card nx-add-spread">

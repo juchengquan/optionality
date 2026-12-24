@@ -34,10 +34,18 @@
   min-width: 0; padding: 0.75rem 0.875rem;
   border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card);
 }
-/* the two dates side by side, each a share of the width */
-.nx-add-dates { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.5rem 0.75rem; }
-.nx-add-dates > .nx-add-field { flex: 1 1 8rem; }
-.nx-add-dates input { width: 100%; }
+/* each date a line of its own: its box, then what it is called to the right of it (the owner,
+   2026-12-24). A box is as wide as a date and its calendar button, the same with none chosen, and
+   has room for the longer way an iPhone writes one, "25 Sept 2026"; sized by its own text, since the
+   phone's boxes keep 16px whatever the page's is. */
+.nx-add-dates { display: flex; flex-direction: column; gap: 0.5rem; }
+.nx-add-date { flex-flow: row wrap; align-items: center; gap: 0.5rem; }
+.nx-add-date input { flex: none; width: calc(8.25em + 1.25rem); }
+.nx-add-date input::-webkit-calendar-picker-indicator { margin-inline-start: 0.25em; }
+/* the label asks for the same room whatever it says, so choosing a date cannot send it to the line
+   under the box: only a large text size does, date or none, and the row's gap then keeps the ⓘ's
+   target off the box */
+.nx-add-date > span { flex: 1 1 6rem; }
 /* a label with what it means behind an icon, which takes no height of its own */
 .nx-add-labelled { display: inline-flex; align-items: center; gap: 0.125rem; }
 .nx-add-labelled button { color: var(--muted-foreground); margin-block: -0.5rem; }

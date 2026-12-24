@@ -160,14 +160,14 @@ function SpreadForm({
         <ExpiryField value={draft.expiry} today={marketDay(now)} inputRef={expiry}
                      onChange={(day) => change({ ...draft, expiry: day })} />
         {held ? (
-          <div className="nx-add-field">
+          <div className="nx-add-field nx-add-date">
+            <input type="date" aria-label="opened" value={draft.opened}
+                   onChange={(e) => change({ ...draft, opened: e.target.value })} />
             <span className="nx-add-labelled">
               opened
               {/* what it means behind its icon, as Settings says a note (2026-12-23) */}
               <InfoNote about="opened">the New York trading day</InfoNote>
             </span>
-            <input type="date" aria-label="opened" value={draft.opened}
-                   onChange={(e) => change({ ...draft, opened: e.target.value })} />
           </div>
         ) : null}
       </div>

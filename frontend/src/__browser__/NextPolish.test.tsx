@@ -137,22 +137,15 @@ describe("a row's boxes, level", () => {
   const tops = (root: HTMLElement, names: string[]) =>
     names.map((n) => Math.round(within(root).getByLabelText(n).getBoundingClientRect().top));
 
-  it("in Add, the trading day written under opened alone", async () => {
+  it("in Add, the strike's and its type's", async () => {
     await desk();
     fireEvent.click(screen.getByRole("button", { name: "add" }));
     await settle();
-    const spread = screen.getByRole("form", { name: "add a spread" });
-    fireEvent.click(within(spread).getByRole("button", { name: "I hold it" }));
-    await settle();
-    const [expiry, opened] = tops(spread, ["expiry", "opened"]);
-    expect(expiry).toBe(opened);
     fireEvent.click(screen.getByRole("button", { name: "one contract" }));
     await settle();
     const contract = screen.getByRole("form", { name: "add one contract" });
     fireEvent.click(within(contract).getByRole("button", { name: "I hold it" }));
     await settle();
-    const [e, o] = tops(contract, ["expiry", "opened"]);
-    expect(e).toBe(o);
     // PUT and CALL stand on the strike's own line still, not up beside its label
     const put = within(contract).getByRole("button", { name: "PUT" }).getBoundingClientRect();
     const strike = within(contract).getByLabelText("strike").getBoundingClientRect();

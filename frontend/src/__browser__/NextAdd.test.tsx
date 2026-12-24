@@ -6,9 +6,10 @@
  */
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { page, userEvent } from "vitest/browser";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Next } from "../Next";
+import { dateBoxes, dateFaults, EXPIRY, labelOf, NOW, placesOf } from "./dateRows";
 import { overflowsSideways, serveAdding, settle } from "./nextBook";
 
 afterEach(cleanup);
@@ -219,6 +220,32 @@ describe("the panel's fit", () => {
     expect(payoff.left).toBeGreaterThanOrEqual(fields.right);
     expect(payoff.top).toBeLessThan(fields.bottom);
   });
+});
+
+describe("the dates (2026-12-24)", () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  for (const width of [900, 1440]) {
+    for (const what of ["a spread", "one contract"]) {
+      it(`gives each a line, its box and then its label, and moves nothing when one is chosen: ${what}, at ${width}px`, async () => {
+        vi.useFakeTimers({ toFake: ["Date"], now: NOW });
+        await openDesk(width);
+        await userEvent.click(screen.getByRole("button", { name: "add" }));
+        await userEvent.click(within(panel()).getByRole("button", { name: what }));
+        for (const [choice, names] of [["Watch it", ["expiry"]], ["I hold it", ["expiry", "opened"]]] as const) {
+          await userEvent.click(within(panel()).getByRole("button", { name: choice }));
+          await userEvent.fill(screen.getByLabelText("expiry"), "");
+          expect(dateBoxes(panel()).map((b) => labelOf(b).textContent)).toEqual(names);
+          expect(dateFaults(panel())).toEqual([]);
+          const before = placesOf(panel());
+          await userEvent.fill(screen.getByLabelText("expiry"), EXPIRY);
+          expect(labelOf(dateBoxes(panel())[0]!).textContent).toBe("expiry · 38 DTE");
+          expect(dateFaults(panel())).toEqual([]);
+          expect(placesOf(panel())).toEqual(before);
+        }
+      });
+    }
+  }
 });
 
 describe("privacy", () => {

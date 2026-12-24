@@ -393,6 +393,23 @@ describe("a refusal", () => {
     expect(writes()).toEqual([]);
   });
 
+  it("of a date is said under that date's own line, before the next one's", () => {
+    hold();
+    const follows = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const [expiry, opened] = [screen.getByLabelText("expiry"), screen.getByLabelText("opened")];
+    type("expiry", "");
+    fireEvent.click(screen.getByRole("button", { name: /^Record/ }));
+    let alert = screen.getByRole("alert");
+    expect(alert.textContent).toBe("type the expiry");
+    expect([follows(expiry, alert), follows(alert, opened)]).toEqual([true, true]);
+    type("expiry", "2026-11-13");
+    type("opened", "2026-11-14");
+    fireEvent.click(screen.getByRole("button", { name: /^Record/ }));
+    alert = screen.getByRole("alert");
+    expect(alert.textContent).toBe("Opened is after the expiry");
+    expect([follows(opened, alert), follows(alert, screen.getByLabelText("strike"))]).toEqual([true, true]);
+  });
+
   it("of an Opened after the expiry is said beside Opened", () => {
     hold();
     type("expiry", "2026-11-13");

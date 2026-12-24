@@ -5,10 +5,11 @@
  *  Back closes it. Runs in the suite's `iphone` instance only; the desk is `NextAdd.test.tsx`.
  */
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
-import { userEvent } from "vitest/browser";
-import { afterEach, describe, expect, it } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Next } from "../Next";
+import { dateBoxes, dateFaults, EXPIRY, labelOf, NOW, placesOf } from "./dateRows";
 import { overflowsSideways, serveAdding, settle } from "./nextBook";
 import { hitBox } from "./targets";
 
@@ -82,20 +83,43 @@ describe("the dates, as iOS sizes them", () => {
     }
   }
 
+  afterEach(async () => {
+    vi.useRealTimers();
+    document.documentElement.style.fontSize = "";
+    await page.viewport(390, 664);
+  });
+
   for (const what of ["a spread", "one contract"]) {
-    it(`keeps expiry and opened side by side, apart and inside their card: ${what}`, async () => {
-      await openPhone();
-      const sheet = await openSheet();
-      await userEvent.click(within(sheet).getByRole("button", { name: what }));
-      await userEvent.click(within(sheet).getByRole("button", { name: "I hold it" }));
-      const boxes = [...sheet.querySelectorAll<HTMLInputElement>('input[type="date"]')];
-      expect(boxes.map((b) => b.getAttribute("aria-label"))).toEqual(["expiry", "opened"]);
-      asIos(boxes);
-      const [expiry, opened] = boxes.map((b) => b.getBoundingClientRect());
-      expect(Math.abs(expiry!.top - opened!.top)).toBeLessThan(1);
-      expect(expiry!.right).toBeLessThan(opened!.left);
-      expect(opened!.right).toBeLessThan(boxes[1]!.closest(".nx-add-card")!.getBoundingClientRect().right);
-    });
+    for (const [width, size] of [[390, ""], [320, ""], [390, "24px"], [320, "24px"]] as const) {
+      it(`gives each date a line, its box and then its label, and moves nothing when one is chosen: ${what}, at ${width}px${size ? ` and a ${size} text size` : ""}`, async () => {
+        vi.useFakeTimers({ toFake: ["Date"], now: NOW });
+        await page.viewport(width, 664);
+        document.documentElement.style.fontSize = size;
+        await openPhone();
+        const sheet = await openSheet();
+        await userEvent.click(within(sheet).getByRole("button", { name: what }));
+        for (const [choice, names] of [["Watch it", ["expiry"]], ["I hold it", ["expiry", "opened"]]] as const) {
+          await userEvent.click(within(sheet).getByRole("button", { name: choice }));
+          await userEvent.fill(within(sheet).getByLabelText("expiry"), "");
+          const boxes = dateBoxes(sheet);
+          expect(boxes.map((b) => b.getAttribute("aria-label"))).toEqual(names);
+          asIos(boxes);
+          expect(boxes.map((b) => labelOf(b).textContent)).toEqual(names);
+          // a label may go under its box only where the text is 24px
+          expect(dateFaults(sheet, size !== "")).toEqual([]);
+          const before = placesOf(sheet);
+          await userEvent.fill(within(sheet).getByLabelText("expiry"), EXPIRY);
+          expect(labelOf(boxes[0]!).textContent).toBe("expiry · 38 DTE");
+          expect(dateFaults(sheet, size !== "")).toEqual([]);
+          expect(placesOf(sheet)).toEqual(before);
+          // the dates' card alone: at 320px and a 24px text size a leg's strike box is past the edge
+          const card = boxes[0]!.closest(".nx-add-card")!;
+          expect(tooSmall(card)).toEqual([]);
+          expect(pastTheEdge(card)).toEqual([]);
+          expect(overflowsSideways()).toBe(false);
+        }
+      });
+    }
   }
 });
 
