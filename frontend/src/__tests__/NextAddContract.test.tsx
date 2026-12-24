@@ -653,6 +653,84 @@ describe("one contract as a spread of one leg (the owner, 2026-12-24)", () => {
     expect(about("delta threshold")).toBeNull();
   });
 
+  /** Save pressed on what is entered, the answer held back until `refuse` gives it. */
+  const saving = async (save: string) => {
+    let release!: (a: { status: number; body: unknown }) => void;
+    answer = new Promise((r) => { release = r; });
+    press(save);
+    await waitFor(() => expect(posted()).toHaveLength(1));
+    expect(screen.getByRole("button", { name: "saving…" })).toBeTruthy();
+    return async (detail: string) => {
+      release({ status: 409, body: { detail } });
+      return screen.findByRole("alert");
+    };
+  };
+
+  it("says a refusal of a rule taken out while it was saving by the button, its line being gone", async () => {
+    open();
+    enterPut();
+    // on the Δ line's own field, which is not the rule refused: nothing is said under that one either
+    addRule(1, { field: "option_delta", way: "below", at: "0.05" });
+    const refuse = await saving("Watch it + 2 rules");
+    press("remove added rule 1");
+    const alert = await refuse("monitor for (US.SPXW261218P7150000, option_delta) already exists: |Δ| ≤ 0.05");
+    expect(alert.textContent).toContain("already exists: |Δ| ≤ 0.05");
+    expect(alert.closest(".nx-add-actions")).toBeTruthy();
+    expect(about("delta threshold")).toBeNull();
+  });
+
+  it("says a refusal of a rule still there under its line, though another was taken out while it was saving", async () => {
+    open();
+    enterPut();
+    addRule(1, { field: "option_theta", at: "1" });
+    addRule(2, { field: "option_delta", way: "below", at: "0.05" });
+    const refuse = await saving("Watch it + 3 rules");
+    press("remove added rule 1");
+    const alert = await refuse("monitor for (US.SPXW261218P7150000, option_delta) already exists: |Δ| ≤ 0.05");
+    expect(about("added rule 1 threshold")).toBe(alert);
+  });
+
+  it("says a refused name by the button where the contract was turned to Watch it while it was saving", async () => {
+    hold();
+    const refuse = await saving("Record holding + 1 rule");
+    press("Watch it");
+    const alert = await refuse("position '20261218_P7150' already exists");
+    expect(alert.closest(".nx-add-actions")).toBeTruthy();
+  });
+
+  it("posts the Δ line at or below, as its button says", async () => {
+    open();
+    enterPut();
+    setDirection(document.body, "below", "delta direction");
+    press("Watch it + 1 rule");
+    expect(await saved()).toEqual([put("option_delta", "below", 0.15)]);
+  });
+
+  it("explains the price line as the stop only where it is one: a short's at or above, a long's at or below", () => {
+    open();
+    const note = () => screen.queryByRole("button", { name: "about price rule" });
+    const says = (words: string) => {
+      fireEvent.click(note()!);
+      expect(screen.getByRole("dialog", { name: "about price rule" }).textContent).toBe(words);
+      fireEvent.click(note()!);
+    };
+    const kind = () => line("price").closest(".nx-add-monitor")!.querySelector(".nx-add-kind")!.textContent;
+    expect(note()).toBeNull();
+    press("I hold it");
+    expect(kind()).toBe("stop");
+    says("2× the Entry: the stop");
+    setDirection(document.body, "below", "price direction");
+    expect([kind(), note()]).toEqual(["signal", null]);
+    setDirection(document.body, "above", "price direction");
+    press("side: short — flip");
+    fireEvent.click(line("price"));
+    setDirection(document.body, "below", "price direction");
+    expect(kind()).toBe("stop");
+    says("a bought contract's stop is a fall in its price: at or below");
+    setDirection(document.body, "above", "price direction");
+    expect([kind(), note()]).toEqual(["signal", null]);
+  });
+
   it("says a figure the service would refuse under its own line as it is typed, on either kind of line", () => {
     open();
     enterPut();

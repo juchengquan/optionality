@@ -20,8 +20,8 @@ import { addSpreads, type Added, type Monitor } from "./shared/api";
 import { Button } from "@/components/ui/button";
 import {
   addRule, CONTRACT_FIELDS, contractBody, contractName, contractNote, contractKeeps, contractPreview, contractTakesOver,
-  contractSaveWords, deltaOn, deltaShown, priceChange, priceDirection, priceDirectionChange, priceOn, priceShown, refusalSpot,
-  removeRule, rulesOf, setRule, thresholdFault, type AddedRule, type ContractDraft, type ContractSpot, type RuleSpot,
+  contractSaveWords, deltaOn, deltaShown, priceChange, priceDirection, priceDirectionChange, priceHint, priceOn, priceShown,
+  refusalSpot, removeRule, rulesOf, setRule, spotNow, thresholdFault, type AddedRule, type ContractDraft, type ContractSpot, type RuleSpot,
 } from "./contract";
 import { ruleField, ruleWords } from "./needs";
 import { DraftPreview } from "./Payoff";
@@ -104,11 +104,13 @@ export function AddContract({
     }
   };
 
+  // the draft may have moved on while the save was in flight, so where it is said is decided as it is drawn
+  const errorAt = error === null ? null : spotNow(error.at, draft);
   const errorId = (spot: ContractSpot) => `${id}-${spot}-error`;
   /** the props that tie a box to what is said about it */
-  const tie = (spot: ContractSpot) => error?.at === spot
+  const tie = (spot: ContractSpot) => errorAt === spot
     ? { "aria-invalid": true, "aria-describedby": errorId(spot) } : {};
-  const said = (spot: ContractSpot) => error?.at === spot
+  const said = (spot: ContractSpot) => error !== null && errorAt === spot
     ? <div id={errorId(spot)} className="nx-add-error" role="alert"><ErrorWords raw={error.text} /></div> : null;
 
   const held = draft.held;
@@ -119,10 +121,10 @@ export function AddContract({
     const r = rules.find((x) => x.at === at);
     return r ? thresholdFault(r.compare, r.threshold) : null;
   };
-  const tieRule = (at: RuleSpot) => error?.at === at ? tie(at)
+  const tieRule = (at: RuleSpot) => errorAt === at ? tie(at)
     : faultAt(at) ? { "aria-invalid": true, "aria-describedby": `${id}-${at}-fault` } : {};
   const saidRule = (at: RuleSpot) => {
-    if (error?.at === at) return said(at);
+    if (errorAt === at) return said(at);
     const fault = faultAt(at);
     return fault ? <p id={`${id}-${at}-fault`} className="nx-add-warn" role="status">{fault}</p> : null;
   };
@@ -146,7 +148,7 @@ export function AddContract({
       </div>
       <div className="nx-add-card nx-add-dates">
         <ExpiryField value={draft.expiry} today={today} inputRef={expiry}
-                     errorId={error?.at === "expiry" ? errorId("expiry") : undefined}
+                     errorId={errorAt === "expiry" ? errorId("expiry") : undefined}
                      onChange={(day) => set({ expiry: day })} />
         {/* what is wrong with a date, under its own line */}
         {said("expiry")}
@@ -217,8 +219,7 @@ export function AddContract({
           <MonitorLine on={priceOn(draft)} onToggle={() => set({ valueOn: !priceOn(draft) })} label="price rule"
                        held={held} kind={kindOf(draft, "mid_price", priceDirection(draft))} words={ruleField("mid_price")}
                        direction={{ value: priceDirection(draft), onChange: (d) => set(priceDirectionChange(draft, d)), label: "price direction" }}
-                       hint={!held ? "" : draft.side === "short" ? "2× the Entry: the stop"
-                         : "a bought contract's stop is a fall in its price: at or below"}
+                       hint={priceHint(draft)}
                        value={priceShown(draft)} onValue={(v) => set(priceChange(draft, v))}
                        inputLabel="price threshold" tied={tieRule("rule:price")} />
           {saidRule("rule:price")}

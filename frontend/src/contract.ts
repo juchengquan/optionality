@@ -120,6 +120,14 @@ export const priceShown = (d: ContractDraft): string =>
   (d.held ? d.valueAt : d.watchAt)
     ?? (d.held && d.side === "short" && priceDirection(d) === "above" ? twiceEntry(d.entry) : "");
 
+/** What its figure means, behind its icon: only where the rule is the stop, a short's at or above and a
+ *  long's at or below. The other way round it is a signal, which its line already says. */
+export function priceHint(d: ContractDraft): string {
+  if (!d.held) return "";
+  if (d.side === "short") return priceDirection(d) === "above" ? "2× the Entry: the stop" : "";
+  return priceDirection(d) === "below" ? "a bought contract's stop is a fall in its price: at or below" : "";
+}
+
 /** What typing in its box, or pressing ≥ or ≤, changes: the held one, or the watched one. */
 export const priceChange = (d: ContractDraft, at: string): Partial<ContractDraft> => (d.held ? { valueAt: at } : { watchAt: at });
 export const priceDirectionChange = (d: ContractDraft, way: Direction): Partial<ContractDraft> =>
@@ -310,6 +318,16 @@ export function refusalSpot(text: string, d: ContractDraft): ContractSpot {
   });
   const [one] = quoted.length === 1 ? quoted : on;
   return one !== undefined && (quoted.length === 1 || on.length === 1) ? one.at : "form";
+}
+
+/** Where a refusal is said in the form as it is drawn NOW: at its own place, or by the button where that
+ *  has gone since Save was pressed — a rule taken out, or a holding's box once "Watch it" is chosen — or
+ *  nobody would hear it. The place itself is read from the draft that was sent (`refusalSpot`): read from
+ *  this one, a rule taken out would be blamed on another line watching the same field. */
+export function spotNow(at: ContractSpot, d: ContractDraft): ContractSpot {
+  if (at === "opened" || at === "entry" || at === "contracts" || at === "name") return d.held ? at : "form";
+  if (!at.startsWith("rule:") || at === "rule:price" || at === "rule:delta") return at;
+  return d.rules.some((r) => at === `rule:${r.key}`) ? at : "form";
 }
 
 /** What a HELD contract's save does to the WATCH rules already on its (contract, field) (#501,
