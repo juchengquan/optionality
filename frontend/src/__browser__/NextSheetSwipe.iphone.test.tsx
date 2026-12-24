@@ -455,7 +455,7 @@ describe("what is inside a sheet, touched", () => {
     expect(document.activeElement).toBe(strike);
     await userEvent.keyboard("7150");
     expect(strike.value).toBe("7150");
-    await tap(within(sheet).getByRole("button", { name: "one contract" }));
+    await tap(within(sheet).getByRole("button", { name: "contract" }));
     const field = within(sheet).getByLabelText<HTMLSelectElement>("what it watches");
     expect(field.value).not.toBe("option_vega");
     await tap(field);

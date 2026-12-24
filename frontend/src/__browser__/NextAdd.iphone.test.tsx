@@ -91,7 +91,7 @@ describe("the dates, as iOS sizes them", () => {
     await page.viewport(390, 664);
   });
 
-  for (const what of ["a spread", "one contract"]) {
+  for (const what of ["put spread", "contract"]) {
     for (const [width, size] of [[390, ""], [320, ""], [390, "24px"], [320, "24px"]] as const) {
       it(`gives each date a line, its box and then its label, and moves nothing when one is chosen: ${what}, at ${width}px${size ? ` and a ${size} text size` : ""}`, async () => {
         vi.useFakeTimers({ toFake: ["Date"], now: NOW });
@@ -131,7 +131,7 @@ describe("the top of the sheet (2026-12-24)", () => {
     await page.viewport(390, 664);
   });
 
-  for (const what of ["a spread", "one contract"]) {
+  for (const what of ["put spread", "contract"]) {
     for (const [width, size] of [[390, ""], [320, ""], [390, "24px"], [320, "24px"]] as const) {
       it(`draws no title, and its first row level with the close button and clear of it: ${what}, at ${width}px${size ? ` and a ${size} text size` : ""}`, async () => {
         await page.viewport(width, 664);
@@ -153,25 +153,63 @@ describe("the top of the sheet (2026-12-24)", () => {
     }
   }
 
-  it("shares its line with the grab handle: a button's taps are its own, the grip and beside it the handle's, scrolled or not", async () => {
+  it("shares its line with the grab handle: a button's taps are its own, the strip over it the handle's, scrolled or not", async () => {
     await openPhone();
     const sheet = await openSheet();
     const handle = sheet.querySelector('[data-slot="sheet-handle"]')!;
     const at = (x: number, y: number) => { const r = sheet.getBoundingClientRect(); return document.elementFromPoint(x, r.top + y)!; };
-    const one = within(sheet).getByRole("button", { name: "one contract" });
-    const right = one.getBoundingClientRect().right, middle = document.documentElement.clientWidth / 2;
-    // inside the 128px the handle reaches across
-    expect(right - 4).toBeGreaterThan(middle - 64);
-    for (const y of [27, 32, 38]) expect(one.contains(at(right - 4, y)), `${y}px down`).toBe(true);
-    expect(right).toBeLessThan(middle + 60);
-    const handles = () => [[0, 4], [0, 10], [-50, 9], [60, 4], [60, 20]].map(([x, y]) => handle.contains(at(middle + x!, y!)));
-    expect(handles()).toEqual([true, true, true, true, true]);
-    // drawn under the handle once it scrolls, since only its area is raised
-    expect(getComputedStyle(one).zIndex).toBe("auto");
+    const middle = document.documentElement.clientWidth / 2;
+    // condor and contract are inside the 128px the handle reaches across, on either side of its middle
+    for (const name of ["condor", "contract"]) {
+      const b = within(sheet).getByRole("button", { name }), r = b.getBoundingClientRect();
+      const x = Math.min(Math.max(r.left + r.width / 2, middle - 60), middle + 60);
+      expect(x > r.left && x < r.right, `${name} is under the handle`).toBe(true);
+      for (const y of [27, 32, 38, 52]) expect(b.contains(at(x, y)), `${name}, ${y}px down`).toBe(true);
+      // drawn under the handle once it scrolls, since only its area is raised
+      expect(getComputedStyle(b).zIndex).toBe("auto");
+    }
+    const strip = () => [-60, -30, 0, 30, 60].flatMap((x) => [2, 6, 10, 20].map((y) => handle.contains(at(middle + x, y))));
+    expect(strip()).toEqual(Array(20).fill(true));
     sheet.scrollTop = 200;
     await settle();
-    expect(handles()).toEqual([true, true, true, true, true]);
+    expect(strip()).toEqual(Array(20).fill(true));
   });
+
+  it("offers the four shapes on one line at 390px, a word each, their names in full (2026-12-24)", async () => {
+    await openPhone();
+    const sheet = await openSheet();
+    const buttons = within(firstRow(sheet)).getAllByRole("button");
+    expect(buttons.map((b) => b.innerText)).toEqual(["put", "call", "condor", "contract"]);
+    expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual(["put spread", "call spread", "condor", "contract"]);
+    expect(new Set(buttons.map((b) => b.getBoundingClientRect().top)).size).toBe(1);
+  });
+
+  for (const [width, size] of [[390, ""], [320, ""], [390, "24px"], [320, "24px"]] as const) {
+    it(`gives every shape its 44pt, on a wrapped line and in an added spread's card too, at ${width}px${size ? ` and a ${size} text size` : ""}`, async () => {
+      await page.viewport(width, 664);
+      document.documentElement.style.fontSize = size;
+      await openPhone();
+      const sheet = await openSheet();
+      const more = within(sheet).getByRole("button", { name: "add another spread" });
+      await userEvent.click(more);
+      const own = within(sheet).getByRole("group", { name: "spread 2's shape" });
+      for (const row of [firstRow(sheet), own]) {
+        row.scrollIntoView({ block: "center" });
+        expect(tooSmall(row)).toEqual([]);
+        expect(pastTheEdge(row)).toEqual([]);
+        // the row wraps between its buttons, never inside a word: "pu / t"
+        expect([...row.querySelectorAll("button")].filter((b) => {
+          const words = document.createRange();
+          words.selectNodeContents(b);
+          return new Set([...words.getClientRects()].map((r) => Math.round(r.top))).size > 1;
+        }).map((b) => b.innerText)).toEqual([]);
+      }
+      expect(overflowsSideways()).toBe(false);
+      await userEvent.click(within(own).getByRole("button", { name: "spread 2: condor" }));
+      expect(within(sheet).getAllByLabelText(/^spread 2, leg \d strike$/)).toHaveLength(4);
+      expect(tooSmall(own)).toEqual([]);
+    });
+  }
 
   it("leaves Settings its title", async () => {
     await openPhone();
@@ -183,7 +221,7 @@ describe("the top of the sheet (2026-12-24)", () => {
 });
 
 describe("adding a condor on the phone", () => {
-  it("takes 4 taps and 7 typed fields where the audit measured about 40 and 16, the expiry typed once", async () => {
+  it("takes 5 taps and 7 typed fields where the audit measured about 40 and 16, the expiry typed once", async () => {
     const sent = await openPhone();
     const { n, tap, type } = counter();
     await tap(addTab());
@@ -194,14 +232,15 @@ describe("adding a condor on the phone", () => {
     await type("spread 1, leg 1 strike", "7150");
     await type("spread 1, leg 2 strike", "7100");
     await type("spread 1 entry", "1.50");
-    await tap(within(sheet).getByRole("button", { name: "call spread" }));
+    await tap(within(sheet).getByRole("button", { name: "add another spread" }));
+    await tap(within(sheet).getByRole("button", { name: "spread 2: call spread" }));
     await type("spread 2, leg 1 strike", "7700");
     await type("spread 2, leg 2 strike", "7750");
     await type("spread 2 entry", "1.25");
     await tap(within(sheet).getByRole("button", { name: "Record 2 holdings + 4 rules" }));
     await waitFor(() => expect(sent).toHaveLength(1));
 
-    expect(n).toEqual({ taps: 4, typed: 7 });
+    expect(n).toEqual({ taps: 5, typed: 7 });
     expect(n.taps).toBeLessThan(34);
     expect(n.typed).toBeLessThan(16);
     const body = sent[0] as { strike_date: string; spreads: { held: boolean; monitors: unknown[] }[] };
@@ -216,7 +255,8 @@ describe("the Add sheet", () => {
     await openPhone();
     const sheet = await openSheet();
     await userEvent.click(within(sheet).getByRole("button", { name: "I hold it" }));
-    await userEvent.click(within(sheet).getByRole("button", { name: "condor as one holding" }));
+    await userEvent.click(within(sheet).getByRole("button", { name: "add another spread" }));
+    await userEvent.click(within(sheet).getByRole("button", { name: "spread 2: condor" }));
     for (const [i, k] of ["7150", "7100", "7700", "7750"].entries()) {
       await userEvent.fill(screen.getByLabelText(`spread 2, leg ${i + 1} strike`), k);
     }
@@ -340,7 +380,7 @@ describe("what each choice does, said on it (#408)", () => {
   it("draws the pair on the iPhone, 44pt, side by side, inside the sheet, each still described — in both forms", async () => {
     await openPhone();
     const sheet = await openSheet();
-    for (const form of ["a spread", "one contract"]) {
+    for (const form of ["put spread", "contract"]) {
       await userEvent.click(within(sheet).getByRole("button", { name: form }));
       await settle();
       const pair = within(sheet).getByRole("group", { name: "add as" });

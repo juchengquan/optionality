@@ -9,7 +9,7 @@ import { page, userEvent } from "vitest/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Next } from "../Next";
-import { titleDrawn, topFaults } from "./addTop";
+import { firstRow, titleDrawn, topFaults } from "./addTop";
 import { dateBoxes, dateFaults, EXPIRY, labelOf, NOW, placesOf } from "./dateRows";
 import { overflowsSideways, serveAdding, settle } from "./nextBook";
 import { flipMovesNothing } from "./flips";
@@ -47,7 +47,7 @@ const curveOf = (n: number) =>
   document.querySelector(`[data-spread="${n}"] [data-curve]`)?.getAttribute("d") ?? null;
 
 describe("adding a condor on the desk", () => {
-  it("takes 4 clicks and 7 typed fields where the audit measured 34 and 16, the expiry typed once", async () => {
+  it("takes 5 clicks and 7 typed fields where the audit measured 34 and 16, the expiry typed once", async () => {
     const sent = await openDesk();
     const { n, click, type } = counter();
     await click(screen.getByRole("button", { name: "add" }));
@@ -56,14 +56,15 @@ describe("adding a condor on the desk", () => {
     await type("spread 1, leg 1 strike", "7150");
     await type("spread 1, leg 2 strike", "7100");
     await type("spread 1 entry", "1.50");
-    await click(within(panel()).getByRole("button", { name: "call spread" }));
+    await click(within(panel()).getByRole("button", { name: "add another spread" }));
+    await click(within(panel()).getByRole("button", { name: "spread 2: call spread" }));
     await type("spread 2, leg 1 strike", "7700");
     await type("spread 2, leg 2 strike", "7750");
     await type("spread 2 entry", "1.25");
     await click(within(panel()).getByRole("button", { name: "Record 2 holdings + 4 rules" }));
     await waitFor(() => expect(sent).toHaveLength(1));
 
-    expect(n).toEqual({ clicks: 4, typed: 7 });
+    expect(n).toEqual({ clicks: 5, typed: 7 });
     expect(n.clicks).toBeLessThan(34);
     expect(n.typed).toBeLessThan(16);
     const body = sent[0] as { strike_date: string; spreads: { held: boolean; monitors: unknown[] }[] };
@@ -174,7 +175,8 @@ describe("the panel's fit", () => {
       await openDesk(width);
       await userEvent.click(screen.getByRole("button", { name: "add" }));
       await userEvent.click(within(panel()).getByRole("button", { name: "I hold it" }));
-      await userEvent.click(within(panel()).getByRole("button", { name: "condor as one holding" }));
+      await userEvent.click(within(panel()).getByRole("button", { name: "add another spread" }));
+      await userEvent.click(within(panel()).getByRole("button", { name: "spread 2: condor" }));
       await userEvent.fill(screen.getByLabelText("spread 2, leg 1 strike"), "7150");
       await settle();
       expect(overflowsSideways()).toBe(false);
@@ -232,13 +234,24 @@ describe("the top of the panel (2026-12-24)", () => {
       await openDesk(width);
       await userEvent.click(screen.getByRole("button", { name: "add" }));
       await settle();
-      for (const what of ["one contract", "a spread"]) {
+      for (const what of ["contract", "condor", "put spread"]) {
         await userEvent.click(within(panel()).getByRole("button", { name: what }));
         expect(titleDrawn(panel())).toBe("");
         expect(topFaults(panel())).toEqual([]);
       }
     });
   }
+
+  it("offers the four shapes in full on one line, at 900px and 1440px", async () => {
+    for (const width of [900, 1440]) {
+      await openDesk(width);
+      await userEvent.click(screen.getByRole("button", { name: "add" }));
+      const buttons = within(firstRow(panel())).getAllByRole("button");
+      expect(buttons.map((b) => b.innerText)).toEqual(["put spread", "call spread", "condor", "contract"]);
+      expect(new Set(buttons.map((b) => b.getBoundingClientRect().top)).size).toBe(1);
+      cleanup();
+    }
+  });
 
   it("leaves Settings its title", async () => {
     await openDesk();
@@ -251,7 +264,7 @@ describe("the dates (2026-12-24)", () => {
   afterEach(() => { vi.useRealTimers(); });
 
   for (const width of [900, 1440]) {
-    for (const what of ["a spread", "one contract"]) {
+    for (const what of ["put spread", "contract"]) {
       it(`gives each a line, its box and then its label, and moves nothing when one is chosen: ${what}, at ${width}px`, async () => {
         vi.useFakeTimers({ toFake: ["Date"], now: NOW });
         await openDesk(width);
@@ -309,7 +322,7 @@ describe("what each choice does, said on it (#408)", () => {
     it(`draws the pair side by side, both consequences behind the icon beside it, at ${width}px — in both forms`, async () => {
       await openDesk(width);
       await userEvent.click(screen.getByRole("button", { name: "add" }));
-      for (const form of ["a spread", "one contract"]) {
+      for (const form of ["put spread", "contract"]) {
         await userEvent.click(within(panel()).getByRole("button", { name: form }));
         await settle();
         const [hold, watch] = pairOf();

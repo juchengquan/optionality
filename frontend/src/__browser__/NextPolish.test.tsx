@@ -141,7 +141,7 @@ describe("a row's boxes, level", () => {
     await desk();
     fireEvent.click(screen.getByRole("button", { name: "add" }));
     await settle();
-    fireEvent.click(screen.getByRole("button", { name: "one contract" }));
+    fireEvent.click(screen.getByRole("button", { name: "contract" }));
     await settle();
     const contract = screen.getByRole("form", { name: "add one contract" });
     fireEvent.click(within(contract).getByRole("button", { name: "I hold it" }));

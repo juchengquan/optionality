@@ -43,7 +43,7 @@ async function startContract(threshold = "0.15") {
   await userEvent.click(addTab());
   await screen.findByRole("dialog", { name: "Add a spread or contract" });
   await animationsDone();
-  await userEvent.click(within(sheet()).getByRole("button", { name: "one contract" }));
+  await userEvent.click(within(sheet()).getByRole("button", { name: "contract" }));
   await userEvent.fill(screen.getByLabelText("expiry"), "2026-12-18");
   await userEvent.fill(screen.getByLabelText("strike"), "7150");
   await userEvent.fill(screen.getByLabelText("threshold"), threshold);

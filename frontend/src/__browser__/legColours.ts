@@ -1,7 +1,7 @@
 /** The add form's leg colours (#391), measured in a real browser and shared by the desk's suite and
  *  the phone's, since both arrangements draw the one form: a type in its hue, tinted, the chosen
  *  one of a pair solid; a side by weight and sign, short solid with "−" and long dashed with "+",
- *  in no hue; and the mode pairs ("a spread"/"one contract", "I hold it"/"Watch it") neutral. */
+ *  in no hue; and the row of what to add and "I hold it"/"Watch it" neutral. */
 import { within } from "@testing-library/react";
 import { userEvent } from "vitest/browser";
 import { expect } from "vitest";
@@ -108,7 +108,7 @@ export async function expectFormColours(form: HTMLElement) {
   expectSided(root, side(), first === "short" ? "long" : "short");
 
   // one contract: the PUT/CALL pair tinted, the chosen one solid; the side pair by weight and sign
-  await userEvent.click(q.getByRole("button", { name: "one contract" }));
+  await userEvent.click(q.getByRole("button", { name: "contract" }));
   await userEvent.click(q.getByRole("button", { name: "I hold it" }));
   expectNeutral(root, q.getByRole("group", { name: "what to add" }));
   expectNeutral(root, q.getByRole("group", { name: "add as" }));

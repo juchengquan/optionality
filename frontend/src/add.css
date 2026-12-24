@@ -206,7 +206,7 @@ html[data-nx-arrangement="phone"] .nx-add-leg { grid-template-columns: 44px 3rem
 html[data-nx-arrangement="phone"] .nx-add-name input { width: 100%; }
 html[data-nx-arrangement="phone"] .nx-add-name { flex: 1 1 auto; }
 
-/* what to add (#331): a spread, or one contract, chosen above the form that adds it */
+/* what to add, chosen above the form that adds it: a spread's shape, or one contract (#331) */
 .nx-add-what { display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; }
 /* on the line of the sheet's close button, which the choice keeps clear of, wrapping where a large
    text leaves the two no room: the button is 0.75rem from the sheet's edge, this row 1rem */
@@ -218,6 +218,11 @@ html[data-nx-arrangement="phone"] .nx-add-name { flex: 1 1 auto; }
    with it, by what Next.tsx's `untitled` sheets leave there */
 [data-slot="sheet-content"]:has(.nx-add-what) > [data-slot="sheet-close"] { top: 1.25rem; }
 html[data-nx-arrangement="phone"] [data-slot="sheet-content"]:has(.nx-add-what) > [data-slot="sheet-close"] { top: 1.5rem; }
+/* the four in full are wider than the phone's line beside the close button: a word each fits at 390px,
+   and wraps only where the screen is narrower or the text larger */
+html[data-nx-arrangement="phone"] .nx-shape-more { display: none; }
+/* an added spread's own three, in its card: wrapping between the words, like the row above the form */
+.nx-add-spread .nx-seg { flex-wrap: wrap; row-gap: 0.75rem; }
 /* on the phone it is right under the grab handle, whose strip stays the handle's: so a button's 44pt
    reaches down from it alone, with the room for that under the row. It lies over the part of the
    handle's area that comes down past the strip, and only it does, being drawn nowhere: the button

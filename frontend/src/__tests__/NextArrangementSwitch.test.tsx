@@ -66,13 +66,13 @@ describe("the Add form across a switch of arrangement", () => {
     await waitFor(() => expect(document.querySelector('[data-ref="h-ic"]')).not.toBeNull());
     fireEvent.click(screen.getByRole("button", { name: "add" }));
     const sheet = await addSheet();
-    fireEvent.click(within(sheet).getByRole("button", { name: "one contract" }));
+    fireEvent.click(within(sheet).getByRole("button", { name: "contract" }));
     const strike = within(sheet).getByLabelText("strike");
     fireEvent.change(strike, { target: { value: "7150" } });
 
     widen(1000);
     const after = await addSheet();
-    expect(within(after).getByRole("button", { name: "one contract" }).getAttribute("aria-pressed")).toBe("true");
+    expect(within(after).getByRole("button", { name: "contract" }).getAttribute("aria-pressed")).toBe("true");
     expect((within(after).getByLabelText("strike") as HTMLInputElement).value).toBe("7150");
   });
 

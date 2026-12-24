@@ -35,7 +35,7 @@ const panel = () => screen.getByRole("dialog", { name: "Add a spread or contract
 /** "+", then one contract: the expiry, the strike, the threshold. */
 async function startContract(threshold = "0.15") {
   await userEvent.click(screen.getByRole("button", { name: "add" }));
-  await userEvent.click(within(panel()).getByRole("button", { name: "one contract" }));
+  await userEvent.click(within(panel()).getByRole("button", { name: "contract" }));
   await userEvent.fill(screen.getByLabelText("expiry"), "2026-12-18");
   await userEvent.fill(screen.getByLabelText("strike"), "7150");
   await userEvent.fill(screen.getByLabelText("threshold"), threshold);

@@ -51,7 +51,7 @@ function open(over: { privacy?: boolean; monitors?: Monitor[] } = {}) {
   const onSaved = vi.fn();
   render(<AddSpread privacy={over.privacy ?? false} spx={null} spxReason="no batch yet" onSaved={onSaved}
                     monitors={over.monitors ?? []} holdings={[]} onCancel={() => undefined} now={SGT_MORNING} />);
-  fireEvent.click(screen.getByRole("button", { name: "one contract" }));
+  fireEvent.click(screen.getByRole("button", { name: "contract" }));
   return { form: screen.getByRole("form", { name: "add one contract" }), onSaved };
 }
 
@@ -81,8 +81,8 @@ describe("choosing what to add", () => {
     render(<AddSpread privacy={false} spx={null} spxReason={null} onSaved={vi.fn()} monitors={[]} holdings={[]}
                       onCancel={() => undefined} now={SGT_MORNING} />);
     expect(screen.getByRole("form", { name: "add a spread" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "a spread" }).getAttribute("aria-pressed")).toBe("true");
-    fireEvent.click(screen.getByRole("button", { name: "one contract" }));
+    expect(screen.getByRole("button", { name: "put spread" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "contract" }));
     expect(screen.queryByRole("form", { name: "add a spread" })).toBeNull();
     expect(screen.getByRole("form", { name: "add one contract" })).toBeTruthy();
   });
@@ -91,11 +91,11 @@ describe("choosing what to add", () => {
     render(<AddSpread privacy={false} spx={null} spxReason={null} onSaved={vi.fn()} monitors={[]} holdings={[]}
                       onCancel={() => undefined} now={SGT_MORNING} />);
     type("spread 1, leg 1 strike", "7150");
-    fireEvent.click(screen.getByRole("button", { name: "one contract" }));
+    fireEvent.click(screen.getByRole("button", { name: "contract" }));
     type("strike", "6800");
-    fireEvent.click(screen.getByRole("button", { name: "a spread" }));
+    fireEvent.click(screen.getByRole("button", { name: "put spread" }));
     expect((screen.getByLabelText("spread 1, leg 1 strike") as HTMLInputElement).value).toBe("7150");
-    fireEvent.click(screen.getByRole("button", { name: "one contract" }));
+    fireEvent.click(screen.getByRole("button", { name: "contract" }));
     expect((screen.getByLabelText("strike") as HTMLInputElement).value).toBe("6800");
   });
 });
@@ -133,11 +133,11 @@ describe("a save in flight", () => {
     await waitFor(() => expect(posted()).toHaveLength(1));
     const save = screen.getByRole("button", { name: "saving…" }) as HTMLButtonElement;
     expect(save.disabled).toBe(true);
-    for (const name of ["a spread", "one contract"]) {
+    for (const name of ["put spread", "contract"]) {
       expect((screen.getByRole("button", { name }) as HTMLButtonElement).disabled).toBe(true);
     }
     // a switch to the spread form and back would mount a fresh button that saves again
-    fireEvent.click(screen.getByRole("button", { name: "a spread" }));
+    fireEvent.click(screen.getByRole("button", { name: "put spread" }));
     expect(screen.getByRole("form", { name: "add one contract" })).toBeTruthy();
     fireEvent.click(save);
     expect(posted()).toHaveLength(1);
@@ -157,7 +157,7 @@ describe("a save in flight", () => {
     type("spread 1 entry", "1.50");
     fireEvent.click(screen.getByRole("button", { name: /^Record/ }));
     await waitFor(() => expect(posted()).toHaveLength(1));
-    expect((screen.getByRole("button", { name: "one contract" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "contract" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
 

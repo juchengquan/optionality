@@ -120,7 +120,7 @@ async function readAdd(read: Read): Promise<void> {
   await settle();
   const sheet = screen.getAllByRole("dialog").at(-1)!;
   read("add: a spread", sheet);
-  const contract = within(sheet).queryByRole("button", { name: "one contract" });
+  const contract = within(sheet).queryByRole("button", { name: "contract" });
   if (contract) {
     fireEvent.click(contract);
     await settle();

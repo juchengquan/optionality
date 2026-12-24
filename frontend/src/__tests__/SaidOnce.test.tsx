@@ -258,17 +258,17 @@ for (const arrangement of ["desk", "phone"] as const) {
       expect(seen(where)).toContain("US.SPXW261211C8300000: its strike or its expiry is not one it lists.");
     });
 
-    it("draws no title on the Add sheet: the button said add, its choices say a spread or one contract", async () => {
+    it("draws no title on the Add sheet: the button said add, its choices say a spread or a contract", async () => {
       await openPage(arrangement);
       fireEvent.click(screen.getByRole("button", { name: "add" }));
       // named in full to a reader, and nothing of it on screen (the owner, 2026-12-24)
       const sheet = await screen.findByRole("dialog", { name: "Add a spread or contract" });
       expect(seen(sheet)).not.toMatch(/\bAdd\b/);
       const choice = within(sheet).getByRole("group", { name: "what to add" });
-      expect(within(choice).getByRole("button", { name: "a spread" })).toBeTruthy();
-      expect(within(choice).getByRole("button", { name: "one contract" })).toBeTruthy();
+      expect(within(choice).getByRole("button", { name: "put spread" })).toBeTruthy();
+      expect(within(choice).getByRole("button", { name: "contract" })).toBeTruthy();
       // the payoff preview's note says no "per contract": every figure under it does
-      fireEvent.click(within(sheet).getByRole("button", { name: "one contract" }));
+      fireEvent.click(within(sheet).getByRole("button", { name: "contract" }));
       fireEvent.click(within(sheet).getByRole("button", { name: "I hold it" }));
       fireEvent.change(within(sheet).getByLabelText("strike"), { target: { value: "7150" } });
       expect(await within(sheet).findByText("no Entry given, so drawn at 0")).toBeTruthy();

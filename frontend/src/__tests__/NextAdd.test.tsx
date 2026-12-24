@@ -11,6 +11,7 @@ import type { Monitor } from "../shared/api";
 import { fieldWords } from "../needs";
 import { draftPayoff } from "../__browser__/nextBook";
 import { directionButton, directionOf, setDirection } from "../testing/direction";
+import { addAnother } from "../testing/shapes";
 
 /** Every request, as `METHOD path` with its parsed body. */
 let asked: { what: string; body: unknown }[] = [];
@@ -66,7 +67,7 @@ function enterCondor() {
   type("spread 1, leg 1 strike", "7150");
   type("spread 1, leg 2 strike", "7100");
   type("spread 1 entry", "1.50");
-  fireEvent.click(screen.getByRole("button", { name: "call spread" }));
+  addAnother(document.body, 2, "call spread");
   type("spread 2, leg 1 strike", "7700");
   type("spread 2, leg 2 strike", "7750");
   type("spread 2 entry", "1.25");
@@ -519,7 +520,7 @@ describe("the desk's sheet", () => {
     expect(document.getElementById(described!)?.textContent)
       .toBe("One save makes all of it, or none of it if anything is refused.");
     // the one contract's form keeps the same footer, so the description never points at nothing
-    fireEvent.click(within(panel).getByRole("button", { name: "one contract" }));
+    fireEvent.click(within(panel).getByRole("button", { name: "contract" }));
     fireEvent.click(within(panel).getByRole("button", { name: "Watch it" }));
     expect(document.getElementById(panel.getAttribute("aria-describedby")!)?.textContent)
       .toBe("One save makes all of it, or none of it if anything is refused.");
@@ -697,7 +698,7 @@ describe("what each choice does, said on it (#408)", () => {
     });
     const expected = ["records a holding; its rules become a stop and risk", "rules only, as entry signals"];
     expect(said()).toEqual(expected);
-    fireEvent.click(screen.getByRole("button", { name: "one contract" }));
+    fireEvent.click(screen.getByRole("button", { name: "contract" }));
     expect(said()).toEqual(expected);
   });
 });
@@ -714,7 +715,7 @@ describe("what a held save takes over (#408)", () => {
     expect(screen.getByText(words)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Watch it" }));
     expect(screen.queryByText(words)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "one contract" }));
+    fireEvent.click(screen.getByRole("button", { name: "contract" }));
     fireEvent.click(screen.getByRole("button", { name: "I hold it" }));
     type("expiry", "2026-12-18");
     type("strike", "7150");
@@ -743,7 +744,7 @@ describe("switching Watch and Hold (#408)", () => {
     type("spread 1 value threshold", "0.40");
     type("spread 1 delta threshold", "0.12");
     setDirection(document.body, "below", "spread 1 delta direction");
-    fireEvent.click(screen.getByRole("button", { name: "call spread" }));
+    addAnother(document.body, 2, "call spread");
     type("spread 2, leg 1 strike", "7700");
     type("spread 2, leg 2 strike", "7750");
     type("spread 2 value threshold", "1.10");
