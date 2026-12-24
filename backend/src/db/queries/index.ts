@@ -28,7 +28,7 @@ export {
 } from "./positions.ts";
 export {
   clearMonitorLinks, clearPositionLinks, heldRuleFields, linkMonitorToPositions, monitorsWatching,
-  positionsForMonitor, positionsForMonitors, solelyWatchedPositions,
+  openHoldingsUsing, positionsForMonitor, positionsForMonitors, solelyWatchedPositions,
 } from "./links.ts";
 export {
   clearPositionSamples, findPositionSample, listPositionSamples, recordPositionSample,

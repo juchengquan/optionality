@@ -1,0 +1,49 @@
+# 33. A holding's rule is deleted only when the request says it is one
+
+Date: 2026-12-24
+
+## Status
+
+Accepted and built (#553), in both backends (ADR 0021). Decided by the owner on 2026-12-24.
+
+**Amends** ADR 0032's consequence that a rule is deleted "by the owner's DELETE or `/unwatch`": both now
+refuse a rule an open holding is using, and only the DELETE can be told to go ahead.
+
+## Context
+
+`DELETE /monitors/{id}` and the bot's `/unwatch` deleted whatever rule they were given. Neither looked
+at whether an open holding was using it, so either could take a holding's stop. A page's own check
+cannot close that: a watched spread can be recorded as held on another screen between the page's last
+read of the rules and its delete, and the rule being deleted is the holding's by then.
+
+## Decision
+
+1. **A plain delete of a rule an open holding is using changes nothing.** `DELETE /monitors/{id}`
+   answers 409 and names the holding: `this rule watches the holding 'dec-condor': nothing was deleted`,
+   or every one of them, in name order. 409 as for a holding already closed: the request is well formed,
+   and what is stored refuses it.
+2. **Using means linked**: a `monitor_positions` row to a position with no `closed_on`. The rule may be
+   muted, quarantined or expired; it is the holding's all the same. A rule linked to nothing is deleted
+   as before, even where a holding has the same contract (ADR 0032's kept watch rules).
+3. **The check and the delete are one transaction.** The links are read inside the `atomic` body that
+   clears them, and the refusal is thrown from inside it.
+4. **The request says the rule is a holding's with `?held=true`**, and the delete then goes through, the
+   holding kept. The flag takes that one word: anything else is a 422 and deletes nothing. On a rule no
+   holding uses it changes nothing.
+5. **The page sends the flag only from a rule's own "delete…"**, and only where the rule was a holding's
+   when the question was asked; the question names the holding. A rule drawn as watched is deleted
+   without it, so a holding that took the rule meanwhile keeps it and the page shows the refusal.
+6. **`/unwatch` has no way to insist.** It names the holding and points to the page, which asks first.
+7. **The guard is in the two doors' shared `deleteRule`, not in the query under it.** The sweep's expiry
+   clean-up uses `deleteMonitorRow` for linked rules too, and a refusal there would throw inside every
+   sweep (#81).
+
+The holding is named from its row, its legs never read, so one that cannot be read (#422) still
+protects its rules.
+
+## Consequences
+
+- A holding's rule cannot be removed from Telegram, and the bot has no mute command. The owner took
+  that cost.
+- Expiry clean-up, and closing or deleting a holding, do what they did.
+- Editing or muting a holding's rule, by PATCH or `/threshold`, is not guarded by this decision.

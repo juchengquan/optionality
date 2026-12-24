@@ -1121,9 +1121,40 @@ export const HTTP: readonly HttpInput[] = [
     request: request("PATCH", "/monitors/mon-9", { threshold: 0.35 }),
   },
   {
-    name: "DELETE /monitors/{id} removes the rule and its links and keeps the holding",
+    // a delete aimed at a watched rule takes no holding's stop with it (#553)
+    name: "DELETE /monitors/{id} refuses a rule a holding is using and names the holding",
     world: world({ tables: held }),
     request: request("DELETE", "/monitors/mon-1"),
+  },
+  {
+    // the page, whose question named the holding, says the rule is a holding's
+    name: "DELETE /monitors/{id} told the rule is a holding's removes it and its links and keeps the holding",
+    world: world({ tables: held }),
+    request: request("DELETE", "/monitors/mon-1?held=true"),
+  },
+  {
+    // the holding is named from its row, its legs never read (#422)
+    name: "DELETE /monitors/{id} refuses a rule on a holding that cannot be read",
+    world: world({
+      tables: {
+        positions: [BROKEN], monitors: [monitor({ id: "mon-1", scope: "leg" })],
+        monitor_positions: [link("mon-1", "pos-9")],
+      },
+    }),
+    request: request("DELETE", "/monitors/mon-1"),
+  },
+  {
+    // using means linked: a watch rule kept beside the holding's own on one contract (#501) is not
+    name: "DELETE /monitors/{id} removes a watch rule beside a holding's own on the same contract",
+    world: world({
+      tables: { ...held, monitors: [...held.monitors, monitor({ id: "mon-3", threshold: 0.45 })] },
+    }),
+    request: request("DELETE", "/monitors/mon-3"),
+  },
+  {
+    name: "DELETE /monitors/{id} refuses a held that is not true",
+    world: world({ tables: held }),
+    request: request("DELETE", "/monitors/mon-1?held=yes"),
   },
   {
     name: "DELETE /monitors/{id} on a rule that does not exist",

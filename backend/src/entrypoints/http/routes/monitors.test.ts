@@ -9,7 +9,7 @@
  *    arrives in phase 5c. The valuable half — that creation links and deletion unlinks — is kept,
  *    with the Position seeded directly.
  */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { buildSpxCode } from "optionality/domain/contract";
 
@@ -563,6 +563,17 @@ describe("the links to positions", () => {
   const linkCount = (monitorId: string) =>
     (h.db.prepare("select count(*) n from monitor_positions where monitor_id = ?").get(monitorId) as { n: number }).n;
 
+  const link = (monitorId: string, positionId: string) =>
+    h.db.prepare("insert into monitor_positions (monitor_id, position_id) values (?, ?)").run(monitorId, positionId);
+
+  /** every rule and every link, as stored: what a refused delete must leave as it was */
+  const stored = () => ({
+    rules: h.db.prepare("select * from monitors order by id").all(),
+    links: h.db.prepare("select * from monitor_positions order by monitor_id, position_id").all(),
+  });
+
+  const remove = (id: string, query = "") => h.call(`/monitors/${id}${query}`, { method: "DELETE" });
+
   it("attaches a new monitor to whatever position already holds its contract", async () => {
     // without this, everything the Position work built — entry, P&L, the derived total — applies
     // only to monitors that predate the migration which backfilled these rows
@@ -605,7 +616,7 @@ describe("the links to positions", () => {
     expect((await body(await patch(created.id, { threshold: 0.3 }))).positions).toEqual(linked);
   });
 
-  it("takes the links with it when the monitor goes, and leaves the position", async () => {
+  it("takes the links with it when a holding's rule is deleted as one, and leaves the position", async () => {
     // deleting the monitor first raised FOREIGN KEY constraint failed for every row in the live
     // database, because every one of them is linked (#70). A Position is a holding: it exists
     // whether or not anything watches it (ADR 0001).
@@ -614,9 +625,85 @@ describe("the links to positions", () => {
     const created = await body(await post(single({ strike_date: "2026-12-18", strike: 6500, threshold: 0.2 })));
     expect(linkCount(created.id)).toBe(1);
 
-    expect((await h.call(`/monitors/${created.id}`, { method: "DELETE" })).status).toBe(204);
+    expect((await remove(created.id, "?held=true")).status).toBe(204);
     expect(linkCount(created.id)).toBe(0);
     expect(h.db.prepare("select name from positions").get()).toMatchObject({ name: "del-target" });
+  });
+
+  it("refuses to delete a rule an open holding is using, on or muted, and changes nothing (#553)", async () => {
+    h = harness();
+    seedPosition("p".repeat(32), "dec-condor", "2026-12-18", 6500);
+    const created = await body(await post(single({ strike_date: "2026-12-18", strike: 6500, threshold: 0.2 })));
+    const refused = async () => {
+      const before = stored();
+      const resp = await remove(created.id);
+      expect(resp.status).toBe(409);
+      expect(await body(resp)).toEqual(
+        { detail: "this rule watches the holding 'dec-condor': nothing was deleted" });
+      expect(stored()).toEqual(before);
+      expect(before.links).toHaveLength(1);
+    };
+    await refused();
+    // muted it is the holding's all the same
+    expect((await patch(created.id, { enabled: false })).status).toBe(200);
+    await refused();
+  });
+
+  it("names every open holding using the rule, in name order, and no closed one (#553)", async () => {
+    h = harness();
+    const { id } = await body(await post(single()));
+    seedPosition("1".repeat(32), "wing-puts", "2026-12-18", 6400);
+    seedPosition("2".repeat(32), "wing-calls", "2026-12-18", 6500);
+    seedPosition("3".repeat(32), "a-closed-one", "2026-12-18", 6600);
+    for (const p of ["1", "2", "3"]) link(id, p.repeat(32));
+    h.db.prepare("update positions set closed_on = '2026-09-30' where name = 'a-closed-one'").run();
+
+    const before = stored();
+    const resp = await remove(id);
+    expect(resp.status).toBe(409);
+    expect((await body(resp)).detail)
+      .toBe("this rule watches the holdings 'wing-calls', 'wing-puts': nothing was deleted");
+    expect(stored()).toEqual(before);
+
+    // a link to a closed holding alone — which the close leaves none of — holds nothing back
+    h.db.prepare("update positions set closed_on = '2026-09-30'").run();
+    expect((await remove(id)).status).toBe(204);
+    expect(linkCount(id)).toBe(0);
+  });
+
+  it("asks who is using the rule inside the delete's own transaction (#553)", async () => {
+    // the rule becomes a holding's after the handler has found it and before its transaction begins:
+    // a check made ahead of the transaction would read "nobody" and take the holding's stop
+    h = harness();
+    const { id } = await body(await post(single()));
+    seedPosition("p".repeat(32), "dec-condor", "2026-12-18", 6500);
+    const exec = h.db.exec.bind(h.db);
+    let taken = 0;
+    const spy = vi.spyOn(h.db, "exec").mockImplementation((sql) => {
+      if (sql === "BEGIN" && taken++ === 0) link(id, "p".repeat(32));
+      exec(sql);
+    });
+    const resp = await remove(id);
+    spy.mockRestore();
+
+    expect(taken).toBe(1);
+    expect(resp.status).toBe(409);
+    expect((await body(resp)).detail).toContain("'dec-condor'");
+    expect(h.db.prepare("select id from monitors where id = ?").get(id)).toBeDefined();
+    expect(linkCount(id)).toBe(1);
+  });
+
+  it("reads held only as true, and refuses any other word for it (#553)", async () => {
+    h = harness();
+    const { id } = await body(await post(single()));
+    for (const query of ["?held=false", "?held=", "?held=TRUE", "?held=true&held=true"]) {
+      const resp = await remove(id, query);
+      expect([query, resp.status, (await body(resp)).detail])
+        .toEqual([query, 422, '✖ Invalid input: expected "true"\n  → at held']);
+    }
+    // on a rule no holding uses the flag changes nothing, and an unknown id is unknown with it too
+    expect((await remove("nope", "?held=true")).status).toBe(404);
+    expect((await remove(id, "?held=true")).status).toBe(204);
   });
 
   it("leaves the monitor and its links alone when the delete cannot finish", async () => {
@@ -639,7 +726,7 @@ describe("the links to positions", () => {
 
     h.db.exec(`create trigger no_delete before delete on monitors
                begin select raise(abort, 'delete refused'); end`);
-    expect((await h.call(`/monitors/${created.id}`, { method: "DELETE" })).status).toBe(500);
+    expect((await remove(created.id, "?held=true")).status).toBe(500);
 
     // the row is still there AND still linked: the clear that ran first was rolled back with it
     expect(h.db.prepare("select id from monitors where id = ?").get(created.id)).toBeDefined();
@@ -648,7 +735,7 @@ describe("the links to positions", () => {
     // and with the trigger gone the same delete goes through, which says the 500 was the
     // trigger's doing and not a monitor left in a state that refuses every further write
     h.db.exec("drop trigger no_delete");
-    expect((await h.call(`/monitors/${created.id}`, { method: "DELETE" })).status).toBe(204);
+    expect((await remove(created.id, "?held=true")).status).toBe(204);
     expect(linkCount(created.id)).toBe(0);
   });
 

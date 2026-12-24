@@ -46,10 +46,7 @@ from ....create_monitor import (
     create_single_monitor,
     is_fault,
 )
-from ....db.open import atomic
 from ....db.queries import (
-    clear_monitor_links,
-    delete_monitor_row,
     find_monitor,
     find_same_rule,
     list_monitors,
@@ -63,7 +60,9 @@ from ....db.values import from_sqlite_bool, from_sqlite_json, to_sqlite_bool
 from ....env import Settings
 from ....hydrate import to_monitor, to_position
 from ....monitors import (
+    RuleInUse,
     apply_total_entry,
+    delete_rule,
     edited_monitor,
     name_taken_words,
     other_structure_named,
@@ -73,6 +72,7 @@ from ....monitors import (
 from ....schemas.monitor import (
     ComboMonitorIn,
     MonitorCreateIn,
+    MonitorDeleteQuery,
     MonitorIn,
     MonitorPatch,
     TotalEntryIn,
@@ -477,21 +477,17 @@ def monitor_routes(deps: Deps) -> APIRouter:
         return {"ok": True}
 
     @router.delete("/{id}", summary="Delete a monitor", status_code=204)
-    async def remove(id_: Annotated[str, Path(alias="id")]) -> Response:
+    async def remove(
+        id_: Annotated[str, Path(alias="id")],
+        told: Annotated[MonitorDeleteQuery, Depends(valid("query", MonitorDeleteQuery))],
+    ) -> Response:
         if find_monitor(db, id_) is None:
             raise not_found("monitor")
-
-        # monitor_positions is a plain table SQLAlchemy never managed, and it is not managed here
-        # either: the links must go first or the foreign key refuses the delete. Every row in the live
-        # database is linked, so this is not a rare path (#70).
-        #
-        # The Position itself stays. It is a holding: it exists whether or not anything watches it, and
-        # nothing in this service deletes one as a side effect (ADR 0001).
-        def clear() -> None:
-            clear_monitor_links(db, id_)
-            delete_monitor_row(db, id_)
-
-        await atomic(db, clear)
+        # 409 as for a holding already closed: the request is well formed, what is stored refuses it
+        try:
+            await delete_rule(db, id_, held=told.held == "true")
+        except RuleInUse as err:
+            raise http_error(409, str(err)) from None
         return Response(status_code=204)
 
     return router

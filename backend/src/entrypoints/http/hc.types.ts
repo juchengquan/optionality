@@ -77,7 +77,8 @@ async function endpoints() {
     }),
     monitorPatched: await client.monitors[":id"].$patch({ param: id, json: { threshold: 0.5 } }),
     totalEntry: await client.monitors[":id"]["total-entry"].$post({ param: id, json: { entry: 3.21 } }),
-    monitorDeleted: await client.monitors[":id"].$delete({ param: id }),
+    // `held` says the rule is an open holding's (#553); left out, such a rule is refused
+    monitorDeleted: await client.monitors[":id"].$delete({ param: id, query: { held: "true" } }),
 
     // --- settings -----------------------------------------------------------------------
     // the sweep's interval, set from the page's Settings or back to .env's (#442)
@@ -340,7 +341,7 @@ export type StatusChecks = [
   Checked<Exactly<E["comboCreated"]["status"], 201 | 422>>,
   Checked<Exactly<E["monitorPatched"]["status"], 200 | 422>>,
   Checked<Exactly<E["totalEntry"]["status"], 200 | 422>>,
-  Checked<Exactly<E["monitorDeleted"]["status"], 204>>,
+  Checked<Exactly<E["monitorDeleted"]["status"], 204 | 422>>,
   Checked<Exactly<E["positionCreated"]["status"], 201 | 422>>,
   Checked<Exactly<E["positionPatched"]["status"], 200 | 422>>,
   Checked<Exactly<E["positionDeleted"]["status"], 204>>,

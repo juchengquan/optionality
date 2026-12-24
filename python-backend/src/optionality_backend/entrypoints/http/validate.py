@@ -23,8 +23,9 @@ because FastAPI's own body handling answers differently:
   after the body is decoded as the Fetch API decodes one, a leading byte-order mark dropped;
 - a JSON number is a JavaScript number, which `schemas/zod.py` reads it as.
 
-Only the `json` target: it is the only one any route validates. The tag the TypeScript attaches for
-`openapi.ts` is the dependency's `target` and `schema`.
+Only the `json` and `query` targets: the two any route validates. A query is what Hono hands its
+validator: each key's value, as text, or the list of them where a key is given more than once. The tag
+the TypeScript attaches for `openapi.ts` is the dependency's `target` and `schema`.
 """
 
 import json
@@ -57,10 +58,23 @@ def _read(body: bytes) -> Any:
         raise HonoHTTPException(400, "Malformed JSON in request body") from None
 
 
+async def _json(request: Request) -> Any:
+    kind = request.headers.get("content-type")
+    return _read(await request.body()) if kind and _JSON_TYPE.fullmatch(kind) else {}
+
+
+def _query(request: Request) -> dict[str, str | list[str]]:
+    given = request.query_params
+    words = {key: given.getlist(key) for key in given}
+    return {key: each[0] if len(each) == 1 else each for key, each in words.items()}
+
+
 type Member = Callable[[Any], Any]
 
 
-def valid(target: Literal["json"], schema: Any, member: Member | None = None) -> Callable[[Request], Awaitable[Any]]:
+def valid(
+    target: Literal["json", "query"], schema: Any, member: Member | None = None
+) -> Callable[[Request], Awaitable[Any]]:
     """The dependency that validates a request's `target` against `schema`, or refuses it with a 422.
 
     `member`, for a UNION `schema`: the member this value is meant for, which then validates it alone.
@@ -68,10 +82,7 @@ def valid(target: Literal["json"], schema: Any, member: Member | None = None) ->
     own message is the only useful one. `schema` still documents the request, whole."""
 
     async def check(request: Request) -> Any:
-        value: Any = {}
-        kind = request.headers.get("content-type")
-        if kind and _JSON_TYPE.fullmatch(kind):
-            value = _read(await request.body())
+        value: Any = await _json(request) if target == "json" else _query(request)
         try:
             return parse(member(value) if member else schema, value)
         except ZodError as err:

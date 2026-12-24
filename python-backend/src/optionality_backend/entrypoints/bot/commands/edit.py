@@ -19,15 +19,13 @@ from optionality.contract import expand_spx_short
 
 from ....db.open import atomic
 from ....db.queries import (
-    clear_monitor_links,
     combos_named,
-    delete_monitor_row,
     find_monitors_by_identifier,
     find_same_rule,
     update_monitor_fields,
 )
 from ....db.rows import MonitorRow
-from ....monitors import other_structure_named, row_short
+from ....monitors import RuleInUse, delete_rule, other_structure_named, row_short
 from ..format import rule_text, threshold_error
 from .context import BotContext, require_number
 from .create import already_watching, name_taken
@@ -114,12 +112,11 @@ async def unwatch(ctx: BotContext, args: list[str]) -> str:
     if len(found) > 1:
         return _ambiguous(found)
     monitor = found[0]
-
-    def remove() -> None:
-        clear_monitor_links(ctx.db, monitor["id"])
-        delete_monitor_row(ctx.db, monitor["id"])
-
-    # the links go first: deleting a linked monitor is refused by the foreign key, and every monitor in
-    # the live database is linked (#70). The Position stays — it is a holding.
-    await atomic(ctx.db, remove)
+    # a holding's rule is refused, and pointed to the page, which asks before it deletes one (#553):
+    # here a mistyped name would take a stop with no question asked
+    try:
+        await delete_rule(ctx.db, monitor["id"])
+    except RuleInUse as err:
+        why = str(err)
+        return f"{why[0].upper()}{why[1:]}. A holding's rule is deleted on the page."
     return f"Removed monitor for {monitor['code']}."

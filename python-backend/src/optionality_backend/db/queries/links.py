@@ -68,6 +68,20 @@ def monitors_watching(db: sqlite3.Connection, position_id: str) -> list[MonitorR
     )
 
 
+def open_holdings_using(db: sqlite3.Connection, monitor_id: str) -> list[str]:
+    """The names of the OPEN holdings a rule is linked to, in name order: who is using it (#553). From the
+    row alone, its legs never read, so a holding that cannot be read (#422) is named like any other."""
+    found = rows(
+        db,
+        """select p.name as name from monitor_positions mp
+     join positions p on p.id = mp.position_id
+     where mp.monitor_id = ? and p.closed_on is null
+     order by p.name""",
+        monitor_id,
+    )
+    return [r["name"] for r in found]
+
+
 def held_rule_fields(db: sqlite3.Connection) -> set[tuple[str, str]]:
     """Each (code, field) a rule linked to an OPEN holding watches. A rule linked to no holding on one of
     these sits BESIDE a holding's own (#501): a watch rule kept when what it watched was recorded as

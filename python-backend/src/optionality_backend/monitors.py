@@ -26,10 +26,13 @@ from optionality.quote import display_records, round4
 
 from .db.open import atomic
 from .db.queries import (
+    clear_monitor_links,
     combos_named,
+    delete_monitor_row,
     enabled_monitors,
     held_rule_fields,
     link_monitor_to_positions,
+    open_holdings_using,
     open_positions,
     orphan_monitors,
     positions_for_monitor,
@@ -87,6 +90,41 @@ def same_rule_words(there: MonitorRow) -> str:
 def name_taken_words(name: str) -> str:
     """The refusal of a combo name already meaning another structure (#501)."""
     return f"'{name}' already names a combo with other legs"
+
+
+class RuleInUse(Exception):
+    """A rule an open holding is using, which a delete that did not say so leaves alone (#553): raised
+    from inside `delete_rule`'s transaction, so nothing has changed when a door says its words."""
+
+    def __init__(self, holdings: list[str]) -> None:
+        named = ", ".join(f"'{name}'" for name in holdings)
+        super().__init__(
+            f"this rule watches the holding{'s' if len(holdings) > 1 else ''} {named}: nothing was deleted"
+        )
+
+
+async def delete_rule(db: sqlite3.Connection, id_: str, *, held: bool = False) -> None:
+    """Delete a rule for the owner, from either door that takes one: `DELETE /monitors/{id}` and
+    `/unwatch`. Refused with `RuleInUse` where an open holding is linked to it, unless `held` says the
+    owner meant a holding's rule (#553, ADR 0033).
+
+    Who is using it is read INSIDE the transaction that deletes it. Read before, a rule that became a
+    holding's stop in between would go.
+
+    The links go first or the foreign key refuses the delete (#70). The Position itself stays: it is a
+    holding, and nothing in this service deletes one as a side effect (ADR 0001).
+
+    Not the sweep's: expiry clean-up calls `delete_monitor_row` itself, linked rules included, because a
+    refusal there would raise inside every sweep, which is how the alarm engine once stopped (#81)."""
+
+    def remove() -> None:
+        using = open_holdings_using(db, id_)
+        if using and not held:
+            raise RuleInUse(using)
+        clear_monitor_links(db, id_)
+        delete_monitor_row(db, id_)
+
+    await atomic(db, remove)
 
 
 def _structure_of(strike_date: str, legs: str | None) -> tuple[Any, ...]:

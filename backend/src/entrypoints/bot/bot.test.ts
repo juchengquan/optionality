@@ -11,7 +11,7 @@
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { buildSpxCode } from "optionality/domain/contract";
 import { createDatabase } from "../../db/open.ts";
@@ -784,9 +784,7 @@ describe("/unwatch", () => {
     expect(monitors()).toHaveLength(2);
   });
 
-  it("takes the position links with it, and leaves the position", async () => {
-    // the links go first or the foreign key refuses the delete, and every monitor in the live
-    // database is linked (#70). A Position is a holding — it exists whether or not anything watches it.
+  it("refuses a holding's rule, names the holding and points to the page (#553)", async () => {
     const b = bot();
     db.prepare(
       `insert into positions (id, name, strategy, strike_date, contracts, entry, legs, created_at)
@@ -797,9 +795,53 @@ describe("/unwatch", () => {
     expect(db.prepare("select count(*) n from monitor_positions").get()).toMatchObject({ n: 1 });
 
     await b.handleUpdate(update(`/unwatch ${id.slice(0, 8)}`));
+    expect(last()).toBe("This rule watches the holding 'held': nothing was deleted. "
+      + "A holding's rule is deleted on the page.");
+    expect(monitors().map((m) => m.id)).toEqual([id]);
+    expect(db.prepare("select count(*) n from monitor_positions").get()).toMatchObject({ n: 1 });
+  });
+
+  it("takes the links with it where only a closed holding is left on the rule, and leaves the holding", async () => {
+    // the links go first or the foreign key refuses the delete (#70). A close leaves no link, so this
+    // is a row from some other hand; a Position is a holding, and stays whatever watches it.
+    const b = bot();
+    db.prepare(
+      `insert into positions (id, name, strategy, strike_date, contracts, entry, legs, created_at)
+       values (?, 'held', 'credit_spread', ?, 1, 2.0, ?, '2026-10-01 00:00:00.000000')`,
+    ).run("p".repeat(32), FUTURE, toSqliteJson([{ side: "short", option_type: "CALL", strike: 6500 }]));
+    await b.handleUpdate(update(`/watch ${FUTURE} CALL 6500 0.6`));
+    db.prepare("update positions set closed_on = '2026-10-01'").run();
+
+    await b.handleUpdate(update(`/unwatch ${monitors()[0]!.id.slice(0, 8)}`));
     expect(last().toLowerCase()).toContain("removed");
     expect(db.prepare("select count(*) n from monitor_positions").get()).toMatchObject({ n: 0 });
     expect(db.prepare("select name from positions").get()).toMatchObject({ name: "held" });
+  });
+
+  it("asks who is using the rule inside the delete's own transaction (#553)", async () => {
+    // the rule becomes a holding's after the bot has found it and before its transaction begins
+    const b = bot();
+    await b.handleUpdate(update(`/watch ${FUTURE} CALL 6500 0.6`));
+    const id = monitors()[0]!.id;
+    db.prepare(
+      `insert into positions (id, name, strategy, strike_date, contracts, entry, legs, created_at)
+       values (?, 'held', 'credit_spread', ?, 1, 2.0, ?, '2026-10-01 00:00:00.000000')`,
+    ).run("p".repeat(32), FUTURE, toSqliteJson([{ side: "short", option_type: "CALL", strike: 6500 }]));
+    const exec = db.exec.bind(db);
+    let taken = 0;
+    const spy = vi.spyOn(db, "exec").mockImplementation((sql) => {
+      if (sql === "BEGIN" && taken++ === 0) {
+        db.prepare("insert into monitor_positions (monitor_id, position_id) values (?, ?)").run(id, "p".repeat(32));
+      }
+      exec(sql);
+    });
+    await b.handleUpdate(update(`/unwatch ${id.slice(0, 8)}`));
+    spy.mockRestore();
+
+    expect(taken).toBe(1);
+    expect(last()).toContain("watches the holding 'held': nothing was deleted");
+    expect(monitors()).toHaveLength(1);
+    expect(db.prepare("select count(*) n from monitor_positions").get()).toMatchObject({ n: 1 });
   });
 });
 

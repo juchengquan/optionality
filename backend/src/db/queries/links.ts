@@ -63,6 +63,18 @@ export function monitorsWatching(db: DatabaseSync, positionId: string): MonitorR
   ).all(positionId) as unknown as MonitorRow[];
 }
 
+/** The names of the OPEN holdings a rule is linked to, in name order: who is using it (#553). From the
+ *  row alone, its legs never read, so a holding that cannot be read (#422) is named like any other. */
+export function openHoldingsUsing(db: DatabaseSync, monitorId: string): string[] {
+  const found = db.prepare(
+    `select p.name as name from monitor_positions mp
+     join positions p on p.id = mp.position_id
+     where mp.monitor_id = ? and p.closed_on is null
+     order by p.name`,
+  ).all(monitorId) as { name: string }[];
+  return found.map((p) => p.name);
+}
+
 /** Each (code, field) a rule linked to an OPEN holding watches, as `code NUL field`. A rule linked
  *  to no holding on one of these sits BESIDE a holding's own (#501): a watch rule kept when what it
  *  watched was recorded as held, which adoption leaves a watch rule. Derived each time, from the

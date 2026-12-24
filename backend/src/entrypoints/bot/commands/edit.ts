@@ -11,12 +11,11 @@ import { type Command, requireNumber } from "./context.ts";
 import { expandSpxShort } from "optionality/domain/contract";
 import { atomic } from "../../../db/open.ts";
 import {
-  clearMonitorLinks, combosNamed, deleteMonitorRow, findMonitorsByIdentifier, findSameRule,
-  updateMonitorFields,
+  combosNamed, findMonitorsByIdentifier, findSameRule, updateMonitorFields,
 } from "../../../db/queries/index.ts";
 import type { MonitorRow } from "../../../db/rows.ts";
 import type { DatabaseSync } from "node:sqlite";
-import { otherStructureNamed, rowShort } from "../../../monitors.ts";
+import { deleteRule, otherStructureNamed, rowShort, RuleInUse } from "../../../monitors.ts";
 import { ruleText, thresholdError } from "../format.ts";
 import { alreadyWatching, nameTaken } from "./create.ts";
 
@@ -76,7 +75,7 @@ export const rename: Command = async (ctx, args) => {
   return `Renamed ${old} → ${next} (alarm state and history kept).`;
 };
 
-export const unwatch: Command = async (ctx, args) => {
+export const unwatch: Command = (ctx, args) => {
   if (args.length === 0) {
     return "Usage: /unwatch <name, code, id prefix, or contract like 20260918 C8100>";
   }
@@ -84,11 +83,13 @@ export const unwatch: Command = async (ctx, args) => {
   if (found.length === 0) return `No monitor matches '${args.join(" ")}'.`;
   if (found.length > 1) return ambiguous(found);
   const monitor = found[0]!;
-  // the links go first: deleting a linked monitor is refused by the foreign key, and every monitor
-  // in the live database is linked (#70). The Position stays — it is a holding.
-  await atomic(ctx.db, () => {
-    clearMonitorLinks(ctx.db, monitor.id);
-    deleteMonitorRow(ctx.db, monitor.id);
-  });
+  // a holding's rule is refused, and pointed to the page, which asks before it deletes one (#553):
+  // here a mistyped name would take a stop with no question asked
+  try {
+    deleteRule(ctx.db, monitor.id);
+  } catch (err) {
+    if (!(err instanceof RuleInUse)) throw err;
+    return `${err.message[0]!.toUpperCase()}${err.message.slice(1)}. A holding's rule is deleted on the page.`;
+  }
   return `Removed monitor for ${monitor.code}.`;
 };

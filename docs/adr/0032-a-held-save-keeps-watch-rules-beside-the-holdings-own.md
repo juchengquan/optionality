@@ -76,6 +76,8 @@ to miss, and the deletion was the only one in the service a save made.
 
 - Nothing a save makes is ever a deletion. CLAUDE.md's retention invariant loses its one exception:
   rules are deleted by the owner's DELETE or `/unwatch`, and by expiry retention, and by nothing else.
+  (Amended 2026-12-24 by ADR 0033: those two refuse a rule an open holding is using, unless the DELETE
+  says it is a holding's.)
 - A watch rule kept beside a holding's own is drawn where a watch rule is drawn today, still listed
   with the watchlist and still on after the holding closes. Showing it on the holding's row is not
   part of this decision.

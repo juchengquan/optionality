@@ -41,7 +41,13 @@ The full text of these invariants — user-ratified in design sessions; do not "
   Expired monitors: mute with notice, auto-delete after `EXPIRED_RETENTION_DAYS`.
   Nothing else is ever auto-deleted, and no save deletes anything (ADR 0032, #501, retiring #322's
   replacement and #336's carried bell): a rule is deleted by the owner's DELETE or `/unwatch` and by
-  expiry retention alone. A contract or spread may carry SEVERAL rules on one field — an entry signal
+  expiry retention alone. The first two refuse a rule an OPEN holding is using — linked in
+  `monitor_positions` to a position with no `closed_on`, the rule on, muted or expired — and name the
+  holding (ADR 0033, #553): 409, unless the request says it is a holding's (`?held=true`, which the page
+  sends only from a rule's own "delete…", drawn as a holding's when it asked); `/unwatch` always, pointing
+  to the page. Both go through `deleteRule`, which reads the links inside the transaction that deletes.
+  The sweep's expiry clean-up does not, and must not: a refusal there would throw in every sweep (#81).
+  A contract or spread may carry SEVERAL rules on one field — an entry signal
   and a stop — and only an EXACT copy (code, field, direction, compare and threshold) is refused, at
   every door, with migration 0017's `uq_monitor_rule` as the backstop. `POST /spreads` recording a
   spread as HELD makes the holding's rules BESIDE what is there: a WATCH rule (linked to no open
