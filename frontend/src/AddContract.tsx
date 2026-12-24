@@ -17,13 +17,13 @@ import { Fragment, useEffect, useId, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 
 import { addSpreads, type Added, type Monitor } from "./shared/api";
-import { Button } from "@/components/ui/button";
 import {
   addRule, CONTRACT_FIELDS, contractBody, contractName, contractNote, contractKeeps, contractPreview, contractTakesOver,
   contractSaveWords, deltaOn, deltaShown, priceChange, priceDirection, priceDirectionChange, priceHint, priceOn, priceShown,
   refusalSpot, removeRule, rulesOf, setRule, spotNow, thresholdFault, type AddedRule, type ContractDraft, type ContractSpot, type RuleSpot,
 } from "./contract";
 import { ruleField, ruleWords } from "./needs";
+import { AddFoot } from "./AddFoot";
 import { DraftPreview } from "./Payoff";
 import { DateBox } from "./DateBox";
 import type { Direction } from "./DirectionButton";
@@ -35,7 +35,7 @@ import { ExpiryField } from "./ExpiryField";
 import { HoldOrWatch } from "./HoldOrWatch";
 import { InfoNote } from "./shared/InfoLabel";
 import { TakeOver } from "./TakeOver";
-import { ALL_OR_NONE, type HeldLegs } from "./add";
+import type { HeldLegs } from "./add";
 import { rawError } from "./shared/errors";
 import { ErrorWords } from "./shared/ErrorWords";
 
@@ -276,17 +276,8 @@ export function AddContract({
         ) : null}
       </div>
 
-      {/* in sight however far the form is scrolled: Save, a refusal of it, and what the sheet is
-          described by stay at the sheet's foot (the owner, 2026-12-23) */}
-      <div className="nx-add-actions">
-        {said("form")}
-        {/* the one footer, held or watched: "Watch it" already says a watched one records no holding */}
-        <p id={footerId} className="nx-meta nx-add-says">{ALL_OR_NONE}</p>
-        <div className="nx-add-buttons">
-          <Button type="submit" disabled={saving}>{saving ? "saving…" : contractSaveWords(draft)}</Button>
-          <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
-        </div>
-      </div>
+      {/* the one footer, held or watched: "Watch it" already says a watched one records no holding */}
+      <AddFoot id={footerId} save={contractSaveWords(draft)} saving={saving} onCancel={onCancel}>{said("form")}</AddFoot>
     </form>
   );
 }

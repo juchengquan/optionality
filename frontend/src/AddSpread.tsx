@@ -21,16 +21,16 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Plus, X } from "lucide-react";
 
 import { addSpreads, type Added, type Monitor, type Payoff } from "./shared/api";
-import { Button } from "@/components/ui/button";
 import { marketDay } from "./shared/format";
 import {
-  ALL_OR_NONE, addLeg, addSpread, deltaEnabled, isCreditStop, derivedName, deltaShown, flipSide, MAX_LEGS, MIN_LEGS, newDraft, previewOf,
+  addLeg, addSpread, deltaEnabled, isCreditStop, derivedName, deltaShown, flipSide, MAX_LEGS, MIN_LEGS, newDraft, previewOf,
   removeLeg, removeSpread, keeps, saveWords, setLeg, setShape, setSpread, shapeOf, spreadsBody, stopWarning, takenOver, valueChange,
   valueChoosable, valueDirectionChange, valueDirectionShown, valueEnabled, valueHint, valueShown,
   type AddDraft, type HeldLegs, type Preset, type SpreadDraft,
 } from "./add";
 import { TakeOver } from "./TakeOver";
 import { AddContract } from "./AddContract";
+import { AddFoot } from "./AddFoot";
 import { useStrikeOffers, type StrikeOffers } from "./StrikeOffer";
 import { DateBox } from "./DateBox";
 import { LegRow } from "./LegRow";
@@ -217,16 +217,9 @@ function SpreadForm({
         <Plus aria-hidden="true" />another spread
       </button>
 
-      {/* in sight however far the form is scrolled: Save, a refusal of it, and what the sheet is
-          described by stay at the sheet's foot (the owner, 2026-12-23) */}
-      <div className="nx-add-actions">
+      <AddFoot id={footerId} save={saveWords(draft)} saving={saving} onCancel={onCancel}>
         {error ? <div className="nx-add-error" role="alert"><ErrorWords raw={error} /></div> : null}
-        <p id={footerId} className="nx-meta nx-add-says">{ALL_OR_NONE}</p>
-        <div className="nx-add-buttons">
-          <Button type="submit" disabled={saving}>{saving ? "saving…" : saveWords(draft)}</Button>
-          <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
-        </div>
-      </div>
+      </AddFoot>
     </form>
   );
 }

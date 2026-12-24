@@ -217,12 +217,17 @@ html[data-nx-arrangement="phone"] .nx-add-switch { margin-inline: -0.5rem; }
   background: var(--popover); border-top: 1px solid var(--border);
 }
 .nx-add-actions .nx-add-error { max-height: 30dvh; overflow-y: auto; }
-/* a box the focus scrolls to stops clear of it */
-[data-slot="sheet-content"]:has(.nx-add-actions) { scroll-padding-bottom: 7rem; }
+/* a box the focus scrolls to stops clear of it: 7rem, or its measured height where that is more
+   (AddFoot.tsx) */
+[data-slot="sheet-content"]:has(.nx-add-actions) { scroll-padding-bottom: max(7rem, var(--nx-add-foot-h, 0px) + 0.5rem); }
 .nx-add-says { font-size: 0.6875rem; line-height: 1.2; }
 .nx-add-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 /* the phone's buttons reach 6px above and below their drawn height: a wrapped row keeps 12px */
 html[data-nx-arrangement="phone"] .nx-add-buttons { gap: 0.75rem 0.5rem; }
+/* "Record 2 holdings + 6 rules" in large text is wider than a narrow phone: its words wrap there */
+html[data-nx-arrangement="phone"] .nx-add-buttons > [type="submit"] {
+  flex-shrink: 1; height: auto; padding-block: 0.125rem; white-space: normal;
+}
 
 /* on the phone every box is a 44pt target already (next.css); the legs' columns share the width
    rather than overflowing it, the strike taking what the toggles and the remove button leave */

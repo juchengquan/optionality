@@ -117,6 +117,40 @@ describe("the dates, as iOS sizes them", () => {
   }
 });
 
+describe("the foot of the sheet", () => {
+  afterEach(async () => {
+    document.documentElement.style.fontSize = "";
+    await page.viewport(390, 664);
+  });
+
+  for (const [width, size] of [[390, ""], [320, ""], [390, "24px"], [320, "24px"]] as const) {
+    it(`keeps the longest save button in the sheet and in sight, no box under it, at ${width}px${size ? ` and a ${size} text size` : ""}`, async () => {
+      await page.viewport(width, 664);
+      document.documentElement.style.fontSize = size;
+      await openPhone();
+      const sheet = await openSheet();
+      await userEvent.click(within(sheet).getByRole("button", { name: "condor" }));
+      await userEvent.click(within(sheet).getByRole("button", { name: "I hold it" }));
+      await userEvent.click(within(sheet).getByRole("button", { name: "add another spread" }));
+      const save = within(sheet).getByRole("button", { name: "Record 2 holdings + 6 rules" });
+      expect(sheet.scrollWidth).toBeLessThanOrEqual(sheet.clientWidth);
+      const foot = save.closest(".nx-add-actions")!;
+      expect(pastTheEdge(foot)).toEqual([]);
+      expect(tooSmall(foot)).toEqual([]);
+      // its words are inside it, whole, on as many lines as they need
+      const words = document.createRange();
+      words.selectNodeContents(save);
+      const w = words.getBoundingClientRect(), b = save.getBoundingClientRect();
+      expect(w.left >= b.left && w.right <= b.right && w.top >= b.top && w.bottom <= b.bottom, "words in the button").toBe(true);
+      expect(b.bottom).toBeLessThanOrEqual(window.innerHeight);
+      for (const box of sheet.querySelectorAll<HTMLElement>(".nx-add input")) {
+        box.focus();
+        expect(box.getBoundingClientRect().bottom, box.getAttribute("aria-label")!).toBeLessThanOrEqual(foot.getBoundingClientRect().top + 0.5);
+      }
+    });
+  }
+});
+
 describe("the top of the sheet (2026-12-24)", () => {
   afterEach(async () => {
     document.documentElement.style.fontSize = "";
