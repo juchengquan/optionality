@@ -54,12 +54,13 @@ export function structureOfHolding(
 
 /** Said where another open holding has one of this one's contracts, as on a roll day: the service then
  *  links a rule on it to neither (`positionsHolding`), so it will not arrive in this holding's list.
- *  Null where none does; and where the page has no holdings, their values not read, that it is not known. */
+ *  Null where none does; and where the page has no holdings, their values still loading or refused, that
+ *  it is not known. */
 export function heldTwiceWords(
   h: Pick<Holding, "id" | "strike_date" | "legs">, holdings: readonly Pick<Holding, "id" | "name" | "strike_date" | "legs">[] | null,
 ): string | null {
   if (holdings === null) {
-    return "The holdings' values could not be read, so whether another holding has one of its contracts could not be checked. "
+    return "The holdings' values are not read yet, so whether another holding has one of its contracts could not be checked. "
       + "It is checked again as the rule is added.";
   }
   const codes = (x: Pick<Holding, "strike_date" | "legs">) =>
@@ -106,7 +107,7 @@ export function linkedWords(
   on: Structure, has: readonly { id: string }[], holdings: readonly Pick<Holding, "id" | "name" | "strike_date" | "legs">[] | null,
 ): string | null {
   if (holdings === null) {
-    return "The holdings' values could not be read, so whether a holding has one of its contracts could not be checked. "
+    return "The holdings' values are not read yet, so whether a holding has one of its contracts could not be checked. "
       + "It is checked again as the rule is added.";
   }
   const names = new Map<string, string>();

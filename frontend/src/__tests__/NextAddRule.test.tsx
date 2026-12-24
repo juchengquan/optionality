@@ -129,7 +129,7 @@ describe("a holding that shares a contract with another", () => {
     // the same strike at another expiry is another contract
     expect(heldTwiceWords(CALLS, [CALLS, { ...other, strike_date: "2027-01-15" }])).toBeNull();
     // not known is not "none"
-    expect(heldTwiceWords(CALLS, null)).toBe("The holdings' values could not be read, so whether another holding has one of its contracts "
+    expect(heldTwiceWords(CALLS, null)).toBe("The holdings' values are not read yet, so whether another holding has one of its contracts "
       + "could not be checked. It is checked again as the rule is added.");
   });
 });
@@ -160,7 +160,7 @@ describe("a watched row whose contracts are held, its own rule linked to nothing
   });
 
   it("is told that it is not known where the page has no holdings", () => {
-    expect(linked(SPREAD, null)).toBe("The holdings' values could not be read, so whether a holding has one of its contracts "
+    expect(linked(SPREAD, null)).toBe("The holdings' values are not read yet, so whether a holding has one of its contracts "
       + "could not be checked. It is checked again as the rule is added.");
   });
 });
@@ -798,7 +798,7 @@ describe("what changed elsewhere while the form was open", () => {
     // the holding open is kept, from the last valuation that answered (`kept.ts`)
     await waitFor(() => expect(within(detail).getByRole("button", { name: "add rule to 1218_C7300" })).toBeTruthy());
     fireEvent.click(within(detail).getByRole("button", { name: "add rule to 1218_C7300" }));
-    expect(await within(detail).findByText(/^The holdings' values could not be read, so whether another holding/)).toBeTruthy();
+    expect(await within(detail).findByText(/^The holdings' values are not read yet, so whether another holding/)).toBeTruthy();
     reads.holdings = (served) => [...served, { ...CALLS, id: "h-roll", name: "1218_roll", legs: [CALLS.legs[0]!] }];
     threshold(within(detail).getByRole("form"), "9");
     const add = () => fireEvent.click(within(detail).getByRole("button", { name: "add" }));
