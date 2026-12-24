@@ -50,7 +50,9 @@ import { InfoNote } from "./shared/InfoLabel";
 export interface MonitorActions {
   /** a change, then the page as the service now tells it; throws the service's refusal */
   patch: (id: string, body: PatchBody) => Promise<void>;
-  remove: (id: string) => Promise<void>;
+  /** the rule deleted, then the page as the service now tells it; throws the service's refusal, which
+   *  is what a holding's rule gets unless `held` says the owner was asked about it as one (#553) */
+  remove: (id: string, held: boolean) => Promise<void>;
   /** every rule of a watched spread (`watched.ts`), in this order, then the page as the service now tells
    *  it; `gone` is told of each as it goes, and the first refusal stops it and is thrown, as is what
    *  `still` throws, which is asked before each */
@@ -94,6 +96,9 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
   // the rule as it was when the editor opened: the draft is a change to THAT, so a poll serving a
   // rename made elsewhere meanwhile is not sent back as the old name (#336)
   const [opened, setOpened] = useState<Rule>(rule);
+  // the holdings the rule was watching when "delete…" asked, which the question names and its yes is
+  // about: a holding that takes the rule while it is asked is the service's to refuse (#553)
+  const [askedOf, setAskedOf] = useState<string[]>([]);
   const [error, setError] = useState<{ text: string; at: Spot } | null>(null);
   const [busy, setBusy] = useState(false);
   const [saidSplit, setSaidSplit] = useState(false);
@@ -199,7 +204,8 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
           </button>
         ) : null}
         <button type="button" className="nx-mon-icon" data-destructive="" aria-label={`delete ${label}`} title="delete…"
-                disabled={busy} aria-expanded={doing === "deleting"} onClick={() => to("deleting")}>
+                disabled={busy} aria-expanded={doing === "deleting"}
+                onClick={() => { setAskedOf(rule.holdings.map((h) => h.name)); to("deleting"); }}>
           <Trash2 aria-hidden="true" />
         </button>
       </div>
@@ -209,9 +215,11 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
 
       {doing === "deleting" ? (
         <Ask label={`delete ${label}?`} yes="delete it" no="keep it" busy={busy} destructive
-             onYes={() => void run(() => actions.remove(rule.id), () => to("idle"), true)} onNo={close}>
+             onYes={() => void run(() => actions.remove(rule.id, askedOf.length > 0), () => to("idle"), true)} onNo={close}>
           {`Delete the rule ${storedRuleWords(rule.field, rule.combo, rule.compare, rule.direction, rule.threshold)} for good? `
-            + "The service forgets it; a holding it watched is kept."}
+            + (askedOf.length === 0 ? "The service forgets it; a holding it watched is kept."
+              : `It is watching your holding${askedOf.length > 1 ? "s" : ""} ${askedOf.join(" and ")}, `
+                + `which ${askedOf.length > 1 ? "are" : "is"} kept.`)}
         </Ask>
       ) : null}
       {doing === "enabling" && why !== null ? (

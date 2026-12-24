@@ -30,8 +30,13 @@ function distance(e: Entry): number | null {
   return Math.round(d * 1e9) / 1e9;
 }
 
-/** @param refuse the service's refusal for a patch, in its words, or null to take it */
-export function serveEditing(refuse: (id: string, body: Record<string, unknown>) => string | null = () => null): Write[] {
+/** @param refuse the service's refusal for a patch, in its words, or null to take it
+ *  @param taken rules a holding has taken that the page has not been told of, with the holdings' names:
+ *  recorded as held on another screen since the page's last read (#553) */
+export function serveEditing(
+  refuse: (id: string, body: Record<string, unknown>) => string | null = () => null,
+  taken: ReadonlyMap<string, string[]> = new Map(),
+): Write[] {
   const writes: Write[] = [];
   let quotes: Entry[] = structuredClone(QUOTES);
   let monitors: Monitor[] = structuredClone(MONITORS).map((m) => {
@@ -56,7 +61,7 @@ export function serveEditing(refuse: (id: string, body: Record<string, unknown>)
     const method = init?.method ?? "GET";
     const read = payoffAnswer(path) ?? samplesAnswer(path) ?? volAnswer(path);
     if (read) return reply(200, read);
-    const id = /^\/monitors\/([^/]+)$/.exec(path)?.[1];
+    const id = /^\/monitors\/([^/?]+)(?:\?.*)?$/.exec(path)?.[1];
 
     if (method === "PATCH" && id) {
       const body = JSON.parse(String(init!.body)) as Record<string, unknown>;
@@ -89,7 +94,14 @@ export function serveEditing(refuse: (id: string, body: Record<string, unknown>)
     }
     if (method === "DELETE" && id) {
       writes.push({ what: `DELETE ${path}`, body: null });
-      if (!monitors.some((r) => r.id === id)) return reply(404, { detail: "monitor not found" });
+      const m = monitors.find((r) => r.id === id);
+      if (!m) return reply(404, { detail: "monitor not found" });
+      // a holding's rule goes only where the request says it is one, as `deleteRule` has it (#553)
+      const using = taken.get(id) ?? m.positions.map((p) => p.name).sort();
+      if (using.length > 0 && !path.endsWith("?held=true")) {
+        return reply(409, { detail: `this rule watches the holding${using.length > 1 ? "s" : ""} `
+          + `${using.map((name) => `'${name}'`).join(", ")}: nothing was deleted` });
+      }
       monitors = monitors.filter((r) => r.id !== id);
       quotes = quotes.filter((r) => r.id !== id);
       return reply(204, null);
