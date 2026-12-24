@@ -21,6 +21,7 @@ import {
   ACCOUNT_REFRESHES, readAccountRefresh, readArrangement, readPrivacy, readUp, writeAccountRefresh,
   writePrivacy, type AccountRefresh,
 } from "../shared/prefs";
+import { useScrolled } from "../shared/useScrolled";
 import { AccountView } from "./AccountView";
 import { useAccount } from "./useAccount";
 
@@ -41,6 +42,7 @@ export function Account({ base }: { base: string }) {
   const phone = arrangement === "phone";
   const read = useAccount(refresh);
 
+  useScrolled();
   // on the document as well as the page, as the book does: the phone's 44pt targets are set there
   useEffect(() => {
     document.documentElement.dataset.nxArrangement = arrangement;

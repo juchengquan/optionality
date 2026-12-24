@@ -190,6 +190,11 @@ svg .nx-leg[data-side="short"] { font-weight: 600; }
 @media (prefers-reduced-motion: reduce) {
   .nx-head [data-slot="button"] { transition: none; }
 }
+/* The page does not bounce past its end: the bounce lifts the whole page, the held header with it, and
+   cut the tops off its buttons (the owner, 2026-12-24). Under a finger only while it is scrolled
+   (`useScrolled`): at the very top the bounce is pull-to-refresh, which stays. */
+html[data-nx-scrolled] { overscroll-behavior-y: none; }
+@media (hover: hover) and (pointer: fine) { html { overscroll-behavior-y: none; } }
 /* A row brought into view — by a banner, the palette, j and k, a sheet's closing — lands below the
    header, not under it. `--nx-head-h` is the header's measured height (Next.tsx), on the document
    because the document is what scrolls; the desk adds its sticky column heads (desk.css). */

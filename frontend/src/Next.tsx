@@ -59,6 +59,7 @@ import { useSaveImage } from "./snapshot/useSaveImage";
 import { copyView } from "./snapshot/copyText";
 import { plainError, rawError } from "./shared/errors";
 import { ErrorWords } from "./shared/ErrorWords";
+import { useScrolled } from "./shared/useScrolled";
 
 /** Where the phone's header takes the eye beside its six controls, each a 44pt target: at the
  *  reader's usual text, 375px — the narrowest common phone width it fits at, an iPhone mini or SE
@@ -104,6 +105,7 @@ export function Next({ base = import.meta.env.BASE_URL }: {
   const arrangement = arrangementFor(width, choice);
   const phone = arrangement === "phone";
 
+  useScrolled();
   // On the document as well as the page: a dialog or a toast is drawn in a portal outside `.nx`,
   // and on a phone its buttons need the same 44pt targets (next.css).
   useEffect(() => {
