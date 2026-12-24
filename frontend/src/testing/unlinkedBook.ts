@@ -21,8 +21,9 @@ export const KEPT: UnlinkedBook = {
   ],
 };
 
-/** A roll: C7300 is a leg of 1218_C7300 and of the spread it is being rolled into, so a rule on it
- *  is linked to neither. */
+/** A roll: C7300 is a leg of 1218_C7300 and of the spread it is being rolled into, and the rule was
+ *  made while both were open, so it is linked to neither. One made before the second was recorded
+ *  would have kept its link to the first. */
 export const SHARED: UnlinkedBook = {
   rule: "r-shared",
   holdings: [
@@ -32,7 +33,7 @@ export const SHARED: UnlinkedBook = {
       short_strikes: [served("2026-12-18", "CALL", 7300, 0.33, 38)] }),
   ],
   quotes: [
-    // the first spread's own rule names C7300 too, so it is linked to neither as well
+    // the first spread has no rule of its own here: an exact copy of one would have been refused
     ...QUOTES.filter((q) => q.id !== "r-calls"),
     entry("r-shared", { code: "1218_C7300", strike_date: "2026-12-18", legs: call(7300, 7350), held: true, threshold: 4 }),
   ],
