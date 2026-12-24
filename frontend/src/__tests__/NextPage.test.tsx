@@ -1087,6 +1087,7 @@ describe("a banner leads to its row", () => {
     quotes = [spread, { ...shortLeg, triggered: true }];
     await open();
     const banners = screen.getByRole("status", { name: "needs you" });
+    fireEvent.click(within(banners).getByRole("button", { name: /more needs? you/ }));
     fireEvent.click(within(banners).getByRole("button", { name: /20261218 P7150 entry signal/ }));
     await waitFor(() =>
       expect(document.querySelector('[data-ref="w2"]')!.hasAttribute("data-revealed")).toBe(true));

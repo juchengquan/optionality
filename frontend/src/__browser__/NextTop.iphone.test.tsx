@@ -42,10 +42,17 @@ describe("the top of the phone", () => {
       expect(box(pills).top).toBeGreaterThanOrEqual(box(status).bottom - 0.5);
       expect(box(needs).top).toBeGreaterThanOrEqual(box(pills).bottom - 0.5);
       for (const el of [status, pills, needs]) expect(pastTheScreen(el, width)).toEqual([]);
-      // each pill and each needs-you row a finger can hit
-      const rows = [...needs.querySelectorAll<HTMLElement>("button")];
+      // one row and the others' count, then every row: each pill, row and the count a finger can hit
+      const more = needs.querySelector<HTMLElement>(".nx-needs-rest")!;
+      expect(needs.querySelectorAll("li")).toHaveLength(1);
+      expect(box(more).right).toBeLessThanOrEqual(width);
+      more.click();
+      await settle();
+      expect(needs.querySelectorAll("li").length).toBeGreaterThan(1);
+      expect(pastTheScreen(needs, width)).toEqual([]);
+      const rows = [...needs.querySelectorAll<HTMLElement>("li button")];
       expect(rows.length).toBeGreaterThan(0);
-      expect(tooSmall([...pills.querySelectorAll<HTMLElement>("button"), ...rows])).toEqual([]);
+      expect(tooSmall([...pills.querySelectorAll<HTMLElement>("button"), more, ...rows])).toEqual([]);
       // a row is its glyph, name, state and the chevron that says it leads somewhere, on one box
       for (const row of rows) {
         const go = row.querySelector(".nx-need-go")!;

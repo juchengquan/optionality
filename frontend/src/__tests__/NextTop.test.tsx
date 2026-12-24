@@ -4,7 +4,7 @@
  *
  *  Nothing the old top said is dropped: what is no longer drawn is said on hover and to a reader.
  */
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Health, Holding, Reference } from "../shared/api";
@@ -313,13 +313,32 @@ describe("the needs-you line", () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it("on the phone: a row per item, each a button to its row with its name and state", () => {
+  it("on the phone: one line, the most serious item, a button to its row (the owner, 2026-12-24)", () => {
     const onReveal = vi.fn();
-    render(<NeedsLine items={[...items]} arrangement="phone" entryStyle="opportunity" onReveal={onReveal} />);
+    render(<NeedsLine items={[items[0]]} arrangement="phone" entryStyle="opportunity" onReveal={onReveal} />);
     const line = screen.getByRole("status", { name: "needs you" });
-    fireEvent.click(screen.getByRole("button", { name: "20270122 P6350 entry signal" }));
+    // the glyph and the state say what it is: the label is a reader's
+    expect(line.querySelector(".nx-needs-label")).toBeNull();
+    expect(within(line).getAllByRole("button")).toHaveLength(1);
+    fireEvent.click(within(line).getByRole("button", { name: "20270122_P6350_P6300 ringing" }));
+    expect(onReveal).toHaveBeenCalledWith("a");
+  });
+
+  it("on the phone: counts the others beside it, and a tap on the count lists them", () => {
+    const onReveal = vi.fn();
+    render(<NeedsLine items={[...items, { ...down }]} arrangement="phone" entryStyle="opportunity" onReveal={onReveal} />);
+    const line = screen.getByRole("status", { name: "needs you" });
+    const more = within(line).getByRole("button", { name: "2 more need you" });
+    expect(more.textContent).toContain("+2");
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    expect(within(line).getAllByRole("listitem")).toHaveLength(1);
+    fireEvent.click(more);
+    expect(more.getAttribute("aria-expanded")).toBe("true");
+    expect(within(line).getAllByRole("listitem")).toHaveLength(3);
+    fireEvent.click(within(line).getByRole("button", { name: "20270122 P6350 entry signal" }));
     expect(onReveal).toHaveBeenCalledWith("b");
-    expect(line.querySelector(".nx-needs-label")).toBeTruthy();
+    fireEvent.click(more);
+    expect(within(line).getAllByRole("listitem")).toHaveLength(1);
   });
 
   it("is not drawn at all with nothing to say", () => {

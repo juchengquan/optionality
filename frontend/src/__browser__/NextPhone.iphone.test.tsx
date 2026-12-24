@@ -129,6 +129,7 @@ describe("the cards", () => {
     // worth nothing unless the card starts out of view
     expect(target.getBoundingClientRect().top).toBeGreaterThan(window.innerHeight);
     const banners = screen.getByRole("status", { name: "needs you" });
+    await userEvent.click(within(banners).getByRole("button", { name: /more needs? you/ }));
     await userEvent.click(within(banners).getByRole("button", { name: /20261231 C8000 entry signal/ }));
     await new Promise((r) => setTimeout(r, 900));
     const r = target.getBoundingClientRect();
@@ -340,6 +341,7 @@ describe("the book outside the session (#374)", () => {
     outsideTheSession();
     await show(ringing);
     const banners = screen.getByRole("status", { name: "needs you" });
+    await userEvent.click(within(banners).getByRole("button", { name: /more needs? you/ }));
     await userEvent.click(within(banners).getByRole("button", { name: /1231_IC ringing/ }));
     await new Promise((r) => setTimeout(r, 1200));
     const row = card("r-ic");

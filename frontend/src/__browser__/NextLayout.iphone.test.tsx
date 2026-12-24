@@ -252,10 +252,12 @@ describe("the book", () => {
     expect(tooSmall()).toEqual([]);
   });
 
-  it("shows the needs-you line as banners, a list inside the status region", async () => {
+  it("shows the needs-you line as one row, the others listed at a tap, a list inside the status region", async () => {
     await show();
     const banners = screen.getByRole("status", { name: "needs you" });
-    expect(within(banners).getByRole("list")).toBeTruthy();
+    expect(banners.getBoundingClientRect().height, "one 44pt row, or two lines of a long fault").toBeLessThan(60);
+    fireEvent.click(within(banners).getByRole("button", { name: /more needs? you/ }));
+        expect(within(banners).getByRole("list")).toBeTruthy();
     expect(within(banners).getByRole("button", { name: "1218_7150P entry signal" })).toBeTruthy();
   });
 
@@ -268,6 +270,7 @@ describe("the book", () => {
     // the precondition the test is worth nothing without: the row starts well out of view
     expect(row.getBoundingClientRect().top).toBeGreaterThan(window.innerHeight);
     const banners = screen.getByRole("status", { name: "needs you" });
+    fireEvent.click(within(banners).getByRole("button", { name: /more needs? you/ }));
     fireEvent.click(within(banners).getByRole("button", { name: /0917_5800P entry signal/ }));
     await new Promise((r) => setTimeout(r, 900));
     // marked for a moment only, so read while the scroll is still under way
