@@ -252,6 +252,14 @@ describe("a debit spread's stop", () => {
     expect(bodyOf(d).spreads[0]!.monitors).toEqual([{ option_type: "PUT", strike: 7100, threshold: 0.3 }]);
   });
 
+  it("is called the stop at or below alone: at or above it is a signal, with no note and its place kept", () => {
+    const s = debit().spreads[0]!;
+    expect(valueHint(true, { ...s, valueDirection: "above" })).toBeNull();
+    expect(valueHint(true, { ...s, valueDirection: "below" })).toBe("a debit spread's stop is a fall in its value: at or below");
+    // watched, there is never one, so no place for it either
+    expect(valueHint(false, s)).toBeUndefined();
+  });
+
   it("can still be switched on by hand, and then wants its threshold typed", () => {
     const d = debit();
     const on = { ...d, spreads: [{ ...d.spreads[0]!, valueOn: true }] };

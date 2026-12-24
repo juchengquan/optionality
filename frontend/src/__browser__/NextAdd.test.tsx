@@ -12,6 +12,7 @@ import { Next } from "../Next";
 import { firstRow, titleDrawn, topFaults } from "./addTop";
 import { dateBoxes, dateFaults, EXPIRY, labelOf, NOW, placesOf } from "./dateRows";
 import { overflowsSideways, serveAdding, settle } from "./nextBook";
+import { directionButton } from "../testing/direction";
 import { flipMovesNothing } from "../testing/flips";
 
 afterEach(cleanup);
@@ -186,6 +187,25 @@ describe("the panel's fit", () => {
       }
     });
   }
+
+  it("flips a held debit's value rule with nothing moved, its note there only at or below, where it is the stop", async () => {
+    await openDesk();
+    await userEvent.click(screen.getByRole("button", { name: "add" }));
+    await userEvent.click(within(panel()).getByRole("button", { name: "I hold it" }));
+    await userEvent.fill(screen.getByLabelText("spread 1 entry"), "-1.50");
+    await userEvent.click(screen.getByRole("switch", { name: "spread 1 value rule" }));
+    const word = () => within(panel()).getByText("price", { selector: ".nx-add-monitor > span" }).getBoundingClientRect().left;
+    const note = () => within(panel()).queryByRole("button", { name: "about spread 1 value rule" });
+    const was = word();
+    expect(note()).not.toBeNull();
+    // a debit's starts at or below, so the first press takes the note away and the second brings it back
+    await userEvent.click(directionButton(panel(), "spread 1 value direction"));
+    expect(note()).toBeNull();
+    expect(word()).toBe(was);
+    await flipMovesNothing(panel(), "spread 1 value direction");
+    expect(note()).not.toBeNull();
+    expect(word()).toBe(was);
+  });
 
   it("fits a watched spread's two ≥ / ≤ buttons at 900px, moves nothing as they flip, and posts their ≤ below (#405)", async () => {
     const sent = await openDesk(900);

@@ -164,9 +164,9 @@ html[data-nx-arrangement="phone"] .nx-add-nonote { width: 44px; }
 html[data-nx-arrangement="phone"] .nx-add-labelled button { margin-inline-start: -0.625rem; background: none; }
 .nx-add-kind { font-size: 0.75rem; font-weight: 600; white-space: nowrap; color: var(--chip-text, var(--chip)); }
 .nx-add-monitor:not([data-on]) .nx-add-kind { color: var(--muted-foreground); }
-/* the contract's price is a "stop" one way and a "signal" the other: as wide for either, so pressing ≥
-   or ≤ does not move the icon after it */
-.nx-add-contract .nx-add-kind:has(+ :is([aria-haspopup="dialog"], .nx-add-nonote)) { min-width: 3.25em; }
+/* a contract's price and a held debit's value are a "stop" one way and a "signal" the other: as wide for
+   either, so pressing ≥ or ≤ does not move the icon after it. A held credit's stop has no ≥ / ≤ to press */
+.nx-add-monitor:has(.nx-dir) > .nx-add-kind:has(+ :is([aria-haspopup="dialog"], .nx-add-nonote)) { min-width: 3.25em; }
 
 /* a switch, drawn: the track is the picture, and the words inside stay for a reader */
 .nx-add-switch {

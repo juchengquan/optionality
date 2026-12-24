@@ -225,6 +225,21 @@ describe("the add form", () => {
       .toBe("a debit spread's stop is a fall in its value: at or below");
   });
 
+  it("explains a held debit's value rule as the stop only at or below, where it is one", () => {
+    openHeld();
+    type("spread 1 entry", "-1.50");
+    fireEvent.click(screen.getByRole("switch", { name: "spread 1 value rule" }));
+    const note = () => screen.queryByRole("button", { name: "about spread 1 value rule" });
+    const kind = () => screen.getByRole("switch", { name: "spread 1 value rule" }).parentElement!.querySelector(".nx-add-kind")!.textContent;
+    expect(kind()).toBe("stop");
+    expect(note()).not.toBeNull();
+    setDirection(document.body, "above", "spread 1 value direction");
+    expect([kind(), note()]).toEqual(["signal", null]);
+    setDirection(document.body, "below", "spread 1 value direction");
+    expect(kind()).toBe("stop");
+    expect(note()).not.toBeNull();
+  });
+
   it("warns, and keeps it on, when a credit's stop can never fire — from the payoff served", async () => {
     openHeld();
     type("spread 1, leg 1 strike", "7150");

@@ -13,6 +13,7 @@ import { firstRow, titleDrawn, topFaults } from "./addTop";
 import { dateBoxes, dateFaults, EXPIRY, labelOf, NOW, placesOf } from "./dateRows";
 import { overflowsSideways, serveAdding, settle } from "./nextBook";
 import { hitBox } from "./targets";
+import { directionButton } from "../testing/direction";
 import { flipMovesNothing } from "../testing/flips";
 
 afterEach(cleanup);
@@ -363,6 +364,27 @@ describe("the Add sheet", () => {
     await waitFor(() => expect(sheet.querySelector('[data-spread="2"] [data-curve]')).not.toBeNull());
     await settle();
     expect(overflowsSideways()).toBe(false);
+    expect(pastTheEdge(sheet)).toEqual([]);
+  });
+
+  it("flips a held debit's value rule with nothing moved, its note there only at or below, where it is the stop", async () => {
+    await openPhone();
+    const sheet = await openSheet();
+    await userEvent.click(within(sheet).getByRole("button", { name: "I hold it" }));
+    await userEvent.fill(screen.getByLabelText("spread 1 entry"), "-1.50");
+    await userEvent.click(screen.getByRole("switch", { name: "spread 1 value rule" }));
+    const word = () => within(sheet).getByText("price", { selector: ".nx-add-monitor > span" }).getBoundingClientRect().left;
+    const note = () => within(sheet).queryByRole("button", { name: "about spread 1 value rule" });
+    const was = word();
+    expect(note()).not.toBeNull();
+    // a debit's starts at or below, so the first press takes the note away and the second brings it back
+    await userEvent.click(directionButton(sheet, "spread 1 value direction"));
+    expect(note()).toBeNull();
+    expect(word()).toBe(was);
+    await flipMovesNothing(sheet, "spread 1 value direction");
+    expect(note()).not.toBeNull();
+    expect(word()).toBe(was);
+    expect(tooSmall(sheet)).toEqual([]);
     expect(pastTheEdge(sheet)).toEqual([]);
   });
 

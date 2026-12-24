@@ -386,11 +386,14 @@ export function valueEnabled(held: boolean, s: SpreadDraft): boolean {
   return s.valueOn ?? (!isDebit(held, s) || s.valueAt !== null || s.watchAt !== null || s.fromWatch === true);
 }
 
-/** The words beside the value Monitor. */
-export function valueHint(held: boolean, s: SpreadDraft): string {
+/** What the value Monitor means, behind its icon: only where it is the stop. A debit's turned to at or
+ *  above is a signal, which its line already says: null, for no note but its place kept, so that pressing
+ *  ≥ or ≤ moves nothing (`contract.ts`'s `priceHint`). */
+export function valueHint(held: boolean, s: SpreadDraft): string | null | undefined {
   // none for a watched spread: "Watch it" says its rules are entry signals (2026-11-16)
-  if (!held) return "";
-  return isDebit(held, s) ? "a debit spread's stop is a fall in its value: at or below" : "2× the Entry: the stop";
+  if (!held) return undefined;
+  if (!isDebit(held, s)) return "2× the Entry: the stop";
+  return valueDirectionShown(held, s) === "below" ? "a debit spread's stop is a fall in its value: at or below" : null;
 }
 
 /** What closing the legs would cost at expiry with SPX at `x`: the short legs' worth less the

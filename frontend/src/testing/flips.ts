@@ -1,6 +1,6 @@
 /** A rule's one direction button (2026-12-24), MEASURED: pressed from ≥ to ≤ it keeps its place and its
- *  size, and so does every other control beside it. A note's icon alone may go, where the note is not
- *  true that way round. Shared by the desk's and the phone's suites. */
+ *  size, and so does every other control beside it. A note's icon alone may go or come, where the note
+ *  is true one way round only. Shared by the desk's and the phone's suites. */
 import { userEvent } from "vitest/browser";
 import { expect } from "vitest";
 
@@ -18,8 +18,8 @@ export async function flipMovesNothing(root: HTMLElement, named = "direction"): 
   await userEvent.click(button);
   expect(directionOf(root, named)).toBe("below");
   const now = controls(), kept = there.filter((el) => now.includes(el));
-  expect(there.filter((el) => !now.includes(el) && !el.getAttribute("aria-label")?.startsWith("about "))).toEqual([]);
-  expect(now.filter((el) => !there.includes(el))).toEqual([]);
+  const changed = [...there.filter((el) => !now.includes(el)), ...now.filter((el) => !there.includes(el))];
+  expect(changed.filter((el) => !el.getAttribute("aria-label")?.startsWith("about "))).toEqual([]);
   expect(places(kept)).toEqual(before.filter((_, i) => kept.includes(there[i]!)));
   // something to press: a ground and a line of its own, where a label has neither
   const own = getComputedStyle(button), around = getComputedStyle(button.parentElement!);
