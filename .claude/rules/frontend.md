@@ -101,11 +101,14 @@ paths:
   again before each delete, stops where a holding has one or no answer comes in 8 seconds
   (`shared/answered.ts`, for a READ only), and after a stop reads them once more before "delete it" can
   be pressed. "add rule" in the Rules heading (`AddRule.tsx`, `add-rule.ts`) saves through `POST /spreads`
-  as watched, so it records no holding; it reads the book again before it sends, and sends nothing where
-  what it is about changed or could not be read. What scrolls under a phone sheet's title or over the add
-  form's foot stops clear of its measured height (`shared/keepHeight.ts`). An explanation goes
-  behind an icon (`shared/InfoLabel.tsx`); a refusal, a warning, a state and a delete's question stay in
-  sight.
+  as watched, so it records no holding; it reads `/monitors` and `/positions` again before it sends, for a
+  watched row too, and sends nothing where what it is about changed or could not be read. Its notes say
+  what the service links a rule to (`positionsHolding`): `heldTwiceWords` on a holding, `linkedWords` on a
+  watched row, whose own rule may be linked to nothing (#501). "Nothing was added" is said where
+  nothing was sent, or of a 4xx: any other failed write may have been made (`shared/errors.ts`'s
+  `mayHaveBeenMade`). What scrolls under a phone sheet's title or over the add form's foot stops clear of
+  its measured height (`shared/keepHeight.ts`). An explanation goes behind an icon
+  (`shared/InfoLabel.tsx`); a refusal, a warning, a state and a delete's question stay in sight.
   **The strike strip** draws the spread's band and its strikes' marks in its type's colour
   (`--call`/`--put`), everything else in ink, and slides a distance or SPX's label clear rather than add
   a line. Why SPX is not current is behind an icon beside "SPX" in a detail, not a line under the strip;

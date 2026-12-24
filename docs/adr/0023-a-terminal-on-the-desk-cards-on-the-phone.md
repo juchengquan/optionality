@@ -1711,11 +1711,14 @@ the words that decided it. Nothing here changes when a rule rings.
   rules"): a form under the rules, on the whole spread or the one contract. It is saved as a watched
   spread's rule is, through `POST /spreads`, so it records no holding, and an exact copy is refused. Where
   two open holdings share a contract the service links a rule to neither, and the form says so first, or
-  says that it could not check. Before it sends, the rules are read again, and for a holding the holdings
-  too: a rename, a corrected quantity, a close or a delete made elsewhere, or a read that failed, is said
-  and nothing is sent. A spread stored with one contract twice is refused, and the form says why as it
-  opens, since the service adds no rule to one. A watched row's detail lists every rule on the same spread
-  or contract; two rules on one figure are told apart by name on their buttons.
+  says that it could not check. A watched row whose contracts a holding has, as after "record as held" kept
+  its rule beside the holding's own (#501), says which holding a new rule is linked to. Before it sends, the
+  rules and the holdings are read again: a rename, a corrected quantity, a holding, a close or a delete made
+  elsewhere, or a read that failed, is said and nothing is sent. An answer lost after that, or a 5xx, is
+  said as a rule that may have been added, to be checked for, and never sent again by itself. A spread
+  stored with one contract twice is refused, and the form says why as it opens, since the service adds no
+  rule to one. A watched row's detail lists every rule on the same spread or contract; two rules on one
+  figure are told apart by name on their buttons.
 
 ### Words
 
