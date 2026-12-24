@@ -65,17 +65,21 @@ export function expectSided(root: Element, b: HTMLElement, side: "short" | "long
   expect(l.style, `${side}: its border`).toBe(side === "short" ? "solid" : "dashed");
 }
 
-/** A mode pair: the page's neutral control, the chosen one in the foreground's colour, with no
- *  type hue and no sign anywhere. */
+/** A mode pair: the page's neutral control, with no type hue and no sign anywhere. The chosen one is a
+ *  quiet ground under the page's ink with a stronger line round it, never solid: only Save and a short
+ *  leg are (the owner, 2026-12-24). */
 export function expectNeutral(root: Element, group: HTMLElement) {
   const hues = ["call", "put"].map((t) => resolved(root, `var(--${t})`));
-  const foreground = resolved(root, "var(--foreground)");
+  const [ink, ground, line] = ["--foreground", "--muted", "--border"].map((c) => resolved(root, `var(${c})`));
   for (const b of within(group).getAllByRole("button")) {
     const l = look(b);
     for (const c of [l.color, opaque(l.fill), opaque(l.border)]) expect(hues, b.textContent!).not.toContain(c);
     expect(l.sign, b.textContent!).toBeNull();
     expect(l.style, b.textContent!).toBe("solid");
-    if (b.getAttribute("aria-pressed") === "true") expect(l.fill, b.textContent!).toBe(foreground);
+    const chosen = b.getAttribute("aria-pressed") === "true";
+    if (chosen) expect([l.color, l.fill], b.textContent!).toEqual([ink, ground]);
+    else expect(l.fill, b.textContent!).not.toBe(ground);
+    expect(l.border === line, `${b.textContent}: its line`).toBe(!chosen);
   }
 }
 
