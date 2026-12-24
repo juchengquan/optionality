@@ -23,7 +23,6 @@ import { Plus, X } from "lucide-react";
 import { addSpreads, type Added, type Monitor, type Payoff } from "./shared/api";
 import { Button } from "@/components/ui/button";
 import { marketDay } from "./shared/format";
-import { SideSign } from "./shared/Legs";
 import {
   ALL_OR_NONE, addLeg, addSpread, deltaEnabled, isCreditStop, derivedName, deltaShown, flipSide, MAX_LEGS, MIN_LEGS, newDraft, previewOf,
   removeLeg, removeSpread, keeps, saveWords, setLeg, setShape, setSpread, shapeOf, spreadsBody, stopWarning, takenOver, valueChange,
@@ -32,8 +31,10 @@ import {
 } from "./add";
 import { TakeOver } from "./TakeOver";
 import { AddContract } from "./AddContract";
-import { offerTie, StrikeOffer, useStrikeOffers, type StrikeOffers } from "./StrikeOffer";
-import { strikeFault } from "./strikes";
+import { useStrikeOffers, type StrikeOffers } from "./StrikeOffer";
+import { DateBox } from "./DateBox";
+import { LegRow } from "./LegRow";
+import { MonitorLine } from "./MonitorLine";
 import { ExpiryField } from "./ExpiryField";
 import { HoldOrWatch } from "./HoldOrWatch";
 import { newContract, type ContractDraft } from "./contract";
@@ -45,7 +46,6 @@ export type AddInitial =
   | { kind: "spread"; draft: AddDraft; taken: string[] }
   | { kind: "contract"; draft: ContractDraft };
 import { DraftPreview } from "./Payoff";
-import { DirectionButton, type Direction } from "./DirectionButton";
 import { InfoNote } from "./shared/InfoLabel";
 import { ruleField } from "./needs";
 import "./add.css";
@@ -193,8 +193,8 @@ function SpreadForm({
                      onChange={(day) => change({ ...draft, expiry: day })} />
         {held ? (
           <div className="nx-add-field nx-add-date">
-            <input type="date" aria-label="opened" value={draft.opened}
-                   onChange={(e) => change({ ...draft, opened: e.target.value })} />
+            <DateBox aria-label="opened" value={draft.opened}
+                     onChange={(e) => change({ ...draft, opened: e.target.value })} />
             <span className="nx-add-labelled">
               opened
               {/* what it means behind its icon, as Settings says a note (2026-12-23) */}
@@ -284,30 +284,12 @@ function SpreadFields({ index, spread: s, draft, privacy, id, offers, keeping, t
             </div>
           ) : null}
           <ol className="nx-add-legs">
-            {s.legs.map((l, j) => {
-              const strike = `spread ${n}, leg ${j + 1} strike`, box = `${id}-${l.key}`;
-              const fault = offers.typing === l.key ? null : strikeFault(l.strike, l.given);
-              const setStrike = (k: string) => onChange(setLeg(draft, s.key, j, { strike: k }));
-              return (
-              <li key={l.key} className="nx-add-leg" data-side={l.side}>
-                {/* − and +, the book's own notation for a leg (−P6800 +P6750), the word to a pointer and a
-                    reader (2026-11-16) */}
-                <button type="button" className="nx-add-toggle nx-add-side" data-side={l.side} title={l.side}
-                        aria-label={`spread ${n}, leg ${j + 1} side: ${l.side} — flip`}
-                        onClick={() => onChange(flipSide(draft, s.key, j))}><SideSign side={l.side} /></button>
-                {/* how many of the contract, "1" until changed: a butterfly's middle, a ratio's 2 (#351) */}
-                <input aria-label={`spread ${n}, leg ${j + 1} quantity`} className="nx-add-qty" inputMode="numeric"
-                       value={l.qty} autoComplete="off"
-                       onChange={(e) => onChange(setLeg(draft, s.key, j, { qty: e.target.value }))} />
-                <button type="button" className="nx-add-toggle" data-type={l.option_type}
-                        aria-label={`spread ${n}, leg ${j + 1} type: ${l.option_type} — change`}
-                        onClick={() => onChange(setLeg(draft, s.key, j, { option_type: l.option_type === "PUT" ? "CALL" : "PUT" }))}>
-                  {l.option_type}
-                </button>
-                <input id={box} aria-label={strike} inputMode="decimal" value={l.strike} placeholder="strike"
-                       {...offerTie(box, fault !== null)} onBlur={() => offers.leave(l.key)}
-                       onChange={(e) => { offers.typed(l.key); setStrike(e.target.value); }} />
-                {fault ? <StrikeOffer id={box} of={strike} fault={fault} refused={offers.refused} onTake={setStrike} /> : null}
+            {s.legs.map((l, j) => (
+              <LegRow key={l.key} id={`${id}-${l.key}`} legKey={l.key} of={`spread ${n}, leg ${j + 1} `} offers={offers}
+                      side={l.side} onFlip={() => onChange(flipSide(draft, s.key, j))}
+                      qty={l.qty} onQty={(qty) => onChange(setLeg(draft, s.key, j, { qty }))}
+                      type={l.option_type} onType={(option_type) => onChange(setLeg(draft, s.key, j, { option_type }))}
+                      strike={l.strike} given={l.given} onStrike={(strike) => onChange(setLeg(draft, s.key, j, { strike }))}>
                 {s.legs.length > MIN_LEGS ? (
                   <button type="button" className="nx-add-toggle nx-add-unleg" aria-label={`remove spread ${n}, leg ${j + 1}`}
                           onClick={(e) => {
@@ -318,9 +300,8 @@ function SpreadFields({ index, spread: s, draft, privacy, id, offers, keeping, t
                     <X aria-hidden="true" />
                   </button>
                 ) : null}
-              </li>
-              );
-            })}
+              </LegRow>
+            ))}
           </ol>
           {s.legs.length < MAX_LEGS ? (
             <button ref={addLegButton} type="button" className="nx-add-ghost" aria-label={`spread ${n}: add a leg`}
@@ -399,45 +380,6 @@ function SpreadFields({ index, spread: s, draft, privacy, id, offers, keeping, t
           <X aria-hidden="true" />remove spread {n}
         </button>
       ) : null}
-    </div>
-  );
-}
-
-function MonitorLine({ on, onToggle, label, held, kind, words, direction, hint, state, value, onValue, inputLabel }: {
-  on: boolean; onToggle: () => void; label: string;
-  /** whose rule it is, which is the colour it is named in: the one the book gives it when it fires,
-   *  ringing on something held and an entry signal on something watched (needs.ts) */
-  held: boolean;
-  /** what the rule is, in a word */
-  kind: string;
-  words: string;
-  /** the ≥ / ≤ button beside the threshold, or null where the direction is fixed and in `words` */
-  direction: { value: Direction; onChange: (d: Direction) => void; label: string } | null;
-  /** what the rule means, behind its icon */
-  hint?: string;
-  /** something that will not work now, in sight */
-  state?: string | null;
-  value: string; onValue: (v: string) => void; inputLabel: string;
-}) {
-  return (
-    <div className="nx-add-monitor" data-on={on ? "" : undefined} data-kind={held ? "alarm" : "entry"}>
-      {/* a switch, drawn: the track is the picture and the words stay for a reader, where "on" alone
-          said nothing of what was on (review of #415) */}
-      <button type="button" role="switch" aria-checked={on} aria-label={label} className="nx-add-switch" onClick={onToggle}>
-        <span className="nx-add-track" aria-hidden="true" />
-        <span className="sr-only">{on ? "on" : "off"}</span>
-      </button>
-      <small className="nx-add-kind">{kind}</small>
-      {hint ? <InfoNote about={label}>{hint}</InfoNote> : null}
-      <span>{words}</span>
-      {/* together, at the line's end: where a line has no room for them they go under it as one */}
-      <span className="nx-add-figure">
-        {direction ? <DirectionButton of={direction.label} value={direction.value} disabled={!on}
-                                      onChange={direction.onChange} /> : null}
-        <input aria-label={inputLabel} inputMode="decimal" value={value} disabled={!on}
-               onChange={(e) => onValue(e.target.value)} />
-      </span>
-      {state ? <small className="nx-meta">{state}</small> : null}
     </div>
   );
 }

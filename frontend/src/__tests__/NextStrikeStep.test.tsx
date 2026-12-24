@@ -93,7 +93,7 @@ describe("the save's own check", () => {
   });
 
   it("refuses a contract's, in the same words", () => {
-    const d = { ...newContract(TODAY), expiry: EXPIRY, threshold: "0.2" };
+    const d = { ...newContract(TODAY), expiry: EXPIRY, valueOn: false, deltaAt: "0.2" };
     expect(contractBody({ ...d, strike: "7160" }, TODAY)).toEqual({ error: "7160 is not a multiple of 25", at: "strike" });
     expect(contractBody({ ...d, strike: "7175" }, TODAY)).toHaveProperty("body");
   });
@@ -250,7 +250,8 @@ describe("the contract form", () => {
   const contract = () => {
     press("contract");
     type("expiry", EXPIRY);
-    type("threshold", "0.2");
+    fireEvent.click(screen.getByRole("switch", { name: "price rule" }));
+    type("delta threshold", "0.2");
   };
 
   it("says and offers the same, by its strike box", async () => {

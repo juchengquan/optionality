@@ -9,8 +9,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SpreadsIn } from "backend/schemas";
 import { AddSpread } from "../AddSpread";
 import type { Monitor } from "../shared/api";
-import { fieldWords } from "../needs";
-import { directionButton, directionOf, setDirection } from "../testing/direction";
+import { ruleField } from "../needs";
+import { directionButton, setDirection } from "../testing/direction";
 
 /** Every request, as `METHOD path` with its parsed body. */
 let asked: { what: string; body: unknown }[] = [];
@@ -60,11 +60,26 @@ const type = (label: string, value: string) =>
 const posted = () => asked.filter((a) => a.what === "POST /spreads").map((a) => a.body);
 const writes = () => asked.filter((a) => a.what !== "POST /positions/payoff");
 
-/** A put at 7150 on the 18 December expiry, its delta watched at 0.15. */
+const press = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+const line = (name: "price" | "delta") => screen.getByRole("switch", { name: `${name} rule` });
+const isOn = (name: "price" | "delta") => line(name).getAttribute("aria-checked") === "true";
+const shown = (label: string) => (screen.getByLabelText(label) as HTMLInputElement).value;
+
+/** A put at 7150 on the 18 December expiry, its delta alone watched, at 0.15. */
 function enterPut() {
   type("expiry", "2026-12-18");
   type("strike", "7150");
-  type("threshold", "0.15");
+  if (isOn("price")) fireEvent.click(line("price"));
+  type("delta threshold", "0.15");
+}
+
+/** One rule added with "+ rule", by its place among those added; what is not given stays as it starts. */
+function addRule(n: number, r: { field?: string; compare?: string; way?: "above" | "below"; at?: string }) {
+  press("add a rule");
+  if (r.field) type(`added rule ${n} what it watches`, r.field);
+  if (r.compare) type(`added rule ${n} compare`, r.compare);
+  if (r.way) setDirection(document.body, r.way, `added rule ${n} direction`);
+  if (r.at) type(`added rule ${n} threshold`, r.at);
 }
 
 function hold() {
@@ -181,13 +196,9 @@ describe("a watched contract", () => {
   it("posts the field, type, direction and compare chosen — a call's vega, signed, below", async () => {
     const { onSaved } = open();
     enterPut();
-    fireEvent.click(screen.getByRole("button", { name: "CALL" }));
-    fireEvent.change(screen.getByLabelText("what it watches"), { target: { value: "option_vega" } });
-    expect(directionOf(document.body)).toBe("above");
-    fireEvent.click(directionButton(document.body));
-    expect(directionOf(document.body)).toBe("below");
-    fireEvent.change(screen.getByLabelText("compare"), { target: { value: "signed" } });
-    type("threshold", "-0.5");
+    press("type: PUT — change");
+    fireEvent.click(line("delta"));
+    addRule(1, { field: "option_vega", compare: "signed", way: "below", at: "-0.5" });
     fireEvent.click(screen.getByRole("button", { name: "Watch it + 1 rule" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
     const spread = (posted()[0] as { spreads: { legs: unknown[]; monitors: unknown[] }[] }).spreads[0]!;
@@ -200,9 +211,10 @@ describe("a watched contract", () => {
   it("posts a contract's value at or below, as its button says, and says it so (#405)", async () => {
     const { onSaved } = open();
     enterPut();
-    fireEvent.change(screen.getByLabelText("what it watches"), { target: { value: "mid_price" } });
-    setDirection(document.body, "below");
-    type("threshold", "0.50");
+    fireEvent.click(line("delta"));
+    fireEvent.click(line("price"));
+    setDirection(document.body, "below", "price direction");
+    type("price threshold", "0.50");
     expect(screen.getByTestId("contract-draft").textContent).toMatch(/≤ 0\.50$/);
     fireEvent.click(screen.getByRole("button", { name: "Watch it + 1 rule" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
@@ -213,39 +225,40 @@ describe("a watched contract", () => {
 
   it("switches the direction off with a held contract's rule, and on again with it", () => {
     hold();
-    const off = () => directionButton(document.body).disabled;
+    const off = () => directionButton(document.body, "delta direction").disabled;
     expect(off()).toBe(false);
-    fireEvent.click(screen.getByRole("switch", { name: /^rule (on|off)$/ }));
+    fireEvent.click(line("delta"));
     expect(off()).toBe(true);
-    fireEvent.click(screen.getByRole("switch", { name: /^rule (on|off)$/ }));
+    fireEvent.click(line("delta"));
     expect(off()).toBe(false);
   });
 
-  it("offers each of the six fields in the box's own words, its value first and delta chosen (#405)", () => {
+  it("offers each of the six fields in the box's own words, its value first, and starts on one no line watches (#405)", () => {
     open();
-    const box = screen.getByLabelText("what it watches") as HTMLSelectElement;
-    expect(box.value).toBe("option_delta");
+    press("add a rule");
+    const box = screen.getByLabelText("added rule 1 what it watches") as HTMLSelectElement;
+    expect(box.value).toBe("option_implied_volatility");
     expect([...box.options].map((o) => [o.value, o.textContent])).toEqual([
       "mid_price", "option_delta", "option_implied_volatility", "option_theta", "option_vega", "option_gamma",
-    ].map((f) => [f, fieldWords(f)]));
+    ].map((f) => [f, ruleField(f)]));
   });
 
-  it("says the rule in words as it is typed", () => {
+  it("says every rule whole, in words, to a reader as it is typed: the lines draw each in pieces", () => {
     open();
     enterPut();
-    // drawn short (#388), which as typed IS its words: written once, for a reader too (2026-11-16)
+    addRule(1, { field: "option_theta", compare: "signed", way: "below", at: "-1.5" });
     const draft = screen.getByTestId("contract-draft");
-    expect(draft.querySelector(".nx-rule-short")!.textContent).toBe("7150 put |Δ| ≥ 0.15");
-    expect(draft.textContent).toBe("7150 put |Δ| ≥ 0.15");
-    expect(draft.querySelector(".sr-only")).toBeNull();
+    expect(draft.classList.contains("sr-only")).toBe(true);
+    expect(draft.getAttribute("aria-live")).toBe("polite");
+    expect([...draft.children].map((p) => p.textContent)).toEqual(["7150 put |Δ| ≥ 0.15", "7150 put Θ ≤ -1.5"]);
   });
 
   it("says a signed threshold of 0 beside the box as it is typed, and sends nothing", () => {
     const { form } = open();
     enterPut();
-    fireEvent.change(screen.getByLabelText("compare"), { target: { value: "signed" } });
-    type("threshold", "0");
-    const box = screen.getByLabelText("threshold");
+    fireEvent.click(line("delta"));
+    addRule(1, { compare: "signed", at: "0" });
+    const box = screen.getByLabelText("added rule 1 threshold");
     expect(box.getAttribute("aria-invalid")).toBe("true");
     const note = document.getElementById(box.getAttribute("aria-describedby")!)!;
     expect(note.textContent).toBe("a signed threshold is never exactly 0: use e.g. ±0.01");
@@ -253,9 +266,16 @@ describe("a watched contract", () => {
     expect(writes()).toEqual([]);
   });
 
-  it("offers no 'no rule': a watched contract with none would record nothing", () => {
+  it("is refused with every line off, by its rules: a watched contract with none would record nothing", () => {
     open();
-    expect(screen.queryByRole("switch", { name: /^rule (on|off)$/ })).toBeNull();
+    enterPut();
+    fireEvent.click(line("delta"));
+    expect(screen.getByTestId("contract-draft").textContent).toBe("no rule");
+    press(/^Watch it \+/);
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toBe("this contract is watched and has no rule: switch one on");
+    expect(screen.getByRole("group", { name: "its rules" }).contains(alert)).toBe(true);
+    expect(writes()).toEqual([]);
   });
 });
 
@@ -267,7 +287,7 @@ describe("a held contract", () => {
 
   it("posts a one-leg spread, held, with its figures and its Monitor; a long's Entry as paid", async () => {
     const { onSaved } = hold();
-    fireEvent.click(screen.getByRole("button", { name: "long" }));
+    press("side: short — flip");
     type("entry", "5.20");
     type("contracts", "2");
     fireEvent.click(screen.getByRole("button", { name: "Record holding + 1 rule" }));
@@ -285,11 +305,10 @@ describe("a held contract", () => {
 
   it("records the holding with no rule when its Monitor is switched off", async () => {
     const { onSaved } = hold();
-    const rule = screen.getByRole("switch", { name: /^rule (on|off)$/ });
-    expect(rule.getAttribute("aria-checked")).toBe("true");
-    fireEvent.click(rule);
-    expect(rule.getAttribute("aria-checked")).toBe("false");
-    expect((screen.getByLabelText("threshold") as HTMLInputElement).disabled).toBe(true);
+    expect(isOn("delta")).toBe(true);
+    fireEvent.click(line("delta"));
+    expect(isOn("delta")).toBe(false);
+    expect((screen.getByLabelText("delta threshold") as HTMLInputElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Record holding" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
     expect((posted()[0] as { spreads: { held: boolean; monitors: unknown[] }[] }).spreads[0])
@@ -299,7 +318,7 @@ describe("a held contract", () => {
   it("labels the Entry by the side: received when short, paid when long", () => {
     hold();
     expect(screen.getByText("entry received, per contract")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "long" }));
+    press("side: short — flip");
     expect(screen.getByText("entry paid, per contract")).toBeTruthy();
   });
 
@@ -353,13 +372,13 @@ describe("a refusal", () => {
     expect((screen.getByLabelText("strike") as HTMLInputElement).value).toBe("7150");
   });
 
-  it("of a rule already there is said beside what it watches", async () => {
-    answer = { status: 409, body: { detail: "monitor for (US.SPXW261218P7150000, option_delta) already exists" } };
+  it("of a rule already there is said under that rule's own line", async () => {
+    answer = { status: 409, body: { detail: "monitor for (US.SPXW261218P7150000, option_delta) already exists: |Δ| ≥ 0.15" } };
     open();
     enterPut();
     fireEvent.click(screen.getByRole("button", { name: "Watch it + 1 rule" }));
     const alert = await screen.findByRole("alert");
-    expect(screen.getByLabelText("what it watches").getAttribute("aria-describedby")).toBe(alert.id);
+    expect(screen.getByLabelText("delta threshold").getAttribute("aria-describedby")).toBe(alert.id);
   });
 
   it("of a holding's name taken is said beside the name, and one request was all it took", async () => {
@@ -376,7 +395,7 @@ describe("a refusal", () => {
   it("of the draft's own is said before asking the service anything", () => {
     const { form } = open();
     type("strike", "7150");
-    fireEvent.click(within(form).getByRole("button", { name: "Watch it + 1 rule" }));
+    fireEvent.click(within(form).getByRole("button", { name: "Watch it + 2 rules" }));
     expect(within(form).getByRole("alert").textContent).toBe("type the expiry");
     expect(writes()).toEqual([]);
   });
@@ -429,33 +448,32 @@ describe("switching Watch and Hold (#408)", () => {
   it("loses nothing typed, either way, any number of times — and posts all of it", async () => {
     const { onSaved } = open();
     type("expiry", "2026-12-18");
-    fireEvent.click(screen.getByRole("button", { name: "CALL" }));
+    press("type: PUT — change");
     type("strike", "7700");
-    type("what it watches", "option_theta");
-    setDirection(document.body, "below");
-    type("compare", "signed");
-    type("threshold", "-0.5");
+    fireEvent.click(line("price"));
+    fireEvent.click(line("delta"));
+    addRule(1, { field: "option_theta", compare: "signed", way: "below", at: "-0.5" });
 
     toHold();
     type("opened", "2026-11-09");
-    fireEvent.click(within(screen.getByRole("group", { name: "side" })).getByRole("button", { name: "long" }));
+    press("side: short — flip");
     type("entry", "4.20");
     type("contracts", "2");
     type("name", "my call");
 
     for (let i = 0; i < 3; i += 1) {
       toWatch();
-      expect([value("expiry"), value("strike"), value("what it watches"), value("compare"), value("threshold")])
+      expect([value("expiry"), value("strike"), value("added rule 1 what it watches"), value("added rule 1 compare"), value("added rule 1 threshold")])
         .toEqual(["2026-12-18", "7700", "option_theta", "signed", "-0.5"]);
-      expect(screen.getByRole("button", { name: "CALL" }).getAttribute("aria-pressed")).toBe("true");
-      expect(directionOf(document.body)).toBe("below");
+      expect(screen.getByRole("button", { name: "type: CALL — change" })).toBeTruthy();
+      expect(directionButton(document.body, "added rule 1 direction").textContent).toBe("≤");
+      expect([isOn("price"), isOn("delta")]).toEqual([false, false]);
       expect(screen.queryByLabelText("entry")).toBeNull();
       toHold();
       expect([value("opened"), value("entry"), value("contracts"), value("name")])
         .toEqual(["2026-11-09", "4.20", "2", "my call"]);
-      expect(within(screen.getByRole("group", { name: "side" })).getByRole("button", { name: "long" })
-        .getAttribute("aria-pressed")).toBe("true");
-      expect(value("threshold")).toBe("-0.5");
+      expect(screen.getByRole("button", { name: "side: long — flip" })).toBeTruthy();
+      expect(value("added rule 1 threshold")).toBe("-0.5");
     }
 
     fireEvent.click(screen.getByRole("button", { name: "Record holding + 1 rule" }));
@@ -474,11 +492,11 @@ describe("switching Watch and Hold (#408)", () => {
 });
 
 describe("nothing said twice (2026-11-16)", () => {
-  it("writes the draft's rule ONCE, where the short form and the words are the same", () => {
+  it("writes each rule of the draft ONCE in words, for a reader", () => {
     const { form } = open();
     fireEvent.click(screen.getByRole("button", { name: "Watch it" }));
     const said = screen.getByTestId("contract-draft");
-    expect(said.textContent).toBe("… put |Δ| ≥ …");
+    expect([...said.children].map((p) => p.textContent)).toEqual(["… put price ≥ …", "… put |Δ| ≥ …"]);
     enterPut();
     expect(said.textContent).toBe("7150 put |Δ| ≥ 0.15");
     expect(form.textContent!.split("7150 put |Δ| ≥ 0.15")).toHaveLength(2);
@@ -495,12 +513,11 @@ describe("nothing said twice (2026-11-16)", () => {
     const { form } = hold();
     expect(form.textContent).not.toContain("a rule on this contract");
     // the switch says what it switches, drawn and to a reader (review of #415), where "on" alone did not
-    const toggle = screen.getByRole("switch", { name: "rule on" });
-    expect(toggle.textContent).toBe("rule on");
+    const toggle = line("delta");
+    expect(toggle.textContent).toBe("on");
     expect(toggle.getAttribute("aria-checked")).toBe("true");
     fireEvent.click(toggle);
-    expect(toggle.textContent).toBe("rule off");
-    expect(screen.getByRole("switch", { name: "rule off" })).toBe(toggle);
+    expect(toggle.textContent).toBe("off");
     expect(screen.getByTestId("contract-draft").textContent).toBe("no rule: the holding alone");
     // said once, in the one line that says it
     expect(form.textContent!.split("no rule")).toHaveLength(2);
@@ -508,17 +525,176 @@ describe("nothing said twice (2026-11-16)", () => {
 
   it("writes the side as − and +, named short and long, the word in its tooltip", () => {
     hold();
-    const pair = screen.getByRole("group", { name: "side" });
-    const [short, long] = within(pair).getAllByRole("button") as HTMLButtonElement[];
-    expect([short!.textContent, long!.textContent]).toEqual(["\u2212", "+"]);
-    expect(within(pair).getByRole("button", { name: "short" })).toBe(short);
-    expect(within(pair).getByRole("button", { name: "long" })).toBe(long);
-    expect([short!.title, long!.title]).toEqual(["short", "long"]);
+    const side = () => screen.getByRole("button", { name: /^side: / });
+    expect([side().textContent, side().title, side().getAttribute("aria-label")]).toEqual(["\u2212", "short", "side: short — flip"]);
+    fireEvent.click(side());
+    expect([side().textContent, side().title, side().getAttribute("aria-label")]).toEqual(["+", "long", "side: long — flip"]);
   });
 
   it("says only \"type the strike\" under the payoff's own heading", () => {
     open();
     fireEvent.click(screen.getByRole("button", { name: "I hold it" }));
     expect(screen.getByText("type the strike")).toBeTruthy();
+  });
+});
+
+describe("one contract as a spread of one leg (the owner, 2026-12-24)", () => {
+  const put = (field: string, direction: string, threshold: number, compare = "abs") =>
+    ({ option_type: "PUT", strike: 7150, field, threshold, direction, compare });
+  const saved = async () => {
+    await waitFor(() => expect(posted()).toHaveLength(1));
+    return (posted()[0] as { spreads: { monitors: unknown[] }[] }).spreads[0]!.monitors;
+  };
+  const added = () => screen.queryAllByLabelText(/^added rule \d+ what it watches$/).length;
+  /** what is said about a box: the element it is described by */
+  const about = (label: string) => document.getElementById(screen.getByLabelText(label).getAttribute("aria-describedby") ?? "");
+
+  it("has the spread's leg row: no side until it is held, no quantity, its strike's own placeholder", () => {
+    open();
+    const row = () => screen.getByLabelText("strike").closest("li.nx-add-leg")!;
+    const names = () => [...row().querySelectorAll("button, input")].map((el) => el.getAttribute("aria-label"));
+    expect(names()).toEqual(["type: PUT — change", "strike"]);
+    expect((screen.getByLabelText("strike") as HTMLInputElement).placeholder).toBe("strike");
+    press("I hold it");
+    expect(names()).toEqual(["side: short — flip", "type: PUT — change", "strike"]);
+  });
+
+  it("watched, starts with both lines on and blank, each asked for by its own box, then posts the two", async () => {
+    open();
+    type("expiry", "2026-12-18");
+    type("strike", "7150");
+    expect([isOn("price"), isOn("delta"), shown("price threshold"), shown("delta threshold")]).toEqual([true, true, "", ""]);
+    press("Watch it + 2 rules");
+    expect(about("price threshold")!.textContent).toBe("type the price its rule watches for");
+    type("price threshold", "1.80");
+    press("Watch it + 2 rules");
+    expect(about("delta threshold")!.textContent).toBe("type the delta its rule watches for");
+    type("delta threshold", "0.15");
+    expect(writes()).toEqual([]);
+    press("Watch it + 2 rules");
+    expect(await saved()).toEqual([put("mid_price", "above", 1.8), put("option_delta", "above", 0.15)]);
+  });
+
+  it("held short, posts the stop at or above twice the Entry, and 0.30 of delta", async () => {
+    open();
+    press("I hold it");
+    type("expiry", "2026-12-18");
+    type("strike", "7150");
+    type("entry", "2.40");
+    expect([shown("price threshold"), shown("delta threshold")]).toEqual(["4.80", "0.30"]);
+    press("Record holding + 2 rules");
+    expect(await saved()).toEqual([put("mid_price", "above", 4.8), put("option_delta", "above", 0.3)]);
+  });
+
+  it("held long, posts no rule until one is switched on, its price then at or below", async () => {
+    open();
+    press("I hold it");
+    press("side: short — flip");
+    type("expiry", "2026-12-18");
+    type("strike", "7150");
+    type("entry", "5.20");
+    expect([isOn("price"), isOn("delta")]).toEqual([false, false]);
+    expect(screen.getByRole("button", { name: "Record holding" })).toBeTruthy();
+    fireEvent.click(line("price"));
+    expect(directionButton(document.body, "price direction").textContent).toBe("≤");
+    type("price threshold", "2.60");
+    press("Record holding + 1 rule");
+    expect(await saved()).toEqual([put("mid_price", "below", 2.6)]);
+  });
+
+  it("adds any other rule with + rule, and takes one out again, the others as they were", async () => {
+    open();
+    enterPut();
+    addRule(1, { field: "option_theta", compare: "signed", way: "below", at: "-1.5" });
+    addRule(2, { field: "option_gamma", at: "0.002" });
+    addRule(3, { field: "mid_price", way: "below", at: "0.60" });
+    expect(added()).toBe(3);
+    press("remove added rule 2");
+    expect([added(), shown("added rule 1 threshold"), shown("added rule 2 threshold")]).toEqual([2, "-1.5", "0.60"]);
+    press("Watch it + 3 rules");
+    expect(await saved()).toEqual([
+      put("option_delta", "above", 0.15), put("option_theta", "below", -1.5, "signed"), put("mid_price", "below", 0.6),
+    ]);
+  });
+
+  it("sends a rule taken out from the keyboard back to + rule, and a finger's nowhere", () => {
+    open();
+    addRule(1, {});
+    screen.getByRole("button", { name: "remove added rule 1" }).focus();
+    press("remove added rule 1");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "add a rule" }));
+    addRule(1, {});
+    screen.getByLabelText("strike").focus();
+    press("remove added rule 1");
+    expect(document.activeElement).toBe(screen.getByLabelText("strike"));
+  });
+
+  it("refuses two alike before anything is sent, under the second", () => {
+    open();
+    enterPut();
+    addRule(1, { field: "option_delta", at: "0.150" });
+    press("Watch it + 2 rules");
+    expect(about("added rule 1 threshold")!.textContent).toBe("the same rule is above: change this one or take it out");
+    expect(about("delta threshold")).toBeNull();
+    expect(writes()).toEqual([]);
+    // gone as soon as the rule it was about is
+    press("remove added rule 1");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("says what the service refused under the one line it names, of two on the same field", async () => {
+    answer = { status: 409, body: { detail: "monitor for (US.SPXW261218P7150000, option_delta) already exists: |Δ| ≤ 0.05" } };
+    open();
+    enterPut();
+    addRule(1, { field: "option_delta", way: "below", at: "0.05" });
+    press("Watch it + 2 rules");
+    const alert = await screen.findByRole("alert");
+    expect(about("added rule 1 threshold")).toBe(alert);
+    expect(about("delta threshold")).toBeNull();
+  });
+
+  it("says a figure the service would refuse under its own line as it is typed, on either kind of line", () => {
+    open();
+    enterPut();
+    type("delta threshold", "-0.15");
+    expect(about("delta threshold")!.textContent).toBe("|x| compares the size, so the threshold is above 0");
+    addRule(1, { compare: "signed", at: "0" });
+    expect(about("added rule 1 threshold")!.textContent).toBe("a signed threshold is never exactly 0: use e.g. ±0.01");
+    fireEvent.click(line("delta"));
+    expect(about("delta threshold")).toBeNull();
+  });
+
+  it("names what every rule it sends keeps and attaches, an added one's too", () => {
+    const watching = (id: string, field: string, threshold: number): Monitor => ({
+      id, code: "US.SPXW261218P7150000", strike_date: "2026-12-18", option_type: "PUT", strike: 7150,
+      field, threshold, direction: "above", compare: "abs", legs: null, enabled: true,
+      scope: null, positions: [], disabled_reason: null, triggered: false, last_value: null, last_checked_at: null, created_at: null,
+    });
+    open({ monitors: [watching("a", "option_delta", 0.1), watching("b", "option_theta", 1)] });
+    press("I hold it");
+    enterPut();
+    addRule(1, { field: "option_theta", at: "1" });
+    const rules = screen.getByRole("group", { name: "its rules" }).textContent!;
+    expect(rules).toContain("Kept beside this holding's rules: 7150 put |Δ| ≥ 0.10 — still watch rules.");
+    expect(rules).toContain("7150 put |Θ| ≥ 1.00 is already set: attached to this holding");
+  });
+});
+
+describe("a date's box with no date in it (the owner, 2026-12-24)", () => {
+  // the words are the stylesheet's, on an iPhone alone; what they stand on is here, in both forms
+  it("is marked empty until a date is chosen, the expiry's and Opened's, of a contract and of a spread", () => {
+    for (const shape of ["contract", "put spread"]) {
+      open();
+      press(shape);
+      press("I hold it");
+      for (const box of ["expiry", "opened"]) {
+        const empty = () => screen.getByLabelText(box).closest(".nx-add-datebox")!.hasAttribute("data-empty");
+        type(box, "");
+        expect(empty(), `${shape}'s ${box}, blank`).toBe(true);
+        type(box, "2026-11-10");
+        expect(empty(), `${shape}'s ${box}, chosen`).toBe(false);
+      }
+      cleanup();
+    }
   });
 });

@@ -146,10 +146,10 @@ describe("a row's boxes, level", () => {
     const contract = screen.getByRole("form", { name: "add one contract" });
     fireEvent.click(within(contract).getByRole("button", { name: "I hold it" }));
     await settle();
-    // PUT and CALL stand on the strike's own line still, not up beside its label
-    const put = within(contract).getByRole("button", { name: "PUT" }).getBoundingClientRect();
+    // its type stands on the strike's own line
+    const put = within(contract).getByRole("button", { name: "type: PUT — change" }).getBoundingClientRect();
     const strike = within(contract).getByLabelText("strike").getBoundingClientRect();
-    expect(Math.abs(put.bottom - strike.bottom)).toBeLessThan(1);
+    expect(Math.abs((put.top + put.bottom) - (strike.top + strike.bottom)) / 2).toBeLessThan(1);
   });
 
   it("in a closed trade's correction, the longer hint under one of them", async () => {

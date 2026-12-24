@@ -12,7 +12,7 @@
    by the bottoms, where a pair of buttons stands on the line of the box beside it */
 .nx-add-row:has(> .nx-add-field > small) { align-items: flex-start; }
 .nx-add-field { display: flex; flex-direction: column; gap: 0.125rem; min-width: 0; font-size: 0.8125rem; }
-.nx-add-field > span { color: var(--muted-foreground); font-size: 0.75rem; font-weight: 500; }
+.nx-add-field > span:not(.nx-add-datebox) { color: var(--muted-foreground); font-size: 0.75rem; font-weight: 500; }
 .nx-add input {
   min-width: 0; max-width: 100%; border: 1px solid var(--border); border-radius: var(--radius-lg);
   padding: 0.25rem 0.625rem; line-height: 1.25rem; background: var(--background); font-variant-numeric: tabular-nums;
@@ -40,12 +40,22 @@
    phone's boxes keep 16px whatever the page's is. */
 .nx-add-dates { display: flex; flex-direction: column; gap: 0.5rem; }
 .nx-add-date { flex-flow: row wrap; align-items: center; gap: 0.5rem; }
-.nx-add-date input { flex: none; width: calc(8.25em + 1.25rem); }
+.nx-add-datebox { flex: none; display: inline-flex; position: relative; max-width: 100%; }
+.nx-add-date input { width: calc(8.25em + 1.25rem); }
 .nx-add-date input::-webkit-calendar-picker-indicator { margin-inline-start: 0.25em; }
+/* an iPhone draws an empty date box with nothing in it (DateBox.tsx): the words, faint, where a date
+   would be. Only there: every other browser writes its own "dd/mm/yyyy", which these would lie over, and
+   `-webkit-touch-callout` is what iOS alone has. A tap goes through them to the box */
+@supports (-webkit-touch-callout: none) {
+  .nx-add-datebox[data-empty]::after {
+    content: "choose date"; position: absolute; inset: 0; display: flex; align-items: center;
+    padding-inline: 0.6875rem; font-size: 16px; color: var(--muted-foreground); pointer-events: none;
+  }
+}
 /* the label asks for the same room whatever it says, so choosing a date cannot send it to the line
    under the box: only a large text size does, date or none, and the row's gap then keeps the ⓘ's
    target off the box */
-.nx-add-date > span { flex: 1 1 6rem; }
+.nx-add-date > span:not(.nx-add-datebox) { flex: 1 1 6rem; }
 /* a label with what it means behind an icon, which takes no height of its own */
 .nx-add-labelled { display: inline-flex; align-items: center; gap: 0.125rem; }
 .nx-add-labelled button { color: var(--muted-foreground); margin-block: -0.5rem; }
@@ -76,6 +86,9 @@
 .nx-add-legs { display: flex; flex-direction: column; gap: 0.375rem; }
 /* side, quantity (#351), type, strike, and the leg's remove button once there are more than two (#334) */
 .nx-add-leg { display: grid; grid-template-columns: 2.25rem 3rem 4.5rem minmax(0, 8rem) auto; gap: 0.375rem; align-items: center; }
+/* the one contract's: no quantity, and no side until it is held */
+.nx-add-contract .nx-add-leg { grid-template-columns: 4.5rem minmax(0, 8rem); }
+.nx-add-contract .nx-add-leg:has(.nx-add-side) { grid-template-columns: 2.25rem 4.5rem minmax(0, 8rem); }
 /* a side is its sign alone, − or + (2026-11-16): the book's notation */
 .nx-add-side { padding-inline: 0; }
 [data-side] > .nx-sign:only-child { margin-right: 0; }
@@ -103,19 +116,17 @@
    by weight and a sign, never a hue (#391) — short solid with "−", long a dashed outline with "+"
    (`SideSign`, hidden from a reader: the button's words are its name). The short side keeps the
    page's ink, as Save does. */
-:is(.nx-add-toggle, .nx-seg button)[data-side="short"][aria-pressed="true"],
 .nx-add-toggle[data-side="short"] { background: var(--foreground); color: var(--background); }
 .nx-sign { font-weight: 800; margin-right: 0.25em; }
-:is(.nx-add-toggle, .nx-seg button)[data-side="long"] { border-style: dashed; }
-/* a leg's type in its hue (#391): tinted, and the chosen one of the contract's pair solid with the
-   page's ground as its ink. The mode pairs carry no type, and stay the neutral control above. */
-:is(.nx-add-toggle, .nx-seg button)[data-type="CALL"] { --type: var(--call); }
-:is(.nx-add-toggle, .nx-seg button)[data-type="PUT"] { --type: var(--put); }
-:is(.nx-add-toggle, .nx-seg button)[data-type] {
+.nx-add-toggle[data-side="long"] { border-style: dashed; }
+/* a leg's type in its hue (#391), tinted. The mode pairs carry no type, and stay the neutral control
+   above. */
+.nx-add-toggle[data-type="CALL"] { --type: var(--call); }
+.nx-add-toggle[data-type="PUT"] { --type: var(--put); }
+.nx-add-toggle[data-type] {
   color: var(--type); border-color: var(--type);
   background: color-mix(in oklch, var(--type) 12%, transparent);
 }
-.nx-seg button[data-type][aria-pressed="true"] { background: var(--type); color: var(--background); }
 /* a rule's direction, ≥ or ≤ (DirectionButton.tsx): something to press, as a leg's PUT is, tinted and
    lined, in the ink since it has no hue of its own. As wide for the one sign as for the other, and
    the width of a leg's side */
@@ -141,6 +152,8 @@
 .nx-add-monitor { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem 0.5rem; font-size: 0.875rem; }
 .nx-add-monitor input { width: 4.75rem; }
 .nx-add-figure { display: inline-flex; align-items: center; gap: 0.25rem; margin-left: auto; }
+/* what a rule added with "+ rule" watches, and whether by its size or signed */
+.nx-add-choices { display: inline-flex; align-items: center; gap: 0.25rem; min-width: 0; }
 /* the icon takes no height of its own, and on the phone, where its target is 44px wide, no more room
    than it is drawn in (as `.nx-noted`, next.css) */
 .nx-add-monitor > [aria-haspopup="dialog"] { color: var(--muted-foreground); margin-block: -0.5rem; margin-inline: -0.375rem; }
@@ -148,6 +161,9 @@ html[data-nx-arrangement="phone"] .nx-add-monitor > [aria-haspopup="dialog"] { m
 html[data-nx-arrangement="phone"] .nx-add-labelled button { margin-inline-start: -0.625rem; background: none; }
 .nx-add-kind { font-size: 0.75rem; font-weight: 600; white-space: nowrap; color: var(--chip-text, var(--chip)); }
 .nx-add-monitor:not([data-on]) .nx-add-kind { color: var(--muted-foreground); }
+/* the contract's price is a "stop" one way and a "signal" the other: as wide for either, so pressing ≥
+   or ≤ does not move the icon after it */
+.nx-add-contract .nx-add-kind:has(+ [aria-haspopup="dialog"]) { min-width: 3.25em; }
 
 /* a switch, drawn: the track is the picture, and the words inside stay for a reader */
 .nx-add-switch {
@@ -208,6 +224,8 @@ html[data-nx-arrangement="phone"] .nx-add-buttons { gap: 0.75rem 0.5rem; }
 /* on the phone every box is a 44pt target already (next.css); the legs' columns share the width
    rather than overflowing it, the strike taking what the toggles and the remove button leave */
 html[data-nx-arrangement="phone"] .nx-add-leg { grid-template-columns: 44px 3rem 4.5rem minmax(0, 1fr) auto; }
+html[data-nx-arrangement="phone"] .nx-add-contract .nx-add-leg { grid-template-columns: 4.5rem minmax(0, 1fr); }
+html[data-nx-arrangement="phone"] .nx-add-contract .nx-add-leg:has(.nx-add-side) { grid-template-columns: 44px 4.5rem minmax(0, 1fr); }
 /* on a narrow phone, or with large text, a row needs more than there is: the other columns give way before
    the strike does, which stood partly under the remove button, or too narrow to read without one */
 @container (max-width: 20rem) {
@@ -215,12 +233,13 @@ html[data-nx-arrangement="phone"] .nx-add-leg { grid-template-columns: 44px 3rem
   html[data-nx-arrangement="phone"] .nx-add-leg:has(.nx-add-unleg) { grid-template-columns: 44px 44px 3.25rem minmax(0, 1fr) 44px; }
   html[data-nx-arrangement="phone"] .nx-add-leg > * { padding-inline: 0.375rem; }
 }
-/* both, narrow and large: the strike on a line of its own under the rest */
+/* both, narrow and large: the strike on a line of its own under the rest, but the contract's, whose row
+   has the room */
 @container (max-width: 12rem) {
   html[data-nx-arrangement="phone"] .nx-add-leg { grid-template-columns: 44px 44px minmax(0, 1fr) auto; }
   html[data-nx-arrangement="phone"] .nx-add-leg:has(.nx-add-unleg) { grid-template-columns: 44px 44px minmax(0, 1fr) 44px; }
-  .nx-add-leg > input:not(.nx-add-qty) { grid-row: 2; grid-column: 1 / -1; }
-  .nx-add-leg > .nx-add-offer { grid-row: 3; }
+  .nx-add:not(.nx-add-contract) .nx-add-leg > input:not(.nx-add-qty) { grid-row: 2; grid-column: 1 / -1; }
+  .nx-add:not(.nx-add-contract) .nx-add-leg > .nx-add-offer { grid-row: 3; }
 }
 html[data-nx-arrangement="phone"] .nx-add-name input { width: 100%; }
 html[data-nx-arrangement="phone"] .nx-add-name { flex: 1 1 auto; }
@@ -252,20 +271,12 @@ html[data-nx-arrangement="phone"] .nx-add-what > .nx-seg button::after {
   z-index: 4; top: -1px; bottom: min(-1px, calc(100% - 43px));
 }
 
-/* one contract's Monitor: its sentence, then what it watches, which way, how, and at what */
 .nx-add select {
   min-width: 0; max-width: 100%; border: 1px solid var(--border); border-radius: var(--radius-lg);
   padding: 0.25rem 0.625rem; line-height: 1.25rem; background: var(--background); color: var(--foreground);
 }
 .nx-add [aria-invalid="true"] { border-color: var(--fault); }
-.nx-add-sentence { font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.nx-add-rule-fields {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 0.5rem 0.75rem;
-}
-.nx-add-rule-fields input, .nx-add-rule-fields select { width: 100%; }
-.nx-add-strike input, .nx-add-entry input { width: 7rem; }
+.nx-add-entry input { width: 7rem; }
 
-/* the phone: one box per line where a row of them would not fit, every box its 16px and 44pt */
-html[data-nx-arrangement="phone"] .nx-add-rule-fields { grid-template-columns: minmax(0, 1fr); }
-html[data-nx-arrangement="phone"] .nx-add-strike, html[data-nx-arrangement="phone"] .nx-add-entry { flex: 1 1 6rem; }
-html[data-nx-arrangement="phone"] .nx-add-strike input, html[data-nx-arrangement="phone"] .nx-add-entry input { width: 100%; }
+html[data-nx-arrangement="phone"] .nx-add-entry { flex: 1 1 6rem; }
+html[data-nx-arrangement="phone"] .nx-add-entry input { width: 100%; }

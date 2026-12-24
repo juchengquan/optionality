@@ -7,6 +7,7 @@
  *  The box is NAMED "expiry" whatever the label says; the count is its description, heard with it. */
 import { useId, type Ref } from "react";
 
+import { DateBox } from "./DateBox";
 import { daysTo } from "./shared/format";
 
 /** The DTE of a date as its box gives it, or null with none to say. */
@@ -30,9 +31,9 @@ export function ExpiryField({ value, today, onChange, inputRef, errorId }: {
   const described = [dte === null ? null : id, errorId].filter(Boolean).join(" ");
   return (
     <label className="nx-add-field nx-add-date">
-      <input ref={inputRef} type="date" aria-label="expiry" value={value}
-             aria-invalid={errorId ? true : undefined} aria-describedby={described || undefined}
-             onChange={(e) => onChange(e.target.value)} />
+      <DateBox ref={inputRef} aria-label="expiry" value={value}
+               aria-invalid={errorId ? true : undefined} aria-describedby={described || undefined}
+               onChange={(e) => onChange(e.target.value)} />
       <span>expiry{dte === null ? null : <>{" · "}<span id={id}>{`${dte} DTE`}</span></>}</span>
     </label>
   );

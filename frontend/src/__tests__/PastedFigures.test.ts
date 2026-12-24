@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 
 import { newDraft, setLeg, spreadsBody } from "../add";
-import { contractBody, newContract, thresholdFault } from "../contract";
+import { addRule, contractBody, newContract, setRule, thresholdFault } from "../contract";
 import { draftOf, patchOf, ruleOfEntry, totalOf } from "../edit";
 import { closeBody, editBody } from "../holding";
 import type { Holding } from "../shared/api";
@@ -50,8 +50,9 @@ describe("a figure pasted from the page into each box", () => {
 
   it("the contract form's threshold and Entry", () => {
     expect(thresholdFault("signed", COPIED)).toBeNull();
-    const draft = { ...newContract("2026-11-11"), expiry: "2026-12-18", strike: "7150", held: true,
-      compare: "signed" as const, threshold: points(-0.15), entry: points(2.95) };
+    const added = addRule({ ...newContract("2026-11-11"), expiry: "2026-12-18", strike: "7150", held: true,
+      entry: points(2.95) });
+    const draft = setRule(added, added.rules[0]!.key, { compare: "signed", threshold: points(-0.15) });
     const out = contractBody(draft, "2026-11-11");
     expect(out).not.toHaveProperty("error");
     expect(JSON.stringify(out)).toContain("-0.15");

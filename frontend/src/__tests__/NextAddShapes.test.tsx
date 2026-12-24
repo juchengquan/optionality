@@ -119,7 +119,7 @@ describe("the one row of what to add", () => {
     fill(1, ["7000", "6950", "7800", "7850"]);
     press("contract");
     type("strike", "6800");
-    type("threshold", "0.15");
+    type("delta threshold", "0.15");
     press("put spread");
     expect(strikes()).toEqual(["7150", "7100"]);
     press("condor");
@@ -128,7 +128,7 @@ describe("the one row of what to add", () => {
     expect(strikes()).toEqual(["7700", "7750"]);
     expect([value("spread 1 name"), value("spread 1 value threshold")]).toEqual(["mine", "1.80"]);
     press("contract");
-    expect([value("strike"), value("threshold")]).toEqual(["6800", "0.15"]);
+    expect([value("strike"), value("delta threshold")]).toEqual(["6800", "0.15"]);
   });
 
   it("presses what the legs are: another shape's once they are its, none once they are none's", () => {
@@ -246,7 +246,7 @@ describe("record as held", () => {
     }, TODAY, [])!;
     open({ initial: { kind: "contract", draft } });
     expect(pressedShapes(document.body)).toEqual(["contract"]);
-    expect([value("strike"), value("threshold"), value("expiry")]).toEqual(["8000", "0.2", EXPIRY]);
+    expect([value("strike"), value("delta threshold"), value("expiry")]).toEqual(["8000", "0.2", EXPIRY]);
     press("condor");
     expect([value("expiry"), screen.getByRole("button", { name: "I hold it" }).getAttribute("aria-pressed")]).toEqual([EXPIRY, "true"]);
   });
@@ -357,13 +357,17 @@ describe("what is sent, as it was before the row", () => {
     type("expiry", EXPIRY);
     press("contract");
     type("strike", "7150");
-    type("threshold", "0.15");
+    type("delta threshold", "0.15");
     type("entry", "2.40");
     expect(await save()).toEqual({
       strike_date: EXPIRY,
       spreads: [{
         name: "20261218_P7150", held: true, entry: 2.4, contracts: 1, opened_at: TODAY, legs: [PUTS[0]],
-        monitors: [{ ...delta("PUT", 7150, 0.15), field: "option_delta", direction: "above", compare: "abs" }],
+        // its stop at or above twice the Entry, by size: a contract's price is never negative
+        monitors: [
+          { option_type: "PUT", strike: 7150, field: "mid_price", threshold: 4.8, direction: "above", compare: "abs" },
+          { ...delta("PUT", 7150, 0.15), field: "option_delta", direction: "above", compare: "abs" },
+        ],
       }],
     });
   });

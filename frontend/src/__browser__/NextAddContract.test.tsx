@@ -8,7 +8,7 @@ import { page, userEvent } from "vitest/browser";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { Next } from "../Next";
-import { fieldWords } from "../needs";
+import { ruleField } from "../needs";
 import { overflowsSideways, serveContract, settle } from "./nextBook";
 import { directionButton } from "../testing/direction";
 import { flipMovesNothing } from "./flips";
@@ -18,9 +18,9 @@ afterEach(cleanup);
 /** In the order the box offers them, its value first (#405), in the words it uses. */
 const FIELDS: [field: string, words: string][] = [
   "mid_price", "option_delta", "option_implied_volatility", "option_theta", "option_vega", "option_gamma",
-].map((f) => [f, fieldWords(f)]);
+].map((f) => [f, ruleField(f)]);
 
-const box = () => screen.getByLabelText("what it watches") as HTMLSelectElement;
+const box = () => screen.getByLabelText("added rule 1 what it watches") as HTMLSelectElement;
 
 async function openDesk(width = 1440, spreads?: Parameters<typeof serveContract>[0]) {
   await page.viewport(width, 900);
@@ -32,13 +32,22 @@ async function openDesk(width = 1440, spreads?: Parameters<typeof serveContract>
 
 const panel = () => screen.getByRole("dialog", { name: "Add a spread or contract" });
 
-/** "+", then one contract: the expiry, the strike, the threshold. */
+/** "+", then one contract: the expiry, the strike, its delta alone watched. */
 async function startContract(threshold = "0.15") {
   await userEvent.click(screen.getByRole("button", { name: "add" }));
   await userEvent.click(within(panel()).getByRole("button", { name: "contract" }));
   await userEvent.fill(screen.getByLabelText("expiry"), "2026-12-18");
   await userEvent.fill(screen.getByLabelText("strike"), "7150");
-  await userEvent.fill(screen.getByLabelText("threshold"), threshold);
+  await userEvent.click(screen.getByRole("switch", { name: "price rule" }));
+  await userEvent.fill(screen.getByLabelText("delta threshold"), threshold);
+}
+
+/** The one rule added with "+ rule" and neither line: what it watches, and its figure. */
+async function onlyAdded(words: string, threshold: string) {
+  await userEvent.click(screen.getByRole("switch", { name: "delta rule" }));
+  await userEvent.click(screen.getByRole("button", { name: "add a rule" }));
+  await userEvent.selectOptions(box(), words);
+  await userEvent.fill(screen.getByLabelText("added rule 1 threshold"), threshold);
 }
 
 describe("a single-contract Monitor on the desk", () => {
@@ -46,7 +55,7 @@ describe("a single-contract Monitor on the desk", () => {
     const writes = await openDesk();
     for (const [field, words] of FIELDS) {
       await startContract();
-      await userEvent.selectOptions(screen.getByLabelText("what it watches"), words);
+      await onlyAdded(words, "0.15");
       await userEvent.click(within(panel()).getByRole("button", { name: "Watch it + 1 rule" }));
       await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add a spread or contract" })).toBeNull());
       expect(writes.at(-1)).toEqual({
@@ -68,10 +77,10 @@ describe("a single-contract Monitor on the desk", () => {
 describe("its field and direction on the desk (#405)", () => {
   it("lists the value first, and posts it at or below from the one ≥ / ≤ button, which moves nothing", async () => {
     const writes = await openDesk();
-    await startContract("0.50");
+    await startContract();
+    await onlyAdded(ruleField("mid_price"), "0.50");
     expect([...box().options].map((o) => o.value)).toEqual(FIELDS.map(([f]) => f));
-    await userEvent.selectOptions(box(), fieldWords("mid_price"));
-    await flipMovesNothing(panel());
+    await flipMovesNothing(panel(), "added rule 1 direction");
     await userEvent.click(within(panel()).getByRole("button", { name: "Watch it + 1 rule" }));
     await waitFor(() => expect(writes).toHaveLength(1));
     expect((writes[0]!.body as { spreads: { monitors: unknown[] }[] }).spreads[0]!.monitors).toEqual([
@@ -80,14 +89,19 @@ describe("its field and direction on the desk (#405)", () => {
   });
 });
 
-describe("its one direction button on the desk (2026-12-24)", () => {
+describe("each line's one direction button on the desk (2026-12-24)", () => {
   it("flips with nothing moved, watched and held", async () => {
     await openDesk();
     await startContract();
-    await flipMovesNothing(panel());
+    await userEvent.click(screen.getByRole("switch", { name: "price rule" }));
+    for (const line of ["price direction", "delta direction"]) {
+      await flipMovesNothing(panel(), line);
+      await userEvent.click(directionButton(panel(), line));
+    }
     await userEvent.click(within(panel()).getByRole("button", { name: "I hold it" }));
-    await userEvent.click(directionButton(panel()));
-    await flipMovesNothing(panel());
+    // the price's figure typed: twice the Entry is offered at or above alone
+    await userEvent.fill(screen.getByLabelText("price threshold"), "4.80");
+    for (const line of ["price direction", "delta direction"]) await flipMovesNothing(panel(), line);
   });
 });
 
@@ -121,13 +135,14 @@ describe("a refused contract", () => {
 
   it("says a signed 0 beside the threshold, in view, before anything is sent", async () => {
     const writes = await openDesk();
-    await startContract("0");
-    await userEvent.selectOptions(screen.getByLabelText("compare"), "signed");
+    await startContract();
+    await onlyAdded("Δ", "0");
+    await userEvent.selectOptions(screen.getByLabelText("added rule 1 compare"), "signed");
     const note = within(panel()).getByRole("status");
     expect(note.textContent).toBe("a signed threshold is never exactly 0: use e.g. ±0.01");
-    // beside the box: directly under the Monitor's fields, not at the foot of the form
-    const box = screen.getByLabelText("threshold").getBoundingClientRect();
-    expect(note.getBoundingClientRect().top - box.bottom).toBeLessThan(40);
+    // beside the box: directly under its line, not at the foot of the form
+    const figure = screen.getByLabelText("added rule 1 threshold").getBoundingClientRect();
+    expect(note.getBoundingClientRect().top - figure.bottom).toBeLessThan(40);
     await userEvent.click(within(panel()).getByRole("button", { name: "Watch it + 1 rule" }));
     expect(writes).toEqual([]);
   });
@@ -140,6 +155,7 @@ describe("the one-contract panel's fit", () => {
       await startContract();
       await userEvent.click(within(panel()).getByRole("button", { name: "I hold it" }));
       await userEvent.fill(screen.getByLabelText("entry"), "2.40");
+      await userEvent.click(screen.getByRole("button", { name: "add a rule" }));
       await waitFor(() => expect(panel().querySelector("[data-curve]")).not.toBeNull());
       await settle();
       expect(overflowsSideways()).toBe(false);
@@ -149,6 +165,38 @@ describe("the one-contract panel's fit", () => {
       }
     });
   }
+});
+
+describe("its leg and its rules, as a spread's are drawn (2026-12-24)", () => {
+  /** each part's place in the line and its size, and what it is drawn in */
+  const drawn = (el: Element) => {
+    const r = el.getBoundingClientRect(), s = getComputedStyle(el);
+    return [Math.round(r.height), s.fontSize, s.color, s.backgroundColor, s.borderTopStyle, s.borderTopColor].join(" ");
+  };
+  it("draws the side, the type and the strike as a spread's leg does, and each rule's line as a spread's", async () => {
+    await openDesk();
+    await userEvent.click(screen.getByRole("button", { name: "add" }));
+    await userEvent.click(within(panel()).getByRole("button", { name: "I hold it" }));
+    const look = (of: string, rule: string) => [
+      screen.getByRole("button", { name: `${of}side: short — flip` }), screen.getByRole("button", { name: `${of}type: PUT — change` }),
+      screen.getByLabelText(`${of}strike`), ...screen.getByRole("switch", { name: rule }).closest(".nx-add-monitor")!.querySelectorAll("button, small, input"),
+    ].map(drawn);
+    const spread = look("spread 1, leg 1 ", "spread 1 delta rule");
+    await userEvent.click(within(panel()).getByRole("button", { name: "contract" }));
+    expect(look("", "delta rule")).toEqual(spread);
+    expect(spread).toHaveLength(7);
+  });
+});
+
+describe("a date's box with no date on the desk (2026-12-24)", () => {
+  it("is left to the browser's own dd/mm/yyyy: \"choose date\" is drawn on an iPhone alone", async () => {
+    await openDesk();
+    await userEvent.click(screen.getByRole("button", { name: "add" }));
+    const box = screen.getByLabelText("expiry").closest(".nx-add-datebox")!;
+    expect(box.hasAttribute("data-empty")).toBe(true);
+    expect(CSS.supports("-webkit-touch-callout", "none")).toBe(false);
+    expect(getComputedStyle(box, "::after").content).toBe("none");
+  });
 });
 
 describe("privacy, for one contract", () => {

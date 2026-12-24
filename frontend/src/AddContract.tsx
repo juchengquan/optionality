@@ -1,27 +1,35 @@
-/** Adding one contract (#331, ADR 0023): a Monitor on a single Contract — any of its six fields,
- *  either direction, either compare — and, if it is held, the lone-contract holding it warns about.
+/** Adding one contract (#331, ADR 0023): the Monitors on a single Contract — any of its six fields,
+ *  either direction, either compare — and, if it is held, the lone-contract holding they warn about.
  *  Drawn where the spread form is, on the desk's panel and in the phone's Add sheet, chosen above
  *  it (`AddSpread.tsx`), so either arrangement can do what the other can.
  *
+ *  It reads as a spread of one leg (the owner, 2026-12-24), out of the spread form's own parts: its leg
+ *  row (`LegRow.tsx`) and its rule lines (`MonitorLine.tsx`), a price and a |Δ|, with "+ rule" for
+ *  anything else one contract's rule may watch.
+ *
  *  What a save posts is `contract.ts`'s: a spread of ONE leg through `POST /spreads`, the spread
  *  form's own route, in one request — all of it or none, with that route's strict live probe, its
- *  linking and what it keeps beside its rule (#501). A refusal — the draft's own or the service's — is said beside the box
- *  it is about, or by the button that was pressed, inside the form as the spread form says one.
+ *  linking and what it keeps beside its rules (#501). A refusal — the draft's own or the service's — is
+ *  said beside the box or under the rule it is about, or by the button that was pressed, inside the form
+ *  as the spread form says one.
  */
-import { useEffect, useId, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
+import { Plus } from "lucide-react";
 
 import { addSpreads, type Added, type Monitor } from "./shared/api";
-import { SideSign } from "./shared/Legs";
 import { Button } from "@/components/ui/button";
 import {
-  CONTRACT_FIELDS, contractBody, contractName, contractNote, contractKeeps, contractPreview, contractTakesOver,
-  contractSaveWords, refusalSpot, thresholdFault, type ContractDraft, type ContractSpot,
+  addRule, CONTRACT_FIELDS, contractBody, contractName, contractNote, contractKeeps, contractPreview, contractTakesOver,
+  contractSaveWords, deltaOn, deltaShown, priceChange, priceDirection, priceDirectionChange, priceOn, priceShown, refusalSpot,
+  removeRule, rulesOf, setRule, thresholdFault, type AddedRule, type ContractDraft, type ContractSpot, type RuleSpot,
 } from "./contract";
-import { ruleField, ruleWords, shortRule } from "./needs";
-import { ShortWords } from "./RuleWords";
+import { ruleField, ruleWords } from "./needs";
 import { DraftPreview } from "./Payoff";
-import { DirectionButton } from "./DirectionButton";
-import { offerTie, StrikeOffer, useStrikeOffers } from "./StrikeOffer";
+import { DateBox } from "./DateBox";
+import type { Direction } from "./DirectionButton";
+import { LegRow } from "./LegRow";
+import { MonitorLine } from "./MonitorLine";
+import { useStrikeOffers } from "./StrikeOffer";
 import { strikeFault } from "./strikes";
 import { ExpiryField } from "./ExpiryField";
 import { HoldOrWatch } from "./HoldOrWatch";
@@ -90,37 +98,45 @@ export function AddContract({
       onSaved(await addSpreads(out.body));
     } catch (err: unknown) {
       const text = rawError(err);
-      setError({ text, at: refusalSpot(text) });
+      setError({ text, at: refusalSpot(text, draft) });
     } finally {
       setSaving(false);
     }
   };
 
-  // the threshold the route would refuse, said beside the box as it is typed (CLAUDE.md: Alarms)
-  const fault = thresholdFault(draft.compare, draft.threshold);
   const errorId = (spot: ContractSpot) => `${id}-${spot}-error`;
   /** the props that tie a box to what is said about it */
   const tie = (spot: ContractSpot) => error?.at === spot
     ? { "aria-invalid": true, "aria-describedby": errorId(spot) } : {};
   const said = (spot: ContractSpot) => error?.at === spot
     ? <div id={errorId(spot)} className="nx-add-error" role="alert"><ErrorWords raw={error.text} /></div> : null;
-  const thresholdTie = error?.at === "threshold" ? tie("threshold")
-    : fault && (draft.rule || !draft.held) ? { "aria-invalid": true, "aria-describedby": `${id}-fault` } : {};
-
-  const box = `${id}-strike`;
-  const step = offers.typing === "strike" ? null : strikeFault(draft.strike, draft.given);
 
   const held = draft.held;
-  // a watched contract always has its rule: with none it would record nothing
-  const ruleOn = draft.rule || !held;
+  const rules = rulesOf(draft);
   const keeping = contractKeeps(draft, monitors);
-  const type = draft.option_type.toLowerCase();
-  const typed = draft.threshold.trim() || "…";
-  // drawn short (#388), said in words
-  const words = `${draft.strike.trim() || "…"} ${type} `
-    + shortRule({ field: draft.field, combo: false, compare: draft.compare, direction: draft.direction, threshold: typed });
-  const wordsFull = `${draft.strike.trim() || "…"} ${type} `
-    + ruleWords(draft.field, false, draft.compare, draft.direction, typed);
+  /** a rule's threshold the route would refuse, said under its line as it is typed (CLAUDE.md: Alarms) */
+  const faultAt = (at: RuleSpot) => {
+    const r = rules.find((x) => x.at === at);
+    return r ? thresholdFault(r.compare, r.threshold) : null;
+  };
+  const tieRule = (at: RuleSpot) => error?.at === at ? tie(at)
+    : faultAt(at) ? { "aria-invalid": true, "aria-describedby": `${id}-${at}-fault` } : {};
+  const saidRule = (at: RuleSpot) => {
+    if (error?.at === at) return said(at);
+    const fault = faultAt(at);
+    return fault ? <p id={`${id}-${at}-fault`} className="nx-add-warn" role="status">{fault}</p> : null;
+  };
+
+  // the focus goes to "+ rule" when a keyboard takes a rule out, as a leg's goes to "+ leg"
+  const addRuleButton = useRef<HTMLButtonElement>(null);
+  const [focusAdd, setFocusAdd] = useState(false);
+  useEffect(() => {
+    if (!focusAdd) return;
+    addRuleButton.current?.focus();
+    setFocusAdd(false);
+  }, [focusAdd]);
+
+  const contract = `${draft.strike.trim() || "…"} ${draft.option_type.toLowerCase()}`;
   const preview = contractPreview(draft);
   return (
     <form ref={form} className="nx-add nx-add-contract" aria-label="add one contract" onSubmit={(e) => void save(e)}
@@ -136,8 +152,8 @@ export function AddContract({
         {said("expiry")}
         {held ? (
           <div className="nx-add-field nx-add-date">
-            <input type="date" aria-label="opened" value={draft.opened} {...tie("opened")}
-                   onChange={(e) => set({ opened: e.target.value })} />
+            <DateBox aria-label="opened" value={draft.opened} {...tie("opened")}
+                     onChange={(e) => set({ opened: e.target.value })} />
             <span className="nx-add-labelled">
               opened
               <InfoNote about="opened">the New York trading day</InfoNote>
@@ -151,32 +167,16 @@ export function AddContract({
         <fieldset className="nx-add-card nx-add-spread">
           <legend>the contract</legend>
           <div className="nx-add-fields">
-            <div className="nx-add-row">
-              <div className="nx-seg" role="group" aria-label="type">
-                {(["PUT", "CALL"] as const).map((t) => (
-                  <button key={t} type="button" data-type={t} aria-pressed={draft.option_type === t}
-                          onClick={() => set({ option_type: t })}>{t}</button>
-                ))}
-              </div>
-              <label className="nx-add-field nx-add-strike">
-                <span>strike</span>
-                <input id={box} aria-label="strike" inputMode="decimal" value={draft.strike} autoComplete="off"
-                       {...tie("strike")} {...offerTie(box, step !== null)} onBlur={() => offers.leave("strike")}
-                       onChange={(e) => { offers.typed("strike"); set({ strike: e.target.value }); }} />
-              </label>
-            </div>
+            <ol className="nx-add-legs">
+              <LegRow id={`${id}-strike`} legKey="strike" of="" offers={offers}
+                      side={draft.side} onFlip={held ? () => set({ side: draft.side === "short" ? "long" : "short" }) : undefined}
+                      type={draft.option_type} onType={(t) => set({ option_type: t })}
+                      strike={draft.strike} given={draft.given} onStrike={(strike) => set({ strike })} tied={tie("strike")} />
+            </ol>
             {said("strike")}
-            {step ? <StrikeOffer id={box} of="strike" fault={step} refused={offers.refused} onTake={(k) => set({ strike: k })} /> : null}
             {held ? (
               <>
                 <div className="nx-add-row">
-                  <div className="nx-seg" role="group" aria-label="side">
-                    {/* − and +, the book's notation, named and titled by the word (2026-11-16) */}
-                    {(["short", "long"] as const).map((s) => (
-                      <button key={s} type="button" data-side={s} aria-pressed={draft.side === s} aria-label={s} title={s}
-                              onClick={() => set({ side: s })}><SideSign side={s} /></button>
-                    ))}
-                  </div>
                   <label className="nx-add-field nx-add-entry">
                     <span>{`entry ${draft.side === "short" ? "received" : "paid"}, per contract`}</span>
                     <input ref={entry} aria-label="entry" inputMode="decimal" value={draft.entry} autoComplete="off"
@@ -205,50 +205,64 @@ export function AddContract({
           </div>
         </fieldset>
 
-        <div className="nx-add-card nx-add-rules" role="group" aria-label="its rule" data-on={ruleOn ? "" : undefined}>
-          <h4 className="nx-add-h">rule</h4>
-          <div className="nx-add-monitor" data-kind={held ? "alarm" : "entry"}>
-            {held ? (
-              <button type="button" role="switch" aria-checked={draft.rule}
-                      className="nx-add-switch" onClick={() => set({ rule: !draft.rule })}>
-                <span className="nx-add-track" aria-hidden="true" />
-                {/* its name, said to a reader: "on" alone said nothing of what was on (review of #415) */}
-                <span className="sr-only">{draft.rule ? "rule on" : "rule off"}</span>
-              </button>
-            ) : null}
-            <p className="nx-add-sentence" data-testid="contract-draft" aria-live="polite">{ruleOn ? <ShortWords short={words} full={wordsFull} /> : "no rule: the holding alone"}</p>
+        <div className="nx-add-card nx-add-rules" role="group" aria-label="its rules">
+          <h4 className="nx-add-h">rules</h4>
+          {/* each rule whole, as a sentence, to a reader: the lines draw it in pieces */}
+          <div className="sr-only" aria-live="polite" data-testid="contract-draft">
+            {rules.map((r) => (
+              <p key={r.at}>{`${contract} ${ruleWords(r.field, false, r.compare, r.direction, r.threshold.trim() || "…")}`}</p>
+            ))}
+            {rules.length === 0 ? <p>{held ? "no rule: the holding alone" : "no rule"}</p> : null}
           </div>
-          <div className="nx-add-rule-fields">
-            <label className="nx-add-field">
-              <span>what it watches</span>
-              <select aria-label="what it watches" disabled={!ruleOn} value={draft.field} {...tie("field")}
-                      onChange={(e) => set({ field: e.target.value })}>
-                {CONTRACT_FIELDS.map((f) => <option key={f} value={f}>{ruleField(f)}</option>)}
-              </select>
-            </label>
-            {/* one button, as the spread form's rules choose it */}
-            <div className="nx-add-field">
-              <span aria-hidden="true">direction</span>
-              <DirectionButton of="direction" value={draft.direction} disabled={!ruleOn}
-                               onChange={(d) => set({ direction: d })} />
-            </div>
-            <label className="nx-add-field">
-              <span>compare</span>
-              <select aria-label="compare" disabled={!ruleOn} value={draft.compare}
-                      onChange={(e) => set({ compare: e.target.value as ContractDraft["compare"] })}>
-                <option value="abs">its size, |x|</option>
-                <option value="signed">signed</option>
-              </select>
-            </label>
-            <label className="nx-add-field">
-              <span>threshold</span>
-              <input aria-label="threshold" disabled={!ruleOn} inputMode="decimal" value={draft.threshold} autoComplete="off"
-                     {...thresholdTie} onChange={(e) => set({ threshold: e.target.value })} />
-            </label>
-          </div>
-          {said("field")}
-          {error?.at === "threshold" ? said("threshold")
-            : fault && ruleOn ? <p id={`${id}-fault`} className="nx-add-warn" role="status">{fault}</p> : null}
+          <MonitorLine on={priceOn(draft)} onToggle={() => set({ valueOn: !priceOn(draft) })} label="price rule"
+                       held={held} kind={kindOf(draft, "mid_price", priceDirection(draft))} words={ruleField("mid_price")}
+                       direction={{ value: priceDirection(draft), onChange: (d) => set(priceDirectionChange(draft, d)), label: "price direction" }}
+                       hint={!held ? "" : draft.side === "short" ? "2× the Entry: the stop"
+                         : "a bought contract's stop is a fall in its price: at or below"}
+                       value={priceShown(draft)} onValue={(v) => set(priceChange(draft, v))}
+                       inputLabel="price threshold" tied={tieRule("rule:price")} />
+          {saidRule("rule:price")}
+          <MonitorLine on={deltaOn(draft)} onToggle={() => set({ deltaOn: !deltaOn(draft) })} label="delta rule"
+                       held={held} kind={kindOf(draft, "option_delta", draft.deltaDirection)} words="|Δ|"
+                       direction={{ value: draft.deltaDirection, onChange: (d) => set({ deltaDirection: d }), label: "delta direction" }}
+                       value={deltaShown(draft)} onValue={(v) => set({ deltaAt: v })}
+                       inputLabel="delta threshold" tied={tieRule("rule:delta")} />
+          {saidRule("rule:delta")}
+          {draft.rules.map((r, i) => {
+            const named = `added rule ${i + 1}`, at: RuleSpot = `rule:${r.key}`;
+            const change = (c: Partial<AddedRule>) => { setDraft(setRule(draft, r.key, c)); setError(null); };
+            return (
+              <Fragment key={r.key}>
+                <MonitorLine on label={named} held={held} kind={kindOf(draft, r.field, r.direction, r.compare)}
+                             words={(
+                               <span className="nx-add-choices">
+                                 <select aria-label={`${named} what it watches`} value={r.field} onChange={(e) => change({ field: e.target.value })}>
+                                   {CONTRACT_FIELDS.map((f) => <option key={f} value={f}>{ruleField(f)}</option>)}
+                                 </select>
+                                 <select aria-label={`${named} compare`} value={r.compare}
+                                         onChange={(e) => change({ compare: e.target.value as AddedRule["compare"] })}>
+                                   <option value="abs">size</option>
+                                   <option value="signed">signed</option>
+                                 </select>
+                               </span>
+                             )}
+                             direction={{ value: r.direction, onChange: (direction) => change({ direction }), label: `${named} direction` }}
+                             value={r.threshold} onValue={(threshold) => change({ threshold })}
+                             inputLabel={`${named} threshold`} tied={tieRule(at)}
+                             onRemove={(byKeyboard) => {
+                               if (byKeyboard) setFocusAdd(true);
+                               setDraft(removeRule(draft, r.key));
+                               setError(null);
+                             }} />
+                {saidRule(at)}
+              </Fragment>
+            );
+          })}
+          <button ref={addRuleButton} type="button" className="nx-add-ghost" aria-label="add a rule"
+                  onClick={() => { setDraft(addRule(draft)); setError(null); }}>
+            <Plus aria-hidden="true" />rule
+          </button>
+          {said("rules")}
           <TakeOver held={held} kept={keeping.kept} attached={keeping.attached} taking={contractTakesOver(draft, monitors, holdings)} />
         </div>
 
@@ -274,6 +288,16 @@ export function AddContract({
       </div>
     </form>
   );
+}
+
+/** What a rule on this contract is, in the spread form's words: an entry signal on one watched; a short's
+ *  price rising its stop and its |Δ| rising its risk, and a long's price falling its stop. */
+function kindOf(d: ContractDraft, field: string, direction: Direction, compare = "abs"): string {
+  if (!d.held) return "entry";
+  const short = d.side === "short";
+  if (field === "mid_price") return (direction === "above") === short ? "stop" : "signal";
+  if (field === "option_delta" && short && compare === "abs") return direction === "above" ? "risk" : "close-cheap signal";
+  return "signal";
 }
 
 /** The name a blank box takes: the strike as the number it parses to, as the save will name it. */

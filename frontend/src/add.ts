@@ -133,7 +133,7 @@ export const MAX_LEGS = 6;
 const MAX_QTY = 10;
 
 /** A held spread's short-leg delta Monitor, unless another is typed (ADR 0023). */
-const HELD_DELTA = "0.30";
+export const HELD_DELTA = "0.30";
 
 let keys = 0;
 const nextKey = () => `s${++keys}`;
@@ -361,8 +361,14 @@ const directed = (d: "above" | "below") => (d === "below" ? { direction: "below"
  *  where the threshold is the owner's entry signal. None for a debit either: its value FALLS as it
  *  loses, and "value ≥ 2x" would ring on a gain. */
 export function valueDefault(held: boolean, s: SpreadDraft): string {
-  const entry = typed(s.entry);
-  return held && entry !== null && entry > 0 ? cents(entry * 2).toFixed(2) : "";
+  return held ? twiceEntry(s.entry) : "";
+}
+
+/** 2x an Entry received, as the stop's box says it, or nothing for one paid or not typed: a short
+ *  contract's stop too (`contract.ts`). */
+export function twiceEntry(typedEntry: string): string {
+  const entry = typed(typedEntry);
+  return entry !== null && entry > 0 ? cents(entry * 2).toFixed(2) : "";
 }
 
 /** Whether the value Monitor is on: as switched, or by default on — except for a held debit

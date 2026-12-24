@@ -203,7 +203,7 @@ async function refused(arrangement: Arrangement, read: Read): Promise<void> {
   await open();
   await press(screen.getByRole("button", { name: "add" }), "add");
   await press(screen.getByRole("button", { name: "contract" }), "one contract");
-  for (const [box, value] of [["expiry", "2026-12-18"], ["strike", "7150"], ["threshold", "0.15"]]) {
+  for (const [box, value] of [["expiry", "2026-12-18"], ["strike", "7150"], ["price threshold", "1.80"], ["delta threshold", "0.15"]]) {
     fireEvent.change(screen.getByLabelText(box!), { target: { value } });
   }
   await press(document.querySelector<HTMLElement>(".nx-add-contract [type=submit]"), "its save");

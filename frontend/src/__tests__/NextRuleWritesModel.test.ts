@@ -213,8 +213,9 @@ describe("Record as held (#408)", () => {
   describe("a watched contract", () => {
     it("opens as held, short, with its contract, its derived name and the watch rule as saved", () => {
       expect(contractFromWatch(ruleOfEntry(LONE), TODAY, ["20261231_C8000"])).toEqual({
-        held: true, rule: true, expiry: "2026-12-31", opened: TODAY, option_type: "CALL", strike: "8000", given: "8000",
-        field: "option_delta", direction: "above", compare: "abs", threshold: "0.1", side: "short",
+        held: true, expiry: "2026-12-31", opened: TODAY, option_type: "CALL", strike: "8000", given: "8000",
+        valueOn: false, valueAt: null, watchAt: null, valueDirection: null, watchDirection: null,
+        deltaOn: true, deltaAt: "0.1", deltaDirection: "above", rules: [], side: "short",
         entry: "", contracts: "1", name: "20261231_C8000-2",
       });
       expect(contractFromWatch(ruleOfEntry(SPREAD), TODAY, [])).toBeNull();
@@ -223,7 +224,9 @@ describe("Record as held (#408)", () => {
     it("carries the rule's own field, direction and compare, whatever they are", () => {
       const rule = { ...ruleOfEntry(LONE), field: "option_theta", direction: "below", compare: "signed", threshold: -0.05 };
       const d = contractFromWatch(rule, TODAY, [])!;
-      expect([d.field, d.direction, d.compare, d.threshold]).toEqual(["option_theta", "below", "signed", "-0.05"]);
+      expect([d.valueOn, d.deltaOn]).toEqual([false, false]);
+      expect(d.rules.map(({ key: _, ...one }) => one))
+        .toEqual([{ field: "option_theta", direction: "below", compare: "signed", threshold: "-0.05" }]);
     });
 
     it("posts a spread of one leg, held, carrying THIS rule, which the form names as attached — once the Entry is typed", () => {
@@ -261,7 +264,7 @@ describe("Record as held (#408)", () => {
       const d = { ...contractFromWatch(r, one.opened_at, [])!, opened: one.opened_at, entry: String(Math.abs(one.entry)),
         contracts: String(one.contracts), name: one.name, side: (one.entry < 0 ? "long" : "short") as "long" | "short",
         // the one figure that scenario's owner changed: the watch rule's 0.15 held at 0.30
-        threshold: String(one.monitors[0]!.threshold) };
+        deltaAt: String(one.monitors[0]!.threshold) };
       expect(watch.threshold).toBe(0.15);
       expect(contractBody(d, one.opened_at)).toEqual({ body: sent });
     });

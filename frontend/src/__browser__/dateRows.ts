@@ -9,7 +9,7 @@ export const EXPIRY = "2026-12-18";
 export const dateBoxes = (root: HTMLElement) => [...root.querySelectorAll<HTMLInputElement>('input[type="date"]')];
 
 /** A box's label as drawn: the words beside it, and the ⓘ that is among them. */
-export const labelOf = (box: HTMLElement) => box.parentElement!.querySelector<HTMLElement>(":scope > span")!;
+export const labelOf = (box: HTMLElement) => box.closest(".nx-add-date")!.querySelector<HTMLElement>(":scope > span:not(.nx-add-datebox)")!;
 
 /** Where the words themselves are, whatever room their element has: not the ⓘ after them, whose target
  *  is taller than they are. */

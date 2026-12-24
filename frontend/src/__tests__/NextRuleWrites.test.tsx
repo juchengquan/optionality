@@ -430,12 +430,13 @@ describe("through the page, against a service that writes", () => {
     fireEvent.click(within(detail).getByRole("button", { name: "record 20261231 C8000 Δ as held" }));
     const form = within(await addSheet()).getByRole("form", { name: "add one contract" });
     expect(within(form).getByRole("button", { name: "I hold it" }).getAttribute("aria-pressed")).toBe("true");
-    expect([value(form, "expiry"), value(form, "strike"), value(form, "what it watches"), value(form, "compare"),
-      value(form, "threshold"), value(form, "name"), value(form, "opened")])
-      .toEqual(["2026-12-31", "8000", "option_delta", "abs", "0.1", "20261231_C8000", "2026-11-10"]);
-    expect(within(form).getByRole("button", { name: "CALL" }).getAttribute("aria-pressed")).toBe("true");
-    expect(within(within(form).getByRole("group", { name: "side" })).getByRole("button", { name: "short" })
-      .getAttribute("aria-pressed")).toBe("true");
+    expect([value(form, "expiry"), value(form, "strike"), value(form, "delta threshold"), value(form, "name"), value(form, "opened")])
+      .toEqual(["2026-12-31", "8000", "0.1", "20261231_C8000", "2026-11-10"]);
+    // its delta by size is the |Δ| line's; the price line is off, so no rule is made that was not asked for
+    const on = (name: string) => within(form).getByRole("switch", { name }).getAttribute("aria-checked");
+    expect([on("price rule"), on("delta rule"), within(form).queryByLabelText(/^added rule/)]).toEqual(["false", "true", null]);
+    expect(within(form).getByRole("button", { name: "type: CALL — change" })).toBeTruthy();
+    expect(within(form).getByRole("button", { name: "side: short — flip" })).toBeTruthy();
     // the rule carried over is the watch rule exactly: attached, not copied (#501)
     expect(within(form).getByText(
       "Also links to this holding: 8000 call |Δ| ≥ 0.10 is already set: attached to this holding.")).toBeTruthy();
@@ -539,10 +540,10 @@ describe("through the page, against a service that writes", () => {
     const form = within(await addSheet()).getByRole("form", { name: "add one contract" });
     // the contract's own watch rule, as carried, is attached; the spread holding it taken over (#501)
     expect(within(form).getByText(
-      /^Also links to this holding: 8000 call \|Δ\| ≥ 0\.10 is already set: attached to this holding; cs \|value\| ≥ /)).toBeTruthy();
+      /^Also links to this holding: 8000 call \|Δ\| ≥ 0\.10 is already set: attached to this holding; cs price ≥ /)).toBeTruthy();
     fireEvent.change(within(form).getByLabelText("entry"), { target: { value: "0.8" } });
     fireEvent.click(within(form).getByRole("button", { name: "Record holding + 1 rule" }));
-    expect(await screen.findByText(/^added 1 holding; also linked to it: .*cs \|value\| ≥ /)).toBeTruthy();
+    expect(await screen.findByText(/^added 1 holding; also linked to it: .*cs price ≥ /)).toBeTruthy();
   });
 
   it("opens a watched spread from its row's own legs where /monitors has not been read", async () => {
