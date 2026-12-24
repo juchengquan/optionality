@@ -139,7 +139,7 @@ class TestABodyThatIsNotJson:
 
 
 class TestAQuery:
-    """Hono's `query` target, which `DELETE /monitors/{id}?held=true` is read by (#553)."""
+    """Hono's `query` target, which `DELETE /monitors/{id}?held=…` is read by (#553)."""
 
     @pytest.fixture
     def q(self, h):
@@ -153,18 +153,20 @@ class TestAQuery:
 
     async def test_is_read_whatever_the_content_type_and_a_key_the_schema_lacks_is_dropped(self, q):
         assert (await q.call("/probe/query", method="DELETE")).json() == {}
-        assert (await q.call("/probe/query?held=true&other=1", method="DELETE")).json() == {"held": "true"}
-        body = await q.call("/probe/query?held=true", method="DELETE", headers=JSON, content="{not json")
-        assert body.json() == {"held": "true"}
+        assert (await q.call("/probe/query?held=a%2Cb&other=1", method="DELETE")).json() == {"held": "a,b"}
+        body = await q.call("/probe/query?held=a", method="DELETE", headers=JSON, content="{not json")
+        assert body.json() == {"held": "a"}
 
     async def test_is_one_word_or_a_list_of_them_as_hono_reads_a_key_given_twice(self, q):
-        # so a flag given twice is not the word `true`, and is refused as any other value is
-        for query in ("held", "held=", "held=false", "held=true&held=true"):
+        # so a key given twice is not text, and is refused, as one given with nothing in it is
+        empty = "✖ Too small: expected string to have >=1 characters\n  → at held"
+        for query, words in (
+            ("held", empty),
+            ("held=", empty),
+            ("held=a&held=b", "✖ Invalid input: expected string, received array\n  → at held"),
+        ):
             resp = await q.call(f"/probe/query?{query}", method="DELETE")
-            assert (resp.status_code, resp.json()) == (
-                422,
-                {"detail": '✖ Invalid input: expected "true"\n  → at held'},
-            ), query
+            assert (resp.status_code, resp.json()) == (422, {"detail": words}), query
 
 
 class TestTheTag:

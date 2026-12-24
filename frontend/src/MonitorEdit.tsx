@@ -56,9 +56,10 @@ export interface MonitorActions {
   /** a change, then the page as the service now tells it, waited for 8 seconds at most, as after every
    *  write here (`shared/answered.ts`); throws the service's refusal */
   patch: (id: string, body: PatchBody) => Promise<void>;
-  /** the rule deleted, then the page as the service now tells it; throws the service's refusal, which
-   *  is what a holding's rule gets unless `held` says the owner was asked about it as one (#553) */
-  remove: (id: string, held: boolean) => Promise<void>;
+  /** the rule deleted, then the page as the service now tells it; throws the service's refusal, which is
+   *  what a rule gets where an open holding it watches is not in `held`, the ids of those the question
+   *  named (#553, #565) */
+  remove: (id: string, held: string[]) => Promise<void>;
   /** what these two stored of a rule and the page has not read since, or null (`edit.ts`'s `undrawnOf`) */
   undrawn?: (rule: Rule) => Undrawn | null;
   /** every rule of a watched spread (`watched.ts`), in this order, then the page as the service now tells
@@ -109,10 +110,9 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
   const [opened, setOpened] = useState<Rule>(rule);
   // the fields changed in this form, come back to what it opened on or not (`patchOf`)
   const [touched, setTouched] = useState<ReadonlySet<keyof Draft>>(new Set());
-  // the holdings the rule was watching when "delete…" asked, which the question names. None, and the
-  // delete goes without the flag, so a holding that takes the rule meanwhile has the service refuse it.
-  // Any, and the flag says only "a holding's", not whose: one that changed meanwhile is not refused (#553)
-  const [askedOf, setAskedOf] = useState<string[]>([]);
+  // the holdings the rule was watching when "delete…" asked, which the question names and the delete sends:
+  // one that takes the rule meanwhile was not named, and the service refuses it (#553, #565)
+  const [askedOf, setAskedOf] = useState<Rule["holdings"]>([]);
   const [error, setError] = useState<{ text: string; at: Spot } | null>(null);
   const [busy, setBusy] = useState(false);
   const [saidSplit, setSaidSplit] = useState(false);
@@ -231,7 +231,7 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
         ) : null}
         <button type="button" className="nx-mon-icon" data-destructive="" aria-label={`delete ${label}`} title="delete…"
                 disabled={busy} aria-expanded={doing === "deleting"}
-                onClick={() => { setAskedOf(rule.holdings.map((h) => h.name)); to("deleting"); }}>
+                onClick={() => { setAskedOf(rule.holdings); to("deleting"); }}>
           <Trash2 aria-hidden="true" />
         </button>
       </div>
@@ -245,10 +245,10 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
 
       {doing === "deleting" ? (
         <Ask label={`delete ${label}?`} yes="delete it" no="keep it" busy={busy} destructive
-             onYes={() => void run(() => actions.remove(rule.id, askedOf.length > 0), () => to("idle"), true)} onNo={close}>
+             onYes={() => void run(() => actions.remove(rule.id, askedOf.map((h) => h.id)), () => to("idle"), true)} onNo={close}>
           {`Delete the rule ${storedRuleWords(rule.field, rule.combo, rule.compare, rule.direction, rule.threshold)} for good? `
-            + (askedOf.length === 0 ? "The service forgets it; a holding it watched is kept."
-              : `It is watching your holding${askedOf.length > 1 ? "s" : ""} ${askedOf.join(" and ")}, `
+            + (askedOf.length === 0 ? "The service forgets it."
+              : `It is watching your holding${askedOf.length > 1 ? "s" : ""} ${askedOf.map((h) => h.name).join(" and ")}, `
                 + `which ${askedOf.length > 1 ? "are" : "is"} kept.`)}
         </Ask>
       ) : null}

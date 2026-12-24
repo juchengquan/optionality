@@ -267,10 +267,10 @@ export const chooseSweep = (seconds: SweepChoice) =>
 export const patchMonitor = (id: string, body: Record<string, unknown>) =>
   sent(client.monitors[":id"].$patch({ param: { id }, json: body }), `/monitors/${id}`);
 
-/** @param held the rule was drawn as an open holding's, and the owner was asked about it as one: without
- *  it the service refuses such a rule and deletes nothing (#553, ADR 0033) */
-export const deleteMonitor = (id: string, held = false) =>
-  sent(client.monitors[":id"].$delete({ param: { id }, query: held ? { held: "true" } : {} }), `/monitors/${id}`);
+/** @param held the ids of the holdings the owner was asked about: the service refuses the rule of an open
+ *  holding that is not among them, and deletes nothing (#553, #565, ADR 0033) */
+export const deleteMonitor = (id: string, held: readonly string[] = []) =>
+  sent(client.monitors[":id"].$delete({ param: { id }, query: held.length > 0 ? { held: held.join(",") } : {} }), `/monitors/${id}`);
 
 /** Remove a holding. The route clears its monitor links and its samples in the same transaction,
  *  because both reference the row — so this also discards the daily cost to close, per-leg IV and

@@ -15,6 +15,7 @@ The non-sweeper half of the old Python's monitor.py; the sweeper itself is the e
 import json
 import logging
 import sqlite3
+from collections.abc import Collection
 from datetime import UTC, datetime
 from typing import Any
 
@@ -93,23 +94,23 @@ def name_taken_words(name: str) -> str:
 
 
 class RuleInUse(Exception):
-    """A rule an open holding is using, which a delete that did not say so leaves alone (#553): raised
-    from inside `delete_rule`'s transaction, so nothing has changed when a door says its words."""
+    """A rule an open holding is using, which a delete that did not name that holding leaves alone (#553,
+    #565): raised from inside `delete_rule`'s transaction, so nothing has changed when a door says its
+    words. They are about this one rule, since other rules may have gone before it."""
 
     def __init__(self, holdings: list[str]) -> None:
         named = ", ".join(f"'{name}'" for name in holdings)
-        super().__init__(
-            f"this rule watches the holding{'s' if len(holdings) > 1 else ''} {named}: nothing was deleted"
-        )
+        super().__init__(f"this rule watches the holding{'s' if len(holdings) > 1 else ''} {named}: it was not deleted")
 
 
-async def delete_rule(db: sqlite3.Connection, id_: str, *, held: bool = False) -> None:
+async def delete_rule(db: sqlite3.Connection, id_: str, *, held: Collection[str] = ()) -> None:
     """Delete a rule for the owner, from either door that takes one: `DELETE /monitors/{id}` and
-    `/unwatch`. Refused with `RuleInUse` where an open holding is linked to it, unless `held` says the
-    owner meant a holding's rule (#553, ADR 0033).
+    `/unwatch`. Refused with `RuleInUse`, which says every open holding linked to it, unless `held` has
+    the id of each: the holdings the owner was asked about (#553, #565, ADR 0033). An id in `held` that is
+    not one of them, a holding closed since, refuses nothing.
 
     Who is using it is read INSIDE the transaction that deletes it. Read before, a rule that became a
-    holding's stop in between would go.
+    holding's stop in between, or another holding's, would go.
 
     The links go first or the foreign key refuses the delete (#70). The Position itself stays: it is a
     holding, and nothing in this service deletes one as a side effect (ADR 0001).
@@ -119,8 +120,8 @@ async def delete_rule(db: sqlite3.Connection, id_: str, *, held: bool = False) -
 
     def remove() -> None:
         using = open_holdings_using(db, id_)
-        if using and not held:
-            raise RuleInUse(using)
+        if any(holding not in held for holding, _ in using):
+            raise RuleInUse([name for _, name in using])
         clear_monitor_links(db, id_)
         delete_monitor_row(db, id_)
 

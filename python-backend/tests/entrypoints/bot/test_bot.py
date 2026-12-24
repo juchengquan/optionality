@@ -758,7 +758,7 @@ class TestUnwatch:
 
         await b.handle_update(update(f"/unwatch {id_[:8]}"))
         assert chat.last() == (
-            "This rule watches the holding 'held': nothing was deleted. A holding's rule is deleted on the page."
+            "This rule watches the holding 'held': it was not deleted. A holding's rule is deleted on the page."
         )
         assert [m["id"] for m in chat.monitors()] == [id_]
         assert row(chat.db, "select count(*) n from monitor_positions") == {"n": 1}
@@ -791,7 +791,7 @@ class TestUnwatch:
         await b.handle_update(update(f"/unwatch {id_[:8]}"))
 
         assert taken == [1]
-        assert "watches the holding 'held': nothing was deleted" in chat.last()
+        assert "watches the holding 'held': it was not deleted" in chat.last()
         assert len(chat.monitors()) == 1
         assert row(chat.db, "select count(*) n from monitor_positions") == {"n": 1}
 

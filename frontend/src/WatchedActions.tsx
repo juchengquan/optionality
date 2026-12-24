@@ -8,8 +8,8 @@
  *  was listed: where the list has changed it is shown again, and nothing goes. And they are read before
  *  each delete after the first: a rule linked to a holding, or changed, while an earlier delete was on
  *  its way stops it there, and so does a read that is refused or takes longer than `READ_WAIT_MS`. One a
- *  holding takes after that read is the service's to refuse (#553, ADR 0033): no delete here says the
- *  rule is a holding's, and the refusal stops the rest. After a stop they are read once more, and there
+ *  holding takes after that read is the service's to refuse (#553, ADR 0033): no delete here names a
+ *  holding, and the refusal stops the rest. After a stop they are read once more, and there
  *  is nothing to say yes to until the rules left are drawn as they are then. */
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";

@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { MonitorPatch } from "backend/schemas";
-import type { Entry, Monitor } from "../shared/api";
+import { deleteMonitor, type Entry, type Monitor } from "../shared/api";
 import type { BookProps } from "../Book";
 import { DeskBook } from "../desk/DeskBook";
 import { MonitorActionsContext, MonitorControls, type MonitorActions } from "../MonitorEdit";
@@ -31,13 +31,15 @@ const DELTA = quote("w-dec18-delta");
 const SPREAD = quote("w-dec18");
 /** a holding's own value rule */
 const HELD = quote("r-calls");
+/** what `serveEditing` is told of links made elsewhere: each rule, and every holding on it now */
+type Taken = Map<string, { id: string; name: string }[]>;
 
 /** Actions that answer as the service would: `refuse` names a message to throw for a patch. */
 function actions(over: Partial<MonitorActions> = {}) {
-  const sent: { what: string; id: string; body?: unknown }[] = [];
+  const sent: { what: string; id: string; body?: unknown; held?: string[] }[] = [];
   const value: MonitorActions = {
     patch: vi.fn(async (id: string, body: unknown) => { sent.push({ what: "PATCH", id, body }); }),
-    remove: vi.fn(async (id: string, held?: boolean) => { sent.push({ what: held ? "DELETE held" : "DELETE", id }); }),
+    remove: vi.fn(async (id: string, held: string[]) => { sent.push({ what: "DELETE", id, held }); }),
     retentionDays: 7,
     // the evening of 10 November in New York, already the 11th in UTC: every rule in the owner's
     // book is in the future, the expired one excepted
@@ -310,27 +312,34 @@ describe("mute, unmute and delete", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "delete 20261218 P7150 Δ" }));
     fireEvent.click(screen.getByRole("button", { name: "delete it" }));
-    await waitFor(() => expect(sent).toEqual([{ what: "DELETE", id: DELTA.id }]));
+    await waitFor(() => expect(sent).toEqual([{ what: "DELETE", id: DELTA.id, held: [] }]));
   });
 
-  it("names the holding before deleting its rule, and says the rule is a holding's (#553)", async () => {
+  it("speaks of no holding where the rule is linked to none (#565)", () => {
+    controls({ entry: DELTA });
+    fireEvent.click(screen.getByRole("button", { name: "delete 20261218 P7150 Δ" }));
+    expect(screen.getByRole("group", { name: /^delete/ }).querySelector("p")!.textContent)
+      .toBe("Delete the rule |Δ| ≥ 0.20 for good? The service forgets it.");
+  });
+
+  it("names the holding before deleting its rule, and sends which it named (#553, #565)", async () => {
     const { sent } = controls({ entry: HELD });
     fireEvent.click(screen.getByRole("button", { name: "delete 1218_C7300 price" }));
     const ask = screen.getByRole("group", { name: "delete 1218_C7300 price?" });
     expect(ask.textContent).toContain("It is watching your holding 1218_C7300, which is kept.");
     expect(sent).toEqual([]);
     fireEvent.click(within(ask).getByRole("button", { name: "delete it" }));
-    await waitFor(() => expect(sent).toEqual([{ what: "DELETE held", id: HELD.id }]));
+    await waitFor(() => expect(sent).toEqual([{ what: "DELETE", id: HELD.id, held: [HELD.positions[0]!.id] }]));
   });
 
-  it("names every holding a muted rule is watching (#553)", async () => {
+  it("names every holding a muted rule is watching, and sends them all (#553, #565)", async () => {
     const { sent } = controls({ monitor: { ...monitor("m-muted"),
       positions: [{ id: "h-1", name: "wing-calls" }, { id: "h-2", name: "wing-puts" }] } });
     fireEvent.click(screen.getByRole("button", { name: "delete 20261218 C8000 Δ" }));
     expect(screen.getByRole("group", { name: /^delete/ }).textContent)
       .toContain("It is watching your holdings wing-calls and wing-puts, which are kept.");
     fireEvent.click(screen.getByRole("button", { name: "delete it" }));
-    await waitFor(() => expect(sent).toEqual([{ what: "DELETE held", id: "m-muted" }]));
+    await waitFor(() => expect(sent).toEqual([{ what: "DELETE", id: "m-muted", held: ["h-1", "h-2"] }]));
   });
 
   it("deletes a rule as it was when the question was asked, whatever a holding took since (#553)", async () => {
@@ -347,7 +356,7 @@ describe("mute, unmute and delete", () => {
     view.rerender(ui({ ...DELTA, positions: [{ id: "h-1", name: "dec-condor" }] }));
     expect(screen.getByRole("group", { name: /^delete/ }).textContent).not.toContain("dec-condor");
     fireEvent.click(screen.getByRole("button", { name: "delete it" }));
-    await waitFor(() => expect(a.sent).toEqual([{ what: "DELETE", id: DELTA.id }]));
+    await waitFor(() => expect(a.sent).toEqual([{ what: "DELETE", id: DELTA.id, held: [] }]));
 
     // asked again, it is about the holding
     await until(() => expect(screen.queryByRole("group", { name: /^delete/ })).toBeNull());
@@ -358,18 +367,48 @@ describe("mute, unmute and delete", () => {
   it("shows the service's refusal of a watched rule a holding took meanwhile, and keeps it (#553)", async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-10T15:00:00Z") });
     onTestFinished(() => { vi.useRealTimers(); });
-    const taken = new Map<string, string[]>();
+    const taken: Taken = new Map();
     const writes = serveEditing(undefined, taken);
     render(<Next />);
     fireEvent.click(await screen.findByRole("button", { name: "details of 20261218 P7150" }));
     const sheet = await screen.findByRole("dialog");
     fireEvent.click(within(sheet).getByRole("button", { name: "delete 20261218 P7150 Δ" }));
     // recorded as held on another screen, after this one asked
-    taken.set(DELTA.id, ["dec-condor"]);
+    taken.set(DELTA.id, [{ id: "h-1", name: "dec-condor" }]);
     fireEvent.click(within(sheet).getByRole("button", { name: "delete it" }));
     expect((await within(sheet).findByRole("alert")).textContent)
-      .toBe("this rule watches the holding 'dec-condor': nothing was deleted");
+      .toBe("this rule watches the holding 'dec-condor': it was not deleted");
     expect(writes).toEqual([{ what: `DELETE /monitors/${DELTA.id}`, body: null }]);
+  });
+
+  it("deletes for the holding it named, not for one its rule has passed to since (#565)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-10T15:00:00Z") });
+    onTestFinished(() => { vi.useRealTimers(); });
+    const taken: Taken = new Map();
+    const writes = serveEditing(undefined, taken);
+    render(<Next />);
+    fireEvent.click(await screen.findByRole("button", { name: "details of 1218_C7300 held" }));
+    const sheet = await screen.findByRole("dialog");
+    fireEvent.click(within(sheet).getByRole("button", { name: "delete 1218_C7300 price" }));
+    expect(within(sheet).getByRole("group", { name: /^delete/ }).textContent).toContain("your holding 1218_C7300,");
+    // that one closed on the phone, and the rule handed to another
+    taken.set(HELD.id, [{ id: "h-2", name: "dec-condor" }]);
+    fireEvent.click(within(sheet).getByRole("button", { name: "delete it" }));
+    expect((await within(sheet).findByRole("alert")).textContent)
+      .toBe("this rule watches the holding 'dec-condor': it was not deleted");
+    expect(writes).toEqual([{ what: `DELETE /monitors/${HELD.id}?held=${HELD.positions[0]!.id}`, body: null }]);
+    expect(within(sheet).getByRole("button", { name: "delete 1218_C7300 price" })).toBeTruthy();
+  });
+
+  it("sends every holding the question named (#565)", async () => {
+    const calls: string[] = [];
+    window.fetch = ((url: string, init?: RequestInit) => {
+      calls.push(`${init?.method} ${String(url).replace(/^.*\/api/, "")}`);
+      return Promise.resolve({ ok: true, status: 204, json: () => Promise.resolve(null) });
+    }) as unknown as typeof fetch;
+    await deleteMonitor("r-1", ["h-1", "h-2"]);
+    await deleteMonitor("r-1");
+    expect(calls).toEqual(["DELETE /monitors/r-1?held=h-1%2Ch-2", "DELETE /monitors/r-1"]);
   });
 
   it("says a refused mute beside the buttons, where it was pressed", async () => {
@@ -438,7 +477,7 @@ describe("while a write is in flight, and after it", () => {
     const sheet = await screen.findByRole("dialog");
     fireEvent.click(within(sheet).getByRole("button", { name: "delete 1218_C7300 price" }));
     fireEvent.click(within(sheet).getByRole("button", { name: "delete it" }));
-    await waitFor(() => expect(writes).toEqual([{ what: "DELETE /monitors/r-calls?held=true", body: null }]));
+    await waitFor(() => expect(writes).toEqual([{ what: `DELETE /monitors/r-calls?held=${HELD.positions[0]!.id}`, body: null }]));
     await until(() => expect(document.activeElement?.tagName).toMatch(/^H[234]$/));
     expect(sheet.contains(document.activeElement)).toBe(true);
   });

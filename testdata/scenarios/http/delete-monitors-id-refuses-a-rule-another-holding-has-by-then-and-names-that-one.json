@@ -1,5 +1,5 @@
 {
-  "name": "DELETE /monitors/{id} refuses a held that is not true",
+  "name": "DELETE /monitors/{id} refuses a rule another holding has by then and names that one",
   "world": {
     "clock": "2026-11-09T15:00:00.000Z",
     "settings": {
@@ -60,6 +60,42 @@
           "created_at": "2026-11-02 14:30:00.000000",
           "opened_at": "2026-10-12",
           "manage_notified_at": null,
+          "closed_on": "2026-11-06",
+          "exit": 0.4,
+          "qty_corrected_at": null
+        },
+        {
+          "id": "pos-2",
+          "name": "dec-condor-2",
+          "strategy": "iron condor",
+          "strike_date": "2026-12-18",
+          "contracts": 1,
+          "entry": 6.4,
+          "legs": [
+            {
+              "side": "short",
+              "option_type": "CALL",
+              "strike": 7300
+            },
+            {
+              "side": "long",
+              "option_type": "CALL",
+              "strike": 7350
+            },
+            {
+              "side": "short",
+              "option_type": "PUT",
+              "strike": 6400
+            },
+            {
+              "side": "long",
+              "option_type": "PUT",
+              "strike": 6350
+            }
+          ],
+          "created_at": "2026-11-02 14:30:00.000000",
+          "opened_at": "2026-10-12",
+          "manage_notified_at": null,
           "closed_on": null,
           "exit": null,
           "qty_corrected_at": null
@@ -85,47 +121,12 @@
           "last_checked_at": null,
           "last_alarm_at": null,
           "created_at": "2026-11-02 14:30:00.000000"
-        },
-        {
-          "id": "mon-2",
-          "code": "dec-calls",
-          "strike_date": "2026-12-18",
-          "option_type": "CMB",
-          "strike": 0,
-          "field": "mid_price",
-          "threshold": 4,
-          "direction": "above",
-          "compare": "abs",
-          "legs": [
-            {
-              "sign": -1,
-              "option_type": "CALL",
-              "strike": 7300
-            },
-            {
-              "sign": 1,
-              "option_type": "CALL",
-              "strike": 7350
-            }
-          ],
-          "scope": "calls",
-          "enabled": 1,
-          "disabled_reason": null,
-          "triggered": 0,
-          "last_value": null,
-          "last_checked_at": null,
-          "last_alarm_at": null,
-          "created_at": "2026-11-02 14:30:00.000000"
         }
       ],
       "monitor_positions": [
         {
           "monitor_id": "mon-1",
-          "position_id": "pos-1"
-        },
-        {
-          "monitor_id": "mon-2",
-          "position_id": "pos-1"
+          "position_id": "pos-2"
         }
       ],
       "position_samples": [],
@@ -136,7 +137,7 @@
   },
   "request": {
     "method": "DELETE",
-    "path": "/monitors/mon-1?held=yes",
+    "path": "/monitors/mon-1?held=pos-1",
     "headers": {
       "Authorization": "Bearer tok"
     },
@@ -144,9 +145,9 @@
   },
   "expect": {
     "response": {
-      "status": 422,
+      "status": 409,
       "body": {
-        "detail": "✖ Invalid input: expected \"true\"\n  → at held"
+        "detail": "this rule watches the holding 'dec-condor-2': it was not deleted"
       }
     },
     "rows": {},

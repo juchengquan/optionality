@@ -795,7 +795,7 @@ describe("/unwatch", () => {
     expect(db.prepare("select count(*) n from monitor_positions").get()).toMatchObject({ n: 1 });
 
     await b.handleUpdate(update(`/unwatch ${id.slice(0, 8)}`));
-    expect(last()).toBe("This rule watches the holding 'held': nothing was deleted. "
+    expect(last()).toBe("This rule watches the holding 'held': it was not deleted. "
       + "A holding's rule is deleted on the page.");
     expect(monitors().map((m) => m.id)).toEqual([id]);
     expect(db.prepare("select count(*) n from monitor_positions").get()).toMatchObject({ n: 1 });
@@ -839,7 +839,7 @@ describe("/unwatch", () => {
     spy.mockRestore();
 
     expect(taken).toBe(1);
-    expect(last()).toContain("watches the holding 'held': nothing was deleted");
+    expect(last()).toContain("watches the holding 'held': it was not deleted");
     expect(monitors()).toHaveLength(1);
     expect(db.prepare("select count(*) n from monitor_positions").get()).toMatchObject({ n: 1 });
   });

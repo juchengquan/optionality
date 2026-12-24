@@ -146,7 +146,7 @@
   "expect": {
     "reply": {
       "chat_id": "42",
-      "text": "This rule watches the holding 'dec-condor': nothing was deleted. A holding's rule is deleted on the page.",
+      "text": "This rule watches the holding 'dec-condor': it was not deleted. A holding's rule is deleted on the page.",
       "parse_mode": null
     },
     "rows": {},

@@ -141,10 +141,11 @@ class ComboMonitorIn(Shape):
 
 
 class MonitorDeleteQuery(Shape):
-    """What `DELETE /monitors/{id}` may be told in its query (#553): that the rule is a holding's, and the
-    owner means it. The one word `true` and no other, so a flag written wrong deletes nothing."""
+    """What `DELETE /monitors/{id}` may be told in its query (#553, #565): whose rule the owner was asked
+    about, by id. Any text is taken, and what names no holding of the rule's lets nothing through: so
+    `true`, which a page loaded before #565 sends, is refused as if nothing had been said."""
 
-    held: Annotated[Literal["true"] | None, Enum()] = None
+    held: Annotated[str | None, String(min=1)] = None
 
 
 #: Either shape, as the request is DOCUMENTED and typed. The route does not validate with it — see

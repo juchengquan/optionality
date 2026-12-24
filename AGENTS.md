@@ -129,8 +129,8 @@ touches; where the two seem to differ, the full text holds.
 - A mid is a price only with an ask above zero (`midPrice`), the same for every vendor and language.
 - Only expired monitors are ever auto-deleted, after `EXPIRED_RETENTION_DAYS`. No save deletes
   anything. A contract may carry several rules on one field; only an EXACT copy is refused.
-- A rule an open holding is using is deleted only by a request that says so (`?held=true`): otherwise
-  409, and `/unwatch` always refuses it (ADR 0033).
+- A rule an open holding is using is deleted only by a request that names the holding (`?held=<id>`):
+  otherwise 409, and `/unwatch` always refuses it (ADR 0033).
 - A holding whose stored row cannot be read never fails the book: the rest are valued, it is listed.
 - A holding that ends is CLOSED, not deleted, and no monitor stays linked to it. DELETE is only for one
   recorded by mistake.

@@ -1160,8 +1160,37 @@ export const HTTP: readonly HttpInput[] = [
     request: request("DELETE", "/monitors/mon-1"),
   },
   {
-    // the page, whose question named the holding, says the rule is a holding's
-    name: "DELETE /monitors/{id} told the rule is a holding's removes it and its links and keeps the holding",
+    // the page sends the holding its question named, by id (#565)
+    name: "DELETE /monitors/{id} told whose rule it is removes it and its links and keeps the holding",
+    world: world({ tables: held }),
+    request: request("DELETE", "/monitors/mon-1?held=pos-1"),
+  },
+  {
+    // the holding the question named closed meanwhile, and its rule passed to another
+    name: "DELETE /monitors/{id} refuses a rule another holding has by then and names that one",
+    world: world({
+      tables: {
+        positions: [position({ id: "pos-1", closed_on: "2026-11-06", exit: 0.4 }), position({ id: "pos-2", name: "dec-condor-2" })],
+        monitors: [monitor({ id: "mon-1", scope: "leg" })],
+        monitor_positions: [link("mon-1", "pos-2")],
+      },
+    }),
+    request: request("DELETE", "/monitors/mon-1?held=pos-1"),
+  },
+  {
+    name: "DELETE /monitors/{id} refuses a rule over two holdings where one was named and names both",
+    world: world({ tables: wings }),
+    request: request("DELETE", "/monitors/mon-condor?held=pos-calls"),
+  },
+  {
+    // the named holding closed and nothing took the rule
+    name: "DELETE /monitors/{id} told a holding that has closed since removes a rule nothing open is using",
+    world: world({ tables: { ...closedCondor, monitors: [monitor({ id: "mon-1" })] } }),
+    request: request("DELETE", "/monitors/mon-1?held=pos-1"),
+  },
+  {
+    // what a page loaded before #565 sends: it says a holding's, not whose, so it is refused
+    name: "DELETE /monitors/{id} refuses a holding's rule told only held=true",
     world: world({ tables: held }),
     request: request("DELETE", "/monitors/mon-1?held=true"),
   },
@@ -1185,9 +1214,9 @@ export const HTTP: readonly HttpInput[] = [
     request: request("DELETE", "/monitors/mon-3"),
   },
   {
-    name: "DELETE /monitors/{id} refuses a held that is not true",
+    name: "DELETE /monitors/{id} refuses a held that names nothing",
     world: world({ tables: held }),
-    request: request("DELETE", "/monitors/mon-1?held=yes"),
+    request: request("DELETE", "/monitors/mon-1?held="),
   },
   {
     name: "DELETE /monitors/{id} on a rule that does not exist",
