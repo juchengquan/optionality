@@ -3,6 +3,7 @@
  *  and what is said when the service refuses part way. Its size on a phone is the browser suite's
  *  (`__browser__/NextRuleWrites.iphone.test.tsx`). */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { holdOnDesk } from "../desk/keys";
@@ -333,28 +334,54 @@ function alone() {
     readRules: () => new Promise((answer, fail) => { reads.push({ answer, fail }); }),
   };
   const Bar = ({ entry }: { entry: Entry }) => <>{useWatchedActions(entry)}</>;
-  const page = (entry: Entry) => (
-    <MonitorActionsContext.Provider value={value}><Bar entry={entry} /><input aria-label="elsewhere" /></MonitorActionsContext.Provider>
-  );
-  const { rerender } = render(page(SPREAD));
+  let serve = (_: Entry) => undefined as void;
+  const Page = () => {
+    const [entry, setEntry] = useState(SPREAD);
+    serve = setEntry;
+    return (
+      <MonitorActionsContext.Provider value={value}><Bar entry={entry} /><input aria-label="elsewhere" /></MonitorActionsContext.Provider>
+    );
+  };
+  render(<Page />);
   /** the question opened on `OWN` and answered yes, its second read on its way */
   const yes = async () => {
     press(document.body, "delete…");
     reads.at(-1)!.answer([OWN]);
-    fireEvent.click(await screen.findByRole("button", { name: "delete it" }));
+    const it = await screen.findByRole("button", { name: "delete it" });
+    // a press takes the focus, which `fireEvent` does not do
+    it.focus();
+    fireEvent.click(it);
   };
   const settled = () => act(async () => { await new Promise((done) => { setTimeout(done, 20); }); });
-  return { reads, value, yes, settled, serve: (entry: Entry) => { rerender(page(entry)); } };
+  return { reads, value, yes, settled, serve: (entry: Entry) => { serve(entry); } };
 }
 
 describe("a delete whose last read is still on its way", () => {
   it("deletes nothing once the page has learned the row is held, whatever that read then says", async () => {
     const { reads, value, yes, settled, serve } = alone();
     await yes();
-    serve({ ...SPREAD, held: true });
+    act(() => { serve({ ...SPREAD, held: true }); });
     expect(screen.queryByRole("button", { name: "delete…" })).toBeNull();
     reads.at(-1)!.answer([OWN]);
     await settled();
+    expect(value.removeAll).not.toHaveBeenCalled();
+  });
+
+  it("deletes nothing where that read answers in the very moment the bar goes", async () => {
+    const { reads, value, yes, serve } = alone();
+    await yes();
+    // drawn as the page's own poll is, outside the tests' `act`, which would tidy up before the answer
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    const was = env.IS_REACT_ACT_ENVIRONMENT;
+    env.IS_REACT_ACT_ENVIRONMENT = false;
+    const seen = new MutationObserver(() => {
+      if (screen.queryByRole("button", { name: "delete…" }) === null) reads.at(-1)!.answer([OWN]);
+    });
+    onTestFinished(() => { env.IS_REACT_ACT_ENVIRONMENT = was; seen.disconnect(); });
+    seen.observe(document.body, { childList: true, subtree: true });
+    serve({ ...SPREAD, held: true });
+    await new Promise((done) => { setTimeout(done, 50); });
+    expect(screen.queryByRole("button", { name: "delete…" })).toBeNull();
     expect(value.removeAll).not.toHaveBeenCalled();
   });
 
@@ -383,5 +410,76 @@ describe("a delete whose last read is still on its way", () => {
     reads[0]!.fail(new Error("down"));
     await screen.findByRole("alert");
     expect(document.activeElement).toBe(elsewhere);
+  });
+
+  it("keeps the focus on \"keep it\" while the rules are read once more, so Escape is the question's", async () => {
+    const { value, yes, settled } = alone();
+    await yes();
+    const keep = screen.getByRole("button", { name: "keep it" });
+    expect(document.activeElement).toBe(keep);
+    fireEvent.keyDown(keep, { key: "Escape" });
+    expect(screen.queryByRole("group", { name: "delete 1218_P7150?" })).toBeNull();
+    await settled();
+    expect(value.removeAll).not.toHaveBeenCalled();
+  });
+
+  it("cannot be called off from the moment the first delete leaves", async () => {
+    const { reads, value, yes } = alone();
+    const atSend: boolean[] = [];
+    vi.mocked(value.removeAll!).mockImplementation(async () => {
+      atSend.push((screen.getByRole("button", { name: "keep it" }) as HTMLButtonElement).disabled);
+    });
+    await yes();
+    reads.at(-1)!.answer([OWN]);
+    await waitFor(() => expect(atSend).toEqual([true]));
+  });
+});
+
+describe("a delete of several rules, something changing between them", () => {
+  /** the desk's detail asked to delete two, `then` done elsewhere once the first has gone */
+  async function between(then: (reads: Reads) => void) {
+    const reads: Reads = {};
+    const page = await open("desk", "1218_P7150", { remove: (id) => { if (id === "w-second") then(reads); return null; } }, [SECOND], reads);
+    press(page.detail, "delete…");
+    await asked(page.detail);
+    press(page.detail, "delete it");
+    return page;
+  }
+
+  it("stops before a rule a holding has just taken, and says which", async () => {
+    const { writes, detail } = await between((reads) => {
+      reads.rules = (served) => served.map((m) => (m.id === "w-dec18" ? { ...m, positions: HELD } : m));
+    });
+    expect((await within(detail).findByRole("alert")).textContent)
+      .toBe("1 of 2 rules deleted, then: 1218_P7150 held has it now. Its rules are changed on the holding.");
+    expect(within(detail).queryByRole("button", { name: "delete it" })).toBeNull();
+    expect(writes.map((w) => w.what)).toEqual(["DELETE /monitors/w-second"]);
+  });
+
+  it("stops before a rule that was changed, and lists it as it is now", async () => {
+    const { writes, detail } = await between((reads) => {
+      reads.rules = (served) => served.map((m) => (m.id === "w-dec18" ? { ...m, threshold: 7 } : m));
+    });
+    expect((await within(detail).findByRole("alert")).textContent).toContain("1 of 2 rules deleted, then: its rules changed meanwhile.");
+    expect(listed(within(detail).getByRole("group", { name: "delete 1218_P7150?" }))).toEqual(["|value| ≥ 7.00"]);
+    expect(writes.map((w) => w.what)).toEqual(["DELETE /monitors/w-second"]);
+  });
+
+  it("stops where the rules cannot be read between them", async () => {
+    const { writes, detail } = await between((reads) => { reads.monitorsFail = true; });
+    expect((await within(detail).findByRole("alert")).textContent).toContain("1 of 2 rules deleted, then: the service failed (503)");
+    expect(writes.map((w) => w.what)).toEqual(["DELETE /monitors/w-second"]);
+  });
+
+  it("is said by the page where the detail was closed meanwhile", async () => {
+    let close = () => undefined as void;
+    const page = await open("desk", "1218_P7150", {
+      remove: (id) => { if (id === "w-second") { close(); return null; } return [500, "the database is locked"]; },
+    }, [SECOND]);
+    close = () => { fireEvent.click(within(page.detail).getByRole("button", { name: /^close/i })); };
+    press(page.detail, "delete…");
+    await asked(page.detail);
+    press(page.detail, "delete it");
+    expect(await screen.findByText("1218_P7150 was not all deleted: 1 of 2 rules deleted, then: the database is locked")).toBeTruthy();
   });
 });

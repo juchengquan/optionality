@@ -5,16 +5,19 @@
  *  The rules are read afresh when the question opens and again when it is answered (review of #552). An
  *  open question holds the page's poll, so it can be as old as the owner leaves it, and a spread recorded
  *  as held on the phone meanwhile had its holding's rule deleted from the desk. What is deleted is what
- *  was listed: where the list has changed it is shown again, and nothing goes. */
-import { useContext, useEffect, useId, useRef, useState } from "react";
+ *  was listed: where the list has changed it is shown again, and nothing goes. And they are read before
+ *  each delete after the first: the service deletes a holding's rule as readily as any, so one linked
+ *  while an earlier delete was on its way stops it there. */
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { NotebookPen, Trash2 } from "lucide-react";
 
 import { recordOffered, ruleLabel, ruleOfEntry } from "./edit";
+import { toast } from "@/components/ui/toast";
 import { homeOf, MonitorActionsContext, settleFocus, type MonitorActions } from "./MonitorEdit";
 import { entryName } from "./needs";
 import type { Entry } from "./shared/api";
-import { rawError } from "./shared/errors";
+import { plainError, rawError } from "./shared/errors";
 import { ErrorWords } from "./shared/ErrorWords";
 import { goingWords, sameRules, watchedNow, type WatchedNow } from "./watched";
 import "./holding.css";
@@ -50,7 +53,7 @@ function WatchedActions({ entry, actions }: { entry: Entry; actions: MonitorActi
   // which asking an answer is for: one closed before its rules arrived is not opened by them. And the
   // bar leaving ends it too: a row the page has learned is held is not deleted by an older answer
   const turn = useRef(0);
-  useEffect(() => () => { turn.current += 1; }, []);
+  useLayoutEffect(() => () => { turn.current += 1; }, []);
   const id = useId();
   const { recordAsHeld, removeAll, readRules } = actions;
 
@@ -102,20 +105,39 @@ function WatchedActions({ entry, actions }: { entry: Entry; actions: MonitorActi
       setBusy(null);
       return;
     }
-    setBusy("deleting");
+    // drawn before the first delete leaves: from here "keep it" keeps nothing, and must not be pressable
+    flushSync(() => setBusy("deleting"));
     // where the focus goes once this row has left, found while it is still here
     const home = homeOf(root.current);
     const gone = new Set<string>();
+    const left = (at: WatchedNow): WatchedNow => ({ ...at, going: at.going.filter((r) => !gone.has(r.id)) });
+    // the rules as last read, which `found` was for the first delete
+    let latest = found;
+    const still = async () => {
+      if (gone.size === 0) return;
+      const was = left(latest);
+      latest = left(watchedNow(entry, await readRules!()));
+      const why = nothingGoes(latest);
+      if (why !== null) throw new Error(why);
+      if (!sameRules(was, latest)) throw new Error("its rules changed meanwhile. Check the list, then delete again.");
+    };
     try {
-      await removeAll!(found.going.map((r) => r.id), (one) => gone.add(one));
+      await removeAll!(found.going.map((r) => r.id), (one) => gone.add(one), still);
       // committed NOW, as a rule's own delete is (`MonitorEdit.tsx`, #350): the focus goes to a button
       // that is disabled until this is drawn
       flushSync(() => { setBusy(null); setAsking(false); setNow(null); });
       setTimeout(() => settleFocus(root.current, button.current, home), 0);
     } catch (e: unknown) {
+      const words = gone.size > 0 ? `${gone.size} of ${found.going.length} rules deleted, then: ` : "";
+      // the detail closed, or its row gone, while it was deleting: the page says it, or nobody would
+      if (root.current === null) {
+        toast.add({ title: `${found.name} was not all deleted: ${words}${plainError(e)}`, type: "error" });
+        return;
+      }
+      const rest = left(latest);
       setBusy(null);
-      setNow({ ...found, going: found.going.filter((r) => !gone.has(r.id)) });
-      setSaid({ words: gone.size > 0 ? `${gone.size} of ${found.going.length} rules deleted, then: ` : "", raw: rawError(e) });
+      setNow(rest.going.length > 0 ? rest : null);
+      setSaid({ words, raw: rawError(e) });
     }
   };
 
@@ -151,14 +173,15 @@ function DeleteWatched({ id, name, now, today, busy, said, onYes, onNo }: {
   onYes: () => void; onNo: () => void;
 }) {
   const keep = useRef<HTMLButtonElement>(null);
-  // the safe answer takes the focus, so Enter on arrival deletes nothing; and again with whatever is
-  // said, so an Enter pressed by habit does not say yes to a list that has just changed. Not from
-  // somewhere else on the page: a form being typed in keeps it
+  // the safe answer takes the focus, so Enter on arrival deletes nothing; again while the rules are read
+  // once more, or the pressed button, disabled, would drop it and Escape would close the whole detail;
+  // and with whatever is said, so an Enter pressed by habit does not say yes to a list that has just
+  // changed. Not from somewhere else on the page: a form being typed in keeps it
   useEffect(() => { keep.current?.focus(); }, []);
   useEffect(() => {
     const at = document.activeElement;
     const ours = at === null || at === document.body || Boolean(keep.current?.closest(".nx-hold")?.contains(at));
-    if (said && !busy && ours) keep.current?.focus();
+    if ((busy === "checking" || (said && !busy)) && ours) keep.current?.focus();
   }, [busy, said]);
   return (
     <div id={id} className="nx-hold-form nx-hold-ask" role="group" aria-label={`delete ${name}?`} data-poll="hold">

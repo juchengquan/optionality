@@ -52,8 +52,9 @@ export interface MonitorActions {
   patch: (id: string, body: PatchBody) => Promise<void>;
   remove: (id: string) => Promise<void>;
   /** every rule of a watched spread (`watched.ts`), in this order, then the page as the service now tells
-   *  it; `gone` is told of each as it goes, and the first refusal stops it and is thrown */
-  removeAll?: (ids: string[], gone: (id: string) => void) => Promise<void>;
+   *  it; `gone` is told of each as it goes, and the first refusal stops it and is thrown, as is what
+   *  `still` throws, which is asked before each */
+  removeAll?: (ids: string[], gone: (id: string) => void, still: () => Promise<void>) => Promise<void>;
   /** `/monitors` read now, for a question about what is stored; throws where it cannot be read */
   readRules?: () => Promise<Monitor[]>;
   /** a rule added to what a detail is of (`add-rule.ts`), then the page as the service now tells it;
