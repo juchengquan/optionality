@@ -25,6 +25,21 @@ const STATUS = /^\S+ → (\d{3})$/;
  *  import at runtime (check-boundaries). */
 const VENDORS = /\b(moomoo|ibkr|yahoo|OpenD|IB Gateway)\b/i;
 
+/** An answer that was not a success, with its status: a write needs to know whether it was refused. */
+export class AnswerError extends Error {
+  readonly status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/** Whether a write that threw this may have been made all the same: only the service's own refusal, a
+ *  4xx, says that it was not. An answer lost on the way says nothing, and a 5xx not enough. */
+export function mayHaveBeenMade(e: unknown): boolean {
+  return !(e instanceof AnswerError && e.status < 500);
+}
+
 /** The raw text of an error, as thrown. */
 export function rawError(e: unknown): string {
   return e instanceof Error ? e.message : String(e);

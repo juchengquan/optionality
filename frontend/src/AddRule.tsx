@@ -18,7 +18,7 @@ import type { Draft, Spot } from "./edit";
 import { EditForm, MonitorActionsContext, type MonitorActions } from "./MonitorEdit";
 import { answered } from "./shared/answered";
 import type { Entry, Holding } from "./shared/api";
-import { plainWords, rawError } from "./shared/errors";
+import { mayHaveBeenMade, plainWords, rawError } from "./shared/errors";
 
 /** One of the two reads before a rule is sent, refused or not answered: which, and what was thrown. */
 class Unread extends Error {
@@ -67,7 +67,7 @@ function Adding({ heading, on, label, note, listed, about, read, reread, add, ch
   // what is typed, and the legs it was typed about: the rule is made on the structure as the page has
   // it when it is sent, so a rename meanwhile is followed, and a corrected quantity is said first
   const [form, setForm] = useState<{ legs: string; draft: Draft } | null>(null);
-  const [error, setError] = useState<{ text: string; at: Spot; lead?: string } | null>(null);
+  const [error, setError] = useState<{ text: string; at: Spot; lead?: string; again?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   /** the rules listed as the last one was added: where the list is still that, the eye is told too, with
    *  what was said of its contracts then */
@@ -96,6 +96,16 @@ function Adding({ heading, on, label, note, listed, about, read, reread, add, ch
     flushSync(() => { setBusy(false); });
     if (button.current === null) toast.add({ title: `nothing was added to ${label}: ${lead ?? ""}${plainWords(text)}`, type: "error" });
     else setError({ text, at, lead: lead === undefined ? undefined : `Nothing was added: ${lead}` });
+  };
+  /** A write whose outcome is not known: the rule may be there, so nothing says it is not, and it is never
+   *  sent again by itself. The page is read again first, for the list to be checked against. */
+  const unsure = async (why: string) => {
+    const again = "add it again only if it is not there";
+    await answered(reread()).catch(() => undefined);
+    flushSync(() => { setBusy(false); });
+    if (button.current === null) {
+      toast.add({ title: `a rule may have been added to ${label}, so check its rules: ${plainWords(why, again)}`, type: "error" });
+    } else setError({ text: why, at: "form", lead: "The rule may have been added, so check the rules: ", again });
   };
   /** What has changed since the form opened, said, the page read again and nothing sent; else the book as
    *  just read, which is what the form is about still. */
@@ -136,6 +146,7 @@ function Adding({ heading, on, label, note, listed, about, read, reread, add, ch
         await add(out.body);
       } catch (err: unknown) {
         const text = rawError(err);
+        if (mayHaveBeenMade(err)) { await unsure(text); return; }
         refuse(copyWords(text, newRuleOn(on, label).rule, form.draft, now.monitors), addRuleSpot(text));
         return;
       }

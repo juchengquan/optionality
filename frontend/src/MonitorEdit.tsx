@@ -264,9 +264,9 @@ export function settleFocus(root: HTMLElement | null, edit: HTMLButtonElement | 
   target.focus();
 }
 
-function Refusal({ text, id, lead }: { text: string; id?: string; lead?: string }) {
+function Refusal({ text, id, lead, again }: { text: string; id?: string; lead?: string; again?: string }) {
   // what was thrown kept one tap away, the words plain (part N)
-  return <div id={id} className="nx-mon-error" role="alert">{lead}<ErrorWords raw={text} /></div>;
+  return <div id={id} className="nx-mon-error" role="alert">{lead}<ErrorWords raw={text} again={again} /></div>;
 }
 
 /** A question asked in place, its safe answer focused so an Enter pressed by habit keeps things as
@@ -294,8 +294,8 @@ function Ask({ label, yes, no, busy, destructive, onYes, onNo, children }: {
  *  and "add" where an edit saves; while it is on its way it cannot be cancelled */
 export function EditForm({ rule, label, draft, busy, error, adding = false, onDraft, onSave, onCancel }: {
   rule: Rule; label: string; draft: Draft; busy: boolean; adding?: boolean;
-  /** `lead`: the page's own words before what was thrown */
-  error: { text: string; at: Spot; lead?: string } | null;
+  /** `lead`: the page's own words before what was thrown; `again`: how a retry is said (`plainWords`) */
+  error: { text: string; at: Spot; lead?: string; again?: string } | null;
   onDraft: (d: Draft) => void; onSave: (e: React.FormEvent) => void; onCancel: () => void;
 }) {
   const id = useId();
@@ -305,7 +305,7 @@ export function EditForm({ rule, label, draft, busy, error, adding = false, onDr
   /** the props that tie a control to its refusal, when it has one */
   const tie = (spot: Spot) => error?.at === spot
     ? { "aria-invalid": true, "aria-describedby": `${id}-${spot}-error` } : {};
-  const said = (spot: Spot) => error?.at === spot ? <Refusal id={`${id}-${spot}-error`} text={error.text} lead={error.lead} /> : null;
+  const said = (spot: Spot) => error?.at === spot ? <Refusal id={`${id}-${spot}-error`} text={error.text} lead={error.lead} again={error.again} /> : null;
 
   return (
     <form className="nx-mon-form" aria-label={adding ? `adding a rule to ${label}` : `editing ${label}`} data-poll="hold" noValidate onSubmit={onSave}

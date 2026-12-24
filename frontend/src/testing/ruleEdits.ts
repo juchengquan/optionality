@@ -68,6 +68,8 @@ export interface Refusals {
   totalEntry?: (id: string, body: { entry: number }) => [number, string] | null;
   remove?: (id: string) => [number, string] | null;
   spreads?: (body: unknown) => [number, string] | null;
+  /** a watched `POST /spreads` is stored, and its answer lost on the way */
+  spreadsLost?: () => boolean;
 }
 
 /** How the reads are served, where a test needs them otherwise (#408). */
@@ -220,6 +222,7 @@ export function serveRuleEdits(refuse: Refusals = {}, extra: Entry[] = [], reads
           monitors = [...monitors, ...monitorsOf([row])];
           return { id: row.id, code: k.code, field: k.field };
         });
+        if (refuse.spreadsLost?.()) return Promise.reject(new TypeError("Failed to fetch"));
         return reply(201, { positions: [], monitors: made });
       }
       const attached = keyed.map((k) => monitors.find((m) => m.positions.length === 0 && same(m, k)) ?? null);

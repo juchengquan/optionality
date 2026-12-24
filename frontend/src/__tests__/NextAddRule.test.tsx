@@ -480,6 +480,59 @@ describe("a rule that was stored, and the page that could not be read again afte
     });
 });
 
+describe("an \"add\" whose outcome is not known, and one the service refused", () => {
+  /** "add" pressed on a watched spread, its detail closed as the request leaves or left open */
+  async function pressed(refuse: Refusals, closed: boolean) {
+    let leaves = () => undefined as void;
+    const now = <A extends unknown[], R>(f?: (...a: A) => R) => f && ((...a: A) => { leaves(); return f(...a); });
+    const page = await open("desk", "1218_P7150", { spreads: now(refuse.spreads), spreadsLost: now(refuse.spreadsLost) });
+    if (closed) leaves = () => { fireEvent.click(within(page.detail).getByRole("button", { name: /^close/i })); };
+    fireEvent.click(within(page.detail).getByRole("button", { name: "add rule to 1218_P7150" }));
+    threshold(within(page.detail).getByRole("form"), "9");
+    fireEvent.click(within(page.detail).getByRole("button", { name: "add" }));
+    return page;
+  }
+  const LOST = "the service did not answer; add it again only if it is not there";
+
+  it("may have been added where the answer was lost: the form says so, the rules are read again, and it is not sent twice", async () => {
+    const { writes, detail } = await pressed({ spreadsLost: () => true }, false);
+    const alert = await within(detail).findByRole("alert");
+    expect(alert.textContent).toContain(`The rule may have been added, so check the rules: ${LOST}`);
+    expect(alert.textContent).not.toContain("othing was added");
+    // it was stored, and the list to check has it
+    expect(rulesOf(detail)).toBe(2);
+    expect(within(detail).getByLabelText<HTMLInputElement>("threshold").value).toBe("9");
+    await act(async () => { await new Promise((done) => { setTimeout(done, 20); }); });
+    expect(writes).toHaveLength(1);
+  });
+
+  it("is said by the page to be unknown where the detail has closed", async () => {
+    const { writes } = await pressed({ spreadsLost: () => true }, true);
+    expect(await screen.findByText(`a rule may have been added to 1218_P7150, so check its rules: ${LOST}`)).toBeTruthy();
+    expect(screen.queryByText(/nothing was added/)).toBeNull();
+    expect(writes).toHaveLength(1);
+  });
+
+  it.each([false, true])("may have been added where the service failed (5xx), its detail closed: %s", async (closed) => {
+    const { writes } = await pressed({ spreads: () => [500, "the threshold could not be stored: the database is locked"] }, closed);
+    const words = closed ? "a rule may have been added to 1218_P7150, so check its rules" : "The rule may have been added, so check the rules";
+    expect(await screen.findByText(`${words}: the threshold could not be stored: the database is locked`)).toBeTruthy();
+    expect(screen.queryByText(/othing was added/)).toBeNull();
+    // by the button, whatever its words name: changing the threshold is not the cure
+    if (!closed) expect(screen.getByRole("alert").closest(".nx-mon-field")).toBeNull();
+    expect(writes).toHaveLength(1);
+  });
+
+  it("was not added where the service refused it (4xx): the page says so, and the form gives its reason", async () => {
+    const refuse: Refusals = { spreads: () => [422, "expiry 2026-12-18 is not listed"] };
+    await pressed(refuse, true);
+    expect(await screen.findByText("nothing was added to 1218_P7150: expiry 2026-12-18 is not listed")).toBeTruthy();
+    cleanup();
+    const { detail } = await pressed(refuse, false);
+    expect((await within(detail).findByRole("alert")).textContent).toBe("expiry 2026-12-18 is not listed");
+  });
+});
+
 describe("what changed elsewhere while the form was open", () => {
   /** the form open on `name` with a threshold typed; what `reads` is given then, the page has not read */
   async function typed(name: string, detailOf = name, extra: Entry[] = []) {

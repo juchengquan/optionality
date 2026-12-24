@@ -16,7 +16,7 @@ import { hc, type InferRequestType } from "hono/client";
 
 import type { AppType } from "backend";
 import type { Source } from "backend/schemas";
-import { plainReason, RAW } from "./errors";
+import { AnswerError, plainReason, RAW } from "./errors";
 
 /** Where the API lives, relative to wherever this bundle was deployed.
  *
@@ -173,7 +173,7 @@ export async function addSpreads(body: SpreadsRequest): Promise<Added> {
   const response = await client.spreads.$post({ json: body });
   const answer: unknown = await response.json().catch(() => null);
   if (!response.ok || isRefusal(answer)) {
-    throw new Error(isRefusal(answer) ? answer.detail : `/spreads → ${response.status}`);
+    throw new AnswerError(isRefusal(answer) ? answer.detail : `/spreads → ${response.status}`, response.status);
   }
   return answer as Added;
 }
