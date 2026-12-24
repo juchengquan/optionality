@@ -46,6 +46,11 @@ paths:
   finite animation, no scroll and no DOM change for two frames — not for a fixed time; it was a
   250 ms pause, and the suite took 233 s where it now takes 114 s. A page still busy after 5 s
   FAILS the test, naming what was busy; a read a test holds on purpose is named with `except`.
+  A tab runs several files, in an order that follows how the last run went, and the mouse stays where
+  the last click left it: `pointer.setup.ts` takes it off the page before every test, or whatever is
+  drawn there wears its `:hover` colours, on the iPhone too (#567). A screenshot taller than the
+  screen turns the iPhone's touch emulation off for every file after it, so that instance takes no
+  picture of a failed test, and the same setup fails a test that starts without touch, saying so.
 - `frontend/` — Vite + React + TS, the dashboard at `/opt`. `frontend/dist` is committed.
   **One page, the redesign (ADR 0023)**, since the swap of 2026-11-13 (#301) deleted the old one:
   `index.html` loads `src/main.tsx`. ONE page at every hour, with no Live/Review switch (ADR

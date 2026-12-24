@@ -21,6 +21,13 @@ const reducedMotion: BrowserCommand<["reduce" | "no-preference"]> = async (conte
   await page.emulateMedia({ reducedMotion: value });
 };
 
+/** Take the mouse off the page, so nothing is under it: `pointer.setup.ts` calls it before every test.
+ *  Outside the screen, because the page's own corner still has something drawn in it. */
+const mouseAway: BrowserCommand<[]> = async (context) => {
+  const { page } = context as unknown as { page: { mouse: { move: (x: number, y: number) => Promise<void> } } };
+  await page.mouse.move(-1, -1);
+};
+
 // The cap on workers, a whole number of at least 1, or 2: the Makefile's tools run reads it the same
 // way. Taken OUT of the environment here, because since vitest 4 it reads this variable itself, after
 // this file, and puts it in place of `maxWorkers` whatever it says: `tools/worker-cap.test.mjs`.
@@ -68,14 +75,16 @@ export default defineConfig({
     // duplicate-key guard (#368): the same page, drawn from this suite's own books.
     // And Geist loaded before each test (`fonts.setup.ts`), so nothing measures the face `swap`
     // draws while it arrives.
+    // And the mouse taken off the page before each test (`pointer.setup.ts`, #567), so none starts
+    // with something under it that the last one clicked.
     // And `settle.setup.ts` first: the instruments `settle()` reads (every fake fetch and every
     // timer the page sets), installed before anything a test file runs.
-    setupFiles: ["src/__browser__/settle.setup.ts", "src/__browser__/session.setup.ts", "src/__browser__/fonts.setup.ts", "src/testing/keys.setup.ts", "src/testing/zone.setup.ts"],
+    setupFiles: ["src/__browser__/settle.setup.ts", "src/__browser__/session.setup.ts", "src/__browser__/fonts.setup.ts", "src/__browser__/pointer.setup.ts", "src/testing/keys.setup.ts", "src/testing/zone.setup.ts"],
     browser: {
       enabled: true,
       provider: playwright(),
       headless: true,
-      commands: { colorScheme, reducedMotion },
+      commands: { colorScheme, reducedMotion, mouseAway },
       // Two instances of the one browser. The second is an iPhone as Playwright profiles it —
       // `isMobile`, touch, its user agent and its 390px width — and runs only the `.iphone.` files:
       // ADR 0023 has the redesign measured "at an iPhone profile", because a 390px desktop window
@@ -94,6 +103,9 @@ export default defineConfig({
           // measured here is layout and touch emulation, which Chromium does from these options
           provider: playwright({ contextOptions: { ...devices["iPhone 13"], defaultBrowserType: undefined } as never }),
           viewport: devices["iPhone 13"].viewport,
+          // No picture of a failed test here: it is of the whole page, and one taller than the screen
+          // turns the tab's touch emulation off for every file after it, so one failure became two (#567)
+          screenshotFailures: false,
         },
       ],
     },
