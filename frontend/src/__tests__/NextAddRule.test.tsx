@@ -737,6 +737,102 @@ describe("what changed elsewhere while the form was open", () => {
     await waitFor(() => expect(writes).toHaveLength(1));
   });
 
+  /** the form open on `name` with a threshold typed, `was` held beside the book as the page has it */
+  async function opened(name: string, detailOf: string, was: Holding[]) {
+    const reads: Reads = { holdings: (served) => [...served, ...was] };
+    const { writes, detail } = await open("desk", detailOf, {}, [], 0, reads);
+    const form = () => {
+      fireEvent.click(within(detail).getByRole("button", { name: `add rule to ${name}` }));
+      threshold(within(detail).getByRole("form"), "9");
+    };
+    form();
+    return {
+      reads, writes, form,
+      add: () => fireEvent.click(within(detail).getByRole("button", { name: "add" })),
+      cancel: () => fireEvent.click(within(detail).getByRole("button", { name: "cancel" })),
+      says: async (words: string) => { await waitFor(() => expect(within(detail).getByRole("alert").textContent).toBe(`Nothing was added: ${words} ${AGAIN}`)); },
+      /** the page read again, and what the form then says of its contracts, null for nothing */
+      refreshed: async (note: RegExp | null) => {
+        fireEvent.click(screen.getByRole("button", { name: "refresh now" }));
+        await waitFor(() => {
+          const drawn = detail.querySelector(".nx-rules-new > .nx-meta")?.textContent ?? null;
+          if (note === null) expect(drawn).toBeNull(); else expect(drawn).toMatch(note);
+        });
+      },
+    };
+  }
+  const NONE = "P7150 and P7100 are in no holding now, so a rule added here is linked to none.";
+  const UNREAD = /^The holdings' values are not read yet/;
+
+  it.each([
+    ["watched spread", "1218_P7150", "1218_P7150", PUT, /linked to that holding/, NONE],
+    ["holding", "1218_C7300", "1218_C7300 held", NEITHER, /linked to neither holding/,
+      "C7300 and C7350 are in no other holding now, so a rule on this is linked to this holding."],
+  ] as const)("is told of a %s against what the form last knew, its note gone as the values failed", async (_, name, detailOf, held, note, words) => {
+    const { reads, writes, add, says, refreshed } = await opened(name, detailOf, [held]);
+    await refreshed(note);
+    reads.valuesFail = true;
+    await refreshed(UNREAD);
+    reads.holdings = (served) => [...served, { ...held, closed_on: "2026-11-09" } as Holding];
+    add();
+    await says(words);
+    expect(writes).toEqual([]);
+    // the values failing still: the same change is not said twice
+    add();
+    await waitFor(() => expect(writes).toHaveLength(1));
+  });
+
+  it("is told against a refusal still on screen, whatever the page has drawn since", async () => {
+    const { reads, writes, add, says, refreshed } = await opened("1218_P7150", "1218_P7150", [PUT]);
+    reads.holdings = (served) => [...served, ROLL];
+    add();
+    await says("P7150 and P7100 are held in roll, so a rule added here is linked to that holding.");
+    reads.holdings = (served) => served;
+    await refreshed(null);
+    add();
+    await says(NONE);
+    expect(writes).toEqual([]);
+    add();
+    await waitFor(() => expect(writes).toHaveLength(1));
+  });
+
+  it("is judged by what the page has as the form opens again, and not by what the last one was told", async () => {
+    const { reads, writes, form, add, says, cancel, refreshed } = await opened("1218_P7150", "1218_P7150", [PUT]);
+    reads.holdings = (served) => served;
+    add();
+    await says(NONE);
+    cancel();
+    reads.holdings = (served) => [...served, PUT];
+    form();
+    await refreshed(/held in dec-put/);
+    cancel();
+    form();
+    add();
+    await waitFor(() => expect(writes).toHaveLength(1));
+  });
+
+  it("is not what an earlier form knew, where this one opened with the values not read", async () => {
+    const { reads, writes, form, add, cancel, refreshed } = await opened("1218_P7150", "1218_P7150", [PUT]);
+    reads.valuesFail = true;
+    await refreshed(UNREAD);
+    cancel();
+    reads.holdings = (served) => served;
+    form();
+    add();
+    await waitFor(() => expect(writes).toHaveLength(1));
+  });
+
+  it("is said once where the values fail as the page is read again after it", async () => {
+    const { reads, writes, add, says, refreshed } = await opened("1218_P7150", "1218_P7150", [PUT]);
+    reads.holdings = (served) => served;
+    reads.valuesFail = true;
+    add();
+    await says(NONE);
+    await refreshed(UNREAD);
+    add();
+    await waitFor(() => expect(writes).toHaveLength(1));
+  });
+
   it("is not that the values had not been read as the form opened, where nothing holds its contracts", async () => {
     const reads: Reads = { valuesFail: true };
     const { writes, detail } = await open("desk", "1218_P7150", {}, [], 0, reads);

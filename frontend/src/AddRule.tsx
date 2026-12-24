@@ -79,9 +79,12 @@ function Adding({ heading, on, label, note, links, listed, about, read, reread, 
    *  what was said of its contracts then */
   const [added, setAdded] = useState<string | null>(null);
   const [addedNote, setAddedNote] = useState<string | null>(null);
-  /** what a refused "add" has said a rule here is linked to, and what the page had as it said so: said
-   *  once, and the next one adds it so, though the page could not be read again */
-  const told = useRef<{ links: string; over: string | null } | null>(null);
+  /** what a refused "add" has said a rule here is linked to: the next one is judged by that, whatever the
+   *  page has drawn since, so the same change is said once and another is said too */
+  const told = useRef<string | null>(null);
+  /** what this form last knew a rule here to be linked to, kept while the holdings' values are not read */
+  const seen = useRef(links);
+  if (links !== null) seen.current = links;
   // a REF as well as `busy`: two submits in one tick both read `busy` from before either set it
   const sending = useRef(false);
   const button = useRef<HTMLButtonElement>(null);
@@ -92,7 +95,9 @@ function Adding({ heading, on, label, note, links, listed, about, read, reread, 
     const never = unaddable(on);
     setError(never === null ? null : { text: never, at: "form" });
     setAdded(null);
+    // this form's own: nothing an earlier one knew or said
     told.current = null;
+    seen.current = links;
   };
   // while it is on its way nothing closes the form: it stays to say how the write went
   const close = () => { if (sending.current) return; setForm(null); setError(null); button.current?.focus(); };
@@ -121,14 +126,14 @@ function Adding({ heading, on, label, note, links, listed, about, read, reread, 
     const found = structureNow(about, now);
     const lost = "lost" in found;
     // the links themselves and not the words for them: one gone changes the rule as much as one come
-    const known = told.current !== null && (links === null || links === told.current.over) ? told.current.links : links;
-    // not known, the holdings unread as the form was drawn: only what it would have said is news
+    const known = told.current ?? links ?? seen.current;
+    // never known, the holdings unread since the form opened: only what it would have said is news
     const relinked = !lost && (known === null ? found.note !== null : found.links !== known);
     const changed = lost ? found.lost
       : [changedWords(on, found.on), relinked ? found.linkWords : null].filter((w) => w !== null).join(" ");
     if (changed === "") return { ...now, note: lost ? null : found.note };
     if (!lost) {
-      told.current = { links: found.links, over: links };
+      told.current = found.links;
       // what it is checked against at the next "add": the page draws this once it is read again
       setForm((f) => f && { ...f, legs: shape(found.on.legs) });
     }
