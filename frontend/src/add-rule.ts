@@ -75,16 +75,48 @@ export function heldTwiceWords(
   return null;
 }
 
+/** Said on a watched row where a holding has one of its contracts, as after "Record as held" with the watch
+ *  rule kept beside the holding's own (#501): the kept rule is linked to nothing, and a new one would be
+ *  linked to every open holding with one of its contracts, or to none where any of them is held twice, as
+ *  the service does it (`positionsHolding`). Null where there is none but what its own rule has; and where
+ *  the page has no holdings, that it is not known.
+ *  @param has the holdings its own rule is linked to */
+export function linkedWords(
+  on: Structure, has: readonly { id: string }[], holdings: readonly Pick<Holding, "id" | "name" | "strike_date" | "legs">[] | null,
+): string | null {
+  if (holdings === null) {
+    return "The holdings' values could not be read, so whether a holding has one of its contracts could not be checked. "
+      + "It is checked again as the rule is added.";
+  }
+  const names = new Map<string, string>();
+  const held: string[] = [];
+  for (const l of on.legs) {
+    // a holding is counted once for each of its legs, as the service counts it
+    const having = holdings.flatMap((h) => h.legs
+      .filter((x) => h.strike_date === on.strike_date && x.option_type === l.option_type && x.strike === l.strike).map(() => h));
+    if (having.length > 1) return null;
+    const holder = having[0];
+    if (!holder || has.some((p) => p.id === holder.id)) continue;
+    names.set(holder.id, holder.name);
+    held.push(`${l.option_type[0]}${l.strike}`);
+  }
+  return names.size === 0 ? null
+    : `${held.join(" and ")} ${held.length > 1 ? "are" : "is"} held in ${[...names.values()].join(" and ")}, `
+      + `so a rule added here is linked to ${names.size > 1 ? "those holdings" : "that holding"}.`;
+}
+
 /** What "add rule" is on, to be found again in the book as the service has it: a watched row by its own
  *  rule, or a holding with the ids of the rules placed under it. */
 export type About = { entry: Pick<Entry, "id" | "positions"> } | { holding: Pick<Holding, "id">; rules: readonly string[] };
 
-/** The book as just read: `/monitors`, and for a holding `/positions`, closed ones and all. */
+/** The book as just read: `/monitors`, and `/positions`, closed ones and all. */
 export interface BookNow { monitors: readonly Monitor[]; holdings: readonly Recorded[] }
 
 /** What it is on as the service has it now, with what is said of its contracts; or why nothing may be
  *  added there any more. */
 export function structureNow(about: About, now: BookNow): { on: Structure; note: string | null } | { lost: string } {
+  // what the service links a rule to: the open ones, of those it can read
+  const open = now.holdings.filter((x) => x.closed_on === null && x.unreadable === null);
   if ("entry" in about) {
     const own = now.monitors.find((m) => m.id === about.entry.id);
     if (!own) return { lost: "its rule was deleted." };
@@ -94,7 +126,8 @@ export function structureNow(about: About, now: BookNow): { on: Structure; note:
       return { lost: `${taken.join(" and ")} ${taken.length > 1 ? "have" : "has"} it now. Its rules are added on the holding.` };
     }
     const on = structureOfEntry(own);
-    return on === null ? { lost: "its contract cannot be read." } : { on, note: null };
+    return on === null ? { lost: "its contract cannot be read." }
+      : { on, note: linkedWords(on, own.positions, open) };
   }
   const h = now.holdings.find((x) => x.id === about.holding.id);
   if (!h) return { lost: "the holding was deleted." };
@@ -102,7 +135,6 @@ export function structureNow(about: About, now: BookNow): { on: Structure; note:
   if (h.unreadable !== null) return { lost: `the holding's record cannot be read: ${h.unreadable}` };
   // the rules as they were placed under it, in that order: the first on the whole of it names it
   const rules = about.rules.flatMap((id) => now.monitors.filter((m) => m.id === id));
-  const open = now.holdings.filter((x) => x.closed_on === null && x.unreadable === null);
   return { on: structureOfHolding(h, rules, now.monitors), note: heldTwiceWords(h, open) };
 }
 

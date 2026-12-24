@@ -7,7 +7,9 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { SpreadsIn } from "backend/schemas";
-import { addRuleBody, addRuleSpot, copyWords, heldTwiceWords, newRuleOn, structureOfEntry, structureOfHolding } from "../add-rule";
+import {
+  addRuleBody, addRuleSpot, copyWords, heldTwiceWords, linkedWords, newRuleOn, structureOfEntry, structureOfHolding,
+} from "../add-rule";
 import { RulesWithAdd } from "../AddRule";
 import { MonitorActionsContext, type MonitorActions } from "../MonitorEdit";
 import { holdOnDesk } from "../desk/keys";
@@ -128,6 +130,37 @@ describe("a holding that shares a contract with another", () => {
     expect(heldTwiceWords(CALLS, [CALLS, { ...other, strike_date: "2027-01-15" }])).toBeNull();
     // not known is not "none"
     expect(heldTwiceWords(CALLS, null)).toBe("The holdings' values could not be read, so whether another holding has one of its contracts "
+      + "could not be checked. It is checked again as the rule is added.");
+  });
+});
+
+describe("a watched row whose contracts are held, its own rule linked to nothing (#501)", () => {
+  const linked = (entry: Entry, holdings: Parameters<typeof linkedWords>[2]) => linkedWords(structureOfEntry(entry)!, entry.positions, holdings);
+  const legs = (...strikes: number[]) => strikes.map((strike) => ({ side: "long", option_type: "PUT", strike }));
+  const holds = (id: string, ...strikes: number[]) => ({ ...CALLS, id, name: id, strike_date: SPREAD.strike_date, legs: legs(...strikes) }) as Holding;
+
+  it("is told which holding a new rule would be linked to, as the service links it", () => {
+    expect(linked(SPREAD, [CALLS])).toBeNull();
+    expect(linked(SPREAD, [CALLS, holds("a", 7150, 7100)])).toBe("P7150 and P7100 are held in a, so a rule added here is linked to that holding.");
+    expect(linked(SPREAD, [holds("a", 7150, 7000)])).toBe("P7150 is held in a, so a rule added here is linked to that holding.");
+    expect(linked(SPREAD, [holds("a", 7100), holds("b", 7150)]))
+      .toBe("P7150 and P7100 are held in b and a, so a rule added here is linked to those holdings.");
+    // the same strike at another expiry is another contract
+    expect(linked(SPREAD, [{ ...holds("a", 7150), strike_date: "2027-01-15" }])).toBeNull();
+  });
+
+  it("is told nothing where a contract is in two holdings, which links it to none, and nothing of one its own rule has", () => {
+    expect(linked(SPREAD, [holds("a", 7150), holds("b", 7150)])).toBeNull();
+    // one contract twice over takes the link from the other too
+    expect(linked(SPREAD, [holds("a", 7150), holds("b", 7150), holds("c", 7100)])).toBeNull();
+    expect(linked(SPREAD, [holds("a", 7100, 7100)])).toBeNull();
+    const own = { ...SPREAD, positions: [{ id: "a", name: "a" }] } as Entry;
+    expect(linked(own, [holds("a", 7150)])).toBeNull();
+    expect(linked(own, [holds("a", 7150), holds("b", 7100)])).toBe("P7100 is held in b, so a rule added here is linked to that holding.");
+  });
+
+  it("is told that it is not known where the page has no holdings", () => {
+    expect(linked(SPREAD, null)).toBe("The holdings' values could not be read, so whether a holding has one of its contracts "
       + "could not be checked. It is checked again as the rule is added.");
   });
 });
@@ -483,6 +516,58 @@ describe("what changed elsewhere while the form was open", () => {
     reads.rules = (served) => served.map((m) => (m.id === "w-dec18" ? { ...m, positions: HELD } : m));
     add();
     expect(await screen.findByText(/dec-put held has it now\. Its rules are added on the holding\./)).toBeTruthy();
+    expect(writes).toEqual([]);
+  });
+
+  const KEPT = [
+    ["spread", "1218_P7150", "w-dec18", { ...CALLS, id: "h-new", name: "dec-put", strike_date: "2026-12-18", legs: [
+      { side: "short", option_type: "PUT", strike: 7150 }, { side: "long", option_type: "PUT", strike: 7100 }] },
+    "P7150 and P7100 are held in dec-put, so a rule added here is linked to that holding."],
+    ["contract", "20261231 C8000", "w-lone", { ...CALLS, id: "h-new", name: "jan-call", strike_date: "2026-12-31", legs: [
+      { side: "short", option_type: "CALL", strike: 8000 }, { side: "long", option_type: "CALL", strike: 8050 }] },
+    "C8000 is held in jan-call, so a rule added here is linked to that holding."],
+  ] as unknown as [string, string, string, Holding, string][];
+  /** recorded as held elsewhere, the watch rule kept beside the holding's own: linked to nothing (#501) */
+  const kept = (reads: Reads, id: string, holding: Holding) => {
+    reads.holdings = (served) => [...served, holding];
+    reads.quotes = (served) => served.map((q) => (q.id === id ? { ...q, held: true, positions: [], scope: null } : q));
+  };
+
+  it.each(KEPT)("is a watched %s held elsewhere with its rule kept: said, nothing sent, and the next \"add\" adds it", async (_, name, id, holding, words) => {
+    const { writes, reads, add, says } = await typed(name);
+    kept(reads, id, holding);
+    add();
+    expect(await says()).toBe(`Nothing was added: ${words} Check the rule, then add again.`);
+    expect(writes).toEqual([]);
+    add();
+    await waitFor(() => expect(writes).toHaveLength(1));
+  });
+
+  it.each(KEPT)("is not that a watched %s was held already: the form says so as it opens, and the first \"add\" adds it", async (_, name, id, holding, words) => {
+    const reads: Reads = {};
+    kept(reads, id, holding);
+    const { writes, detail } = await open("desk", name, {}, [], 0, reads);
+    fireEvent.click(within(detail).getByRole("button", { name: `add rule to ${name}` }));
+    expect(await within(detail).findByText(words)).toBeTruthy();
+    threshold(within(detail).getByRole("form"), "9");
+    fireEvent.click(within(detail).getByRole("button", { name: "add" }));
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(within(detail).queryByRole("alert")).toBeNull();
+  });
+
+  it("is not a contract of a watched spread in two holdings, which a new rule is linked to neither of", async () => {
+    const { writes, reads, add } = await typed("1218_P7150");
+    const holding = KEPT[0]![3];
+    reads.holdings = (served) => [...served, holding, { ...holding, id: "h-roll", name: "roll" }];
+    add();
+    await waitFor(() => expect(writes).toHaveLength(1));
+  });
+
+  it("cannot be told of a watched row where the holdings are not served: nothing is sent", async () => {
+    const { writes, reads, add, says } = await typed("1218_P7150");
+    reads.positionsFail = true;
+    add();
+    expect(await says()).toContain("Nothing was added: the holdings could not be read, so what changed elsewhere could not be checked: the service failed (503)");
     expect(writes).toEqual([]);
   });
 

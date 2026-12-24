@@ -10,7 +10,7 @@ import { flushSync } from "react-dom";
 import { Plus } from "lucide-react";
 
 import {
-  addRuleBody, addRuleSpot, changedWords, copyWords, heldTwiceWords, newRuleOn, shape, structureNow, unaddable,
+  addRuleBody, addRuleSpot, changedWords, copyWords, heldTwiceWords, linkedWords, newRuleOn, shape, structureNow, unaddable,
   type About, type BookNow, type Structure,
 } from "./add-rule";
 import { toast } from "@/components/ui/toast";
@@ -42,12 +42,13 @@ export function RulesWithAdd({ heading, on, label, of, listed, children }: {
 }) {
   const actions = useContext(MonitorActionsContext);
   const { addRule: add, readRules, readHoldings, reread } = actions ?? {};
-  const note = "holding" in of ? heldTwiceWords(of.holding, actions?.book?.holdings ?? null) : null;
+  const holdings = actions?.book?.holdings ?? null;
+  const note = "holding" in of ? heldTwiceWords(of.holding, holdings) : on && linkedWords(on, of.entry.positions, holdings);
   const about: About = "holding" in of ? { holding: of.holding, rules: listed } : of;
-  // a watched row's links are its own rule's to say, so it needs no holdings
+  // the holdings for a watched row too: its own rule may be linked to nothing where a new one would be (#501)
   const read = async (): Promise<BookNow> => {
-    const [monitors, holdings] = await Promise.all([got("rules", readRules!()), "holding" in of ? got("holdings", readHoldings!()) : []]);
-    return { monitors, holdings };
+    const [monitors, stored] = await Promise.all([got("rules", readRules!()), got("holdings", readHoldings!())]);
+    return { monitors, holdings: stored };
   };
   return add && readRules && readHoldings && reread && on ? (
     <Adding heading={heading} on={on} label={label} note={note} listed={listed.join()} about={about} read={read} reread={reread} add={add}>
