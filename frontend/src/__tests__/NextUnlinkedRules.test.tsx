@@ -15,7 +15,7 @@ import { PhoneBook } from "../phone/PhoneBook";
 import { placeBook } from "../placement";
 import { plainView, toMarkdown } from "../snapshot/plain";
 import { holdingService } from "../testing/holdingService";
-import { MONITORS } from "../testing/ownerBook";
+import { HOLDINGS, MONITORS, QUOTES } from "../testing/ownerBook";
 import { BOTH, KEPT, NOT_SHOWN, SHARED, type UnlinkedBook } from "../testing/unlinkedBook";
 
 afterEach(() => {
@@ -26,10 +26,13 @@ afterEach(() => {
 });
 
 const HEADING = "Rules on held contracts";
-const UNLINKED = "rules on contracts you hold that are linked to no holding: "
+const UNLINKED = "rules on contracts last seen held, linked to no holding: "
   + "kept as watch rules, or on a contract two holdings share";
 const DROPPED = "rules last seen linked to a holding this page is not showing: refresh to update";
 const NOT_VALUED = "the holdings are not valued, so the rules about them are listed on their own";
+
+/** The owner's book as it is, every rule under its holding. */
+const OWNED: UnlinkedBook = { holdings: HOLDINGS, quotes: QUOTES };
 
 const props = (book: UnlinkedBook, valued: boolean): BookProps => ({
   quotes: book.quotes, monitors: MONITORS, holdings: valued ? book.holdings : null, holdingsError: null,
@@ -92,25 +95,35 @@ it("j and k walk the lists in the order they are drawn, whatever order the rules
   expect(rows.slice(-2).map((r) => r.kind === "rule" && r.entry.id)).toEqual(["w-kept", "r-calls"]);
 });
 
-// The holding leaves the page at once, and its rule's link is only as new as the last `/quotes`: while
-// that is refused — the market closed and the Provider down, the closes still valuing the rest — the
-// rule stays listed, and its holding is neither held nor unread
-describe.each(["desk", "phone"] as const)("on the %s, the rule left by a holding", (arrangement) => {
-  it.each(["close", "delete"] as const)("%sd here while the prices are refused is said to be of one not shown", async (write) => {
+// A holding closed or deleted here leaves the page at once, while a rule's link, and whether its
+// contract is held, are only as new as the last `/quotes`: while that is refused — the market closed
+// and the Provider down, the closes still valuing the rest — the rules stay listed, on contracts that
+// may be held no longer, and the words must be true of them too
+describe.each(["desk", "phone"] as const)("on the %s, the rules left while the prices are refused", (arrangement) => {
+  it.each([
+    ["close", "a holding with a rule of its own", OWNED, "h-calls", [], [[DROPPED, "r-calls"]]],
+    ["delete", "a holding with a rule of its own", OWNED, "h-calls", [], [[DROPPED, "r-calls"]]],
+    ["close", "a holding with a watch rule kept beside its own", KEPT, "h-puts",
+      [[UNLINKED, "w-kept"]], [[UNLINKED, "w-kept"], [DROPPED, "r-puts"]]],
+    ["close", "one of two holdings that share a contract", SHARED, "h-rolled",
+      [[UNLINKED, "r-shared"]], [[UNLINKED, "r-shared"]]],
+  ] as const)("by the %s here of %s are under words true of them", async (write, _what, book, id, before, after) => {
+    const lists = (of: readonly (readonly [string, string])[]) => of.map(([words, rule]) => ({ words, rules: [rule] }));
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-15T17:00:00Z") });
     document.cookie = `ui_arrangement=${arrangement};path=/`;
-    const s = holdingService();
+    const s = holdingService({ holdings: book.holdings, quotes: book.quotes });
     vi.stubGlobal("fetch", s.fetch);
     render(<Next />);
-    await waitFor(() => expect(document.querySelector('[data-ref="h-calls"]')).not.toBeNull());
-    expect(screen.queryByTestId("unplaced")).toBeNull();
+    await waitFor(() => expect(document.querySelector(`[data-ref="${id}"]`)).not.toBeNull());
+    if (before.length === 0) expect(screen.queryByTestId("unplaced")).toBeNull();
+    else expect(drawn()).toEqual(lists(before));
 
     let detail: HTMLElement;
     if (arrangement === "desk") {
-      fireEvent.click(document.querySelector<HTMLElement>('.nxd-row[data-ref="h-calls"] .nxd-name')!);
+      fireEvent.click(document.querySelector<HTMLElement>(`.nxd-row[data-ref="${id}"] .nxd-name`)!);
       detail = screen.getByRole("complementary", { name: /^inspector:/ });
     } else {
-      fireEvent.click(within(document.querySelector<HTMLElement>('article[data-ref="h-calls"]')!).getAllByRole("button")[0]!);
+      fireEvent.click(within(document.querySelector<HTMLElement>(`article[data-ref="${id}"]`)!).getAllByRole("button")[0]!);
       detail = await screen.findByRole("dialog");
     }
     s.refuse.set("GET /quotes", { status: 502, detail: "moomoo call failed" });
@@ -118,13 +131,14 @@ describe.each(["desk", "phone"] as const)("on the %s, the rule left by a holding
     const form = within(detail).getByRole(write === "close" ? "form" : "group", { name: new RegExp(`^${write} `) });
     fireEvent.click(within(form).getByRole("button", { name: write === "close" ? "close it" : /^delete/ }));
 
-    const left = [{ words: DROPPED, rules: ["r-calls"] }];
+    await waitFor(() => expect(document.querySelector(`[data-ref="${id}"]`)).toBeNull());
+    const left = lists(after);
     await waitFor(() => expect(drawn()).toEqual(left));
     // and pressing refresh, which the words ask for, keeps them true while the prices are still refused
     const asked = () => s.sent.filter((x) => x.path === "/quotes").length;
-    const before = asked();
+    const asks = asked();
     fireEvent.click(screen.getAllByRole("button", { name: /refresh/i })[0]!);
-    await waitFor(() => expect(asked()).toBeGreaterThan(before));
+    await waitFor(() => expect(asked()).toBeGreaterThan(asks));
     await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
     expect(s.writes()).toHaveLength(1);
     expect(drawn()).toEqual(left);

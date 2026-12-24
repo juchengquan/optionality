@@ -25,7 +25,8 @@ describe("the words over the rules under no holding", () => {
       await settle();
       const [unlinked, notShown, ...more] = screen.getByTestId("unplaced").querySelectorAll<HTMLElement>(":scope > p");
       expect(more).toEqual([]);
-      expect(unlinked!.textContent).toMatch(/^rules on contracts you hold .* two holdings share$/);
+      expect(unlinked!.textContent).toBe("rules on contracts last seen held, linked to no holding: "
+        + "kept as watch rules, or on a contract two holdings share");
       expect(notShown!.textContent).toBe("rules last seen linked to a holding this page is not showing: refresh to update");
       for (const words of [unlinked!, notShown!]) {
         const box = words.getBoundingClientRect();

@@ -131,14 +131,17 @@ export interface UnplacedList {
  *  - linked to NO holding: a watch rule kept beside the holding's own (#501), or a contract two
  *    holdings share. One line true of both, since a rule does not say which it is;
  *  - linked to a holding the page is NOT SHOWING: one recorded elsewhere that the page has not read
- *    yet, or one closed or deleted here, which leaves at once while the link is as old as the last
- *    `/quotes` that answered. The page cannot always tell these apart either, so the words, the
- *    owner's (2026-12-25), claim neither.
+ *    yet; one closed or deleted here; or one whose stored record cannot be read (#422), which the
+ *    banner over the book names, and which a refresh does not bring back. One line for all three.
+ *
+ *  Both say "last seen" (the owner, 2026-12-25): a holding closed or deleted here leaves at once,
+ *  while a rule's link, and whether its contract is held, are as old as the last `/quotes` that
+ *  answered.
  *
  *  A list with no rule is left out. */
 function unplacedLists(rules: Entry[], valued: boolean): UnplacedList[] {
   const lists = valued ? [
-    { words: "rules on contracts you hold that are linked to no holding: kept as watch rules, or on a contract two holdings share",
+    { words: "rules on contracts last seen held, linked to no holding: kept as watch rules, or on a contract two holdings share",
       rules: rules.filter((e) => e.positions.length === 0) },
     { words: "rules last seen linked to a holding this page is not showing: refresh to update",
       rules: rules.filter((e) => e.positions.length > 0) },
