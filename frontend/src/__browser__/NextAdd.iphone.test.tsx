@@ -211,6 +211,29 @@ describe("the top of the sheet (2026-12-24)", () => {
     });
   }
 
+  for (const [width, size] of [[320, ""], [390, "24px"], [320, "24px"]] as const) {
+    it(`keeps a condor's strikes clear of their remove buttons, wide enough to read, at ${width}px${size ? ` and a ${size} text size` : ""}`, async () => {
+      await page.viewport(width, 664);
+      document.documentElement.style.fontSize = size;
+      await openPhone();
+      const sheet = await openSheet();
+      expect(pastTheEdge(sheet.querySelector(".nx-add-legs")!)).toEqual([]);
+      await userEvent.click(within(sheet).getByRole("button", { name: "condor" }));
+      for (const n of [1, 2, 3, 4]) {
+        const box = within(sheet).getByLabelText<HTMLInputElement>(`spread 1, leg ${n} strike`);
+        await userEvent.fill(box, "7150");
+        const remove = within(sheet).getByRole("button", { name: `remove spread 1, leg ${n}` });
+        const b = box.getBoundingClientRect(), r = remove.getBoundingClientRect();
+        expect(b.right <= r.left || b.top >= r.bottom, `leg ${n}`).toBe(true);
+        expect(box.scrollWidth, `leg ${n} drawn whole`).toBeLessThanOrEqual(box.clientWidth);
+      }
+      const legs = sheet.querySelector(".nx-add-legs")!;
+      expect(tooSmall(legs)).toEqual([]);
+      expect(pastTheEdge(legs)).toEqual([]);
+      expect(overflowsSideways()).toBe(false);
+    });
+  }
+
   it("leaves Settings its title", async () => {
     await openPhone();
     await userEvent.click(screen.getByRole("button", { name: "settings" }));
