@@ -10,7 +10,7 @@ import { flushSync } from "react-dom";
 import { Plus } from "lucide-react";
 
 import {
-  addRuleBody, addRuleSpot, changedWords, copyWords, heldTwiceWords, linkedWords, newRuleOn, shape, structureNow, unaddable,
+  addRuleBody, addRuleSpot, changedWords, copyWords, heldTwiceWords, linkedWords, linksOf, newRuleOn, shape, structureNow, unaddable,
   type About, type BookNow, type Structure,
 } from "./add-rule";
 import { toast } from "@/components/ui/toast";
@@ -44,6 +44,9 @@ export function RulesWithAdd({ heading, on, label, of, listed, children }: {
   const { addRule: add, readRules, readHoldings, reread } = actions ?? {};
   const holdings = actions?.book?.holdings ?? null;
   const note = "holding" in of ? heldTwiceWords(of.holding, holdings) : on && linkedWords(on, of.entry.positions, holdings);
+  // what the page has a rule here linked to; the holding itself is open, whatever list it came from
+  const links = holdings === null || on === null ? null
+    : linksOf(on, "holding" in of && !holdings.some((h) => h.id === of.holding.id) ? [...holdings, of.holding] : holdings);
   const about: About = "holding" in of ? { holding: of.holding, rules: listed } : of;
   // the holdings for a watched row too: its own rule may be linked to nothing where a new one would be (#501)
   const read = async (): Promise<BookNow> => {
@@ -51,7 +54,8 @@ export function RulesWithAdd({ heading, on, label, of, listed, children }: {
     return { monitors, holdings: stored };
   };
   return add && readRules && readHoldings && reread && on ? (
-    <Adding heading={heading} on={on} label={label} note={note} listed={listed.join()} about={about} read={read} reread={reread} add={add}>
+    <Adding heading={heading} on={on} label={label} note={note} links={links} listed={listed.join()} about={about}
+            read={read} reread={reread} add={add}>
       {children}
     </Adding>
   ) : <>{heading}{children}</>;
@@ -60,8 +64,9 @@ export function RulesWithAdd({ heading, on, label, of, listed, children }: {
 /** In place of the rules listed, once they have changed: no id is this. */
 const SEEN = "seen";
 
-function Adding({ heading, on, label, note, listed, about, read, reread, add, children }: {
-  heading: ReactNode; on: Structure; label: string; note: string | null; listed: string; about: About;
+/** @param links what the page has a rule here linked to, or null where the holdings are not read */
+function Adding({ heading, on, label, note, links, listed, about, read, reread, add, children }: {
+  heading: ReactNode; on: Structure; label: string; note: string | null; links: string | null; listed: string; about: About;
   read: () => Promise<BookNow>; reread: () => Promise<void>; add: NonNullable<MonitorActions["addRule"]>; children: ReactNode;
 }) {
   // what is typed, and the legs it was typed about: the rule is made on the structure as the page has
@@ -73,8 +78,9 @@ function Adding({ heading, on, label, note, listed, about, read, reread, add, ch
    *  what was said of its contracts then */
   const [added, setAdded] = useState<string | null>(null);
   const [addedNote, setAddedNote] = useState<string | null>(null);
-  /** what a refused "add" has said of its contracts: said once, and the next one adds it so */
-  const told = useRef<string | null>(null);
+  /** what a refused "add" has said a rule here is linked to, and what the page had as it said so: said
+   *  once, and the next one adds it so, though the page could not be read again */
+  const told = useRef<{ links: string; over: string | null } | null>(null);
   // a REF as well as `busy`: two submits in one tick both read `busy` from before either set it
   const sending = useRef(false);
   const button = useRef<HTMLButtonElement>(null);
@@ -113,11 +119,15 @@ function Adding({ heading, on, label, note, listed, about, read, reread, add, ch
     const now = await read();
     const found = structureNow(about, now);
     const lost = "lost" in found;
-    const drawn = lost ? null : found.note !== null && found.note !== note && found.note !== told.current ? found.note : null;
-    const changed = lost ? found.lost : [changedWords(on, found.on), drawn].filter((w) => w !== null).join(" ");
+    // the links themselves and not the words for them: one gone changes the rule as much as one come
+    const known = told.current !== null && (links === null || links === told.current.over) ? told.current.links : links;
+    // not known, the holdings unread as the form was drawn: only what it would have said is news
+    const relinked = !lost && (known === null ? found.note !== null : found.links !== known);
+    const changed = lost ? found.lost
+      : [changedWords(on, found.on), relinked ? found.linkWords : null].filter((w) => w !== null).join(" ");
     if (changed === "") return { ...now, note: lost ? null : found.note };
     if (!lost) {
-      told.current = found.note;
+      told.current = { links: found.links, over: links };
       // what it is checked against at the next "add": the page draws this once it is read again
       setForm((f) => f && { ...f, legs: shape(found.on.legs) });
     }

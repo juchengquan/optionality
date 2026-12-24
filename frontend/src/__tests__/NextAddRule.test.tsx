@@ -439,6 +439,20 @@ describe("adding a rule from a detail", () => {
     expect(await screen.findByText(/^rule added: .*linked to neither holding/)).toBeTruthy();
   });
 
+  it("says a change of link once and then adds it, though the page never comes to draw it", async () => {
+    const add = vi.fn<(body: unknown) => Promise<void>>(() => Promise.resolve());
+    const roll = { ...CALLS, id: "h-roll", name: "1218_roll", legs: [CALLS.legs[0]!] };
+    const stored = [CALLS, roll].map((h) => ({ ...h, closed_on: null, unreadable: null })) as unknown as Recorded[];
+    alone(add, { readHoldings: () => Promise.resolve(stored) });
+    press(/^add rule/);
+    threshold(screen.getByRole("form"), "9");
+    press("add");
+    expect((await screen.findByRole("alert")).textContent).toContain("C7300 is also in 1218_roll");
+    expect(add).not.toHaveBeenCalled();
+    press("add");
+    await waitFor(() => expect(add).toHaveBeenCalledTimes(1));
+  });
+
   it("sends nothing where the service does not answer the reading, and can be pressed again", async () => {
     const add = vi.fn<(body: unknown) => Promise<void>>(() => Promise.resolve());
     let silent = true;
@@ -628,6 +642,94 @@ describe("what changed elsewhere while the form was open", () => {
     expect(within(detail).queryByRole("alert")).toBeNull();
   });
 
+  const [, , , PUT] = KEPT[0]!;
+  const ROLL = { ...PUT, id: "h-roll", name: "roll" } as Holding;
+  const NEITHER = { ...CALLS, id: "h-roll", name: "1218_roll", legs: [CALLS.legs[0]!] } as Holding;
+  const AGAIN = "Check the rule, then add again.";
+  /** the form open with `was` held beside the book, then `is` in its place, which the page has not read:
+   *  what is said to the first "add", with nothing sent, and the second sends */
+  async function relinked(name: string, detailOf: string, was: Holding[], is: Holding[], drawn: string | null) {
+    const reads: Reads = { holdings: (served) => [...served, ...was] };
+    const { writes, detail } = await open("desk", detailOf, {}, [], 0, reads);
+    fireEvent.click(within(detail).getByRole("button", { name: `add rule to ${name}` }));
+    if (drawn !== null) expect(await within(detail).findByText(drawn, { exact: false })).toBeTruthy();
+    threshold(within(detail).getByRole("form"), "9");
+    reads.holdings = (served) => [...served, ...is];
+    const add = () => fireEvent.click(within(detail).getByRole("button", { name: "add" }));
+    add();
+    const said = (await within(detail).findByRole("alert")).textContent;
+    expect(writes).toEqual([]);
+    // the page has read it again: the form no longer says what stopped being true
+    if (drawn !== null) expect(within(detail).queryByText(drawn, { exact: false })).toBeNull();
+    add();
+    await waitFor(() => expect(writes).toHaveLength(1));
+    return said;
+  }
+
+  it.each(KEPT)("is the holding a rule on a watched %s was to be linked to closed: said, and the next \"add\" adds it", async (_, name, _id, holding) => {
+    const words = name === "1218_P7150" ? "P7150 and P7100 are" : "C8000 is";
+    expect(await relinked(name, name, [holding], [{ ...holding, closed_on: "2026-11-09" } as Holding], `held in ${holding.name}`))
+      .toBe(`Nothing was added: ${words} in no holding now, so a rule added here is linked to none. ${AGAIN}`);
+  });
+
+  it("is a second holding of the same contracts, which takes the link away: said, and the next \"add\" adds it", async () => {
+    expect(await relinked("1218_P7150", "1218_P7150", [PUT], [PUT, ROLL], "are held in dec-put"))
+      .toBe(`Nothing was added: P7150 and P7100 are held more than once now, in dec-put and roll, so a rule added here is linked to no holding. ${AGAIN}`);
+  });
+
+  it("is one of two holdings of the same contracts closed, which gives the link to the other", async () => {
+    expect(await relinked("1218_P7150", "1218_P7150", [PUT, ROLL], [ROLL], null))
+      .toBe(`Nothing was added: P7150 and P7100 are held in roll, so a rule added here is linked to that holding. ${AGAIN}`);
+  });
+
+  it("is the holding it shares a contract with closed, which gives a rule on it back its link", async () => {
+    expect(await relinked("1218_C7300", "1218_C7300 held", [NEITHER], [{ ...NEITHER, closed_on: "2026-11-09" } as Holding], "linked to neither holding"))
+      .toBe(`Nothing was added: C7300 and C7350 are in no other holding now, so a rule on this is linked to this holding. ${AGAIN}`);
+  });
+
+  it("is told against what was last said, where the page could not be read again after it", async () => {
+    const reads: Reads = { holdings: (served) => [...served, PUT] };
+    const { writes, detail } = await open("desk", "1218_P7150", {}, [], 0, reads);
+    fireEvent.click(within(detail).getByRole("button", { name: "add rule to 1218_P7150" }));
+    threshold(within(detail).getByRole("form"), "9");
+    const add = () => fireEvent.click(within(detail).getByRole("button", { name: "add" }));
+    reads.valuesFail = true;
+    reads.holdings = (served) => served;
+    add();
+    expect(await within(detail).findByText(/are in no holding now/)).toBeTruthy();
+    // held again meanwhile, as the form first had it: not what was said last
+    reads.holdings = (served) => [...served, PUT];
+    add();
+    expect(await within(detail).findByText(/^Nothing was added: P7150 and P7100 are held in dec-put/)).toBeTruthy();
+    expect(writes).toEqual([]);
+    add();
+    await waitFor(() => expect(writes).toHaveLength(1));
+  });
+
+  it("is not that the values had not been read as the form opened, where nothing holds its contracts", async () => {
+    const reads: Reads = { valuesFail: true };
+    const { writes, detail } = await open("desk", "1218_P7150", {}, [], 0, reads);
+    fireEvent.click(within(detail).getByRole("button", { name: "add rule to 1218_P7150" }));
+    expect(within(detail).getByText(/^The holdings' values/)).toBeTruthy();
+    threshold(within(detail).getByRole("form"), "9");
+    fireEvent.click(within(detail).getByRole("button", { name: "add" }));
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(within(detail).queryByRole("alert")).toBeNull();
+  });
+
+  it("is a holding of its contracts, found where the values had not been read as the form opened", async () => {
+    const reads: Reads = { valuesFail: true, holdings: (served) => [...served, PUT] };
+    const { writes, detail } = await open("desk", "1218_P7150", {}, [], 0, reads);
+    fireEvent.click(within(detail).getByRole("button", { name: "add rule to 1218_P7150" }));
+    threshold(within(detail).getByRole("form"), "9");
+    const add = () => fireEvent.click(within(detail).getByRole("button", { name: "add" }));
+    add();
+    expect((await within(detail).findByRole("alert")).textContent).toContain("Nothing was added: P7150 and P7100 are held in dec-put");
+    expect(writes).toEqual([]);
+    add();
+    await waitFor(() => expect(writes).toHaveLength(1));
+  });
+
   it("is not a contract of a watched spread in two holdings, which a new rule is linked to neither of", async () => {
     const { writes, reads, add } = await typed("1218_P7150");
     const holding = KEPT[0]![3];
@@ -673,6 +775,19 @@ describe("what changed elsewhere while the form was open", () => {
       expect(writes).toEqual([]);
       cleanup();
     }
+  });
+
+  it("is not that a holding's values had not been read, where no other has its contracts: \"add\" adds it", async () => {
+    const reads: Reads = {};
+    const { writes, detail } = await open("desk", "1218_C7300 held", {}, [], 0, reads);
+    reads.valuesFail = true;
+    fireEvent.click(screen.getByRole("button", { name: "refresh now" }));
+    fireEvent.click(within(detail).getByRole("button", { name: "add rule to 1218_C7300" }));
+    expect(await within(detail).findByText(/^The holdings' values/)).toBeTruthy();
+    threshold(within(detail).getByRole("form"), "9");
+    fireEvent.click(within(detail).getByRole("button", { name: "add" }));
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(within(detail).queryByRole("alert")).toBeNull();
   });
 
   it("is not known of a holding whose values could not be read: the form says so, and \"add\" looks", async () => {

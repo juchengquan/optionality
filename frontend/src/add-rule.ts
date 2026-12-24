@@ -75,6 +75,27 @@ export function heldTwiceWords(
   return null;
 }
 
+type Holder = Pick<Holding, "id" | "name" | "strike_date" | "legs">;
+interface Contracts { strike_date: string; legs: readonly { option_type: string; strike: number }[] }
+
+/** Each leg's contract as the page writes it, with the holdings that have it: a holding is counted once
+ *  for each of its legs, as the service counts it. */
+const holdersOf = (on: Contracts, holdings: readonly Holder[]) => on.legs.map((l) => ({
+  contract: `${l.option_type[0]}${l.strike}`,
+  having: holdings.flatMap((h) => h.legs
+    .filter((x) => h.strike_date === on.strike_date && x.option_type === l.option_type && x.strike === l.strike).map(() => h)),
+}));
+
+/** The holdings the service would link a rule on this to, as one text to compare two readings by: every
+ *  open holding with one of its contracts, or none ("") where any of them is held more than once
+ *  (`positionsHolding`). By id: a holding renamed is the same link.
+ *  @param holdings the open ones that can be read */
+export function linksOf(on: Contracts, holdings: readonly Holder[]): string {
+  const held = holdersOf(on, holdings);
+  if (held.some((c) => c.having.length > 1)) return "";
+  return [...new Set(held.flatMap((c) => c.having.map((h) => h.id)))].sort().join(" ");
+}
+
 /** Said on a watched row where a holding has one of its contracts, as after "Record as held" with the watch
  *  rule kept beside the holding's own (#501): the kept rule is linked to nothing, and a new one would be
  *  linked to every open holding with one of its contracts, or to none where any of them is held twice, as
@@ -90,20 +111,36 @@ export function linkedWords(
   }
   const names = new Map<string, string>();
   const held: string[] = [];
-  for (const l of on.legs) {
-    // a holding is counted once for each of its legs, as the service counts it
-    const having = holdings.flatMap((h) => h.legs
-      .filter((x) => h.strike_date === on.strike_date && x.option_type === l.option_type && x.strike === l.strike).map(() => h));
+  for (const { contract, having } of holdersOf(on, holdings)) {
     if (having.length > 1) return null;
     const holder = having[0];
     if (!holder || has.some((p) => p.id === holder.id)) continue;
     names.set(holder.id, holder.name);
-    held.push(`${l.option_type[0]}${l.strike}`);
+    held.push(contract);
   }
   return names.size === 0 ? null
     : `${held.join(" and ")} ${held.length > 1 ? "are" : "is"} held in ${[...names.values()].join(" and ")}, `
       + `so a rule added here is linked to ${names.size > 1 ? "those holdings" : "that holding"}.`;
 }
+
+const areOrIs = (contracts: readonly string[]) => `${contracts.join(" and ")} ${contracts.length > 1 ? "are" : "is"}`;
+
+/** What a rule on a watched row is linked to now, said once that has changed: to the holdings with its
+ *  contracts, or to none, and why. */
+function linkedNowWords(on: Structure, holdings: readonly Holder[]): string {
+  const held = holdersOf(on, holdings);
+  const twice = held.filter((c) => c.having.length > 1);
+  if (twice.length > 0) {
+    const names = [...new Map(twice.flatMap((c) => c.having.map((h) => [h.id, h.name] as const))).values()];
+    return `${areOrIs(twice.map((c) => c.contract))} held more than once now, in ${names.join(" and ")}, so a rule added here is linked to no holding.`;
+  }
+  return linkedWords(on, [], holdings)
+    ?? `${areOrIs(held.map((c) => c.contract))} in no holding now, so a rule added here is linked to none.`;
+}
+
+/** The same on a holding: to it and any other with one of its contracts, or to neither. */
+const heldNowWords = (h: Holder, holdings: readonly Holder[]): string => heldTwiceWords(h, holdings)
+  ?? `${areOrIs(holdersOf(h, []).map((c) => c.contract))} in no other holding now, so a rule on this is linked to this holding.`;
 
 /** What "add rule" is on, to be found again in the book as the service has it: a watched row by its own
  *  rule, or a holding with the ids of the rules placed under it. */
@@ -112,9 +149,12 @@ export type About = { entry: Pick<Entry, "id" | "positions"> } | { holding: Pick
 /** The book as just read: `/monitors`, and `/positions`, closed ones and all. */
 export interface BookNow { monitors: readonly Monitor[]; holdings: readonly Recorded[] }
 
-/** What it is on as the service has it now, with what is said of its contracts; or why nothing may be
- *  added there any more. */
-export function structureNow(about: About, now: BookNow): { on: Structure; note: string | null } | { lost: string } {
+/** A structure as the service has it now: what the form says of its contracts, what a rule on it would be
+ *  linked to (`linksOf`), and the words for that where it has changed. */
+export interface Found { on: Structure; note: string | null; links: string; linkWords: string }
+
+/** What it is on as the service has it now; or why nothing may be added there any more. */
+export function structureNow(about: About, now: BookNow): Found | { lost: string } {
   // what the service links a rule to: the open ones, of those it can read
   const open = now.holdings.filter((x) => x.closed_on === null && x.unreadable === null);
   if ("entry" in about) {
@@ -127,7 +167,7 @@ export function structureNow(about: About, now: BookNow): { on: Structure; note:
     }
     const on = structureOfEntry(own);
     return on === null ? { lost: "its contract cannot be read." }
-      : { on, note: linkedWords(on, own.positions, open) };
+      : { on, note: linkedWords(on, own.positions, open), links: linksOf(on, open), linkWords: linkedNowWords(on, open) };
   }
   const h = now.holdings.find((x) => x.id === about.holding.id);
   if (!h) return { lost: "the holding was deleted." };
@@ -135,7 +175,8 @@ export function structureNow(about: About, now: BookNow): { on: Structure; note:
   if (h.unreadable !== null) return { lost: `the holding's record cannot be read: ${h.unreadable}` };
   // the rules as they were placed under it, in that order: the first on the whole of it names it
   const rules = about.rules.flatMap((id) => now.monitors.filter((m) => m.id === id));
-  return { on: structureOfHolding(h, rules, now.monitors), note: heldTwiceWords(h, open) };
+  const on = structureOfHolding(h, rules, now.monitors);
+  return { on, note: heldTwiceWords(h, open), links: linksOf(on, open), linkWords: heldNowWords(h, open) };
 }
 
 /** What has changed between two readings of one structure, in words, or null. */
