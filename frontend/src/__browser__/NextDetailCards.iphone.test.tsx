@@ -14,6 +14,7 @@ import { closedBookService } from "../testing/closedBook";
 import { serveGreeks } from "../testing/greekLabels";
 import { serveRuleEdits } from "../testing/ruleEdits";
 import { tintedBookService } from "../testing/tintedBook";
+import { firstRow, titleDrawn } from "./addTop";
 import { overflowsSideways, settle } from "./nextBook";
 import { computedGround } from "./outcomes";
 import { sectionsIn } from "./sections";
@@ -156,7 +157,8 @@ it("lines the book's headings up on one left edge", async () => {
   expect([left(contracts), left(off), left(closed!.querySelector("svg")!)]).toEqual([left(spreads), left(spreads), left(spreads)]);
 });
 
-it.each(["add", "settings"])("keeps the %s sheet, which has no cards, in line with its own title", async (name) => {
+// the Add sheet draws no title (the owner, 2026-12-24): its first line is the choice of what to add
+it.each([["add", "first choice"], ["settings", "title"]])("keeps the %s sheet, which has no cards, in line with its own %s", async (name, first) => {
   serveGreeks();
   render(<Next />);
   await settle();
@@ -164,7 +166,9 @@ it.each(["add", "settings"])("keeps the %s sheet, which has no cards, in line wi
   await settle();
   const sheet = screen.getByRole("dialog");
   const words = document.createRange();
-  words.selectNodeContents(within(sheet).getByRole("heading", { level: 2 }));
+  if (first === "title") words.selectNodeContents(within(sheet).getByRole("heading", { level: 2 }));
+  else words.selectNode(within(firstRow(sheet)).getAllByRole("button")[0]!);
+  expect(titleDrawn(sheet)).toBe(first === "title" ? "Settings" : "");
   const body = sheet.querySelector(".nxp-sheet-body")!;
   expect(body.querySelector(".nx-group")).toBeNull();
   expect(left(body) + parseFloat(getComputedStyle(body).paddingLeft)).toBe(Math.round(words.getBoundingClientRect().left * 10) / 10);
