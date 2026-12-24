@@ -182,15 +182,10 @@ export function plainView(input: PlainInput): PlainView {
       ...[...g.spreads, ...g.contracts].map(({ entry, overlap }) => row({ kind: "rule", entry, nested: false, overlap })),
     ],
   }));
-  const trailing: PlainGroup[] = [];
-  if (placed.unplaced.length > 0) {
-    trailing.push({
-      heading: `Rules on held contracts — ${input.holdings === null
-        ? "the holdings are not valued, so the rules about them are listed on their own"
-        : "each watches a held contract that no single holding owns, as on a roll day"}`,
-      rows: placed.unplaced.map((e) => row({ kind: "rule", entry: e, nested: false })),
-    });
-  }
+  const trailing: PlainGroup[] = placed.unplacedLists.map(({ words, rules }) => ({
+    heading: `Rules on held contracts — ${words}`,
+    rows: rules.map((e) => row({ kind: "rule", entry: e, nested: false })),
+  }));
   if (placed.quarantined.length > 0) {
     trailing.push({
       heading: "Quarantined — switched off by the service",

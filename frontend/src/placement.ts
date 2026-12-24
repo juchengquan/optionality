@@ -13,7 +13,9 @@
  *    contracts. On a holding of ONE contract it stays under that holding, itself in Contracts. So a
  *    watched spread has nothing under it;
  *  - a rule on something held whose holding is not drawn — the valuation failed or has not arrived,
- *    or two holdings share its contract, as on a roll day — is still shown, unplaced;
+ *    two holdings share its contract, as on a roll day, it is a watch rule kept beside the
+ *    holding's own (#501), or the page is not showing the holding it is linked to — is still shown,
+ *    unplaced, under words that say which (`unplacedLists`, #559);
  *  - a condor held as two spreads on one expiry is BRACKETED: one call vertical and one put
  *    vertical, the calls first. A 4-leg holding is already one row and is never split;
  *  - a COMBO that names a contract its linked holdings do not hold (`namesUnheldContract`) is only
@@ -104,6 +106,8 @@ export interface BookModel {
   /** empty while the holdings are not valued: their rules are then `unplaced` */
   holdings: HoldingGroup[];
   unplaced: Entry[];
+  /** `unplaced` as every surface draws it, each list under its own words, in the same order */
+  unplacedLists: UnplacedList[];
   watchlist: WatchGroup[];
   /** switched off by the service because it cannot evaluate them (CONTEXT.md: Quarantine) */
   quarantined: Monitor[];
@@ -115,6 +119,36 @@ export interface BookModel {
  *  A book with only one of the two says nothing — the other is simply drawn. */
 export const NOTHING = "nothing held or watched";
 
+/** Some of the rules on held contracts that sit under no holding, and why they do. */
+export interface UnplacedList {
+  words: string;
+  rules: Entry[];
+}
+
+/** The rules on held contracts that no drawn holding owns, by why, said once for every surface (#559).
+ *  While the holdings are not valued that is the whole reason, for all of them. Otherwise:
+ *
+ *  - linked to NO holding: a watch rule kept beside the holding's own (#501), or a contract two
+ *    holdings share. One line true of both, since a rule does not say which it is;
+ *  - linked to a holding the page is NOT SHOWING: one recorded elsewhere that the page has not read
+ *    yet; one closed or deleted here; or one whose stored record cannot be read (#422), which the
+ *    banner over the book names, and which a refresh does not bring back. One line for all three.
+ *
+ *  Both say "last seen" (the owner, 2026-12-25): a holding closed or deleted here leaves at once,
+ *  while a rule's link, and whether its contract is held, are as old as the last `/quotes` that
+ *  answered.
+ *
+ *  A list with no rule is left out. */
+function unplacedLists(rules: Entry[], valued: boolean): UnplacedList[] {
+  const lists = valued ? [
+    { words: "rules on contracts last seen held, linked to no holding: kept as watch rules, or on a contract two holdings share",
+      rules: rules.filter((e) => e.positions.length === 0) },
+    { words: "rules last seen linked to a holding this page is not showing: refresh to update",
+      rules: rules.filter((e) => e.positions.length > 0) },
+  ] : [{ words: "the holdings are not valued, so the rules about them are listed on their own", rules }];
+  return lists.filter((l) => l.rules.length > 0);
+}
+
 export function placeBook(quotes: Entry[], holdings: Holding[] | null, monitors: Monitor[]): BookModel {
   const overlaps = new Map(quotes.map((e) => [e.id, overlapOf(e, holdings ?? [])]));
   const overlap = (e: Entry) => overlaps.get(e.id) ?? null;
@@ -124,7 +158,8 @@ export function placeBook(quotes: Entry[], holdings: Holding[] | null, monitors:
   const heldLeg = (e: Entry) =>
     !e.legs && e.positions.some((p) => drawn.has(p.id) && !ones.has(p.id)) && !e.positions.some((p) => ones.has(p.id));
   const watched = quotes.filter((e) => isEntrySignal(e) || overlap(e) !== null || heldLeg(e));
-  const unplaced = quotes.filter((e) => !isEntrySignal(e) && !e.positions.some((p) => drawn.has(p.id)));
+  const lists = unplacedLists(
+    quotes.filter((e) => !isEntrySignal(e) && !e.positions.some((p) => drawn.has(p.id))), holdings !== null);
 
   const off = monitors.filter((m) => !m.enabled);
   const quarantine = (m: Monitor) => m.disabled_reason !== null && m.disabled_reason in QUARANTINED;
@@ -152,7 +187,8 @@ export function placeBook(quotes: Entry[], holdings: Holding[] | null, monitors:
     sections,
     book,
     holdings: holdingGroups,
-    unplaced,
+    unplaced: lists.flatMap((l) => l.rules),
+    unplacedLists: lists,
     watchlist: watchGroups,
     quarantined: byExpiry(off.filter(quarantine)).flatMap(([, g]) => g),
     muted: byExpiry(off.filter((m) => !quarantine(m))).flatMap(([, g]) => g),
