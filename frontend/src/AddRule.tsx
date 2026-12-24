@@ -4,7 +4,8 @@
  *
  *  An open form holds the page's poll, so what it is on can be as old as the owner leaves it: the book is
  *  read again before the rule is sent, and where that has been renamed, corrected, recorded as held,
- *  closed or deleted elsewhere nothing goes, what changed is said, and the page is read again. */
+ *  closed or deleted elsewhere, or a rule on it would be linked to other holdings than the page has it,
+ *  nothing goes, what changed is said, and the page is read again. */
 import { useContext, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { Plus } from "lucide-react";

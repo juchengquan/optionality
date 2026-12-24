@@ -104,11 +104,14 @@ paths:
   as watched, so it records no holding; it reads `/monitors` and `/positions` again before it sends, for a
   watched row too, and sends nothing where what it is about changed or could not be read. Its notes say
   what the service links a rule to (`positionsHolding`): `heldTwiceWords` on a holding, `linkedWords` on a
-  watched row, whose own rule may be linked to nothing (#501). "Nothing was added" is said where
-  nothing was sent, or of a 4xx: any other failed write may have been made (`shared/errors.ts`'s
-  `mayHaveBeenMade`). What scrolls under a phone sheet's title or over the add form's foot stops clear of
-  its measured height (`shared/keepHeight.ts`). An explanation goes behind an icon
-  (`shared/InfoLabel.tsx`); a refusal, a warning, a state and a delete's question stay in sight.
+  watched row, whose own rule may be linked to nothing (#501). What changed is judged by the links
+  (`linksOf`, the holdings' ids), never by the notes' texts: a note that stopped being true is a change
+  too. The add has no limit, as a delete has none (`answered` is for a READ only), since a write given
+  up on may have been made. "Nothing was added" is said where nothing was sent, or of a 4xx: any other
+  failed write may have been made (`shared/errors.ts`'s `mayHaveBeenMade`). What scrolls under a phone
+  sheet's title or over the add form's foot stops clear of its measured height (`shared/keepHeight.ts`).
+  An explanation goes behind an icon (`shared/InfoLabel.tsx`); a refusal, a warning, a state and a
+  delete's question stay in sight.
   **The strike strip** draws the spread's band and its strikes' marks in its type's colour
   (`--call`/`--put`), everything else in ink, and slides a distance or SPX's label clear rather than add
   a line. Why SPX is not current is behind an icon beside "SPX" in a detail, not a line under the strip;
