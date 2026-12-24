@@ -227,7 +227,8 @@ export function Next({ base = import.meta.env.BASE_URL }: {
     }, () => toast.add({ title, type: "success" }));
   }, [reload, setAdding]);
   // editing a Monitor in place (#292): each write then the page as the service now tells it, its
-  // refusal thrown back to the form that sent it rather than toasted underneath it
+  // refusal thrown back to the form that sent it rather than toasted underneath it, but for a refused
+  // delete's, which the page says itself (#565)
   const retentionDays = book.health?.settings.expired_retention_days ?? null;
   // a total entry split across a rule's holdings (#336), by the route the old page used; and a watch
   // rule recorded as held (#408), by the add form, prefilled from it, over the inspector or the sheet
@@ -288,7 +289,12 @@ export function Next({ base = import.meta.env.BASE_URL }: {
         // question is about the rule as it is now (#565)
         await readAfter();
         if (!deleted.current.has(id)) {
-          toast.add({ id: refusedDelete(id), title: `${label}: ${plainError(e)}`, type: "error", timeout: 0 });
+          const [raw, words] = [rawError(e), plainError(e)];
+          // the raw text as the toast's detail, where it says more than the words, as `act` keeps it
+          toast.add({
+            id: refusedDelete(id), title: `${label}: ${words}`, description: raw.trim() !== words ? raw : undefined,
+            type: "error", timeout: 0,
+          });
         }
         return;
       }

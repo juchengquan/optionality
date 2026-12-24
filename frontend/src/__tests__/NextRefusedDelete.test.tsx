@@ -292,6 +292,18 @@ describe("a rule's delete the service refused (#565)", () => {
     expect(toasts()).toEqual([SAID]);
   });
 
+  it("keeps the raw text beside its words where the service gave none", async () => {
+    const { pass, press } = await open("desk", legRow, ofB);
+    const served = window.fetch;
+    window.fetch = ((url: string, init?: RequestInit) => (init?.method === "DELETE"
+      ? Promise.resolve(new Response("", { status: 403 })) : served(url, init))) as typeof fetch;
+    press(`delete ${LEG_RULE}`);
+    press("delete it");
+    await pass(0);
+    expect(toasts()).toEqual([`${LEG_RULE}: the service refused it (403)`]);
+    expect(document.querySelector('[data-slot="toast-description"]')?.textContent).toMatch(/ → 403$/);
+  });
+
   it("leaves the desk its keys and its palette while it stays", async () => {
     const { pass, press } = await open("desk", legRow, ofB);
     press(`delete ${LEG_RULE}`);
