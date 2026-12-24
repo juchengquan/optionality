@@ -659,6 +659,20 @@ describe("what changed elsewhere while the form was open", () => {
     expect(within(detail).queryByRole("alert")).toBeNull();
   });
 
+  it.each([
+    ["closed", { closed_on: "2026-11-09" }],
+    ["unreadable", { unreadable: "its legs cannot be read" }],
+  ])("is not a holding of a watched spread's contracts that is %s: no note, and the first \"add\" adds it", async (_, over) => {
+    const reads: Reads = { holdings: (served) => [...served, { ...KEPT[0]![3], ...over } as Holding] };
+    const { writes, detail } = await open("desk", "1218_P7150", {}, [], 0, reads);
+    fireEvent.click(within(detail).getByRole("button", { name: "add rule to 1218_P7150" }));
+    threshold(within(detail).getByRole("form"), "9");
+    expect(within(detail).queryByText(/linked to|not read yet/)).toBeNull();
+    fireEvent.click(within(detail).getByRole("button", { name: "add" }));
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(within(detail).queryByRole("alert")).toBeNull();
+  });
+
   const [, , , PUT] = KEPT[0]!;
   const ROLL = { ...PUT, id: "h-roll", name: "roll" } as Holding;
   const NEITHER = { ...CALLS, id: "h-roll", name: "1218_roll", legs: [CALLS.legs[0]!] } as Holding;
