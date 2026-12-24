@@ -21,8 +21,12 @@ const SCHEDULE = {
 const AUTO_H = { ...HOLDINGS[0]!, id: "h-auto", name: "20261218_P6400_P6350", schedule: SCHEDULE } as Holding;
 const AUTO_W = { ...QUOTES[0]!, id: "w-auto", code: "20261204_P6900_P6850", strike_date: "2026-12-04", triggered: true } as Entry;
 
+/** the watched condor the Add form named: a side on every leg (the owner, 2026-12-24) */
+const AUTO_IC = { ...QUOTES.find((q) => q.id === "r-ic")!, id: "w-auto-ic", code: "20261231_+P6250_-P6300_-C7400_+C7450",
+  held: false, scope: null, positions: [] } as Entry;
+
 const props = (over: Partial<BookProps> = {}): BookProps => ({
-  quotes: [...QUOTES, AUTO_W], monitors: MONITORS, holdings: [...HOLDINGS, AUTO_H], holdingsError: null,
+  quotes: [...QUOTES, AUTO_W, AUTO_IC], monitors: MONITORS, holdings: [...HOLDINGS, AUTO_H], holdingsError: null,
   holdingsAt: null, session: true, privacy: false, entryStyle: "opportunity",
   writes: { edited: () => {}, closed: () => {}, deleted: () => {} }, ...over,
 });
@@ -71,6 +75,7 @@ describe("one card, in the book and opened (2026-12-24)", () => {
     ["a held spread with a chosen name", "h-calls", "1218_C7300"],
     ["a held condor", "h-ic", "1231_IC"],
     ["a watched spread named by its legs", "w-auto", "20261204_P6900_P6850"],
+    ["a watched condor named by its legs", "w-auto-ic", "20261231_+P6250_-P6300_-C7400_+C7450"],
     ["a watched spread with a chosen name", "w-dec31", "1231_C7600"],
     ["a single contract", "w-lone", null],
   ])("opens %s with the card it was opened from, on the phone and the desk", async (_, ref, known) => {
@@ -88,6 +93,15 @@ describe("one card, in the book and opened (2026-12-24)", () => {
     expect(inside.title).toEqual(["−P6400 short PUT", "+P6350 long PUT"]);
     expect(inside.held).toBe(true);
     expect(inside.chips).toEqual(["at target"]);
+  });
+
+  it("draws a condor's legs as its title where the Add form named it, shorts first, its expiry on the line below inside (2026-12-24)", async () => {
+    const { outside, sheet } = await onPhone("w-auto-ic");
+    expect(outside.title).toEqual(["−C7400 short CALL", "−P6300 short PUT", "+C7450 long CALL", "+P6250 long PUT"]);
+    expect(outside.legs).toEqual([]);
+    expect(sheet.textContent).toContain("20261231 · 38 DTE");
+    await shut();
+    expect(onDesk("w-auto-ic", AUTO_IC.code).textContent).toContain("20261231 · 38 DTE");
   });
 
   it("does not list the legs again in words", async () => {
