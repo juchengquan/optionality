@@ -314,6 +314,8 @@ describe("Record as held from a watch rule's sheet (#408)", () => {
     });
   }
 
+  // the phone's sheet hands it back as Base UI does by itself, so there is no line of the page to break:
+  // `finalFocus={false}` on `PhoneSheet`'s content is what turns these three red
   for (const way of ["Cancel", "close sheet", "Back"]) {
     it(`gives the focus back to its button in the sheet beneath, the add sheet left by ${way}`, async () => {
       await show();
