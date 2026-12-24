@@ -1,8 +1,8 @@
 /** What deleting a watched spread or contract takes with it (the owner, 2026-12-24). The service stores no
  *  "watched spread": it is the rules on it, so deleting it is deleting those, each by its own
- *  `DELETE /monitors/{id}`, which asks nothing: it takes a holding's rule as readily, its link with it.
- *  So what goes is worked out here from `/monitors` as just read, never from the row drawn, which may be
- *  older. Pure: `WatchedActions.tsx` reads, draws the question and sends the answer. */
+ *  `DELETE /monitors/{id}`, which refuses a rule an open holding is using (#553) and knows nothing of the
+ *  others that go with it. So what goes is worked out here from `/monitors` as just read, never from the
+ *  row drawn, which may be older. Pure: `WatchedActions.tsx` reads, draws the question and sends the answer. */
 import { contractCode, type OptionType } from "./add";
 import { shape, structureOfEntry } from "./add-rule";
 import { ruleOfMonitor, stateOf, type Rule } from "./edit";

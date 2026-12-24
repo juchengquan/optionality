@@ -96,8 +96,9 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
   // the rule as it was when the editor opened: the draft is a change to THAT, so a poll serving a
   // rename made elsewhere meanwhile is not sent back as the old name (#336)
   const [opened, setOpened] = useState<Rule>(rule);
-  // the holdings the rule was watching when "delete…" asked, which the question names and its yes is
-  // about: a holding that takes the rule while it is asked is the service's to refuse (#553)
+  // the holdings the rule was watching when "delete…" asked, which the question names. None, and the
+  // delete goes without the flag, so a holding that takes the rule meanwhile has the service refuse it.
+  // Any, and the flag says only "a holding's", not whose: one that changed meanwhile is not refused (#553)
   const [askedOf, setAskedOf] = useState<string[]>([]);
   const [error, setError] = useState<{ text: string; at: Spot } | null>(null);
   const [busy, setBusy] = useState(false);

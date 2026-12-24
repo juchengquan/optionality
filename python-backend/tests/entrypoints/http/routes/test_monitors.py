@@ -623,7 +623,7 @@ class TestTheLinksToPositions:
         assert link_count(h, created["id"]) == 0
         assert h.db.execute("select name from positions").fetchone() == ("del-target",)
 
-    async def test_refuses_to_delete_a_rule_an_open_holding_is_using_on_or_muted_and_changes_nothing(self, start):
+    async def test_refuses_to_delete_a_rule_an_open_holding_is_using_on_or_off_and_changes_nothing(self, start):
         # #553
         h = start()
         seed_position(h, "p" * 32, "dec-condor", "2026-12-18", 6500)
@@ -641,6 +641,10 @@ class TestTheLinksToPositions:
         # muted it is the holding's all the same
         assert (await patch(h, created["id"], {"enabled": False})).status_code == 200
         await refused()
+        # and switched off by the service: quarantined, for any fault, or expired
+        for reason in ["unknown-contract", "no-figure", "unreadable", "expired"]:
+            h.db.execute("update monitors set enabled = 0, disabled_reason = ? where id = ?", (reason, created["id"]))
+            await refused()
 
     async def test_names_every_open_holding_using_the_rule_in_name_order_and_no_closed_one(self, start):
         # #553
@@ -692,16 +696,16 @@ class TestTheLinksToPositions:
         assert (await remove(h, id_, "?held=true")).status_code == 204
 
     async def test_leaves_the_monitor_and_its_links_alone_when_the_delete_cannot_finish(self, start):
-        # DELETE is the only handler in this module wrapping two writes in `atomic`. `db/test_open.py`
-        # proves `atomic` rolls back; this proves this route uses it, which is a different claim and the
-        # one that can rot.
+        # DELETE's two writes are wrapped in `atomic` by `delete_rule` (`monitors.py`). `db/test_open.py`
+        # proves `atomic` rolls back; this proves this route's delete uses it, which is a different claim
+        # and the one that can rot.
         #
         # The links must go before the row or the foreign key refuses (#70). A half-applied delete in the
         # other order is the worse half: a monitors row gone with its links behind it, or the links
         # cleared while the rule stays — a rule that would then report no holding, no entry and no P&L
         # for a position the trader still owns.
         #
-        # The failure is injected in SQLite rather than by mocking, so what is proved is the handler's
+        # The failure is injected in SQLite rather than by mocking, so what is proved is the delete's own
         # transaction and not a stand-in for it.
         h = start()
         seed_position(h, "p" * 32, "keep-me", "2026-12-18", 6500)

@@ -315,8 +315,8 @@ describe("mute, unmute and delete", () => {
 
   it("names the holding before deleting its rule, and says the rule is a holding's (#553)", async () => {
     const { sent } = controls({ entry: HELD });
-    fireEvent.click(screen.getByRole("button", { name: "delete 1218_C7300 value" }));
-    const ask = screen.getByRole("group", { name: "delete 1218_C7300 value?" });
+    fireEvent.click(screen.getByRole("button", { name: "delete 1218_C7300 price" }));
+    const ask = screen.getByRole("group", { name: "delete 1218_C7300 price?" });
     expect(ask.textContent).toContain("It is watching your holding 1218_C7300, which is kept.");
     expect(sent).toEqual([]);
     fireEvent.click(within(ask).getByRole("button", { name: "delete it" }));

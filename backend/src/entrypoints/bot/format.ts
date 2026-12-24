@@ -24,7 +24,7 @@ export const HELP_TEXT = `Commands:
 /vol — live IV/vega for every watched code
 /watch <date> <CALL|PUT> <strike> <threshold> [field] [above|below] [signed] — add a monitor
 /watchcombo <name> <date> <±C|Pstrike ...> <threshold> [field] [above|below] [signed] — watch a combo
-/unwatch <name, code, id prefix, or contract like 20260918 C8100> — remove a monitor
+/unwatch <name, code, id prefix, or contract like 20260918 C8100> — remove a monitor (a holding's rule is deleted on the page)
 /combo <name> — per-leg breakdown of a combo
 /threshold <name or contract> <value> — change a monitor's threshold
 /rename <old> <new> — rename a combo (keeps its alarm state and history)

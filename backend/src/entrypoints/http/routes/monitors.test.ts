@@ -630,7 +630,7 @@ describe("the links to positions", () => {
     expect(h.db.prepare("select name from positions").get()).toMatchObject({ name: "del-target" });
   });
 
-  it("refuses to delete a rule an open holding is using, on or muted, and changes nothing (#553)", async () => {
+  it("refuses to delete a rule an open holding is using, on or off, and changes nothing (#553)", async () => {
     h = harness();
     seedPosition("p".repeat(32), "dec-condor", "2026-12-18", 6500);
     const created = await body(await post(single({ strike_date: "2026-12-18", strike: 6500, threshold: 0.2 })));
@@ -647,6 +647,11 @@ describe("the links to positions", () => {
     // muted it is the holding's all the same
     expect((await patch(created.id, { enabled: false })).status).toBe(200);
     await refused();
+    // and switched off by the service: quarantined, for any fault, or expired
+    for (const reason of ["unknown-contract", "no-figure", "unreadable", "expired"]) {
+      h.db.prepare("update monitors set enabled = 0, disabled_reason = ? where id = ?").run(reason, created.id);
+      await refused();
+    }
   });
 
   it("names every open holding using the rule, in name order, and no closed one (#553)", async () => {
@@ -707,17 +712,17 @@ describe("the links to positions", () => {
   });
 
   it("leaves the monitor and its links alone when the delete cannot finish", async () => {
-    // DELETE is now the only handler in this file wrapping two writes in `atomic`, and the
-    // route-level proof that it is one fact went with PUT in #199 — that handler's own rollback
+    // DELETE's two writes are wrapped in `atomic` by `deleteRule` (`monitors.ts`), and the
+    // route-level proof that they are one fact went with PUT in #199 — that handler's own rollback
     // test was where it lived. `db/open.test.ts` proves `atomic` rolls back; this proves this
-    // route uses it, which is a different claim and the one that can rot.
+    // route's delete uses it, which is a different claim and the one that can rot.
     //
     // The links must go before the row or the foreign key refuses (#70). A half-applied delete in
     // the other order is the worse half: a monitors row gone with its links behind it, or the
     // links cleared while the rule stays — a rule that would then report no holding, no entry and
     // no P&L for a position the trader still owns.
     //
-    // The failure is injected in SQLite rather than by mocking, so what is proved is the handler's
+    // The failure is injected in SQLite rather than by mocking, so what is proved is the delete's own
     // transaction and not a stand-in for it.
     h = harness();
     seedPosition("p".repeat(32), "keep-me", "2026-12-18", 6500);
