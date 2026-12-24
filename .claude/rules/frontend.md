@@ -2,7 +2,7 @@
 paths:
   - "frontend/**"
   - "deploy/Caddyfile"
-  - "tools/{first-load,app-icon,page-changed}*.mjs"
+  - "tools/{first-load,app-icon,page-changed,reports-link}*.mjs"
   - "tools/{touch-icon,page-changed}.mjs"
 ---
 
