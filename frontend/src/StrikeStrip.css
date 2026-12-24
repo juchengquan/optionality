@@ -79,6 +79,25 @@
 .nxs-spx-l > b { font-weight: 600; }
 .nxs-spx-l[data-stale] > b { color: var(--muted-foreground); font-weight: 500; }
 .nxs-spx-l[data-unfit] { visibility: hidden; }
+/* why that price is not current, behind an icon beside the word "SPX" (2026-12-24). The label leaves
+   the icon its room, and the button stands there from outside the scale: the same box, the word in it
+   unseen. The button takes no room of its own, so a phone's 44px target never moves the label */
+.nxs { position: relative; --note: 0.875rem; }
+.nxs-spx-l[data-noted] > i { padding-right: calc(var(--note) + 0.1875rem); }
+.nxs-note {
+  position: absolute; z-index: 2; top: calc(var(--axis) - 0.75rem - 1.725rem); transform: translateX(-50%);
+  display: flex; align-items: center; gap: 0.1875rem; height: 0.8625rem;
+  font-size: 0.75rem; line-height: 1.15; white-space: nowrap; pointer-events: none;
+}
+.nxs-note > i { font-style: normal; visibility: hidden; }
+.nxs-note-at { position: relative; display: inline-block; flex: none; width: var(--note); height: var(--note); }
+.nxs-spx-words .nxs-note-at { margin-left: 0.25rem; vertical-align: -0.125rem; }
+.nxs-note-at > button {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: auto;
+  color: var(--muted-foreground); background: none;
+}
+.nxs-note-at > button:is(:hover, [aria-expanded="true"]) { color: var(--foreground); background: none; }
+.nxs-note-at > button svg { width: var(--note); height: var(--note); }
 
 .nxs-words {
   display: flex; flex-wrap: wrap; column-gap: 0.9rem; row-gap: 0.1rem; margin-top: 0.15rem;

@@ -96,13 +96,15 @@ const count = (text: string, part: string) => text.split(part).length - 1;
 
 for (const arrangement of ["desk", "phone"] as const) {
   describe(`on the ${arrangement}`, () => {
-    it("says SPX's reason once in a detail: on its strike strip, not again under the payoff", async () => {
+    it("says SPX's reason once in a detail: behind its strike strip's icon (2026-12-24), not again under the payoff", async () => {
       await openPage(arrangement, MONDAY, stale);
       for (const name of ["1218_C7300", "1218_P7150"]) {
         const d = await detail(arrangement, name);
         await waitFor(() => expect(d.querySelector("[aria-label='payoff at expiry'] dl")).toBeTruthy());
-        expect(count(seen(d), REASON), name).toBe(1);
-        expect(d.querySelector("[aria-label='strike strip']")!.textContent).toContain(REASON);
+        expect(count(seen(d), REASON), name).toBe(0);
+        const strip = d.querySelector<HTMLElement>("[aria-label='strike strip']")!;
+        expect(within(strip).getAllByRole("button", { name: "about SPX's price" }), name).toHaveLength(1);
+        expect(strip.textContent).toContain(REASON);
         expect(d.querySelector("[aria-label='payoff at expiry']")!.textContent).not.toContain(REASON);
         if (arrangement === "phone") { act(() => { window.history.back(); }); await settle(); }
       }
@@ -217,12 +219,12 @@ for (const arrangement of ["desk", "phone"] as const) {
     it("edits a rule under its own line, without repeating that line \"as saved\"", async () => {
       await openPage(arrangement);
       const d = await detail(arrangement, "1218_P7150");
-      fireEvent.click(within(d).getByRole("button", { name: "edit 1218_P7150 value" }));
-      const form = within(d).getByRole("form", { name: "editing 1218_P7150 value" });
+      fireEvent.click(within(d).getByRole("button", { name: "edit 1218_P7150 price" }));
+      const form = within(d).getByRole("form", { name: "editing 1218_P7150 price" });
       expect(form.textContent).not.toMatch(/as saved/);
       // the served figure and its distance: on the rule's own line, still there above the form
-      expect(count(seen(d), "|value| ≥ 6.00 — now")).toBe(0);
-      expect(within(d).getAllByText("|value| ≥ 6.00 — now 2.40, 3.60 away")).toHaveLength(1);
+      expect(count(seen(d), "price ≥ 6.00 — now")).toBe(0);
+      expect(within(d).getAllByText("price ≥ 6.00 — now 2.40, 3.60 away")).toHaveLength(1);
       expect(seen(d.querySelector("[data-section='rules']")!)).toContain("↑3.60");
       expect(count(seen(form), "↑3.60")).toBe(0);
     });

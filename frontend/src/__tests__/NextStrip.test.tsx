@@ -203,14 +203,34 @@ describe("the strip as drawn", () => {
     expect(fig.querySelector(".nxs-spx[data-stale]")).toBeTruthy();
   });
 
-  it("says SPX's reason in the caption instead of a label in a detail, where the page has not said it (2026-12-23)", () => {
-    const strip: Strip = { ...stripOfHolding(holding("h-puts"))!, spx: 6900.5, reason: "index not computed overnight — the last close's level" };
-    render(<StrikeStrip strip={strip} />);
+  it("puts why SPX is not current behind an icon beside its label in a detail, where the page has not said it (2026-12-24)", async () => {
+    const reason = "index not computed overnight — the last close's level";
+    render(<StrikeStrip strip={{ ...stripOfHolding(holding("h-puts"))!, spx: 6900.5, reason }} />);
     const fig = screen.getByRole("figure", { name: "strike strip" });
-    expect(fig.querySelector(".nxs-spx-l")).toBeNull();
+    expect(fig.querySelector(".nxs-spx-l b")!.textContent).toBe("6900.50*");
+    // the caption says it to a reader only: nothing under the scale
     const words = fig.querySelector<HTMLElement>(".nxs-spx-words")!;
+    expect(words.className).toContain("sr-only");
+    expect(words.textContent).toBe(`SPX 6900.50 (${reason})`);
+    // the icon stands over the dot with the label, and outside the scale, which a reader never enters
+    const icon = within(fig).getByRole("button", { name: "about SPX's price" });
+    expect(icon.closest("[aria-hidden]")).toBeNull();
+    expect(icon.closest<HTMLElement>(".nxs-note")!.style.left).toBe(fig.querySelector<HTMLElement>(".nxs-spx")!.style.left);
+    fireEvent.click(icon);
+    expect((await screen.findByRole("dialog", { name: "about SPX's price" })).textContent).toContain(reason);
+  });
+
+  it("has no icon where SPX is current, where the page says the reason, or with no price, whose reason stays in sight (2026-12-24)", () => {
+    const strip = stripOfHolding(holding("h-puts"))!;
+    const { rerender } = render(<StrikeStrip strip={{ ...strip, reason: null }} />);
+    expect(screen.queryByRole("button")).toBeNull();
+    rerender(<StrikeStrip strip={{ ...strip, reason: "stale" }} reasonSaid />);
+    expect(screen.queryByRole("button")).toBeNull();
+    rerender(<StrikeStrip strip={{ ...stripOfHolding(bare(holding("h-puts")))! }} />);
+    expect(screen.queryByRole("button")).toBeNull();
+    const words = document.querySelector<HTMLElement>(".nxs-spx-words")!;
     expect(words.className).not.toContain("sr-only");
-    expect(words.textContent).toBe("SPX 6900.50 (index not computed overnight — the last close's level)");
+    expect(words.textContent).toBe(`SPX — ${REASON}`);
   });
 
   it("draws no SPX label without a price", () => {

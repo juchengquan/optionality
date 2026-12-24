@@ -16,13 +16,15 @@ import { useLayoutEffect, useRef, useState } from "react";
 
 import type { Holding } from "./shared/api";
 import { deltaWords, distanceWords, gapWords, scaleOf, spxStripWords, stripDraws, stripOfHolding, type Strip } from "./strip";
+import { InfoNote } from "./shared/InfoLabel";
 import { Leg } from "./shared/Legs";
 import { spx } from "./shared/numbers";
 import "./StrikeStrip.css";
 
 /** @param reasonSaid the page says why SPX is not current, once — under the book's heading until
  *  2026-12-17, the SPX pill's asterisk since (`ReferencePills`' `spxNotes`): the strip marks its price with an asterisk instead of saying it again — the
- *  same sentence was on every card of the phone's book (2026-11-17). A detail's one strip says it. */
+ *  same sentence was on every card of the phone's book (2026-11-17). A detail's one strip says it,
+ *  behind an icon beside the word SPX (2026-12-24). */
 /** How near two short strikes may sit, in percent of the scale, before their labels would touch: a
  *  label is a strike over a Δ, about 7ch of 0.72rem, centred on its mark; at 358px and at a 24px
  *  text size two of them need about a quarter of the scale between their marks. */
@@ -100,12 +102,15 @@ function Drawn({ strip, compact, reasonSaid }: { strip: Strip; compact: boolean;
   // each short strike's distance, drawn on the scale where SPX has a price (2026-11-17)
   const gapOf = (k: Strip["shorts"][number]) => (strip.spx === null ? null : gapWords(k));
   // SPX's label over its dot (2026-12-23), in a card and in its detail alike (the owner, 2026-12-24):
-  // a detail's one strip, with no page above it, says under the scale what the label's asterisk means
+  // a detail's one strip, with no page above it, has an icon beside the label for its asterisk
   const showSpxLabel = !compact && strip.spx !== null;
   const { unfit, spxFits } = useFit(fig, `${JSON.stringify(strip)}:${showSpxLabel}`);
   const labelled = showSpxLabel && spxFits;
-  // the price is over the dot, so the caption says only why it is not current
-  const noted = labelled && !reasonSaid && Boolean(strip.reason);
+  // why the price drawn is not current, behind an icon (the owner, 2026-12-24): an explanation, where
+  // a price that is MISSING says why in sight
+  const note = !compact && !reasonSaid && strip.spx !== null && strip.reason
+    ? <span className="nxs-note-at"><InfoNote about="SPX's price">{`This SPX price is not current: ${strip.reason}.`}</InfoNote></span>
+    : null;
   const drawnGap = (k: Strip["shorts"][number]) => gapOf(k) !== null && !unfit.has(k.code);
   const at = scaleOf(strip);
   // each short strike's wing runs to the long strike of its own type nearest it
@@ -145,7 +150,8 @@ function Drawn({ strip, compact, reasonSaid }: { strip: Strip; compact: boolean;
           label or leave the strip, and its caption says SPX again */}
       {showSpxLabel && strip.spx !== null ? (
         <span className="nxs-spx-l" data-stale={strip.reason ? "" : undefined}
-              data-unfit={spxFits ? undefined : ""} style={{ left: pct(at(strip.spx)) }}>
+              data-noted={note ? "" : undefined} data-unfit={spxFits ? undefined : ""}
+              style={{ left: pct(at(strip.spx)) }}>
           <i>SPX</i><b>{spx(strip.spx)}{strip.reason ? "*" : ""}</b>
         </span>
       ) : null}
@@ -171,13 +177,17 @@ function Drawn({ strip, compact, reasonSaid }: { strip: Strip; compact: boolean;
     <figure ref={fig} className="nxs" aria-label="strike strip"
             data-gaps={strip.shorts.some(drawnGap) ? "" : undefined}>
       {scale}
+      {/* over the label's own "SPX", in the room it leaves: the scale is hidden from a reader, and a
+          button may not be. The word is laid out again, unseen, so the icon lands beside it */}
+      {labelled && note
+        ? <span className="nxs-note" style={{ left: pct(at(strip.spx!)) }}><i aria-hidden="true">SPX</i>{note}</span> : null}
       <figcaption className="nxs-words">
-        <span className={`nxs-spx-words${labelled && !noted ? " sr-only" : ""}`}
+        <span className={`nxs-spx-words${labelled ? " sr-only" : ""}`}
               data-stale={strip.spx !== null && strip.reason ? "" : undefined}>
           {reasonSaid && strip.reason
             ? <>{spxStripWords({ ...strip, reason: null }).replace(/ no price$/, "")}<span aria-hidden="true" data-spx-mark="">*</span></>
-            : noted
-              ? <><span className="sr-only">{`SPX ${spx(strip.spx)} `}</span><span aria-hidden="true">* </span>{strip.reason}</>
+            : note && !labelled
+              ? <>{`SPX ${spx(strip.spx)}`}<span className="sr-only">{` (${strip.reason})`}</span><span aria-hidden="true">*</span>{note}</>
               : spxStripWords(strip)}
         </span>
         {/* each short strike's Δ is drawn on the scale, over its strike: said here to a reader only,
