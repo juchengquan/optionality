@@ -134,6 +134,15 @@ export function marketDay(now: Date = new Date()): string {
   return MARKET_DAY.format(now);
 }
 
+/** A market date in its dashed spelling: an expiry is stored either way, 2026-12-18 or 20261218,
+ *  as `daysToExpiry` and `dteAtOpen` read it (`normalizeStrikeDate`). */
+const dashed = (iso: string) => iso.replace(/^(\d{4})-?(\d{2})-?(\d{2})$/, "$1-$2-$3");
+
+/** Calendar days from a market date to the expiry, as `daysToExpiry` counts the DTE the service serves:
+ *  the samples' own (`dte` on each row), and with `marketDay` the book's headings'. */
+export const daysTo = (on: string, expiry: string) =>
+  Math.round((Date.parse(`${dashed(expiry)}T00:00:00Z`) - Date.parse(`${dashed(on)}T00:00:00Z`)) / 86_400_000);
+
 /** "21:04:37": the wall clock the service wrote on something it served (`fetched_at`, rendered in
  *  DISPLAY_TZ as `2026-11-12 21:04:37+08:00`), read as written — the zone the owner reads every
  *  time the service states, and never the device's — or null where the stamp says no time. A

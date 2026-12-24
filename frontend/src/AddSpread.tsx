@@ -28,6 +28,7 @@ import {
 } from "./add";
 import { TakeOver } from "./TakeOver";
 import { AddContract } from "./AddContract";
+import { ExpiryField } from "./ExpiryField";
 import { HoldOrWatch } from "./HoldOrWatch";
 import { newContract, type ContractDraft } from "./contract";
 import type { DraftKeeper } from "./addKeep";
@@ -59,7 +60,8 @@ type Props = {
   onCancel: () => void;
   /** take the focus on opening: the desk's panel does; the phone's sheet moves it itself */
   autoFocus?: boolean;
-  /** injected only by tests: Opened starts as the New York trading day on this clock */
+  /** injected only by tests: Opened starts as the New York trading day on this clock, and the expiry's
+   *  DTE is counted from it */
   now?: Date;
   /** a draft to open with, prefilled from a watch rule (#408) */
   initial?: AddInitial;
@@ -111,7 +113,7 @@ export function AddSpread(props: Props) {
 
 function SpreadForm({
   privacy, monitors, holdings, spx, spxReason, onSaved, onCancel, autoFocus, draft, setDraft, saving, setSaving, prefilled,
-  initial, footerId,
+  initial, footerId, now,
 }: Props & {
   draft: AddDraft; setDraft: (d: AddDraft) => void; saving: boolean; setSaving: (s: boolean) => void;
   /** opened from a watch rule: the focus goes to the Entry, the expiry being there already */
@@ -155,11 +157,8 @@ function SpreadForm({
       </div>
 
       <div className="nx-add-card nx-add-dates">
-        <label className="nx-add-field">
-          <span>expiry</span>
-          <input ref={expiry} type="date" aria-label="expiry" value={draft.expiry}
-                 onChange={(e) => change({ ...draft, expiry: e.target.value })} />
-        </label>
+        <ExpiryField value={draft.expiry} today={marketDay(now)} inputRef={expiry}
+                     onChange={(day) => change({ ...draft, expiry: day })} />
         {held ? (
           <div className="nx-add-field">
             <span className="nx-add-labelled">

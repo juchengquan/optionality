@@ -21,6 +21,7 @@ import { ruleField, ruleWords, shortRule } from "./needs";
 import { ShortWords } from "./RuleWords";
 import { DraftPreview } from "./Payoff";
 import { DirectionPair } from "./DirectionPair";
+import { ExpiryField } from "./ExpiryField";
 import { HoldOrWatch } from "./HoldOrWatch";
 import { InfoNote } from "./shared/InfoLabel";
 import { TakeOver } from "./TakeOver";
@@ -117,11 +118,9 @@ export function AddContract({
         <HoldOrWatch held={held} onHeld={(h) => set({ held: h })} />
       </div>
       <div className="nx-add-card nx-add-dates">
-        <label className="nx-add-field">
-          <span>expiry</span>
-          <input ref={expiry} type="date" aria-label="expiry" value={draft.expiry} {...tie("expiry")}
-                 onChange={(e) => set({ expiry: e.target.value })} />
-        </label>
+        <ExpiryField value={draft.expiry} today={today} inputRef={expiry}
+                     errorId={error?.at === "expiry" ? errorId("expiry") : undefined}
+                     onChange={(day) => set({ expiry: day })} />
         {held ? (
           <div className="nx-add-field">
             <span className="nx-add-labelled">

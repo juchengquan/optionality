@@ -37,7 +37,7 @@ import { scaleLinear } from "@visx/scale";
 import { LinePath } from "@visx/shape";
 
 import { fetchSamples, fetchWatchSamples, type Entry, type Holding, type Samples } from "./shared/api";
-import { heldLeg, legText } from "./shared/format";
+import { daysTo, heldLeg, legText } from "./shared/format";
 import { Leg, SvgLeg } from "./shared/Legs";
 import { hasCost, SCOPE_WORDS, textWidth, valueAxis, type Unit } from "./burndown";
 import { Burndown, runsOf, useWidth } from "./BurndownChart";
@@ -226,14 +226,6 @@ function dteWindow(served: Samples): number {
 
 /** The IV chart's top and bottom margins, and the right margin every chart has at least. */
 const T = 10, B = 22, R = 10;
-
-/** A market date in its dashed spelling: an expiry is stored either way, 2026-12-18 or 20261218,
- *  as `daysToExpiry` and `dteAtOpen` read it (`normalizeStrikeDate`). */
-const dashed = (iso: string) => iso.replace(/^(\d{4})-?(\d{2})-?(\d{2})$/, "$1-$2-$3");
-
-/** Calendar days from a market date to the expiry: the samples' own DTE (`dte` on each row). */
-const daysTo = (on: string, expiry: string) =>
-  Math.round((Date.parse(`${dashed(expiry)}T00:00:00Z`) - Date.parse(`${dashed(on)}T00:00:00Z`)) / 86_400_000);
 
 const IV_H = 132;
 

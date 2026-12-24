@@ -72,6 +72,27 @@ describe("the add form", () => {
     expect((screen.getByLabelText("opened") as HTMLInputElement).value).toBe("2026-11-10");
   });
 
+  it("says how far the expiry is on its label, counted from New York's day as the book's headings are, and nothing until there is one ahead (2026-12-24)", () => {
+    // it is already the 11th in Singapore, whose count would be a day short of each of these
+    open();
+    const box = screen.getByLabelText("expiry");
+    const label = () => box.closest("label")!.textContent;
+    expect(label()).toBe("expiry");
+    expect(box.getAttribute("aria-describedby")).toBeNull();
+    for (const watched of [false, true]) {
+      if (watched) fireEvent.click(screen.getByRole("button", { name: "Watch it" }));
+      for (const [day, words] of [["2026-12-18", "expiry · 38 DTE"], ["2026-11-11", "expiry · 1 DTE"], ["2026-11-10", "expiry · 0 DTE"],
+        ["2026-11-09", "expiry"], ["0002-12-18", "expiry"], ["", "expiry"]] as const) {
+        type("expiry", day);
+        expect(label(), day).toBe(words);
+      }
+    }
+    // the box is still called "expiry" and nothing more; the count is its description
+    type("expiry", "2026-12-18");
+    expect(box.getAttribute("aria-label")).toBe("expiry");
+    expect(document.getElementById(box.getAttribute("aria-describedby")!)!.textContent).toBe("38 DTE");
+  });
+
   it("saves a condor as two holdings and four Monitors in one request the route accepts", async () => {
     const { onSaved } = open();
     enterCondor();
