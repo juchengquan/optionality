@@ -75,8 +75,8 @@
 .nxs-spx-words[data-stale] { color: var(--muted-foreground); font-weight: 400; }
 
 /* SPX's price over its dot, in the strike labels' shape (2026-12-23): muted "SPX" over its figure,
-   stale marked with an asterisk. Hidden where it would touch a strike's label or leave the strip
-   (`useFit`); the caption says SPX again then */
+   stale marked with an asterisk. Slid along where it would touch a strike's label or leave the strip
+   (`useFit`, 2026-12-24), and hidden with no room to; the caption says SPX again then */
 .nxs-spx-l {
   position: absolute; bottom: calc(100% - var(--axis) + 0.75rem); transform: translateX(-50%);
   display: flex; flex-direction: column; align-items: center;
@@ -114,12 +114,13 @@
 .nxs-spx-words { color: var(--foreground); font-weight: 600; }
 
 /* each short strike's distance from SPX (2026-11-17): a measure under the axis across the gap from
-   SPX's dot to the strike — a thick bar since 2026-12-23 — with the points over the σ centred under
-   it, as a strike's label is its strike over its Δ. Below the axis, where the long strikes' labels
-   sit — at the far side of their short strike, outside the gap, for a credit spread; where one is
-   not, the strip finds the clash and says the distance under the scale instead (`useFit`),
-   hiding only its label rather than removing it — the bar stays drawn — so it can be measured
-   again when the strip widens */
+   SPX's dot to the strike — a thick bar since 2026-12-23 — with the points over the σ below it, as a
+   strike's label is its strike over its Δ. Below the axis, in the row where the long strikes' labels
+   sit. Centred under its bar where it fits there, and slid along the row to clear them and the other
+   distance where it does not (the owner, 2026-12-24; `useFit`), so a strip is one height wherever SPX
+   is. With no room in the row at all the strip says the distance under the scale instead, hiding only
+   its label rather than removing it — the bar stays drawn — so it can be measured again when the
+   strip widens */
 .nxs-gap {
   position: absolute; top: calc(var(--axis) - 0.125rem); height: 0.25rem;
   visibility: visible;

@@ -15,7 +15,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
 import type { Holding } from "./shared/api";
-import { deltaWords, distanceWords, gapWords, scaleOf, spxStripWords, stripDraws, stripOfHolding, type Strip } from "./strip";
+import { deltaWords, distanceWords, gapWords, scaleOf, slideRow, spxStripWords, stripDraws, stripOfHolding, type Strip } from "./strip";
 import { InfoNote } from "./shared/InfoLabel";
 import { Leg } from "./shared/Legs";
 import { spx } from "./shared/numbers";
@@ -36,66 +36,74 @@ export function StrikeStrip({ strip, compact = false, reasonSaid = false }: { st
   return <Drawn strip={strip} compact={compact} reasonSaid={reasonSaid} />;
 }
 
-/** Whether two boxes share any area, to half a pixel. */
-const touch = (a: DOMRect, b: DOMRect) =>
-  a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+/** What the strip measures about itself: how far each label slides from its own middle, in pixels —
+ *  a distance's by its short strike's code, SPX's price's (`spx`) — or null for one with no room. */
+interface Fit { gaps: Readonly<Record<string, number | null>>; spx: number | null }
 
-/** What the strip measures about itself (2026-12-23): which short strikes' distances would not
- *  fit (`unfit`, 2026-11-17), and whether the SPX label over its dot does (`spxFits`).
+/** Where the distances and SPX's price are written. Measured, not guessed — what fits turns on the
+ *  strip's width and the reader's text size — and again whenever the strip's width changes, always
+ *  from where a label stands unmoved: the middle of its own bar, or SPX's dot. So nothing drifts,
+ *  and one hidden for want of room, which still lays out, comes back when the strip widens.
  *
- *  The short strikes whose distance, drawn on the scale, would not fit (2026-11-17): its label wider
- *  than the gap it measures, past the strip's edge, over a strike's label or another distance's —
- *  or its measure through a strike's label. Measured, not guessed — what fits turns on the strip's
- *  width and the reader's text size — and again whenever the strip's width changes. A distance that
- *  does not fit is said in the line under the scale instead, as it was before it moved onto the
- *  scale. Measured with every distance laid out (an unfit one is hidden, not removed), so a strip
- *  that widens gets its distances back. The SPX label, wholly above the axis where the distances'
- *  labels are wholly below it, never meets a distance.
+ *  The distances share one row under the axis, with the long strikes' labels (the owner,
+ *  2026-12-24): one that fits under the middle of its bar stays there, and one that does not slides
+ *  along the row, in the strikes' order, by the least that clears those labels, the other distance
+ *  and the strip's edges — beside its bar altogether, where the bar is very short. Until then any
+ *  that did not fit under its own bar was said in a line under the scale, so a strip's height turned
+ *  on where SPX was. That line is left for a strip with truly no room (a condor at a 24px text size
+ *  on a phone), and for a `crowded` pair, whose two distances slide nowhere: each fits as it stands
+ *  or not at all.
  *
- *  SPX's label over its dot (2026-12-23): it fits while it stays inside the strip and touches no
- *  strike's label (a hidden one still lays out, so it can be measured again when the strip widens).
- *  Where it does not, it is hidden and the caption says SPX again. */
-function useFit(fig: React.RefObject<HTMLElement | null>, key: string):
-  { unfit: ReadonlySet<string>; spxFits: boolean } {
-  const [fit, setFit] = useState<{ unfit: ReadonlySet<string>; spxFits: boolean }>(
-    { unfit: new Set(), spxFits: true });
+ *  SPX's price (2026-12-23) is over its dot, in the row above the axis with the short strikes'
+ *  labels, and slides clear of them in the same way; a line under the scale was its other place too.
+ *  The two rows, one wholly above the axis and one wholly below it, never meet. */
+function useFit(fig: React.RefObject<HTMLElement | null>, key: string, crowded: boolean): Fit {
+  const [fit, setFit] = useState<Fit>({ gaps: {}, spx: 0 });
   useLayoutEffect(() => {
     const el = fig.current;
     if (!el) return;
+    const middle = (r: DOMRect) => r.left + r.width / 2;
     const check = () => {
       const box = el.getBoundingClientRect();
-      const labels = [...el.querySelectorAll<HTMLElement>(".nxs-l")].map((l) => l.getBoundingClientRect());
-      // a label with no layout (a test's DOM, width 0) fits, so both are drawn and the caption is
+      const rects = (of: string) => [...el.querySelectorAll<HTMLElement>(of)].map((l) => l.getBoundingClientRect());
+      // a label with no layout (a test's DOM, width 0) fits, so every one is drawn and the caption is
       // the reader's alone
-      const struck = labels.filter((l) => l.width > 0);
-      const spxLabel = el.querySelector<HTMLElement>(".nxs-spx-l")?.getBoundingClientRect() ?? null;
-      const spxMeasured = spxLabel !== null && spxLabel.width > 0;
-      const spxFits = !spxMeasured
-        || (spxLabel.left >= box.left - 0.5 && spxLabel.right <= box.right + 0.5
-            && !struck.some((l) => touch(l, spxLabel)));
-      const gaps = [...el.querySelectorAll<HTMLElement>(".nxs-gap")];
-      const rects = gaps.map((g) => g.querySelector<HTMLElement>(".nxs-gap-l")!.getBoundingClientRect());
-      const out = new Set<string>();
-      gaps.forEach((g, i) => {
-        const r = rects[i]!;
-        if (r.width === 0) return; // no layout to measure (a test's DOM): drawn
-        const line = g.getBoundingClientRect();
-        const lineBox = new DOMRect(line.left, line.top - 2, line.width, 4);
-        // a label wider than its gap would hang past the measure it names
-        if (r.width > line.width + 0.5 || r.left < box.left - 0.5 || r.right > box.right + 0.5
-            || struck.some((l) => touch(l, r) || touch(l, lineBox))
-            || rects.some((o, j) => j !== i && touch(o, r))) out.add(g.dataset.gap!);
-      });
-      setFit((prev) => (prev.spxFits === spxFits
-        && prev.unfit.size === out.size && [...out].every((k) => prev.unfit.has(k)) ? prev : { unfit: out, spxFits }));
+      const over = rects(".nxs-k[data-side=short] .nxs-l").filter((l) => l.width > 0);
+      const under = rects(".nxs-k[data-side=long] .nxs-l").filter((l) => l.width > 0);
+      const gaps: Record<string, number | null> = {};
+      const row = [...el.querySelectorAll<HTMLElement>(".nxs-gap")].map((g) => {
+        const bar = g.getBoundingClientRect();
+        return { code: g.dataset.gap!, bar: bar.width, middle: middle(bar), strike: Number(g.dataset.strike),
+          width: g.querySelector(".nxs-gap-l")!.getBoundingClientRect().width };
+      }).sort((a, b) => a.strike - b.strike);
+      if (crowded) {
+        const at = row.map((l) => new DOMRect(l.middle - l.width / 2, 0, l.width, 1));
+        row.forEach((l, i) => {
+          const apart = at.every((o, j) => j === i || o.left >= at[i]!.right - 0.5 || at[i]!.left >= o.right - 0.5);
+          gaps[l.code] = l.width === 0 || (apart && l.width <= l.bar + 0.5 && slideRow([l], under, box)[0] === 0) ? 0 : null;
+        });
+      } else if (row.every((l) => l.width > 0)) {
+        slideRow(row, under, box).forEach((by, i) => { gaps[row[i]!.code] = by; });
+      }
+      const label = rects(".nxs-spx-l")[0];
+      let spx: number | null = 0;
+      if (label && label.width > 0) {
+        spx = slideRow([{ middle: middle(rects(".nxs-spx")[0]!), width: label.width }], over, box)[0]!;
+        if (crowded && spx !== 0) spx = null;
+      }
+      const next: Fit = { gaps, spx };
+      setFit((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
     };
     check();
     const watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(check);
     watch?.observe(el);
     return () => watch?.disconnect();
-  }, [fig, key]);
+  }, [fig, key, crowded]);
   return fit;
 }
+
+/** A label centred on its place, moved along by what `useFit` found. */
+const slid = (by: number | null | undefined) => (by ? { transform: `translateX(calc(-50% + ${by.toFixed(2)}px))` } : {});
 
 function Drawn({ strip, compact, reasonSaid }: { strip: Strip; compact: boolean; reasonSaid: boolean }) {
   const fig = useRef<HTMLElement>(null);
@@ -104,15 +112,21 @@ function Drawn({ strip, compact, reasonSaid }: { strip: Strip; compact: boolean;
   // SPX's label over its dot (2026-12-23), in a card and in its detail alike (the owner, 2026-12-24):
   // a detail's one strip, with no page above it, has an icon beside the label for its asterisk
   const showSpxLabel = !compact && strip.spx !== null;
-  const { unfit, spxFits } = useFit(fig, `${JSON.stringify(strip)}:${showSpxLabel}`);
+  const at = scaleOf(strip);
+  // short strikes too close for their labels to sit apart — an iron fly's two at one strike, or
+  // 8000P and 8050C with SPX far off (review of #423, at 358px): no label over them, and the line
+  // under the scale says each one's strike and Δ, drawn, where otherwise it says the Δ to a reader only
+  const crowded = strip.shorts.map((k) => at(k.strike)).sort((p, q) => p - q)
+    .some((p, i, all) => i > 0 && p - all[i - 1]! < CROWDED_PCT);
+  const fit = useFit(fig, `${JSON.stringify(strip)}:${showSpxLabel}`, crowded);
+  const spxFits = fit.spx !== null;
   const labelled = showSpxLabel && spxFits;
   // why the price drawn is not current, behind an icon (the owner, 2026-12-24): an explanation, where
   // a price that is MISSING says why in sight
   const note = !compact && !reasonSaid && strip.spx !== null && strip.reason
     ? <span className="nxs-note-at"><InfoNote about="SPX's price">{`This SPX price is not current: ${strip.reason}.`}</InfoNote></span>
     : null;
-  const drawnGap = (k: Strip["shorts"][number]) => gapOf(k) !== null && !unfit.has(k.code);
-  const at = scaleOf(strip);
+  const drawnGap = (k: Strip["shorts"][number]) => gapOf(k) !== null && fit.gaps[k.code] !== null;
   // each short strike's wing runs to the long strike of its own type nearest it
   const wings = strip.shorts.flatMap((k) => {
     const longs = strip.longs.filter((l) => l.option_type === k.option_type);
@@ -122,11 +136,6 @@ function Drawn({ strip, compact, reasonSaid }: { strip: Strip; compact: boolean;
     return [{ key: `${k.code}`, type: k.option_type, left: a!, width: b! - a! }];
   });
   const pct = (x: number) => `${x.toFixed(2)}%`;
-  // short strikes too close for their labels to sit apart — an iron fly's two at one strike, or
-  // 8000P and 8050C with SPX far off (review of #423, at 358px): no label over them, and the line
-  // under the scale says each one's strike and Δ, drawn, where otherwise it says the Δ to a reader only
-  const crowded = strip.shorts.map((k) => at(k.strike)).sort((p, q) => p - q)
-    .some((p, i, all) => i > 0 && p - all[i - 1]! < CROWDED_PCT);
   const scale = (
     <div className="nxs-scale" aria-hidden="true">
       <span className="nxs-line" />
@@ -146,25 +155,27 @@ function Drawn({ strip, compact, reasonSaid }: { strip: Strip; compact: boolean;
       {strip.spx !== null
         ? <span className="nxs-spx" data-stale={strip.reason ? "" : undefined} style={{ left: pct(at(strip.spx)) }} /> : null}
       {/* SPX's price over its dot, in the strike labels' shape (the owner, 2026-12-23): muted "SPX"
-          over its figure, stale marked with an asterisk; hidden where it would touch a strike's
-          label or leave the strip, and its caption says SPX again */}
+          over its figure, stale marked with an asterisk; slid along where it would touch a
+          strike's label or leave the strip, and hidden with no room to, when its caption says SPX again */}
       {showSpxLabel && strip.spx !== null ? (
         <span className="nxs-spx-l" data-stale={strip.reason ? "" : undefined}
               data-noted={note ? "" : undefined} data-unfit={spxFits ? undefined : ""}
-              style={{ left: pct(at(strip.spx)) }}>
+              style={{ left: pct(at(strip.spx)), ...slid(fit.spx) }}>
           <i>SPX</i><b>{spx(strip.spx)}{strip.reason ? "*" : ""}</b>
         </span>
       ) : null}
-      {/* the distance from SPX to each short strike, under the axis across the gap between them:
-          the points over the σ (2026-11-17), where the line under the scale said it */}
+      {/* the distance from SPX to each short strike, under the axis: a bar across the gap
+          between them, and the points over the σ (2026-11-17) in one row below, under the bar's middle
+          or as near it as there is room */}
       {compact || strip.spx === null ? null : strip.shorts.map((k) => {
         const g = gapOf(k);
         if (g === null) return null;
         const [lo, hi] = [at(strip.spx!), at(k.strike)].sort((p, q) => p - q);
         return (
-          <span key={k.code} className="nxs-gap" data-gap={k.code} data-unfit={unfit.has(k.code) ? "" : undefined}
+          <span key={k.code} className="nxs-gap" data-gap={k.code} data-strike={k.strike}
+                data-unfit={drawnGap(k) ? undefined : ""}
                 style={{ left: pct(lo!), width: pct(hi! - lo!) }}>
-            <span className="nxs-gap-l">
+            <span className="nxs-gap-l" style={slid(fit.gaps[k.code])}>
               <span>{g.points}</span>{g.sigma === null ? null : <i>{g.sigma}</i>}
             </span>
           </span>
@@ -180,7 +191,7 @@ function Drawn({ strip, compact, reasonSaid }: { strip: Strip; compact: boolean;
       {/* over the label's own "SPX", in the room it leaves: the scale is hidden from a reader, and a
           button may not be. The word is laid out again, unseen, so the icon lands beside it */}
       {labelled && note
-        ? <span className="nxs-note" style={{ left: pct(at(strip.spx!)) }}><i aria-hidden="true">SPX</i>{note}</span> : null}
+        ? <span className="nxs-note" style={{ left: pct(at(strip.spx!)), ...slid(fit.spx) }}><i aria-hidden="true">SPX</i>{note}</span> : null}
       <figcaption className="nxs-words">
         <span className={`nxs-spx-words${labelled ? " sr-only" : ""}`}
               data-stale={strip.spx !== null && strip.reason ? "" : undefined}>

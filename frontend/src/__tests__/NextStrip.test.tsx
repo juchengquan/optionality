@@ -13,7 +13,7 @@ import { DeskBook } from "../desk/DeskBook";
 import { COLUMNS, type DeskRow } from "../desk/columns";
 import { PhoneBook } from "../phone/PhoneBook";
 import { StrikeStrip } from "../StrikeStrip";
-import { cellWords, compactWords, distanceWords, joinStrips, nearest, scaleOf, stripOfEntry, stripOfHolding, type Strip } from "../strip";
+import { cellWords, compactWords, distanceWords, joinStrips, nearest, scaleOf, slideRow, stripOfEntry, stripOfHolding, type Strip } from "../strip";
 import { HOLDINGS, MONITORS, QUOTES, served } from "../testing/ownerBook";
 import { legMarks } from "../testing/legs";
 
@@ -103,6 +103,32 @@ describe("what a strip is made of", () => {
     const xs = [6250, 6300, 6900.5, 7400, 7450].map(at);
     expect([...xs].sort((a, b) => a - b)).toEqual(xs);
     for (const x of xs) expect(x > 0 && x < 100).toBe(true);
+  });
+});
+
+describe("a row of labels, slid so each can be read (2026-12-24)", () => {
+  const label = (middle: number, width = 40) => ({ middle, width });
+  const box = { left: 0, right: 300 };
+
+  it("leaves labels that fit, and moves only the one that does not, the shorter way", () => {
+    expect(slideRow([label(80), label(200)], [{ left: 250, right: 280 }], box)).toEqual([0, 0]);
+    expect(slideRow([label(80), label(235)], [{ left: 250, right: 280 }], box)).toEqual([0, -8]);
+    expect(slideRow([label(235)], [{ left: 200, right: 220 }], box)).toEqual([8]);
+    expect(slideRow([label(10)], [], box)).toEqual([10]);
+  });
+
+  it("moves a neighbour too where moving one is not enough, their order kept and a gap between them", () => {
+    // the right one stops at 247, so the left one gives way: 247 - 40 - 6 - 20 = 181
+    expect(slideRow([label(200), label(235)], [{ left: 250, right: 280 }], { left: 160, right: 300 })).toEqual([-19, -8]);
+    // both on one spot, and three
+    const [a, b, c] = slideRow([label(150), label(150), label(150)], [], box) as number[];
+    expect([a, b, c]).toEqual([-46, 0, 46]);
+  });
+
+  it("gives up only as many as there is no room for", () => {
+    expect(slideRow([label(40, 90), label(60, 90)], [], { left: 0, right: 150 }).filter((by) => by === null)).toHaveLength(1);
+    expect(slideRow([label(40, 90)], [], { left: 0, right: 80 })).toEqual([null]);
+    expect(slideRow([], [], box)).toEqual([]);
   });
 });
 
