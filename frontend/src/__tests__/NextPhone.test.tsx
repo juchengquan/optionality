@@ -403,16 +403,15 @@ describe("the legs, each type marked for its colour and a short leg for its weig
   it("in the detail sheet of each", async () => {
     draw();
     fireEvent.click(within(card("h-ic")).getByRole("button", { name: /details of/ }));
-    // the legs are a section of their own, as the desk's inspector draws them (part J)
-    const line = () => screen.getByRole("dialog").querySelector("[data-section='legs']")!;
+    // in its head, as its card in the book draws them (the owner, 2026-12-24)
+    const line = () => screen.getByRole("dialog").querySelector(".nxp-head .nxp-legs")!;
     await screen.findByRole("dialog");
-    // in words, short first, as the inspector lists them
-    expect(legMarks(line())).toEqual(IC.map((m) => m.replace(/^[−+]([CP])(\d+) (\w+) (\w+)$/, "$3 $4 $2 $3 $4")));
+    expect(legMarks(line())).toEqual(IC);
     act(() => { window.history.back(); });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     fireEvent.click(within(card("w-dec31")).getByRole("button", { name: /details of/ }));
     await screen.findByRole("dialog");
-    expect(legMarks(line())).toEqual(["short CALL 7600 short CALL", "long CALL 7650 long CALL"]);
+    expect(legMarks(line())).toEqual(["−C7600 short CALL", "+C7650 long CALL"]);
   });
 
   it("in the saved picture, as words only: the letters and signs, never a colour (#394)", () => {

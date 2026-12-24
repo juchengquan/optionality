@@ -446,8 +446,10 @@ describe("a Level's chip outside the session, with its valuation's time, fits", 
 
         await inspect("h-ic");
         const insp = document.querySelector<HTMLElement>(".nxd-inspector")!;
-        expect(insp.querySelector(".nx-chip")!.textContent)
-          .toBe(outsideIt ? "manage-by · as valued at 00:59 SGT" : "manage-by");
+        // the inspector's chip is its card's, and when it was valued is under the P&L (2026-12-24)
+        expect(insp.querySelector(".nx-chip")!.textContent).toBe("manage-by");
+        expect(insp.querySelector("[data-section='level'] [data-level-when]")?.textContent)
+          .toBe(outsideIt ? "as valued at 00:59 SGT" : undefined);
         expect(overflowsSideways()).toBe(false);
         expect(misfits()).toEqual([]);
         expect(cutChips(table())).toEqual([]);

@@ -157,11 +157,9 @@ describe("a watched spread's payoff", () => {
     fireEvent.click(within(deskRow("w-dec18")).getByRole("button", { name: "1218_P7150" }));
     await waitFor(() => expect(asked).toHaveLength(1));
     expect(asked[0]).toContain('{"side":"long","option_type":"PUT","strike":7100,"qty":2}');
-    // and the inspector writes it beside its side
-    expect(screen.getByRole("list", { name: "legs" }).textContent).toContain("long 2× PUT 7100");
-    // a watched spread's legs in the inspector, each type marked for its colour (#391)
-    expect(legMarks(screen.getByRole("list", { name: "legs" })))
-      .toEqual(["short PUT 7150 short PUT", "long 2× PUT 7100 long PUT"]);
+    // and the inspector's head writes it after its sign, each type marked for its colour (#391)
+    expect(legMarks(screen.getByRole("complementary", { name: /inspector/ }).querySelector(".nxp-head .nxp-legs")!))
+      .toEqual(["−P7150 short PUT", "+2P7100 long PUT"]);
   });
 
   it("asks again when its value moves, since the curve is drawn at it", async () => {

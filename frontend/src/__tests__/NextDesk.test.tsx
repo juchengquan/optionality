@@ -289,10 +289,8 @@ describe("the inspector", () => {
     fireEvent.click(within(row("h-calls")).getByRole("button", { name: "1218_C7300 held" }));
     const insp = screen.getByRole("complementary", { name: "inspector: 1218_C7300" });
     expect(within(insp).getByRole("heading", { name: "1218_C7300" })).toBeTruthy();
-    expect(insp.textContent).toContain("short CALL 7300");
-    expect(insp.textContent).toContain("long CALL 7350");
-    expect(legMarks(within(insp).getByRole("list", { name: "legs" })))
-      .toEqual(["short CALL 7300 short CALL", "long CALL 7350 long CALL"]);
+    // its legs in its head, as its card in the phone's book draws them (the owner, 2026-12-24)
+    expect(legMarks(insp.querySelector(".nxp-head .nxp-legs")!)).toEqual(["−C7300 short CALL", "+C7350 long CALL"]);
     expect(within(insp).getByText("cost to close").nextElementSibling!.textContent).toBe("4.40");
     // its Monitors, each with its sentence
     expect(insp.textContent).toContain("price ≥ 4.00 — now 4.40, past it by 0.40");

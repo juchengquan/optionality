@@ -159,11 +159,13 @@ describe("the detail sheet", () => {
     expect(pastTheEdge(sheet)).toEqual([]);
   });
 
-  it("keeps the sheet's hero at 2rem — 32px — where the card's P&L is 1.75rem (2026-12-23)", async () => {
+  it("draws the sheet's P&L at its card's 1.75rem — 28px —, the two being one card (2026-12-24)", async () => {
     const sheet = await openSheet("h-calls");
     const money = sheet.querySelector<HTMLElement>(".nxp-hero [data-money]")!;
     expect(money).toBeTruthy();
-    expect(parseFloat(getComputedStyle(money).fontSize)).toBe(32);
+    expect(parseFloat(getComputedStyle(money).fontSize)).toBe(28);
+    expect(getComputedStyle(money).fontSize)
+      .toBe(getComputedStyle(card("h-calls").querySelector(".nxp-hero [data-money]")!).fontSize);
   });
 
   for (const [ref, what] of [["h-ic", "a held condor"], ["w-dec18", "a watched spread"]] as const) {
@@ -397,7 +399,7 @@ describe("the market-closed line on the phone", () => {
 /** Outside the session the Level chips say when the holding was valued (#354, #371), and got longer
  *  for it: measured on the cards, in the sheet and with the longest of the three Levels, at the
  *  iPhone's 390px. */
-/** The hero (the owner, 2026-12-23): the P&L largest — 1.75rem, a step under the sheet's 2rem —
+/** The hero (the owner, 2026-12-23): the P&L largest — 1.75rem, in the sheet too since 2026-12-24 —
  *  and the cost to close smaller at its right, one row; and a card whose name only spells out its
  *  expiry and strikes draws its legs as the title without pushing anything sideways. */
 describe("a held card's hero", () => {
@@ -413,7 +415,7 @@ describe("a held card's hero", () => {
       const cost = hero.querySelector<HTMLElement>(".nxp-hero-cost")!;
       const mr = money.getBoundingClientRect();
       const cr = cost.getBoundingClientRect();
-      // 1.75rem at the 16px root — a step under the sheet's hero — and larger than the cost beside it
+      // 1.75rem at the 16px root, and larger than the cost beside it
       expect(parseFloat(getComputedStyle(money).fontSize), `${ref} P&L size`).toBe(28);
       expect(parseFloat(getComputedStyle(cost).fontSize), `${ref} cost size`).toBe(17);
       expect(parseFloat(getComputedStyle(money).fontSize), `${ref} P&L over cost`)
@@ -473,7 +475,9 @@ describe("a Level's chip outside the session: short on the card, its valuation's
     await userEvent.click(within(card("h-calls")).getByRole("button", { name: /details of/ }));
     const sheet = await screen.findByRole("dialog");
     await animationsDone();
-    expect(sheet.querySelector(".nx-chip")!.textContent).toBe("at stop · as valued at 00:59 SGT");
+    // the sheet's chip is its card's, and when it was valued is under the P&L (2026-12-24)
+    expect(sheet.querySelector(".nx-chip")!.textContent).toBe("at stop");
+    expect(sheet.querySelector("[data-section='level'] [data-level-when]")!.textContent).toBe("as valued at 00:59 SGT");
     expect(pastTheEdge(sheet)).toEqual([]);
     expect(overflowsSideways()).toBe(false);
   });
