@@ -33,6 +33,12 @@ describe("Settings' groups", () => {
     const list = within(sheet).getByRole("navigation", { name: "Settings groups" });
     const rows = within(list).getAllByRole("button");
     expect(rows.map((b) => b.textContent)).toEqual(groupNames);
+    // and last, after them, the way to the reports (#554): a link, no fifth group
+    const items = within(list).getAllByRole("listitem");
+    expect(items.map((li) => li.textContent)).toEqual([...groupNames, "Reports"]);
+    const reports = within(items.at(-1)!).getByRole("link", { name: "Reports" });
+    expect(reports.getAttribute("href")).toBe("/spx/");
+    expect(reports.hasAttribute("target")).toBe(false);
     // nothing of a group is shown until one is opened
     expect(within(sheet).queryByLabelText("dollar amounts")).toBeNull();
 
@@ -62,6 +68,8 @@ describe("Settings' groups", () => {
     expect(tabs.getAttribute("aria-orientation")).toBe("vertical");
     const buttons = within(tabs).getAllByRole("tab");
     expect(buttons.map((b) => b.textContent)).toEqual(groupNames);
+    // the reports are the header's on the desk (#554), not Settings'
+    expect(within(sheet).queryAllByRole("link")).toEqual([]);
     const current = () => buttons.map((b) => b.getAttribute("aria-selected"));
     expect(current()).toEqual(["true", "false", "false", "false"]);
 
