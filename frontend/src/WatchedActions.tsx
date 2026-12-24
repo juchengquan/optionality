@@ -8,7 +8,8 @@
  *  was listed: where the list has changed it is shown again, and nothing goes. And they are read before
  *  each delete after the first: the service deletes a holding's rule as readily as any, so one linked
  *  while an earlier delete was on its way stops it there, and so does a read that is refused or takes
- *  longer than `READ_WAIT_MS`. */
+ *  longer than `READ_WAIT_MS`. After a stop they are read once more, and there is nothing to say yes to
+ *  until the rules left are drawn as they are then. */
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { NotebookPen, Trash2 } from "lucide-react";
@@ -24,8 +25,11 @@ import { ErrorWords } from "./shared/ErrorWords";
 import { goingWords, sameRules, watchedNow, type WatchedNow } from "./watched";
 import "./holding.css";
 
-/** What is said in the question: the page's own words, then what was thrown, if anything was. */
-interface Said { words: string; raw?: string }
+/** What is said in the question: the page's own words, then what was thrown, if anything was; and, on a
+ *  line of its own, what a second look at the rules came to. */
+interface Said { words: string; raw?: string; after?: string }
+
+type Busy = "checking" | "deleting" | "reading" | null;
 
 /** Why nothing on it can be deleted, or null where something can. */
 function nothingGoes(now: WatchedNow): string | null {
@@ -47,8 +51,9 @@ function WatchedActions({ entry, actions }: { entry: Entry; actions: MonitorActi
   const [asking, setAsking] = useState(false);
   // what the question lists, and so all that its yes may delete; null while there is nothing to say yes to
   const [now, setNow] = useState<WatchedNow | null>(null);
-  // what its yes is doing: reading the rules once more, which may still be called off, or deleting
-  const [busy, setBusy] = useState<"checking" | "deleting" | null>(null);
+  // what its yes is doing: reading the rules once more, which may still be called off, or deleting; or
+  // reading them after a delete that stopped, which may be left too
+  const [busy, setBusy] = useState<Busy>(null);
   const [said, setSaid] = useState<Said | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -145,14 +150,22 @@ function WatchedActions({ entry, actions }: { entry: Entry; actions: MonitorActi
       // the detail closed, or its row gone, while it was deleting: the page says it, or nobody would.
       // Drawn first: the page was read again before this was thrown, and a row it has learned is held
       // takes the bar, and what the bar would have said, with it
-      flushSync(() => setBusy(null));
+      // What is left is listed at once, and not to be said yes to until it has been read again
+      const rest = left(latest);
+      flushSync(() => { setBusy("reading"); setNow(rest.going.length > 0 ? rest : null); setSaid({ words, raw: rawError(e) }); });
       if (root.current === null) {
         toast.add({ title: `${found.name} was not all deleted: ${words}${plainError(e)}`, type: "error" });
         return;
       }
-      const rest = left(latest);
-      setNow(rest.going.length > 0 ? rest : null);
-      setSaid({ words, raw: rawError(e) });
+      const fresh = await answered(readRules!()).then((rules) => watchedNow(entry, rules), () => null);
+      if (mine !== turn.current) return;
+      const why = fresh && nothingGoes(fresh);
+      const after = fresh === null ? `${unread ? "" : "Its rules could not be read again. "}To go on, press "keep it" and then "delete…".`
+        : why ?? (sameRules(rest, fresh) ? undefined : "Its rules changed meanwhile: check the list.");
+      setBusy(null);
+      setNow(why === null ? fresh : null);
+      // not twice, where it is what stopped it
+      setSaid({ words, raw: rawError(e), after: after === rawError(e) ? undefined : after });
     }
   };
 
@@ -184,7 +197,7 @@ function WatchedActions({ entry, actions }: { entry: Entry; actions: MonitorActi
 }
 
 function DeleteWatched({ id, name, now, today, busy, said, onYes, onNo }: {
-  id: string; name: string; now: WatchedNow | null; today: string; busy: "checking" | "deleting" | null; said: Said | null;
+  id: string; name: string; now: WatchedNow | null; today: string; busy: Busy; said: Said | null;
   onYes: () => void; onNo: () => void;
 }) {
   const keep = useRef<HTMLButtonElement>(null);
@@ -196,7 +209,7 @@ function DeleteWatched({ id, name, now, today, busy, said, onYes, onNo }: {
   useEffect(() => {
     const at = document.activeElement;
     const ours = at === null || at === document.body || Boolean(keep.current?.closest(".nx-hold")?.contains(at));
-    if ((busy === "checking" || (said && !busy)) && ours) keep.current?.focus();
+    if ((busy === "checking" || (said && busy !== "deleting")) && ours) keep.current?.focus();
   }, [busy, said]);
   return (
     <div id={id} className="nx-hold-form nx-hold-ask" role="group" aria-label={`delete ${name}?`} data-poll="hold">
@@ -216,7 +229,10 @@ function DeleteWatched({ id, name, now, today, busy, said, onYes, onNo }: {
         </>
       ) : said === null ? <p role="status">Reading its rules…</p> : null}
       {said ? (
-        <div className="nx-hold-error" role="alert">{said.words}{said.raw === undefined ? null : <ErrorWords raw={said.raw} />}</div>
+        <div className="nx-hold-error" role="alert">
+          {said.words}{said.raw === undefined ? null : <ErrorWords raw={said.raw} />}
+          {said.after === undefined ? null : <div>{said.after}</div>}
+        </div>
       ) : null}
       <div className="nx-hold-row">
         {now ? (

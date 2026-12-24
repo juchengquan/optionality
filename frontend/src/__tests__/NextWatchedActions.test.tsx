@@ -451,6 +451,72 @@ describe("a delete whose last read is still on its way", () => {
   });
 });
 
+describe("a delete that stopped part way", () => {
+  const ON = asRule({ id: "on" });
+  const again = () => screen.queryByRole<HTMLButtonElement>("button", { name: "delete it" });
+  const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
+  /** the first of two gone and the second refused: the list is being read again */
+  async function stopped() {
+    const bar = alone();
+    vi.mocked(bar.value.removeAll!).mockImplementation(async (which, gone) => {
+      gone(which[0]!);
+      throw new Error("the database is locked");
+    });
+    press(document.body, "delete…");
+    bar.reads.at(-1)!.answer([ON, OWN]);
+    fireEvent.click(await screen.findByRole("button", { name: "delete it" }));
+    bar.reads.at(-1)!.answer([ON, OWN]);
+    await screen.findByRole("alert");
+    return bar;
+  }
+
+  it("says so at once, and is not answered again until the rules as they are now are drawn", async () => {
+    const { reads, value } = await stopped();
+    expect(screen.getByRole("alert").textContent).toBe("1 of 2 rules deleted, then: the database is locked");
+    expect(again()).toBeNull();
+    expect(button("reading…").disabled).toBe(true);
+    // which may be left all the same
+    expect(button("keep it").disabled).toBe(false);
+    expect(document.activeElement).toBe(button("keep it"));
+    fireEvent.click(button("reading…"));
+    expect(reads).toHaveLength(3);
+    // one was changed meanwhile, and another added
+    await act(async () => { reads.at(-1)!.answer([{ ...OWN, threshold: 7 }, asRule({ id: "new", threshold: 4 })]); });
+    expect(screen.getAllByRole("listitem").map((l) => l.textContent)).toEqual(["price ≥ 4.00", "price ≥ 7.00"]);
+    expect(screen.getByText("Its rules changed meanwhile: check the list.").closest('[role="alert"]')!.textContent)
+      .toContain("1 of 2 rules deleted, then: the database is locked");
+    expect(again()!.disabled).toBe(false);
+    expect(value.removeAll).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers no second delete where the rules cannot be read again, or a holding has them now", async () => {
+    for (const [then, words] of [
+      [(r: { fail: (e: Error) => void }) => { r.fail(new Error("/monitors → 503")); },
+        "Its rules could not be read again. To go on, press \"keep it\" and then \"delete…\"."],
+      [(r: { answer: (m: Monitor[]) => void }) => { r.answer([{ ...OWN, positions: HELD }]); },
+        "1218_P7150 held has it now. Its rules are changed on the holding."],
+    ] as const) {
+      const { reads } = await stopped();
+      await act(async () => { then(reads.at(-1)!); });
+      expect(again()).toBeNull();
+      expect(screen.queryByRole("button", { name: "reading…" })).toBeNull();
+      expect(screen.getByText(words).closest('[role="alert"]')!.textContent).toContain("1 of 2 rules deleted, then: ");
+      cleanup();
+    }
+  });
+
+  it("does not fill the next question with that reading once it was left", async () => {
+    const { reads } = await stopped();
+    press(document.body, "keep it");
+    press(document.body, "delete…");
+    await act(async () => { reads[2]!.answer([OWN]); });
+    expect(again()).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    await act(async () => { reads[3]!.answer([OWN]); });
+    expect(again()!.disabled).toBe(false);
+  });
+});
+
 describe("a delete of several rules, something changing between them", () => {
   /** the desk's detail asked to delete two, `then` done elsewhere once the first has gone */
   async function between(then: (reads: Reads) => void) {
@@ -534,6 +600,8 @@ describe("a delete of several rules, something changing between them", () => {
     const { writes, detail } = await between((reads) => { reads.monitorsFail = true; });
     expect((await within(detail).findByRole("alert")).textContent).toContain(
       "1 of 2 rules deleted: price ≥ 3.25. Not deleted: price ≥ 6.00, since its rules could not be read again: the service failed (503)");
+    // and read once more it still cannot be: what to do, and not the reason twice
+    expect(await within(detail).findByText("To go on, press \"keep it\" and then \"delete…\".")).toBeTruthy();
     expect(writes.map((w) => w.what)).toEqual(["DELETE /monitors/w-second"]);
   });
 
