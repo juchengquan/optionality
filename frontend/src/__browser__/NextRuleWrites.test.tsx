@@ -17,8 +17,8 @@ import { settle } from "./nextBook";
 beforeEach(() => { vi.setSystemTime(new Date("2026-11-10T15:00:00Z")); });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
-async function openDesk(refuse?: Refusals) {
-  await page.viewport(1440, 900);
+async function openDesk(refuse?: Refusals, width = 1440) {
+  await page.viewport(width, 900);
   const writes = serveRuleEdits(refuse);
   render(<Next />);
   await settle();
@@ -115,6 +115,77 @@ describe("splitting a total entry from a holding's inspector", () => {
     expect(visible(alert)).toBe(true);
     beside(within(form).getByLabelText("total entry, per contract"), alert);
   });
+});
+
+/** What of `root` is drawn past the inspector it is in, or cut short. */
+function pastInspector(root: HTMLElement): string[] {
+  const edge = root.closest("aside")!.getBoundingClientRect();
+  return [...root.querySelectorAll<HTMLElement>("*")].filter((el) => el.getClientRects().length > 0 && !el.closest(".sr-only"))
+    .filter((el) => el.getBoundingClientRect().right > edge.right + 0.5 || el.getBoundingClientRect().left < edge.left - 0.5
+      || (el.matches("button") && el.scrollWidth > el.clientWidth))
+    .map((el) => `${el.tagName.toLowerCase()} ${el.getAttribute("aria-label") ?? el.textContent}`);
+}
+
+describe("adding a rule from the inspector", () => {
+  for (const width of [1440, 900]) {
+    for (const [row, name] of [["1218_P7150", "1218_P7150"], ["20261231 C8000", "20261231 C8000"], ["1218_C7300 held", "1218_C7300"]] as const) {
+      it(`adds one to ${row}: its button on the heading's line, its form inside, a refusal on top, at ${width}px`, async () => {
+        const writes = await openDesk({}, width);
+        const panel = await inspect(row);
+        const section = panel.querySelector<HTMLElement>('[data-section="rules"]')!;
+        const button = within(panel).getByRole("button", { name: `add rule to ${name}` });
+        expect(visible(button)).toBe(true);
+        const [b, h] = [button, within(section).getByRole("heading")].map((el) => el.getBoundingClientRect());
+        expect(Math.abs((b!.top + b!.bottom) / 2 - (h!.top + h!.bottom) / 2)).toBeLessThan(3);
+        expect(b!.left).toBeGreaterThan(h!.right - 0.5);
+        expect(pastInspector(section)).toEqual([]);
+        await userEvent.click(button);
+        const form = within(panel).getByRole("form", { name: `adding a rule to ${name}` });
+        expect(pastInspector(section)).toEqual([]);
+        await userEvent.click(within(form).getByRole("button", { name: "add" }));
+        const alert = await within(form).findByRole("alert");
+        expect(alert.textContent).toBe("type a threshold");
+        expect(visible(alert)).toBe(true);
+        beside(within(form).getByLabelText("threshold"), alert);
+        expect(pastInspector(section)).toEqual([]);
+        expect(writes).toEqual([]);
+        const lines = () => inspector().querySelectorAll('[data-section="rules"] li').length;
+        const before = lines();
+        await userEvent.fill(within(form).getByLabelText("threshold"), "9.5");
+        await userEvent.click(within(form).getByRole("button", { name: "add" }));
+        await waitFor(() => expect(lines()).toBe(before + 1));
+        expect(writes.map((w) => w.what)).toEqual(["POST /spreads"]);
+      });
+    }
+  }
+});
+
+describe("a watched row's own bar in the inspector", () => {
+  for (const width of [1440, 900]) {
+    for (const [row, id] of [["1218_P7150", "w-dec18"], ["20261231 C8000", "w-lone"]] as const) {
+      it(`asks before it deletes ${row}, inside the inspector and on top, then the row is gone, at ${width}px`, async () => {
+        const writes = await openDesk({}, width);
+        const panel = await inspect(row);
+        const bar = panel.querySelector<HTMLElement>('[data-section="actions"]')!;
+        const buttons = () => [...bar.querySelectorAll<HTMLElement>("button")];
+        const fits = () => {
+          expect(pastInspector(bar)).toEqual([]);
+          for (const b of buttons()) expect(visible(b), b.textContent!).toBe(true);
+        };
+        expect(buttons().map((b) => b.textContent)).toEqual(["record as held", "delete…"]);
+        fits();
+        await userEvent.click(within(panel).getByRole("button", { name: "delete…" }));
+        await waitFor(() => expect(buttons().map((b) => b.textContent)).toEqual(["record as held", "delete…", "delete it", "keep it"]));
+        fits();
+        const ask = within(panel).getByRole("group", { name: `delete ${row}?` });
+        for (const said of ask.querySelectorAll<HTMLElement>("p, li")) expect(visible(said), said.textContent!).toBe(true);
+        expect(writes).toEqual([]);
+        await userEvent.click(within(ask).getByRole("button", { name: "delete it" }));
+        await waitFor(() => expect(screen.queryByRole("button", { name: row })).toBeNull());
+        expect(writes.map((w) => w.what)).toEqual([`DELETE /monitors/${id}`]);
+      });
+    }
+  }
 });
 
 describe("Record as held from the inspector (#408)", () => {

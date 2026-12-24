@@ -153,6 +153,32 @@ describe("the pace explained, in the desk's inspector", () => {
     await splitOf(insp);
   });
 
+  for (const surface of ["desk", "phone"] as const) {
+    it(`opens and shuts the note on "on pace" with the detail left open, by its icon and by Escape, on the ${surface}`, async () => {
+      let detail: HTMLElement;
+      if (surface === "desk") {
+        render(<DeskBook {...props()} />);
+        detail = inspect("h-puts", "1218_P6400");
+      } else {
+        drawPhone();
+        fireEvent.click(within(card("h-puts")).getByRole("button", { name: /details of 1218_P6400/ }));
+        detail = await screen.findByRole("dialog");
+      }
+      const icon = within(detail).getByRole("button", { name: "about on pace" });
+      const shut = async () => {
+        await waitFor(() => expect(screen.queryByRole("dialog", { name: "about on pace" })).toBeNull());
+        expect(detail.isConnected && !detail.hidden).toBe(true);
+        expect(within(detail).getByRole("button", { name: "about on pace" })).toBe(icon);
+        expect(document.body.textContent).not.toMatch(/A shape, not a price/);
+      };
+      expect((await noteOf(detail, "on pace")).textContent).toMatch(/A shape, not a price/);
+      fireEvent.click(icon);
+      await shut();
+      fireEvent.keyDown(await noteOf(detail, "on pace"), { key: "Escape" });
+      await shut();
+    });
+  }
+
   it("splits the gap with the route's own figures, at the close they were measured to", async () => {
     render(<DeskBook {...props()} />);
     const split = await splitOf(inspect("h-puts", "1218_P6400"));

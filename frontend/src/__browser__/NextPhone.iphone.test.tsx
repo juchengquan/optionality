@@ -330,6 +330,18 @@ describe("the pace explained, in a holding's sheet (#333)", () => {
       expect(r.left >= 0 && r.right <= window.innerWidth && r.top >= 0 && r.bottom <= window.innerHeight, "note on the screen").toBe(true);
       expect(note.scrollWidth).toBeLessThanOrEqual(note.clientWidth);
       expect(overflowsSideways()).toBe(false);
+      // and shut by its icon, and by a tap elsewhere in the sheet, which stays open under it
+      const icon = within(sheet).getByRole("button", { name: "about on pace" });
+      await userEvent.click(icon);
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "about on pace" })).toBeNull());
+      await userEvent.click(icon);
+      await screen.findByRole("dialog", { name: "about on pace" });
+      await animationsDone();
+      await userEvent.click(within(sheet).getByRole("heading", { level: 2 }), { force: true });
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "about on pace" })).toBeNull());
+      await animationsDone();
+      expect(sheet.isConnected).toBe(true);
+      expect(screen.getByRole("dialog")).toBe(sheet);
     });
   }
 });
