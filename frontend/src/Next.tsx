@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { ClipboardCopy, Eye, EyeOff, ImageDown, Landmark, Newspaper, Plus, RefreshCw, Search, Settings2 } from "lucide-react";
 
 import "./next.css";
+import { answered } from "./shared/answered";
 import {
   addReference, addSpreads, chooseSweep, deleteMonitor, fetchCloses, fetchHealth, fetchHoldings, fetchMonitors,
   fetchPositions, fetchQuotes, fetchReferences,
@@ -275,7 +276,8 @@ export function Next({ base = import.meta.env.BASE_URL }: {
           gone(id);
         }
       } finally {
-        await reload();
+        // what it came to is said after, so a service that has stopped answering must not keep it
+        await answered(reload()).catch(() => undefined);
       }
     },
     readRules: fetchMonitors,

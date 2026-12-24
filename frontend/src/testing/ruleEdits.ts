@@ -74,6 +74,8 @@ export interface Refusals {
 export interface Reads {
   /** `/monitors` fails: the page has the rows of `/quotes` and no rules from `/monitors` */
   monitorsFail?: boolean;
+  /** `/monitors` is asked and never answers */
+  monitorsSilent?: boolean;
   /** what `/monitors` answers in place of the book's rules: what changed elsewhere since `/quotes` */
   rules?: (served: Monitor[]) => Monitor[];
   /** what `/quotes` answers in place of the book's rows, once it says the same */
@@ -270,6 +272,7 @@ export function serveRuleEdits(refuse: Refusals = {}, extra: Entry[] = [], reads
         const on = quotes.filter((q) => monitors.find((m) => m.id === q.id)?.enabled !== false);
         return reply(200, reads.quotes?.(on) ?? on);
       }
+      if (path === "/monitors" && reads.monitorsSilent) return new Promise(() => undefined);
       if (path === "/monitors") return reads.monitorsFail ? reply(503, { detail: "monitors are not served" }) : reply(200, reads.rules?.(monitors) ?? monitors);
       if (path === "/health") return reply(200, EDIT_HEALTH);
       const held = reads.holdings?.(holdings) ?? holdings;

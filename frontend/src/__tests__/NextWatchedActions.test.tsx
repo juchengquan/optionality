@@ -12,6 +12,7 @@ import { MonitorActionsContext, type MonitorActions } from "../MonitorEdit";
 import { Next } from "../Next";
 import type { Entry, Monitor } from "../shared/api";
 import { monitor, QUOTES } from "../testing/ownerBook";
+import { READ_WAIT_MS } from "../shared/answered";
 import { serveRuleEdits, type Reads, type Refusals } from "../testing/ruleEdits";
 import { alreadyGone, goingWords, sameRules, watchedNow } from "../watched";
 import { useWatchedActions } from "../WatchedActions";
@@ -531,7 +532,29 @@ describe("a delete of several rules, something changing between them", () => {
 
   it("stops where the rules cannot be read between them", async () => {
     const { writes, detail } = await between((reads) => { reads.monitorsFail = true; });
-    expect((await within(detail).findByRole("alert")).textContent).toContain("1 of 2 rules deleted, then: the service failed (503)");
+    expect((await within(detail).findByRole("alert")).textContent).toContain(
+      "1 of 2 rules deleted: price ≥ 3.25. Not deleted: price ≥ 6.00, since its rules could not be read again: the service failed (503)");
+    expect(writes.map((w) => w.what)).toEqual(["DELETE /monitors/w-second"]);
+  });
+
+  it("stops where the rules are not answered between them, and says what went and what did not", async () => {
+    const reads: Reads = {};
+    const { writes, detail } = await open("desk", "1218_P7150",
+      { remove: (id) => { if (id === "w-second") reads.monitorsSilent = true; return null; } }, [SECOND], reads);
+    press(detail, "delete…");
+    await asked(detail);
+    // the page's clock is `open`'s, which puts the real one back
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], now: new Date("2026-11-10T15:00:00Z") });
+    press(detail, "delete it");
+    const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    await pass(READ_WAIT_MS - 1);
+    expect(writes.map((w) => w.what)).toEqual(["DELETE /monitors/w-second"]);
+    expect(within(detail).queryByRole("alert")).toBeNull();
+    // and the page, read again after it, waits no longer than that either
+    await pass(1 + READ_WAIT_MS);
+    expect(within(detail).getByRole("alert").textContent).toContain("1 of 2 rules deleted: price ≥ 3.25. Not deleted: price ≥ 6.00, "
+      + "since its rules could not be read again: the service did not answer in 8 seconds");
+    await pass(10 * READ_WAIT_MS);
     expect(writes.map((w) => w.what)).toEqual(["DELETE /monitors/w-second"]);
   });
 

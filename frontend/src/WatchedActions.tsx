@@ -7,13 +7,15 @@
  *  as held on the phone meanwhile had its holding's rule deleted from the desk. What is deleted is what
  *  was listed: where the list has changed it is shown again, and nothing goes. And they are read before
  *  each delete after the first: the service deletes a holding's rule as readily as any, so one linked
- *  while an earlier delete was on its way stops it there. */
+ *  while an earlier delete was on its way stops it there, and so does a read that is refused or takes
+ *  longer than `READ_WAIT_MS`. */
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { NotebookPen, Trash2 } from "lucide-react";
 
 import { recordOffered, ruleLabel, ruleOfEntry } from "./edit";
 import { toast } from "@/components/ui/toast";
+import { answered } from "./shared/answered";
 import { homeOf, MonitorActionsContext, settleFocus, type MonitorActions } from "./MonitorEdit";
 import { entryName } from "./needs";
 import type { Entry } from "./shared/api";
@@ -56,6 +58,7 @@ function WatchedActions({ entry, actions }: { entry: Entry; actions: MonitorActi
   useLayoutEffect(() => () => { turn.current += 1; }, []);
   const id = useId();
   const { recordAsHeld, removeAll, readRules } = actions;
+  const today = (actions.now?.() ?? new Date()).toISOString().slice(0, 10);
 
   /** The rules as the service has them now, or null, having said why nothing can be deleted.
    *  @param lead what the reason follows: the question may be opening, or have been answered */
@@ -115,10 +118,11 @@ function WatchedActions({ entry, actions }: { entry: Entry; actions: MonitorActi
     const left = (at: WatchedNow): WatchedNow => ({ ...at, going: at.going.filter((r) => !gone.has(r.id)) });
     // the rules as last read, which `found` was for the first delete
     let latest = found;
+    let unread = false;
     const still = async () => {
       if (gone.size === 0) return;
       const was = left(latest);
-      const rules = await readRules!();
+      const rules = await answered(readRules!()).catch((e: unknown) => { unread = true; throw e; });
       // the rest deleted elsewhere: what was asked for, and each delete then says it has gone
       if (!rules.some((m) => was.going.some((r) => r.id === m.id))) return;
       latest = left(watchedNow(entry, rules));
@@ -133,7 +137,11 @@ function WatchedActions({ entry, actions }: { entry: Entry; actions: MonitorActi
       flushSync(() => { setBusy(null); setAsking(false); setNow(null); });
       setTimeout(() => settleFocus(root.current, button.current, home), 0);
     } catch (e: unknown) {
-      const words = gone.size > 0 ? `${gone.size} of ${found.going.length} rules deleted, then: ` : "";
+      const count = `${gone.size} of ${found.going.length} rules deleted`;
+      const named = (went: boolean) => found.going.filter((r) => gone.has(r.id) === went).map((r) => goingWords(r, today)).join(", ");
+      const words = gone.size === 0 ? ""
+        : unread ? `${count}: ${named(true)}. Not deleted: ${named(false)}, since its rules could not be read again: `
+        : `${count}, then: `;
       // the detail closed, or its row gone, while it was deleting: the page says it, or nobody would.
       // Drawn first: the page was read again before this was thrown, and a row it has learned is held
       // takes the bar, and what the bar would have said, with it
@@ -168,7 +176,7 @@ function WatchedActions({ entry, actions }: { entry: Entry; actions: MonitorActi
       </div>
       {asking ? (
         <DeleteWatched id={`${id}-ask`} name={now?.name ?? entryName(entry)} now={now} busy={busy} said={said}
-                       today={(actions.now?.() ?? new Date()).toISOString().slice(0, 10)}
+                       today={today}
                        onYes={() => { if (now) void remove(now); }} onNo={close} />
       ) : null}
     </div>
