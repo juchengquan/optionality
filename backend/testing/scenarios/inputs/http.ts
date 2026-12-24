@@ -150,6 +150,15 @@ const BROKEN = position({
   legs: [{ side: "sold", option_type: "CALL", strike: 7500 }, { side: "long", option_type: "CALL", strike: 7550 }],
 });
 
+/** A holding that can be read, for the scenarios that put one beside `BROKEN`. */
+const CALLS_HELD = position({
+  id: "pos-calls", name: "dec-call-spread", strategy: "call spread", entry: 2,
+  legs: [
+    { side: "short", option_type: "CALL", strike: 7300 },
+    { side: "long", option_type: "CALL", strike: 7350 },
+  ],
+});
+
 const held = {
   positions: [position({ id: "pos-1" })],
   monitors: [monitor({ id: "mon-1", scope: "leg" }), combo({ id: "mon-2", scope: "calls" })],
@@ -727,6 +736,30 @@ export const HTTP: readonly HttpInput[] = [
           monitor({ id: "mon-short-call" }),
           monitor({ id: "mon-candidate", option_type: "PUT", strike: 6350 }),
           monitor({ id: "mon-closed-put", option_type: "PUT", strike: 6400 }),
+        ],
+      },
+      provider: { quotes: WIDE },
+    }),
+    request: request("GET", "/quotes"),
+  },
+  {
+    // one damaged holding costs its own rules their figures and no rule its price (#566): the rule on
+    // it alone keeps its quote and bell, still names it and is still held, and the spread linked to it
+    // and to a readable holding keeps its own value and gives no Entry, P&L or cost across the two.
+    // The rule on the readable one alone, and the one on nothing held, are answered whole
+    name: "GET /quotes prices every rule beside a holding that cannot be read",
+    world: world({
+      tables: {
+        positions: [CALLS_HELD, BROKEN],
+        monitors: [
+          monitor({ id: "mon-broken", strike: 7500, field: "mid_price", threshold: 0.25, scope: "leg" }),
+          combo({ id: "mon-across", scope: "all" }),
+          combo({ id: "mon-readable", threshold: 3, scope: "all" }),
+          monitor({ id: "mon-unrelated", option_type: "PUT", strike: 6400 }),
+        ],
+        monitor_positions: [
+          link("mon-broken", "pos-9"), link("mon-across", "pos-9"), link("mon-across", "pos-calls"),
+          link("mon-readable", "pos-calls"),
         ],
       },
       provider: { quotes: WIDE },

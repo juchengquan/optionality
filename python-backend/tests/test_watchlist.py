@@ -137,6 +137,10 @@ SPREAD = [
 ]
 
 
+#: legs that parse and are not legs, which `to_position` refuses
+DAMAGED = [{"sign": 2}]
+
+
 class TestWhichMonitorsAppear:
     async def test_leaves_combos_out_of_the_single_leg_tables(self, monitor, combo, run):
         # the bot's tables are ~40 monospace characters and four columns; a signed sum does not fit
@@ -926,6 +930,84 @@ class TestWhetherARuleWatchesAnythingHeld:
         monitor()
         entries = await run(quoting({}))
         assert {e["code"]: e["held"] for e in entries} == {LEG_A: True, CODE: False}
+
+
+class TestARuleLinkedToAHoldingThatCannotBeRead:
+    """#566: one damaged holding fails its own rule's figures, never every rule's price."""
+
+    BOOK = staticmethod(
+        quoting(
+            {
+                CODE: {"mid_price": 3, "option_delta": 0.7, "option_contract_size": 100},
+                LEG_A: {"mid_price": 1.2, "option_delta": 0.2, "option_contract_size": 100},
+                LEG_B: {"mid_price": 0.4, "option_delta": 0.1, "option_contract_size": 100},
+            }
+        )
+    )
+
+    @staticmethod
+    def hold(db, name, legs):
+        return position(db, str(name)[:8].ljust(32, "0"), name, 2.5, legs, opened_at="2026-07-11")
+
+    async def test_keeps_its_own_quote_and_bell_with_nothing_of_the_holding_s_and_so_does_every_other_rule(
+        self, db, monitor, run, caplog
+    ):
+        broken = self.hold(db, "dec-broken", DAMAGED)
+        its = monitor(code=LEG_A, strike=8100, threshold=0.15)
+        link(db, its, broken, "all")
+        other = monitor()
+
+        entries = {e["id"]: e for e in await run(self.BOOK)}
+        assert sorted(entries) == sorted([its, other])
+        e = entries[its]
+        assert e["quote"]["mid_price"] == 1.2
+        assert (e["watched"], e["triggered"]) == (0.2, True)
+        assert (e["entry"], e["pnl"], e["cost_to_close"], e["schedule"]) == (None, None, None, None)
+        o = entries[other]
+        assert o["quote"]["mid_price"] == 3
+        assert (o["watched"], o["triggered"]) == (0.7, True)
+
+        # said once for the holding, by name, however many rules are linked to it
+        assert [r.getMessage() for r in caplog.records] == ["cannot read position dec-broken:"]
+
+    async def test_still_says_which_holding_it_is_linked_to_and_that_what_it_watches_is_held(self, db, monitor, run):
+        # the link is stored, and was made because the holding held the Contract. Left out, the page read
+        # a held spread's stop as an entry signal on a candidate, and offered to record it as held
+        broken = self.hold(db, "dec-broken", DAMAGED)
+        link(db, monitor(code=LEG_A, strike=8100), broken, "all")
+        [e] = await run(self.BOOK)
+        assert e["positions"] == [{"id": broken, "name": "dec-broken"}]
+        assert e["held"] is True
+
+    async def test_gives_no_total_across_it_and_a_readable_one_though_the_readable_one_alone_would_price(
+        self, db, combo, run
+    ):
+        its = combo()
+        link(db, its, self.hold(db, "dec-broken", DAMAGED), "all")
+        link(db, its, self.hold(db, "dec-calls", SPREAD), "all")
+        [e] = await run(self.BOOK, True)
+        assert e["combo_value"] == pytest.approx(0.8)
+        # the readable one's own: an Entry of 2.5, 0.8 to close, 170 of P&L, and a schedule
+        assert (e["entry"], e["pnl"], e["cost_to_close"], e["schedule"]) == (None, None, None, None)
+        assert [p["name"] for p in e["positions"]] == ["dec-broken", "dec-calls"]
+
+    async def test_leaves_a_rule_on_the_readable_holding_alone_all_of_its_figures(self, db, combo, run):
+        self.hold(db, "dec-broken", DAMAGED)
+        calls = self.hold(db, "dec-calls", SPREAD)
+        link(db, combo(), calls, "all")
+        [e] = await run(self.BOOK, True)
+        assert (e["entry"], e["pnl"]) == (2.5, 170)
+        assert e["schedule"]["position_id"] == calls
+
+    async def test_names_it_in_text_even_where_its_name_is_what_cannot_be_read_which_the_reply_must_be(
+        self, db, combo, run
+    ):
+        # a name of bytes served as it is stored fails the reply's schema, and every other row with it.
+        # The words are each language's own for the bytes: the TypeScript's String() gives "1,2"
+        broken = self.hold(db, b"\x01\x02", SPREAD)
+        link(db, combo(), broken, "all")
+        [e] = await run(self.BOOK, True)
+        assert e["positions"] == [{"id": broken, "name": "b'\\x01\\x02'"}]
 
 
 class TestTheSpreadsASingleContractIsALegOf:

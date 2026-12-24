@@ -45,7 +45,7 @@ from .db.queries import (
 from .db.rows import MonitorRow
 from .hydrate import to_monitor, to_position
 from .ports import QuoteFetcher
-from .watchlist import MonitorForEntry, WatchlistEntry, build_entries, codes_for
+from .watchlist import LinkedHolding, MonitorForEntry, WatchlistEntry, build_entries, codes_for
 
 log = logging.getLogger(__name__)
 
@@ -247,8 +247,15 @@ async def watchlist_quotes(
     if not rows:
         return []
     monitors = [_for_entry(r) for r in rows]
-    owned_rows = positions_for_monitors(db, [m.id for m in monitors])
-    owned: dict[str, list[Position]] = {id_: [to_position(p) for p in ps] for id_, ps in owned_rows.items()}
+    # A linked holding is an open one (ADR 0022), so it is looked up among those already read rather than
+    # read again: one that cannot be read is warned of once, and costs its own figures and not every
+    # rule's price (#566). Its name is served from the row, as text whatever is stored there.
+    holdings = readable_open_positions(db)
+    read = {p.id: p for p in holdings}
+    owned = {
+        id_: [LinkedHolding(id=p["id"], name=str(p["name"]), position=read.get(p["id"])) for p in ps]
+        for id_, ps in positions_for_monitors(db, [m.id for m in monitors]).items()
+    }
     at = now if now is not None else datetime.now(UTC)
     batch = await fetch(codes_for(monitors, owned))
     return build_entries(
@@ -256,18 +263,19 @@ async def watchlist_quotes(
         by_code=display_records(batch.records, display_tz, at),
         bad=set(batch.unknown),
         owned=owned,
-        holdings=readable_open_positions(db),
+        holdings=holdings,
         now=at,
         policy=policy,
     )
 
 
 def readable_open_positions(db: sqlite3.Connection) -> list[Position]:
-    """Every OPEN holding that can be read, for whether a rule watches anything held.
+    """Every OPEN holding that can be read: whether a rule watches anything held, and the figures of the
+    rules linked to one (`watchlist_quotes`).
 
-    It joins no batch — holding a Contract needs no quote — but it reads holdings no rule is linked to,
-    so one that cannot be read costs its own Contracts and nothing else, as it does in the sweep: a
-    watchlist that failed over a holding it never shows would be the larger harm."""
+    It reads holdings no rule is linked to, so one that cannot be read costs its own Contracts and nothing
+    else, as it does in the sweep: a watchlist that failed over a holding it never shows would be the
+    larger harm."""
     readable: list[Position] = []
     for row in open_positions(db):
         try:

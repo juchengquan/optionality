@@ -3,7 +3,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { buildSpxCode } from "optionality/domain/contract";
 import { createDatabase } from "./db/open.ts";
@@ -960,6 +960,100 @@ describe("whether a rule watches anything held", () => {
     expect(Object.fromEntries(entries.map((e) => [e.code, e.held]))).toEqual({
       [LEG_A]: true, [CODE]: false,
     });
+  });
+});
+
+describe("a rule linked to a holding that cannot be read (#566)", () => {
+  const CALL_SPREAD = [
+    { side: "short", option_type: "CALL", strike: 8100 },
+    { side: "long", option_type: "CALL", strike: 8150 },
+  ];
+  /** legs that parse and are not legs, which `toPosition` refuses */
+  const DAMAGED = [{ sign: 2 }];
+
+  const hold = (name: unknown, legs: unknown[]) => {
+    const id = String(name).slice(0, 8).padEnd(32, "0");
+    db.prepare(
+      `insert into positions (id, name, strategy, strike_date, contracts, entry, legs, created_at, opened_at)
+       values (?, ?, 'credit_spread', ?, 1, 2.5, ?, '2026-08-01 00:00:00.000000', '2026-07-11')`,
+    ).run(id, name as never, EXPIRY, toSqliteJson(legs));
+    return id;
+  };
+  const link = (monitorId: string, ...positionIds: string[]) => {
+    for (const id of positionIds) db.prepare("insert into monitor_positions values (?, ?)").run(monitorId, id);
+    db.prepare("update monitors set scope = 'all' where id = ?").run(monitorId);
+  };
+  const BOOK = quoting({
+    [CODE]: { mid_price: 3, option_delta: 0.7, option_contract_size: 100 },
+    [LEG_A]: { mid_price: 1.2, option_delta: 0.2, option_contract_size: 100 },
+    [LEG_B]: { mid_price: 0.4, option_delta: 0.1, option_contract_size: 100 },
+  });
+  const warned = () => vi.spyOn(console, "warn").mockImplementation(() => {});
+  afterEach(() => vi.restoreAllMocks());
+
+  it("keeps its own quote and bell with nothing of the holding's, and so does every other rule", async () => {
+    const warn = warned();
+    const broken = hold("dec-broken", DAMAGED);
+    const its = monitor({ code: LEG_A, strike: 8100, threshold: 0.15 });
+    link(its, broken);
+    const other = monitor();
+
+    const entries = await run(BOOK);
+    expect(entries.map((e) => e.id).sort()).toEqual([its, other].sort());
+    const e = entries.find((x) => x.id === its)!;
+    expect(e.quote!.mid_price).toBe(1.2);
+    expect([e.watched, e.triggered]).toEqual([0.2, true]);
+    expect([e.entry, e.pnl, e.cost_to_close, e.schedule]).toEqual([null, null, null, null]);
+    const o = entries.find((x) => x.id === other)!;
+    expect(o.quote!.mid_price).toBe(3);
+    expect([o.watched, o.triggered]).toEqual([0.7, true]);
+
+    // said once for the holding, by name, however many rules are linked to it
+    expect(warn.mock.calls.map(([words]) => words)).toEqual(["cannot read position dec-broken:"]);
+  });
+
+  it("still says which holding it is linked to, and that what it watches is held", async () => {
+    // the link is stored, and was made because the holding held the Contract. Left out, the page
+    // read a held spread's stop as an entry signal on a candidate, and offered to record it as held
+    warned();
+    const broken = hold("dec-broken", DAMAGED);
+    const its = monitor({ code: LEG_A, strike: 8100 });
+    link(its, broken);
+    const [e] = await run(BOOK);
+    expect(e!.positions).toEqual([{ id: broken, name: "dec-broken" }]);
+    expect(e!.held).toBe(true);
+  });
+
+  it("gives no total across it and a readable one, though the readable one alone would price", async () => {
+    warned();
+    const broken = hold("dec-broken", DAMAGED);
+    const calls = hold("dec-calls", CALL_SPREAD);
+    const its = combo();
+    link(its, broken, calls);
+    const [e] = await run(BOOK, true);
+    expect(e!.combo_value).toBeCloseTo(0.8, 10);
+    // the readable one's own: an Entry of 2.5, 0.8 to close, 170 of P&L, and a schedule
+    expect([e!.entry, e!.pnl, e!.cost_to_close, e!.schedule]).toEqual([null, null, null, null]);
+    expect(e!.positions.map((p) => p.name)).toEqual(["dec-broken", "dec-calls"]);
+  });
+
+  it("leaves a rule on the readable holding alone all of its figures", async () => {
+    warned();
+    hold("dec-broken", DAMAGED);
+    const calls = hold("dec-calls", CALL_SPREAD);
+    link(combo(), calls);
+    const [e] = await run(BOOK, true);
+    expect([e!.entry, e!.pnl]).toEqual([2.5, 170]);
+    expect(e!.schedule!.position_id).toBe(calls);
+  });
+
+  it("names it in text even where its name is what cannot be read, which the reply must be", async () => {
+    // a name of bytes served as it is stored fails the reply's schema, and every other row with it
+    warned();
+    const broken = hold(new Uint8Array([1, 2]), CALL_SPREAD);
+    link(combo(), broken);
+    const [e] = await run(BOOK, true);
+    expect(e!.positions).toEqual([{ id: broken, name: "1,2" }]);
   });
 });
 

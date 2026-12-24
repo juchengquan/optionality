@@ -18,7 +18,9 @@ import { toMonitor, toPosition } from "./hydrate.ts";
 import type { MonitorRow } from "./db/rows.ts";
 import { displayRecords, type QuoteFetcher } from "optionality/quotes";
 import type { ExitPolicy } from "optionality/domain/exit";
-import { buildEntries, codesFor, type MonitorForEntry, type WatchlistEntry } from "./watchlist.ts";
+import {
+  buildEntries, codesFor, type LinkedHolding, type MonitorForEntry, type WatchlistEntry,
+} from "./watchlist.ts";
 import type { Position } from "optionality/domain/position";
 
 /** The changes an edit writes, with the alarm state it must forget (#292).
@@ -182,9 +184,15 @@ export async function watchlistQuotes(
   const rows = enabledMonitors(db, options.includeCombos ?? false);
   if (rows.length === 0) return [];
   const monitors = rows.map(forEntry);
-  const ownedRows = positionsForMonitors(db, monitors.map((m) => m.id));
-  const owned: Record<string, (Position & { id: string })[]> = Object.fromEntries(
-    Object.entries(ownedRows).map(([id, ps]) => [id, ps.map(toPosition)]),
+  // A linked holding is an open one (ADR 0022), so it is looked up among those already read rather
+  // than read again: one that cannot be read is warned of once, and costs its own figures and not
+  // every rule's price (#566). Its name is served from the row, as text whatever is stored there.
+  const holdings = readableOpenPositions(db);
+  const read = new Map(holdings.map((p) => [p.id, p]));
+  const owned: Record<string, LinkedHolding[]> = Object.fromEntries(
+    Object.entries(positionsForMonitors(db, monitors.map((m) => m.id))).map(([id, rows]) => [
+      id, rows.map((row) => ({ id: row.id, name: String(row.name), position: read.get(row.id) ?? null })),
+    ]),
   );
   const now = options.now ?? new Date();
   const { records, unknown } = await fetch(codesFor(monitors, owned));
@@ -193,17 +201,18 @@ export async function watchlistQuotes(
     byCode: displayRecords(records, displayTz, now),
     bad: new Set(unknown),
     owned,
-    holdings: readableOpenPositions(db),
+    holdings,
     now,
     policy: options.policy,
   });
 }
 
-/** Every OPEN holding that can be read, for whether a rule watches anything held.
+/** Every OPEN holding that can be read: whether a rule watches anything held, and the figures of the
+ *  rules linked to one (`watchlistQuotes`).
  *
- *  It joins no batch — holding a Contract needs no quote — but it reads holdings no rule is
- *  linked to, so one that cannot be read costs its own Contracts and nothing else, as it does in
- *  the sweep: a watchlist that failed over a holding it never shows would be the larger harm. */
+ *  It reads holdings no rule is linked to, so one that cannot be read costs its own Contracts and
+ *  nothing else, as it does in the sweep: a watchlist that failed over a holding it never shows
+ *  would be the larger harm. */
 export function readableOpenPositions(db: DatabaseSync): (Position & { id: string })[] {
   const readable: (Position & { id: string })[] = [];
   for (const row of openPositions(db)) {

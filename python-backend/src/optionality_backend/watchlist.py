@@ -107,6 +107,8 @@ class WatchlistEntry(TypedDict):
     error: NotRequired[str]
     dte: int
     scope: str | None
+    #: the holdings this rule is LINKED to, one that cannot be read included: the link is stored, and
+    #: leaving it out would show a rule across two holdings as the other one's alone (#566)
     positions: list[PositionRef]
     #: whether ANY Contract this rule watches — the one, or any leg of a combo — is a Leg of an OPEN
     #: holding, whether or not the link to one holding is ambiguous (`holds_any_of`). A fact about
@@ -114,6 +116,10 @@ class WatchlistEntry(TypedDict):
     #: entry signal on a candidate where `positions` cannot, because the link names nothing on a roll day,
     #: when two holdings share a Contract. It is also true for a candidate that shares one Contract with a
     #: holding, which is a fact about that Contract (ADR 0023).
+    #:
+    #: A rule linked to a holding that cannot be read is held too: its legs cannot be asked, but the link
+    #: was only made because it held one of these Contracts, and "not held" would read a held spread's
+    #: stop as an entry signal (#566).
     held: bool
     #: the combos in this same watchlist whose legs include this row's Contract, by id and sorted: what
     #: lets a short leg's delta rule sit under its spread (ADR 0023). A DISCOVERED link, like
@@ -158,12 +164,22 @@ class MonitorForEntry(Monitor):
     scope: str | None
 
 
+class LinkedHolding(NamedTuple):
+    """A holding a rule is linked to: named from its row, and read where it can be."""
+
+    id: str
+    name: str
+    #: None for one whose stored row cannot be read (`to_position`): it adds no figure to the rule, and
+    #: none is given across it and the others (#566)
+    position: Position | None
+
+
 def build_entries(
     *,
     monitors: list[MonitorForEntry],
     by_code: ByCode,
     bad: set[str],
-    owned: dict[str, list[Position]],
+    owned: dict[str, list[LinkedHolding]],
     holdings: list[Position],
     policy: ExitPolicy,
     now: datetime | None = None,
@@ -199,7 +215,7 @@ def _entry(
     m: MonitorForEntry,
     by_code: ByCode,
     bad: set[str],
-    owned: dict[str, list[Position]],
+    owned: dict[str, list[LinkedHolding]],
     holdings: list[Position],
     policy: ExitPolicy,
     now: datetime | None,
@@ -208,7 +224,12 @@ def _entry(
     spx_reason: str | None,
 ) -> WatchlistEntry:
     is_combo = bool(m.legs)
-    positions = owned.get(m.id, [])
+    linked = owned.get(m.id, [])
+    readable = [h.position for h in linked if h.position is not None]
+    unread = len(readable) < len(linked)
+    # what this row's figures are worked out from: every holding the rule is linked to, or none of them.
+    # A total over the ones that can be read is a partial sum said as a whole (#566)
+    positions = [] if unread else readable
     quote = None if is_combo else by_code.get(m.code)
 
     combo_value = monitor_value(m, by_code) if is_combo else None
@@ -253,8 +274,8 @@ def _entry(
         "quote": quote,
         "dte": days_to_expiry(m.strike_date, now),
         "scope": m.scope,
-        "positions": [{"id": cast(str, p.id), "name": p.name} for p in positions],
-        "held": holds_any_of(holdings, monitor_leg_codes(m)),
+        "positions": [{"id": h.id, "name": h.name} for h in linked],
+        "held": unread or holds_any_of(holdings, monitor_leg_codes(m)),
         "in_combos": [] if is_combo else _js_sorted(c.id for c in combos if m.code in c.codes),
         "cost_to_close": cost_to_close,
         "entry": combined_entry(whole) if whole else None,
@@ -339,7 +360,7 @@ def _js_sorted(values: Iterable[str]) -> list[str]:
     return sorted(values, key=lambda s: s.encode("utf-16-be", "surrogatepass"))
 
 
-def codes_for(monitors: list[MonitorForEntry], owned: dict[str, list[Position]]) -> list[str]:
+def codes_for(monitors: list[MonitorForEntry], owned: dict[str, list[LinkedHolding]]) -> list[str]:
     """Every code a batch has to carry for these monitors and the positions they watch.
 
     A Position can hold legs no Monitor names — a rule watching one wing of a condor, say. Without them
@@ -347,7 +368,8 @@ def codes_for(monitors: list[MonitorForEntry], owned: dict[str, list[Position]])
     codes: set[str] = set()
     for m in monitors:
         codes.update(monitor_leg_codes(m))
-    for positions in owned.values():
-        for p in positions:
-            codes.update(position_leg_codes(p))
+    for linked in owned.values():
+        for h in linked:
+            if h.position is not None:
+                codes.update(position_leg_codes(h.position))
     return _js_sorted(codes)

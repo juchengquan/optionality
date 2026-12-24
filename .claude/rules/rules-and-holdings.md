@@ -32,7 +32,9 @@ The full text of these invariants — user-ratified in design sessions; do not "
   decision): `/positions/values`, `GET /positions` and the bot's `/holdings` value every other holding
   and list it with its id and the reader's reason (`unreadable`), so it can be deleted; the routes that
   need its legs answer 422 saying why, and linking, adoption and a close read only readable holdings
-  (`readableOpenPositions`). An UNQUOTED book is HELD, not counted (#380): a price rule (`mid_price`) whose legs
+  (`readableOpenPositions`). On `/quotes` a rule linked to one keeps its own quote and bell, still names it
+  and is still `held`, and gives no Entry, P&L, cost to close or schedule, not even over the readable
+  holdings beside it (#566). An UNQUOTED book is HELD, not counted (#380): a price rule (`mid_price`) whose legs
   all came back but not all with a two-sided quote — moomoo's 0/0 out of hours, IB Gateway's empty sides,
   the open quoting one leg first — is neither evaluated nor counted toward quarantine, at any hour, by
   the batch and never the clock (`holdsWithoutQuote`): its bell, figure and last check stay as the last
