@@ -493,6 +493,25 @@ describe("a delete of several rules, something changing between them", () => {
     expect(screen.queryByText(/was not all deleted/)).toBeNull();
   });
 
+  it("is not finished where one is gone elsewhere and a holding has the other", async () => {
+    const reads: Reads = {};
+    const third = { ...SPREAD, id: "w-third", threshold: 4.5 } as Entry;
+    const { writes, detail } = await open("desk", "1218_P7150", { remove: (id) => {
+      // the held one is still there and BEFORE the one that is gone, so taking any for all would delete it
+      if (id === "w-second") {
+        reads.rules = (served) => served.filter((m) => m.id !== "w-dec18")
+          .map((m) => (m.id === "w-third" ? { ...m, positions: HELD } : m));
+      }
+      return null;
+    } }, [SECOND, third], reads);
+    press(detail, "delete…");
+    await asked(detail);
+    press(detail, "delete it");
+    expect((await within(detail).findByRole("alert")).textContent)
+      .toBe("1 of 3 rules deleted, then: 1218_P7150 held has it now. Its rules are changed on the holding.");
+    expect(writes.map((w) => w.what)).toEqual(["DELETE /monitors/w-second"]);
+  });
+
   it("does not take a rule renamed meanwhile for one that is gone", async () => {
     const { writes, detail } = await between((reads) => {
       reads.rules = (served) => served.map((m) => (m.id === "w-dec18" ? { ...m, code: "renamed" } : m));
