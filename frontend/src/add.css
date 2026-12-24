@@ -214,8 +214,10 @@ html[data-nx-arrangement="phone"] .nx-add-name { flex: 1 1 auto; }
   flex-wrap: wrap; row-gap: 0.75rem;
   margin-inline-end: calc(max(44px, var(--nx-control-h)) + 0.25rem);
 }
-/* the handle's grip drawn 4px higher than in a sheet with a title, or it would touch these buttons */
-[data-slot="sheet-content"]:has(.nx-add-what) [data-slot="sheet-grip"] { margin-top: 0.25rem; }
+/* some space over that line, where the title was (the owner, 2026-12-24): the close button comes down
+   with it, by what Next.tsx's `untitled` sheets leave there */
+[data-slot="sheet-content"]:has(.nx-add-what) > [data-slot="sheet-close"] { top: 1.25rem; }
+html[data-nx-arrangement="phone"] [data-slot="sheet-content"]:has(.nx-add-what) > [data-slot="sheet-close"] { top: 1.5rem; }
 /* on the phone it is right under the grab handle, whose strip stays the handle's: so a button's 44pt
    reaches down from it alone, with the room for that under the row. It lies over the part of the
    handle's area that comes down past the strip, and only it does, being drawn nowhere: the button

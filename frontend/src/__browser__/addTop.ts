@@ -18,8 +18,10 @@ export function topFaults(dialog: HTMLElement, target = 0): string[] {
   dialog.scrollTop = 0;
   const faults: string[] = [];
   const drawn = closeOf(dialog).getBoundingClientRect(), box = dialog.getBoundingClientRect();
-  if (Math.abs(drawn.top - box.top - dialog.clientTop - 0.75 * parseFloat(getComputedStyle(document.documentElement).fontSize)) > 0.5) {
-    faults.push("the close button has moved");
+  // space over the line, where the title was: a little on the desk, more under the phone's handle
+  const over = document.documentElement.dataset.nxArrangement === "phone" ? 1.5 : 1.25;
+  if (Math.abs(drawn.top - box.top - dialog.clientTop - over * parseFloat(getComputedStyle(document.documentElement).fontSize)) > 0.5) {
+    faults.push("the close button is not where the space over it puts it");
   }
   const grown = Math.max(0, (target - drawn.height) / 2);
   const close = new DOMRect(drawn.left, drawn.top - grown, drawn.width, drawn.height + 2 * grown);

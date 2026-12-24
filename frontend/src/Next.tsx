@@ -641,8 +641,8 @@ function PhoneSheet({ open, onClose, up, entryStyle, title, untitled, descriptio
             {description !== undefined ? <DrawerDescription>{description}</DrawerDescription> : null}
           </DrawerHeader>
         )}
-        {/* untitled, it follows the grab handle at once: the sheet's gap would put it under the line */}
-        <DrawerBody className={untitled ? "nxp-sheet-body -mt-4" : "nxp-sheet-body"}>{children}</DrawerBody>
+        {/* untitled, it follows the grab handle with some of the sheet's gap, level with the close button */}
+        <DrawerBody className={untitled ? "nxp-sheet-body -mt-1" : "nxp-sheet-body"}>{children}</DrawerBody>
       </DrawerContent>
     </Drawer>
   );
@@ -670,7 +670,7 @@ function DeskSheet({ id, open, onClose, finalFocus, up, entryStyle, title, untit
             {description !== undefined ? <SheetDescription>{description}</SheetDescription> : null}
           </SheetHeader>
         )}
-        <div className={untitled ? "px-4 pt-3 pb-4" : "px-4 pb-4"}>{children}</div>
+        <div className={untitled ? "px-4 pt-5 pb-4" : "px-4 pb-4"}>{children}</div>
       </SheetContent>
     </Sheet>
   );

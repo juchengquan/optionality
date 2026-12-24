@@ -162,7 +162,7 @@ describe("the top of the sheet (2026-12-24)", () => {
     const right = one.getBoundingClientRect().right, middle = document.documentElement.clientWidth / 2;
     // inside the 128px the handle reaches across
     expect(right - 4).toBeGreaterThan(middle - 64);
-    for (const y of [15, 20, 26]) expect(one.contains(at(right - 4, y)), `${y}px down`).toBe(true);
+    for (const y of [27, 32, 38]) expect(one.contains(at(right - 4, y)), `${y}px down`).toBe(true);
     expect(right).toBeLessThan(middle + 60);
     const handles = () => [[0, 4], [0, 10], [-50, 9], [60, 4], [60, 20]].map(([x, y]) => handle.contains(at(middle + x!, y!)));
     expect(handles()).toEqual([true, true, true, true, true]);
