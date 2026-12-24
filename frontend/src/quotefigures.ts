@@ -52,6 +52,8 @@ const NO_TRADE = "no trade reported";
  *  one, and "N/A" in it for a contract that has not traded. */
 const NO_STAMP = "not served by the provider";
 const NOT_HELD_ONCE = "not every leg is held exactly once by one holding";
+/** The owner's words (2026-12-25, #566). */
+const HOLDING_UNREADABLE = "a holding this rule is linked to cannot be read";
 const NO_PRICE = "no rule on these contracts watches their value";
 
 /** A last-trade time as the service renders it: a date and a clock, with or without its zone.
@@ -81,15 +83,20 @@ export function wholeMissing(entry: Entry): string | null {
  *    the holding's own value is — then Δ Γ Θ ν, and the signed value after them as detail.
  *
  *  `held` is where the row is drawn: a rule under a holding, or one on held contracts no holding
- *  owns — never a spread drawn in Spreads because it only partly overlaps one (#346). */
-export function ruleFigures(entry: Entry, held = entry.held): RuleFigure[] {
+ *  owns — never a spread drawn in Spreads because it only partly overlaps one (#346).
+ *
+ *  `unreadable` is the holdings the service could not read, by id (`useUnreadable`): a rule linked to
+ *  one is served no cost to close, and that is the reason given (#566). */
+export function ruleFigures(
+  entry: Entry, held = entry.held, unreadable: ReadonlySet<string> = new Set(),
+): RuleFigure[] {
   // out of the session a watchlist row's value is its last in-session price and when, as its table
   // row and its card say it (#400; review of #420): the detail says the same, quote or none
   const last = held ? undefined : outOfHoursValue(entry);
   const lastValue: RuleFigure | null = last === undefined ? null
     : { key: entry.legs ? "combo_value" : "mid_price", label: fieldWords("mid_price"), text: last, why: null };
   if (wholeMissing(entry) !== null) return lastValue ? [lastValue] : [];
-  const figures = entry.legs ? comboFigures(entry, held) : contractFigures(entry);
+  const figures = entry.legs ? comboFigures(entry, held, unreadable) : contractFigures(entry);
   return lastValue ? figures.map((f) => (f.key === lastValue.key ? lastValue : f)) : figures;
 }
 
@@ -127,7 +134,7 @@ function contractFigures(entry: Entry): RuleFigure[] {
   ];
 }
 
-function comboFigures(entry: Entry, held: boolean): RuleFigure[] {
+function comboFigures(entry: Entry, held: boolean, unreadable: ReadonlySet<string>): RuleFigure[] {
   const why = entry.error ?? PARTIAL;
   const greeks = GREEKS.map(([key, label]): RuleFigure => {
     const v = entry.combo_greeks?.[key];
@@ -144,10 +151,12 @@ function comboFigures(entry: Entry, held: boolean): RuleFigure[] {
   if (!held) return [value, ...greeks];
   // the holding's cost to buy back these legs (points, not $). Null when a leg has no mid OR a leg
   // is not held exactly once (`costToCloseOf`); on a price rule a served value says every leg has
-  // its mid, so it was the holding
-  const notHeld = entry.error ?? (onPrice
-    ? (served(entry.combo_value) ? NOT_HELD_ONCE : PARTIAL)
-    : "a leg has no mid, or not every leg is held exactly once by one holding");
+  // its mid, so it was the holding. A linked holding that cannot be read comes before all of these:
+  // while there is one no cost is served, whatever its legs' prices do (#566)
+  const notHeld = entry.positions.some((p) => unreadable.has(p.id)) ? HOLDING_UNREADABLE
+    : entry.error ?? (onPrice
+      ? (served(entry.combo_value) ? NOT_HELD_ONCE : PARTIAL)
+      : "a leg has no mid, or not every leg is held exactly once by one holding");
   const cost: RuleFigure = served(entry.cost_to_close)
     ? { key: "cost_to_close", label: "cost to close", text: points(entry.cost_to_close), why: null }
     : { key: "cost_to_close", label: "cost to close", text: DASH, why: notHeld };

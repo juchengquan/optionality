@@ -3,6 +3,7 @@
  *  around it. What the list says is `rulefigures.ts`, one list for both. */
 import type { Entry } from "./shared/api";
 import { ruleFigures, wholeMissing } from "./quotefigures";
+import { useUnreadable } from "./unreadable";
 import "./rulefigures.css";
 
 /** What the main line over the figures says already (`RuleHero`): the value and Δ. */
@@ -19,7 +20,7 @@ export function RuleFigures({ entry, className, held = entry.held, underMain = f
 }) {
   // no quote at all: one reason, rather than ten dashes each repeating it
   const missing = wholeMissing(entry);
-  const figures = ruleFigures(entry, held);
+  const figures = ruleFigures(entry, held, useUnreadable());
   const none = missing === null ? null
     : <p className="nx-meta nx-figures-missing" data-figures-missing="">{`no figures — ${missing}`}</p>;
   const listed = underMain ? figures.filter((f) => !MAIN_LINE.includes(f.key)) : figures;

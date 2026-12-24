@@ -127,6 +127,9 @@ paths:
   (`patchOf`).
   What scrolls under a phone sheet's title or over the add form's foot stops clear of its measured height
   (`shared/keepHeight.ts`).
+  A rule linked to a holding that cannot be read has no cost to close, and its figures say that is why
+  (#566): `/quotes` does not say which holding that is, so `UnreadableHoldings` hands the ids it lists to
+  `unreadable.ts`, which `RuleFigures` reads, and keeps them through a valuation that fails.
   An explanation goes behind an icon (`shared/InfoLabel.tsx`); a refusal, a warning, a state and a
   delete's question stay in sight.
   **The strike strip** draws the spread's band and its strikes' marks in its type's colour

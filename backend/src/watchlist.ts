@@ -46,13 +46,20 @@ export interface WatchlistEntry {
   error?: string;
   dte: number;
   scope: string | null;
+  /** the holdings this rule is LINKED to, one that cannot be read included: the link is stored, and
+   *  leaving it out would show a rule across two holdings as the other one's alone (#566) */
   positions: { id: string; name: string }[];
   /** whether ANY Contract this rule watches — the one, or any leg of a combo — is a Leg of an OPEN
    *  holding, whether or not the link to one holding is ambiguous (`holdsAnyOf`). A fact about
    *  Contracts, not a guess about what the rule is for: it tells a risk alarm on something owned
    *  from an entry signal on a candidate where `positions` cannot, because the link names nothing
    *  on a roll day, when two holdings share a Contract. It is also true for a candidate that shares
-   *  one Contract with a holding, which is a fact about that Contract (ADR 0023). */
+   *  one Contract with a holding, which is a fact about that Contract (ADR 0023).
+   *
+   *  A rule linked to a holding that cannot be read is held too: its legs cannot be asked, but the
+   *  link was only made because it held one of these Contracts, and "not held" would read a held
+   *  spread's stop as an entry signal (#566). What is asked is `LinkedHolding.position`, null for a
+   *  closed holding as well, so this rests on no rule being linked to one (ADR 0022). */
   held: boolean;
   /** the combos in this same watchlist whose legs include this row's Contract, by id and sorted:
    *  what lets a short leg's delta rule sit under its spread (ADR 0023). A DISCOVERED link, like
@@ -104,12 +111,22 @@ export interface MonitorForEntry extends Monitor {
   scope: string | null;
 }
 
+/** A holding a rule is linked to: named from its row, and read where it can be. */
+export interface LinkedHolding {
+  id: string;
+  name: string;
+  /** null for one that is not among the readable OPEN holdings: its stored row cannot be read
+   *  (`toPosition`), or it is closed, which nothing linked to a rule ever is (ADR 0022). It adds no
+   *  figure to the rule, and none is given across it and the others (#566) */
+  position: (Position & { id: string }) | null;
+}
+
 interface EntryInputs {
   monitors: MonitorForEntry[];
   byCode: Record<string, QuoteRecord>;
   /** codes OpenD rejected as unknown */
   bad: Set<string>;
-  owned: Record<string, (Position & { id: string })[]>;
+  owned: Record<string, LinkedHolding[]>;
   /** every OPEN holding, linked to a rule or not — what `held` is decided against. Required for
    *  the reason `policy` is: a row that says "nothing held" because a caller passed nothing is the
    *  very misfiling the field exists to prevent. */
@@ -140,7 +157,12 @@ export function buildEntries(inputs: EntryInputs): WatchlistEntry[] {
   const spx = sessionSpx(now ?? new Date(), derivedSpx(Object.values(byCode)));
   return monitors.map((m) => {
     const isCombo = Boolean(m.legs && m.legs.length > 0);
-    const positions = owned[m.id] ?? [];
+    const linked = owned[m.id] ?? [];
+    const readable = linked.flatMap((h) => h.position ?? []);
+    const unread = readable.length < linked.length;
+    // what this row's figures are worked out from: every holding the rule is linked to, or none of
+    // them. A total over the ones that can be read is a partial sum said as a whole (#566)
+    const positions = unread ? [] : readable;
     const quote = isCombo ? null : (byCode[m.code] ?? null);
 
     const comboValue = isCombo ? monitorValue(m, byCode) : undefined;
@@ -187,8 +209,8 @@ export function buildEntries(inputs: EntryInputs): WatchlistEntry[] {
       quote,
       dte: daysToExpiry(m.strike_date, now),
       scope: m.scope,
-      positions: positions.map((p) => ({ id: p.id, name: p.name })),
-      held: holdsAnyOf(holdings, monitorLegCodes(m)),
+      positions: linked.map((h) => ({ id: h.id, name: h.name })),
+      held: unread || holdsAnyOf(holdings, monitorLegCodes(m)),
       in_combos: isCombo ? [] : combos.filter((c) => c.codes.has(m.code)).map((c) => c.id).sort(),
       cost_to_close: costToClose,
       entry: whole.length > 0 ? combinedEntry(whole) : null,
@@ -277,12 +299,12 @@ function servable(value: number | null): number | null {
  *  A Position can hold legs no Monitor names — a rule watching one wing of a condor, say. Without
  *  them the cost to close would be a partial sum, so they join the batch instead. */
 export function codesFor(
-  monitors: MonitorForEntry[], owned: Record<string, (Position & { id: string })[]>,
+  monitors: MonitorForEntry[], owned: Record<string, LinkedHolding[]>,
 ): string[] {
   const codes = new Set<string>();
   for (const m of monitors) for (const c of monitorLegCodes(m)) codes.add(c);
-  for (const positions of Object.values(owned)) {
-    for (const p of positions) for (const c of positionLegCodes(p)) codes.add(c);
+  for (const { position } of Object.values(owned).flat()) {
+    if (position !== null) for (const c of positionLegCodes(position)) codes.add(c);
   }
   return [...codes].sort();
 }
