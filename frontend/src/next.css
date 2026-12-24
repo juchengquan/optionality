@@ -148,7 +148,7 @@ svg .nx-leg[data-side="short"] { font-weight: 600; }
   --call: var(--muted-foreground); --put: var(--muted-foreground);
   color: var(--muted-foreground);
 }
-:is(.nxd-inspector, .nxp-sheet)[data-stale] :is(.nxd-hero, .nxp-hero) .nx-chip {
+:is(.nxd-inspector, .nxp-sheet)[data-stale] .nxp-head .nx-chip {
   background: var(--muted); color: var(--muted-foreground);
 }
 
@@ -466,8 +466,6 @@ input[type="date"] { appearance: none; }
    kept; it may still wrap at one on a narrow screen. */
 .nx-rule-short { white-space: pre-wrap; }
 
-/* a structure's legs in words, one a line's worth each (DetailSections.tsx, part J) */
-.nx-leglist { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
 /* what qualifies a figure — manage-by's threshold — said beside it, quieter (part F) */
 .nx-detail { color: var(--muted-foreground); font-weight: 400; }
 /* the raw text behind an error said plainly (part N): one tap away, never the words themselves */

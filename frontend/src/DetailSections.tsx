@@ -9,9 +9,9 @@
 import type { ReactNode } from "react";
 
 import type { Entry, Holding, Monitor } from "./shared/api";
-import { DASH, heldLeg, shortFirst, signedLeg, type WrittenLeg } from "./shared/format";
-import { Leg } from "./shared/Legs";
-import { Money } from "./Book";
+import { DASH, heldLeg, signedLeg } from "./shared/format";
+import { CardHead, HoldingHero, RuleHero } from "./CardFace";
+import { levelWhen } from "./levels";
 import { HoldingActions, type HoldingWrites } from "./HoldingActions";
 import { HoldingPayoff, WatchedPayoff } from "./Payoff";
 import { OnPaceNote, PaceExplained } from "./PaceExplained";
@@ -29,7 +29,7 @@ import { figureOf, percent, points } from "./shared/numbers";
 import { POSITION_GREEKS, SHORT_DELTA } from "./shared/words";
 import { writtenDate } from "./shared/times";
 import { AttentionChip } from "./AttentionChip";
-import { attentionOf, chipWords, type DeskRow } from "./desk/columns";
+import { attentionOf } from "./desk/columns";
 import { ruleState } from "./phone/state";
 import { RawDetails } from "./shared/ErrorWords";
 import { rawReason } from "./shared/errors";
@@ -38,9 +38,9 @@ import { HOLDING_GROUPS, RULE_GROUPS, SECTION_HEADINGS, type HoldingSection, typ
 type Surface = "desk" | "phone";
 
 /** The class names each surface draws its parts in, so each looks like the rest of it. */
-const CLASSES: Record<Surface, { facts: string; meta: string; heading: string; hero: string; heroSub: string; rules: string }> = {
-  desk: { facts: "nxd-kv", meta: "nx-meta", heading: "nxd-h", hero: "nxd-hero", heroSub: "nxd-hero-sub", rules: "nxd-rules" },
-  phone: { facts: "nxp-facts", meta: "nxp-meta", heading: "nxp-h", hero: "nxp-hero", heroSub: "nxp-hero-sub", rules: "nxp-rules" },
+const CLASSES: Record<Surface, { facts: string; meta: string; heading: string; rules: string }> = {
+  desk: { facts: "nxd-kv", meta: "nx-meta", heading: "nxd-h", rules: "nxd-rules" },
+  phone: { facts: "nxp-facts", meta: "nxp-meta", heading: "nxp-h", rules: "nxp-rules" },
 };
 
 /** The line under a holding's name: its expiry in prose, its DTE once, and the day it was opened in
@@ -54,13 +54,20 @@ export function ruleMeta(e: Pick<Entry, "strike_date" | "dte">): string {
   return `${writtenDate(e.strike_date)} · ${e.dte} DTE`;
 }
 
-/** A structure's legs in words, short first, `short 2× CALL 8150`, each type in its colour (#391). */
-function LegList({ legs }: { legs: WrittenLeg[] }) {
-  return (
-    <ul className="nx-leglist" aria-label="legs">
-      {shortFirst(legs).map((l, i) => <li key={`${i}:${l.option_type}${l.strike}`}><Leg leg={l} form="words" /></li>)}
-    </ul>
-  );
+/** The head of a detail, which is its card's in the book (the owner, 2026-12-24): the same title, tag
+ *  and chip, the chip in its short words; when its Level was valued is under the P&L. */
+type DetailHeading = (className: string, words: ReactNode) => ReactNode;
+
+export function HoldingHead({ holding, rules, heading }: { holding: Holding; rules: Entry[]; heading: DetailHeading }) {
+  const level = attentionOf({ kind: "holding", holding, rules });
+  return <CardHead name={holding.name} legs={holding.legs.map(heldLeg)} held heading={heading}
+                   chip={level ? <AttentionChip kind={level} /> : null} />;
+}
+
+export function RuleHead({ entry, heading }: { entry: Entry; heading: DetailHeading }) {
+  const state = ruleState(entry);
+  return <CardHead name={entryName(entry)} legs={entry.legs ? entry.legs.map(signedLeg) : null} heading={heading}
+                   chip={state ? <AttentionChip kind={state} /> : null} />;
 }
 
 /** A figure: its label, what it says, the outcome its value is drawn in, if any, and what it means, behind
@@ -116,26 +123,23 @@ export function HoldingSections({
    *  once (review of #420) */
   ruleLine: (e: Entry, own: boolean) => ReactNode;
   writes?: HoldingWrites;
-  /** drawn at the end of the legs section: the desk's link to a condor's other spread */
+  /** drawn at the end of the level section: the desk's link to a condor's other spread */
   extra?: ReactNode;
 }) {
   const c = CLASSES[surface];
   const s = holding.schedule;
   const g = holding.greeks;
   const manage = manageBy(holding);
-  // its Level or its Manage-by: one chip, one reading of it, on both surfaces (review of #420)
-  const row: DeskRow = { kind: "holding", holding, rules };
-  const attention = attentionOf(row);
-  const chip = attention ? <AttentionChip kind={attention} words={chipWords(row, session)} /> : null;
+  // its Level or its Manage-by is the head's chip; which valuation that is from is said here (#354)
+  const when = attentionOf({ kind: "holding", holding, rules }) ? levelWhen(holding, session) : null;
   const drawn: Record<HoldingSection, ReactNode> = {
     level: (
-      <div className={c.hero}>
-        <Money value={holding.pnl} privacy={privacy} />
-        <span className={c.heroSub}>{`captured ${percent(holding.captured)}`}</span>
-        {chip}
-      </div>
+      <>
+        <HoldingHero holding={holding} privacy={privacy} surface={surface} />
+        {when ? <p className={c.meta} data-level-when="">{when}</p> : null}
+        {extra}
+      </>
     ),
-    legs: <><LegList legs={holding.legs.map(heldLeg)} />{extra}</>,
     strip,
     payoff: <HoldingPayoff holding={holding} privacy={privacy} spxSaid={stripDraws(stripOfHolding(holding))}
                            folded={surface === "phone"} />,
@@ -143,6 +147,7 @@ export function HoldingSections({
       <Facts surface={surface} label="figures" items={[
         ["cost to close", points(holding.cost_to_close)],
         ["entry", points(holding.entry)],
+        ["captured", percent(holding.captured)],
         // privacy hides the count too: contracts × points × the contract size is the money it hides
         ["contracts", privacy ? "×•••" : `×${holding.contracts}`],
         [SHORT_DELTA, <ShortDeltaWords holding={holding} quotes={quotes} monitors={monitors} />],
@@ -196,7 +201,6 @@ export function RuleSections({
   ruleLine: (e: Entry, own: boolean) => ReactNode;
 }) {
   const c = CLASSES[surface];
-  const state = ruleState(entry);
   const actions = useWatchedActions(entry);
   // every rule on what this row watches: the book draws each as a row of its own, and one added here must
   // be seen here. A combo name means one structure and a code one contract, so the code is enough. This
@@ -208,14 +212,13 @@ export function RuleSections({
   const drawn: Record<RuleSection, ReactNode> = {
     level: (
       <>
-        {state ? <p><AttentionChip kind={state} /></p> : null}
+        <RuleHero entry={entry} overlap={overlap} surface={surface} />
         {overlap ? null : <p className={c.meta}>{entry.held ? "on something held" : "watch only"}</p>}
         {overlap ? <p className={`${c.meta} nx-overlap`} data-overlap="">{overlap}</p> : null}
         {/* the fault in plain words, what was served one tap away (part N) */}
         {entry.error ? <div className="nx-why">{entry.error}<RawDetails plain={entry.error} raw={rawReason(entry, "error")} /></div> : null}
       </>
     ),
-    legs: entry.legs ? <LegList legs={entry.legs.map(signedLeg)} /> : null,
     strip: entry.legs ? <StrikeStrip strip={stripOfEntry(entry)!} /> : null,
     payoff: entry.legs && watched ? (
       <WatchedPayoff entry={entry} session={session} spxSaid={stripDraws(stripOfEntry(entry))} folded={surface === "phone"} />

@@ -7,7 +7,8 @@ import { ColumnPicker } from "../shared/ColumnPickers";
 import { Legs } from "../shared/Legs";
 import { SHORT_DELTA } from "../shared/words";
 import { writtenDate } from "../shared/times";
-import { HoldingSections, holdingMeta, RuleSections, ruleMeta } from "../DetailSections";
+import { CardHead } from "../CardFace";
+import { HoldingHead, HoldingSections, holdingMeta, RuleHead, RuleSections, ruleMeta } from "../DetailSections";
 
 import { reasonLabel } from "../shared/groups";
 import { readHidden, readInspectorWidth, readPriceMap, writeHidden, writePriceMap } from "../shared/prefs";
@@ -601,10 +602,15 @@ function Inspector({ id, row, session, privacy, partners, onSelect, onClose, quo
   const heading = useRef<HTMLHeadingElement>(null);
   const subject = rowId(row);
   useEffect(() => { heading.current?.focus(); }, [subject]);
+  const title = (className: string, words: React.ReactNode) => (
+    <h3 ref={heading} tabIndex={-1} className={className}>{words}</h3>
+  );
   return (
     <aside id={id} className="nxd-inspector" aria-label={`inspector: ${name}`} data-stale={stale ? "" : undefined}>
       <div className="nxd-insp-head">
-        <h3 ref={heading} tabIndex={-1}>{name}</h3>
+        {row.kind === "holding" ? <HoldingHead holding={row.holding} rules={row.rules} heading={title} />
+          : row.kind === "rule" ? <RuleHead entry={row.entry} heading={title} />
+            : <CardHead name={name} legs={null} heading={title} />}
         <button type="button" className="nxd-close" aria-label="close the inspector" onClick={onClose}>
           <X aria-hidden="true" />
         </button>

@@ -11,7 +11,7 @@ import { useDismissOnBack } from "../shared/useDismissOnBack";
 import type { HoldingWrites } from "../HoldingActions";
 import { DetailBoundary } from "../DetailBoundary";
 import { entryName } from "../needs";
-import { HoldingSections, holdingMeta, RuleSections, ruleMeta } from "../DetailSections";
+import { HoldingHead, HoldingSections, holdingMeta, RuleHead, RuleSections, ruleMeta } from "../DetailSections";
 import { RuleLine } from "./Cards";
 import { HoldingStrip } from "../StrikeStrip";
 import { STALE_WORDS } from "../kept";
@@ -90,7 +90,9 @@ function HoldingDetail({ title, holding, rules, quotes, monitors, privacy, sessi
   return (
     <>
       <DrawerHeader className="nxp-sheet-head">
-        <DrawerTitle ref={title} tabIndex={-1}>{holding.name}</DrawerTitle>
+        <HoldingHead holding={holding} rules={rules} heading={(className, words) => (
+          <DrawerTitle ref={title} tabIndex={-1} className={className}>{words}</DrawerTitle>
+        )} />
         <DrawerDescription>{holdingMeta(holding)}</DrawerDescription>
         {stale ? <p className="nxp-meta nxp-stale" role="status">{STALE_WORDS}</p> : null}
       </DrawerHeader>
@@ -112,7 +114,9 @@ function RuleDetail({ title, entry, quotes, overlap = null, session }: {
   return (
     <>
       <DrawerHeader className="nxp-sheet-head">
-        <DrawerTitle ref={title} tabIndex={-1}>{entryName(entry)}</DrawerTitle>
+        <RuleHead entry={entry} heading={(className, words) => (
+          <DrawerTitle ref={title} tabIndex={-1} className={className}>{words}</DrawerTitle>
+        )} />
         <DrawerDescription>{ruleMeta(entry)}</DrawerDescription>
       </DrawerHeader>
       <DrawerBody className="nxp-sheet-body">

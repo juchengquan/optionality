@@ -6,9 +6,10 @@ import { Fragment } from "react";
 import { OctagonAlert } from "lucide-react";
 
 import type { Entry, Holding, Monitor } from "../shared/api";
-import { heldLeg, namesItsLegs, signedLeg } from "../shared/format";
-import { Leg, Legs } from "../shared/Legs";
-import { Chip, Money } from "../Book";
+import { heldLeg, signedLeg } from "../shared/format";
+import { Leg } from "../shared/Legs";
+import { Chip } from "../Book";
+import { CardHead, HoldingHero, RuleHero } from "../CardFace";
 import { LEVEL_WORDS, levelWords } from "../levels";
 import { Glyph } from "../NeedsLine";
 import { entryName, fieldWords, monitorName, type CardFigure } from "../needs";
@@ -16,16 +17,13 @@ import { reasonWhy } from "../shared/groups";
 import { RuleWords } from "../RuleWords";
 import { alsoWords, drawnUnder, ownRule, type Elsewhere, type PlacedHolding } from "../placement";
 import { mutedWords, shortDeltas, shortDeltaWords } from "./figures";
-import { percent, points } from "../shared/numbers";
+import { points } from "../shared/numbers";
 import { ruleState } from "./state";
 import { HoldingStrip, StrikeStrip } from "../StrikeStrip";
 import { MonitorControls } from "../MonitorEdit";
 import { ruleOfMonitor } from "../edit";
 import { stripOfEntry } from "../strip";
 import { HELD, moreSerious, ruleCells, rowState } from "../desk/columns";
-
-/** Whether a card's value is a held spread's cost to close, as its desk row reads it (`heldSpread`). */
-const heldSpreadValue = (e: Entry, overlap: string | null) => Boolean(e.legs) && e.held && !overlap;
 
 /** The button that makes a whole card one target. It is drawn over the card, so the card's text
  *  stays text to a screen reader and the button says what a tap does. */
@@ -90,9 +88,6 @@ export function HoldingCard({ placed, privacy, session, onOpen, spxSaid = false 
   // its own rule first, then the rest drawn here: one drawn under an earlier holding is a note
   const own = ownRule(holding, rules);
   const lines = [...(own ? [own] : []), ...drawnUnder(rules, placed.elsewhere, own)];
-  // a name that only spells out its expiry and strikes draws the legs themselves as its title
-  // (the owner, 2026-12-23)
-  const legsTitle = namesItsLegs(holding.name, holding.legs);
   // the most serious of its Level, its own rule and every other rule drawn on the card (the owner,
   // 2026-11-17): the card is all of them at once, where the desk gives each other rule its own row
   const state = lines.reduce((worst, r) => moreSerious(worst, ruleState(r) ?? "calm"),
@@ -101,23 +96,12 @@ export function HoldingCard({ placed, privacy, session, onOpen, spxSaid = false 
     <article className="nxp-card nxp-holding" data-ref={holding.id} data-state={state}>
       {/* "held" in its name, to a reader as on screen: the one book draws watches beside it (2026-11-17) */}
       <OpenCard name={`${holding.name} ${HELD}`} onOpen={onOpen} />
-      <header className="nxp-head">
-        {legsTitle
-          ? <><span className="nxp-name nxp-title-legs"><Legs legs={holding.legs.map(heldLeg)} /></span>{" "}
-              <span className="nx-held" data-held="">{HELD}</span></>
-          : <span className="nxp-name">{holding.name}{" "}<span className="nx-held" data-held="">{HELD}</span></span>}
-        {/* no DTE here: its expiry's heading says it, once (part K) */}
-        {/* its Level in its head, as a watched card's state (the owner, 2026-11-17) */}
-        <LevelChip holding={holding} session={session} short />
-        {legsTitle ? null : <span className="nxp-legs nxp-legs-line"><Legs legs={holding.legs.map(heldLeg)} /></span>}
-      </header>
-      {/* the P&L as the hero, its captured share beside it and the cost to close smaller at its right
-          (the owner, 2026-12-23): the short Δ lives on the strip's labels and the pace gap in the sheet */}
-      <div className="nxp-hero">
-        <Money value={holding.pnl} privacy={privacy} />
-        <span className="nxp-hero-sub">{`· ${percent(holding.captured)}`}</span>
-        <HeroCost holding={holding} />
-      </div>
+      {/* its Level in its head, as a watched card's state (the owner, 2026-11-17); no DTE here: its
+          expiry's heading says it, once (part K) */}
+      <CardHead name={holding.name} legs={holding.legs.map(heldLeg)} held
+                chip={<LevelChip holding={holding} session={session} short />} />
+      {/* the short Δ lives on the strip's labels and the pace gap in the sheet (2026-12-23) */}
+      <HoldingHero holding={holding} privacy={privacy} />
       <HoldingStrip holding={holding} reasonSaid={spxSaid} />
       {lines.length > 0 ? <ul className="nxp-rules">{lines.map((r) => (
         <RuleLine key={r.id} entry={r} within={holding.name}
@@ -125,35 +109,6 @@ export function HoldingCard({ placed, privacy, session, onOpen, spxSaid = false 
       ))}</ul> : null}
       <AlsoNotes elsewhere={placed.elsewhere} />
     </article>
-  );
-}
-
-/** The cost to close, smaller at the hero's right: against the entry as `4.40 / 2.00`, the cost
- *  tinted gain or loss against it and the entry muted — no "close / entry" words on screen — or
- *  `4.40 to close` where no entry was recorded; a dash where the service could not price it
- *  (the owner, 2026-12-23). Said in words to a reader either way. */
-function HeroCost({ holding }: { holding: Holding }) {
-  const cost = points(holding.cost_to_close);
-  if (holding.entry === null) {
-    const words = `cost to close ${cost}`;
-    return (
-      <span className="nxp-hero-cost" title={words}>
-        <span className="sr-only">{words}</span>
-        <span aria-hidden="true">{cost}{" "}<span className="nxp-cost-words">to close</span></span>
-      </span>
-    );
-  }
-  const entry = points(holding.entry);
-  const words = `cost to close ${cost}, entry ${entry}`;
-  const diff = holding.cost_to_close === null ? null : holding.entry - holding.cost_to_close;
-  const outcome = diff === null || diff === 0 ? undefined : diff > 0 ? "gain" : "loss";
-  return (
-    <span className="nxp-hero-cost" title={words}>
-      <span className="sr-only">{words}</span>
-      <span aria-hidden="true">
-        <span data-outcome={outcome}>{cost}</span><span className="nxp-entry">{` / ${entry}`}</span>
-      </span>
-    </span>
   );
 }
 
@@ -170,22 +125,12 @@ export function RuleCard({ entry, overlap = null, onOpen, spxSaid = false }: {
   const state = ruleState(entry);
   const cells = ruleCells(entry, overlap);
   const name = entryName(entry);
-  const legsTitle = entry.legs ? namesItsLegs(name, entry.legs) : false;
   return (
     <article className="nxp-card nxp-watch" data-ref={entry.id} data-state={state ?? "calm"}>
       <OpenCard name={name} onOpen={onOpen} />
-      <header className="nxp-head">
-        {legsTitle
-          ? <span className="nxp-name nxp-title-legs"><Legs legs={entry.legs!.map(signedLeg)} /></span>
-          : <span className="nxp-name">{name}</span>}
-        {state ? <Chip state={state} /> : null}
-        {entry.legs && !legsTitle
-          ? <span className="nxp-legs nxp-legs-line"><Legs legs={entry.legs.map(signedLeg)} /></span> : null}
-      </header>
-      <dl className="nxp-facts nxp-watch-figs">
-        <div data-value=""><dt>{heldSpreadValue(entry, overlap) ? "cost to close" : "value"}</dt><dd>{cells.value}</dd></div>
-        <div data-delta=""><dt>Δ</dt><dd>{cells.delta}</dd></div>
-      </dl>
+      <CardHead name={name} legs={entry.legs ? entry.legs.map(signedLeg) : null}
+                chip={state ? <Chip state={state} /> : null} />
+      <RuleHero entry={entry} overlap={overlap} />
       {entry.legs ? <StrikeStrip strip={stripOfEntry(entry)!} reasonSaid={spxSaid} /> : null}
       {/* its rule last, under the strip, in the list a holding's card draws its rules in (the owner,
           2026-11-17): its own, so the chip stays in the head, and unmarked, so a banner still leads

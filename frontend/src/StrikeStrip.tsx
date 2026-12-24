@@ -99,11 +99,13 @@ function Drawn({ strip, compact, reasonSaid }: { strip: Strip; compact: boolean;
   const fig = useRef<HTMLElement>(null);
   // each short strike's distance, drawn on the scale where SPX has a price (2026-11-17)
   const gapOf = (k: Strip["shorts"][number]) => (strip.spx === null ? null : gapWords(k));
-  // SPX's label over its dot (2026-12-23): where the page has said why SPX is not current, or there
-  // is no reason — a detail's one strip, with no page above it, says the reason in its caption
-  // instead and draws no label
-  const showSpxLabel = !compact && strip.spx !== null && (reasonSaid || !strip.reason);
+  // SPX's label over its dot (2026-12-23), in a card and in its detail alike (the owner, 2026-12-24):
+  // a detail's one strip, with no page above it, says under the scale what the label's asterisk means
+  const showSpxLabel = !compact && strip.spx !== null;
   const { unfit, spxFits } = useFit(fig, `${JSON.stringify(strip)}:${showSpxLabel}`);
+  const labelled = showSpxLabel && spxFits;
+  // the price is over the dot, so the caption says only why it is not current
+  const noted = labelled && !reasonSaid && Boolean(strip.reason);
   const drawnGap = (k: Strip["shorts"][number]) => gapOf(k) !== null && !unfit.has(k.code);
   const at = scaleOf(strip);
   // each short strike's wing runs to the long strike of its own type nearest it
@@ -170,11 +172,13 @@ function Drawn({ strip, compact, reasonSaid }: { strip: Strip; compact: boolean;
             data-gaps={strip.shorts.some(drawnGap) ? "" : undefined}>
       {scale}
       <figcaption className="nxs-words">
-        <span className={`nxs-spx-words${showSpxLabel && spxFits ? " sr-only" : ""}`}
+        <span className={`nxs-spx-words${labelled && !noted ? " sr-only" : ""}`}
               data-stale={strip.spx !== null && strip.reason ? "" : undefined}>
           {reasonSaid && strip.reason
             ? <>{spxStripWords({ ...strip, reason: null }).replace(/ no price$/, "")}<span aria-hidden="true" data-spx-mark="">*</span></>
-            : spxStripWords(strip)}
+            : noted
+              ? <><span className="sr-only">{`SPX ${spx(strip.spx)} `}</span><span aria-hidden="true">* </span>{strip.reason}</>
+              : spxStripWords(strip)}
         </span>
         {/* each short strike's Δ is drawn on the scale, over its strike: said here to a reader only,
             to whom the scale is decoration (2026-11-17) — and with no SPX to measure from, the line
