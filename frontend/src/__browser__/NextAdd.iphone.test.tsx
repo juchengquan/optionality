@@ -234,6 +234,23 @@ describe("the top of the sheet (2026-12-24)", () => {
     });
   }
 
+  for (const [width, size] of [[320, ""], [390, "24px"], [320, "24px"]] as const) {
+    it(`draws a two-leg spread's strikes whole at ${width}px${size ? ` and a ${size} text size` : ""}`, async () => {
+      await page.viewport(width, 664);
+      document.documentElement.style.fontSize = size;
+      await openPhone();
+      const sheet = await openSheet();
+      for (const n of [1, 2]) {
+        const box = within(sheet).getByLabelText<HTMLInputElement>(`spread 1, leg ${n} strike`);
+        await userEvent.fill(box, "7150");
+        expect(box.scrollWidth, `leg ${n} drawn whole`).toBeLessThanOrEqual(box.clientWidth);
+      }
+      const legs = sheet.querySelector(".nx-add-legs")!;
+      expect(tooSmall(legs)).toEqual([]);
+      expect(pastTheEdge(legs)).toEqual([]);
+    });
+  }
+
   for (const [width, size] of [[390, ""], [320, ""], [390, "24px"], [320, "24px"]] as const) {
     it(`offers the nearest strikes under their own leg, a finger wide and over nothing else, at ${width}px${size ? ` and a ${size} text size` : ""}`, async () => {
       await page.viewport(width, 664);
