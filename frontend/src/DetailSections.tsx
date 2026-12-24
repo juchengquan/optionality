@@ -137,7 +137,8 @@ export function HoldingSections({
     ),
     legs: <><LegList legs={holding.legs.map(heldLeg)} />{extra}</>,
     strip,
-    payoff: <HoldingPayoff holding={holding} privacy={privacy} spxSaid={stripDraws(stripOfHolding(holding))} />,
+    payoff: <HoldingPayoff holding={holding} privacy={privacy} spxSaid={stripDraws(stripOfHolding(holding))}
+                           folded={surface === "phone"} />,
     figures: (
       <Facts surface={surface} label="figures" items={[
         ["cost to close", points(holding.cost_to_close)],
@@ -216,7 +217,9 @@ export function RuleSections({
     ),
     legs: entry.legs ? <LegList legs={entry.legs.map(signedLeg)} /> : null,
     strip: entry.legs ? <StrikeStrip strip={stripOfEntry(entry)!} /> : null,
-    payoff: entry.legs && watched ? <WatchedPayoff entry={entry} session={session} spxSaid={stripDraws(stripOfEntry(entry))} /> : null,
+    payoff: entry.legs && watched ? (
+      <WatchedPayoff entry={entry} session={session} spxSaid={stripDraws(stripOfEntry(entry))} folded={surface === "phone"} />
+    ) : null,
     figures: (
       <>
         {/* what it watches, the line both surfaces open its figures with (part J) */}

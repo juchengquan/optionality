@@ -228,13 +228,46 @@ describe("in the phone's detail sheet", () => {
   const card = (ref: string) =>
     [...document.querySelectorAll<HTMLElement>("[data-ref]")].find((el) => el.dataset.ref === ref)!;
 
+  const figures = (payoff: HTMLElement) => [...payoff.querySelectorAll(".nx-payoff-kv > div")]
+    .map((d) => [d.querySelector("dt")!.textContent, d.querySelector("dd")!.textContent]);
+
+  it.each([["a holding", "h-calls", /details of 1218_C7300/], ["a watched spread", "w-dec18", /details of 1218_P7150/]])(
+    "folds %s's chart away behind a button, its figures in sight, and keeps it once opened (2026-12-24)", async (_, ref, name) => {
+      draw();
+      fireEvent.click(within(card(ref)).getByRole("button", { name }));
+      const payoff = await payoffOf(await screen.findByRole("dialog"));
+      expect(figures(payoff)).toHaveLength(3);
+      const toggle = within(payoff).getByRole("button", { name: "payoff chart" });
+      expect(toggle.getAttribute("aria-expanded")).toBe("false");
+      const body = document.getElementById(toggle.getAttribute("aria-controls")!)!;
+      expect(body.hidden).toBe(true);
+      expect(payoff.querySelector(".nx-payoff-chart")).toBeNull();
+      const before = asked.length;
+      fireEvent.click(toggle);
+      expect(toggle.getAttribute("aria-expanded")).toBe("true");
+      expect(body.hidden).toBe(false);
+      const chart = body.querySelector(".nx-payoff-chart svg");
+      expect(chart).toBeTruthy();
+      expect(figures(payoff)).toHaveLength(3);
+      fireEvent.click(toggle);
+      expect(body.hidden).toBe(true);
+      expect(body.querySelector(".nx-payoff-chart svg")).toBe(chart);
+      expect(asked.length).toBe(before);
+    });
+
+  it("folds nothing on the desk: the chart is drawn, and no button hides it", async () => {
+    const payoff = await payoffOf(await inspect("h-calls", "1218_C7300"));
+    expect(payoff.querySelector(".nx-payoff-chart svg")).toBeTruthy();
+    expect(within(payoff).queryByRole("button", { name: "payoff chart" })).toBeNull();
+  });
+
   it("draws a holding's, with its $ figures hidden under privacy", async () => {
     draw({ privacy: true });
     fireEvent.click(within(card("h-calls")).getByRole("button", { name: /details of 1218_C7300/ }));
     const payoff = await payoffOf(await screen.findByRole("dialog"));
     expect(asked).toEqual(["GET /positions/h-calls/payoff"]);
     expect(payoff.textContent).not.toMatch(/\$\d/);
-    expect(within(payoff).getByText("breakevens").nextElementSibling?.textContent).toBe("7302.00");
+    expect(figures(payoff)).toEqual([["max profit", "+2.00"], ["max loss", "−48.00"], ["breakevensBE", "7302.00"]]);
   });
 
   it("draws a watched spread's at its current value, labelled so", async () => {

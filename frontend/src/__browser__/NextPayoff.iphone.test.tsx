@@ -5,13 +5,14 @@
  *  desk is `NextPayoff.test.tsx`.
  */
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { Next } from "../Next";
 import { HOLDINGS, MONITORS, payoffAnswer, QUOTES, samplesAnswer, volAnswer } from "../testing/ownerBook";
 import { overflowsSideways, serveAdding, settle } from "./nextBook";
 import { chartFaults, payoffIn, shown, tipFaults } from "./payoffMeasure";
+import { hitBox } from "./targets";
 
 afterEach(cleanup);
 
@@ -54,6 +55,39 @@ async function tapAt(payoff: HTMLElement, mark: Element): Promise<void> {
 
 /** The screen's own box, which a sheet's tooltip must stay inside as well as the chart's. */
 const screenBox = () => document.documentElement;
+
+describe("the sheet, compact (2026-12-24)", () => {
+  afterEach(() => page.viewport(390, 664));
+  it.each([["h-calls", "a held spread", 390], ["h-calls", "a held spread", 320], ["h-ic", "a held condor", 390],
+    ["h-ic", "a held condor", 320], ["w-dec18", "a watched spread", 390], ["w-dec18", "a watched spread", 320]] as const)(
+    "%s: %s's payoff figures without its chart, and its figures three to a row, at %ipx", async (ref, _what, width) => {
+      await page.viewport(width, 664);
+      serveOwnerBook();
+      render(<Next />);
+      await settle();
+      const card = [...document.querySelectorAll<HTMLElement>("[data-ref]")].find((el) => el.dataset.ref === ref)!;
+      await userEvent.click(within(card).getByRole("button", { name: /details of/ }));
+      const sheet = await screen.findByRole("dialog");
+      await animationsDone();
+      const toggle = await within(sheet).findByRole("button", { name: "payoff chart" });
+      const payoff = toggle.closest<HTMLElement>(".nx-payoff")!;
+      expect(payoff.querySelector("svg.nx-payoff-chart, .nx-payoff-chart svg")).toBeNull();
+      expect(hitBox(toggle).height).toBeGreaterThanOrEqual(44);
+      expect(hitBox(toggle).width).toBeGreaterThanOrEqual(44);
+      const tops = [...payoff.querySelectorAll(".nx-payoff-kv dd")].map((d) => Math.round(d.getBoundingClientRect().top));
+      expect(tops).toHaveLength(3);
+      // one line on an iPhone; a condor's two breakevens may take a second at 320px
+      if (width === 390) expect(new Set(tops).size).toBe(1);
+      const cells = [...sheet.querySelectorAll<HTMLElement>('[data-section="figures"] dl:last-of-type > div')];
+      expect(cells.length).toBeGreaterThan(3);
+      expect(new Set(cells.map((c) => Math.round(c.getBoundingClientRect().left))).size).toBe(3);
+      for (const c of [...cells, ...payoff.querySelectorAll<HTMLElement>(".nx-payoff-kv > div")]) {
+        expect(c.scrollWidth, c.textContent!).toBeLessThanOrEqual(c.clientWidth);
+      }
+      expect(overflowsSideways()).toBe(false);
+      expect(sheet.scrollWidth).toBeLessThanOrEqual(sheet.clientWidth);
+    });
+});
 
 describe("in the detail sheet", () => {
   for (const [ref, what, be] of [["h-ic", "a held condor", "6295"], ["w-dec18", "a watched spread", "7147.6"]] as const) {

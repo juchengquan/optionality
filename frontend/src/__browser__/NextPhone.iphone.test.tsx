@@ -15,6 +15,7 @@ import { Next } from "../Next";
 import { overflowsSideways, settle } from "./nextBook";
 import { HOLDINGS, MONITORS, payoffAnswer, QUOTES, samplesAnswer, volAnswer } from "../testing/ownerBook";
 import { hitBox } from "./targets";
+import { openPayoffCharts } from "../testing/payoffChart";
 
 afterEach(cleanup);
 
@@ -169,6 +170,7 @@ describe("the detail sheet", () => {
       const sheet = await openSheet(ref);
       const payoff = await within(sheet).findByRole("group", { name: "payoff at expiry" });
       const svg = await waitFor(() => {
+        openPayoffCharts(payoff);
         const found = payoff.querySelector<SVGSVGElement>(".nx-payoff-chart svg");
         if (!found) throw new Error("no chart yet");
         return found;

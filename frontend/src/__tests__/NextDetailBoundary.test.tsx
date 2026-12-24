@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Next } from "../Next";
 import { servePage } from "../testing/pageService";
 import { heldOrNot } from "../testing/held";
+import { openPayoffCharts } from "../testing/payoffChart";
 
 /** When set, the payoff chart of the watched spread `w-dec18` throws as it draws: a stand-in for
  *  any fault inside a detail, the boundary's subject. */
@@ -76,7 +77,7 @@ describe.each(arrangements)("on the %s", (arrangement) => {
 
     const home = await detail(arrangement, name);
     const payoff = await within(home).findByRole("group", { name: "payoff at expiry" });
-    await waitFor(() => expect(payoff.querySelector(".nx-payoff-chart svg")).toBeTruthy());
+    await waitFor(() => { openPayoffCharts(payoff); expect(payoff.querySelector(".nx-payoff-chart svg")).toBeTruthy(); });
     expect(within(home).queryByRole("alert")).toBeNull();
   });
 

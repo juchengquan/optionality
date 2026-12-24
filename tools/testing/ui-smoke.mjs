@@ -110,6 +110,8 @@ async function look(browser, origin, page, size, scheme, shots) {
     await shot("", true);
     if (page === "book" && problems.length === 0) {
       if (await drawn.getAttribute("aria-expanded") !== "true") await drawn.click({ timeout: 5000 });
+      // the phone folds the chart away behind a button
+      if (size !== "desk") await tab.getByRole("button", { name: "payoff chart", exact: true }).click({ timeout: 5000 }).catch(() => {});
       await tab.getByLabel(/^payoff at expiry by SPX price/).first().waitFor({ timeout: 5000 })
         .catch(() => problems.push("the holding did not open with its payoff"));
       await tab.waitForTimeout(700);

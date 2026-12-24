@@ -12,6 +12,7 @@ import { Next } from "../Next";
 import { closedBookService } from "../testing/closedBook";
 import { overflowsSideways, serveBook, settle } from "./nextBook";
 import { HOLDINGS, MONITORS, payoffAnswer, QUOTES, samplesAnswer, volAnswer } from "../testing/ownerBook";
+import { openPayoffCharts } from "../testing/payoffChart";
 
 afterEach(async () => {
   // a test that failed with the finger down would leave it down for every test after it
@@ -87,7 +88,11 @@ async function openHolding(): Promise<Opened> {
   serveOwnerBook();
   render(<Next />);
   await settle();
-  return from(screen.getByRole("button", { name: "details of 1218_C7300 held" }));
+  const opened = await from(screen.getByRole("button", { name: "details of 1218_C7300 held" }));
+  // its payoff's chart, folded away until asked for, is what these fingers meet
+  await waitFor(() => { if (openPayoffCharts(opened.sheet) === 0) throw new Error("no payoff yet"); });
+  await settle();
+  return opened;
 }
 async function openAdd(): Promise<Opened> {
   serveBook();
@@ -347,12 +352,12 @@ describe("a finger told of from its first pixel, as iOS may", () => {
     const r = svg.getBoundingClientRect();
     return { sheet, on: svg as Element, at: { x: r.left + 60, y: r.top + 40 } };
   }
-  /** The same sheet as it opens, and under the finger the payoff's title, with the chart just below it:
+  /** The same sheet as it opens, and under the finger the payoff's figures, with the chart just below them:
    *  where the finger is over the chart by the time anything is told. */
   async function textAtTop() {
     const { sheet } = await openHolding();
-    const r = sheet.querySelector(".nx-payoff-h")!.getBoundingClientRect();
-    const at = { x: r.left + 10, y: r.top + r.height / 2 }, text = document.elementFromPoint(at.x, at.y)!;
+    const r = sheet.querySelector(".nx-payoff-kv dt")!.getBoundingClientRect();
+    const at = { x: r.left + 4, y: r.top + r.height / 2 }, text = document.elementFromPoint(at.x, at.y)!;
     expect(text.closest(".nxp-sheet-body"), "the finger is not on the text").not.toBeNull();
     expect(document.elementFromPoint(at.x, at.y + 20)?.closest("svg"), "no chart is under the text").toBeTruthy();
     expect(sheet.scrollTop).toBe(0);

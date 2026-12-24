@@ -20,6 +20,7 @@ import { closedBookService } from "./closedBook";
 import { watchSamplesAnswer } from "./ownerBook";
 import { CONDOR } from "./ruleEdits";
 import { bareName } from "../testing/held";
+import { openPayoffCharts } from "./payoffChart";
 
 export type Read = (where: string, root: Element) => void;
 
@@ -268,6 +269,8 @@ export async function walkPhone(read: Read, now: Date = MONDAY, shape?: (path: s
     await settle();
     const sheet = screen.getByRole("dialog");
     read(label, sheet);
+    // its payoff's chart is folded away until asked for
+    openPayoffCharts(sheet);
     charts += await moveCrosshairs(sheet, read);
     const actions = sheet.querySelector<HTMLElement>(".nx-hold-actions");
     // a closed trade's sheet offers no close

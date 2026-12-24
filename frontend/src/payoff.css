@@ -57,5 +57,19 @@
 /* as the inspector's figures are labelled: as written, never in capitals (2026-11-16) */
 .nx-payoff-kv dt { color: var(--muted-foreground); font-size: 0.75rem; }
 .nx-payoff-kv dd { font-variant-numeric: tabular-nums; font-size: 0.875rem; overflow-wrap: anywhere; }
+/* the phone's detail sheet (the owner, 2026-12-24): the three figures on one line, the maximums' labels
+   after them, and the chart behind a button at the heading's right */
+.nx-payoff-kv[data-line] { display: flex; flex-wrap: wrap; gap: 0.125rem 1rem; }
+.nx-payoff-kv[data-line] > div { display: flex; align-items: baseline; gap: 0.25rem; }
+.nx-payoff-kv[data-line] > [data-after] { flex-direction: row-reverse; }
+.nx-payoff-kv[data-line] dd { font-weight: 500; }
+html[data-nx-arrangement="phone"] .nx-payoff > .nx-noted > .nx-payoff-toggle, .nx-payoff > .nx-noted > .nx-payoff-toggle {
+  display: inline-flex; align-items: center; justify-content: flex-end; gap: 0.125rem; margin-inline-start: auto;
+  font-size: 0.8125rem; font-weight: 600;
+}
+.nx-payoff-toggle svg { width: 1rem; height: 1rem; transition: transform 0.15s; }
+.nx-payoff-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
+.nx-payoff-toggle:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 0.375rem; }
+@media (prefers-reduced-motion: reduce) { .nx-payoff-toggle svg { transition: none; } }
 /* a moved value is being asked for: the last curve stays, a shade quieter, rather than blanking */
 .nx-payoff[data-updating] .nx-payoff-chart { opacity: 0.6; transition: opacity 150ms; }

@@ -95,6 +95,8 @@
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.375rem 0.75rem;
   margin: 0.375rem 0;
 }
+/* a detail's figures, three to a row (the owner, 2026-12-24): short numbers under short labels */
+.nxp-sheet-body [data-section="figures"] .nxp-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .nxp-facts dt { color: var(--muted-foreground); font-size: 0.75rem; }
 .nxp-facts dd { font-weight: 500; font-variant-numeric: tabular-nums; }
 
