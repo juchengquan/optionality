@@ -14,7 +14,8 @@ import { MonitorActionsContext, MonitorControls, type MonitorActions } from "../
 import { Next } from "../Next";
 import { PhoneBook } from "../phone/PhoneBook";
 import { QUOTES } from "../testing/ownerBook";
-import { CONDOR, CS, serveRuleEdits, splitBook } from "../testing/ruleEdits";
+import { READ_WAIT_MS } from "../shared/answered";
+import { CONDOR, CS, serveRuleEdits, splitBook, type Reads } from "../testing/ruleEdits";
 import { useWatchedActions } from "../WatchedActions";
 import { directionOf } from "../testing/direction";
 
@@ -640,5 +641,111 @@ describe("through the page, against a service that writes", () => {
     fireEvent.click(within(sheet).getByRole("button", { name: "save" }));
     await waitFor(() => expect(writes).toEqual([{ what: "PATCH /monitors/w-dec18", body: { name: "dec-put" } }]));
     await within(sheet).findByRole("button", { name: "edit dec-put price" });
+  });
+
+  /** each write of a rule's own controls, on the phone's sheet: `press` sends it, and `said` is what the
+   *  sheet then says where the page is not read again after it */
+  const WRITES = [
+    { what: "edit", of: "1218_P7150", sent: "PATCH /monitors/w-dec18", said: "saved: the change is shown here once the page is read again",
+      press: (sheet: HTMLElement) => {
+        fireEvent.click(within(sheet).getByRole("button", { name: "edit 1218_P7150 price" }));
+        fireEvent.change(within(sheet).getByLabelText("threshold"), { target: { value: "7" } });
+        fireEvent.click(within(sheet).getByRole("button", { name: "save" }));
+      } },
+    { what: "mute", of: "1218_P7150", sent: "PATCH /monitors/w-dec18", said: "saved: the change is shown here once the page is read again",
+      press: (sheet: HTMLElement) => { fireEvent.click(within(sheet).getByRole("button", { name: "mute 1218_P7150 price" })); } },
+    { what: "delete", of: "1218_P7150", sent: "DELETE /monitors/w-dec18", said: "deleted: it goes from here once the page is read again",
+      press: (sheet: HTMLElement) => {
+        fireEvent.click(within(sheet).getByRole("button", { name: "delete 1218_P7150 price" }));
+        fireEvent.click(within(sheet).getByRole("button", { name: "delete it" }));
+      } },
+    { what: "split entry", of: "1218_P6400 held", sent: "POST /monitors/r-condor/total-entry", said: "total entry saved",
+      press: (sheet: HTMLElement) => {
+        fireEvent.click(within(sheet).getByRole("button", { name: "split a total entry across 1218_IC price" }));
+        fireEvent.change(within(sheet).getByLabelText("total entry, per contract"), { target: { value: "6.4" } });
+        fireEvent.click(within(sheet).getByRole("button", { name: "save the split" }));
+      } },
+  ];
+  /** the page with `of`'s sheet open, whose rules are read as `then` says from the moment a write is taken */
+  async function stored(of: string, then: Reads) {
+    NOW();
+    const reads: Reads = {};
+    const takes = () => { Object.assign(reads, then); return null; };
+    const writes = serveRuleEdits({ patch: takes, remove: takes, totalEntry: takes }, [], reads);
+    render(<Next />);
+    fireEvent.click(await screen.findByRole("button", { name: `details of ${of}` }));
+    const sheet = await screen.findByRole("dialog");
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], now: new Date("2026-11-10T15:00:00Z") });
+    return { writes, sheet, reads, pass: (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); }) };
+  }
+  const busy = (sheet: HTMLElement) => within(sheet).getAllByRole<HTMLButtonElement>("button", { name: /^edit / }).some((b) => b.disabled);
+
+  it.each(WRITES)("ends a stored $what within 8 seconds, as saved, where the rules are not answered after it (#558)", async ({ of, sent, said, press }) => {
+    const { writes, sheet, pass } = await stored(of, { monitorsSilent: true });
+    press(sheet);
+    await pass(READ_WAIT_MS - 1);
+    expect(writes.map((w) => w.what)).toEqual([sent]);
+    expect(busy(sheet)).toBe(true);
+    expect(within(sheet).queryByText(said)).toBeNull();
+    // there and empty before it is filled, or a reader hears nothing
+    const lines = [...sheet.querySelectorAll('.nx-mon > :is([aria-live="polite"], [role="status"])')];
+    await pass(1);
+    expect(busy(sheet)).toBe(false);
+    expect(within(sheet).queryByRole("form")).toBeNull();
+    expect(within(sheet).queryByRole("group", { name: /^delete .*\?$/ })).toBeNull();
+    expect(within(sheet).queryByRole("alert")).toBeNull();
+    // to the eye, and heard
+    const line = within(sheet).getByText(said);
+    expect(line.className).toBe("nx-meta");
+    expect(lines).toContain(line);
+    await pass(READ_WAIT_MS);
+    expect(writes).toHaveLength(1);
+  });
+
+  it("says a stored edit is saved where the page could not be read after it, until it is drawn (#558)", async () => {
+    const { sheet, reads, pass } = await stored("1218_P7150", { monitorsFail: true, quotes: () => [SPREAD] });
+    WRITES[0]!.press(sheet);
+    await pass(0);
+    expect(within(sheet).getByText(WRITES[0]!.said)).toBeTruthy();
+    Object.assign(reads, { monitorsFail: false, quotes: undefined });
+    fireEvent.click(screen.getByRole("button", { name: "refresh now", hidden: true }));
+    await pass(0);
+    expect(within(sheet).queryByText(WRITES[0]!.said)).toBeNull();
+    expect(within(sheet).getAllByText(/price ≥ 7\.00/).length).toBeGreaterThan(0);
+    // and set back elsewhere later, it is not said again
+    reads.quotes = (served) => served.map((q) => (q.id === SPREAD.id ? SPREAD : q));
+    fireEvent.click(screen.getByRole("button", { name: "refresh now", hidden: true }));
+    await pass(0);
+    expect(within(sheet).queryAllByText(/price ≥ 7\.00/)).toEqual([]);
+    expect(within(sheet).queryByText(WRITES[0]!.said)).toBeNull();
+  });
+
+  it("says only how the last write went: \"saved\" goes as the next one is asked or sent (#558)", async () => {
+    let taken = 0;
+    NOW();
+    serveRuleEdits({ patch: () => (taken++ === 0 ? null : [500, "the database is locked"]) }, [], { quotes: () => [SPREAD] });
+    render(<Next />);
+    fireEvent.click(await screen.findByRole("button", { name: "details of 1218_P7150" }));
+    const sheet = await screen.findByRole("dialog");
+    const { press, said } = WRITES[1]!;
+    press(sheet);
+    await within(sheet).findByText(said);
+    press(sheet);
+    expect((await within(sheet).findByRole("alert")).textContent).toContain("the database is locked");
+    expect(within(sheet).queryByText(said)).toBeNull();
+    // and once stored again, to a question
+    taken = 0;
+    press(sheet);
+    await within(sheet).findByText(said);
+    fireEvent.click(within(sheet).getByRole("button", { name: "delete 1218_P7150 price" }));
+    expect(within(sheet).queryByText(said)).toBeNull();
+  });
+
+  it("says nothing of the page where the change is drawn as it is saved", async () => {
+    const { sheet, pass } = await stored("1218_P7150", {});
+    WRITES[0]!.press(sheet);
+    await pass(0);
+    expect(within(sheet).getAllByText(/price ≥ 7\.00/).length).toBeGreaterThan(0);
+    expect(within(sheet).queryByText(/once the page is read again/)).toBeNull();
   });
 });

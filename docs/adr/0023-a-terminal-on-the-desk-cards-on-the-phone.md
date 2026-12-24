@@ -1717,12 +1717,17 @@ the words that decided it. Nothing here changes when a rule rings.
   read again. A rename, a corrected quantity, the rule or the holding gone, the rule taken by a holding,
   or a read that failed, or was not answered in 8 seconds, is said and nothing is sent. So is any change
   in which holdings the rule would be linked to, a link gone as much as one come: what holds now is
-  said, and the next "add" sends. Linked to none before and after is no change. The add itself has no
-  limit, as a delete has none, since one given up on may have been made. An answer lost, or a 5xx, is
-  said as a rule that may have been added, to be checked for, and never sent again by itself. A spread
-  stored with one contract twice is refused, and the form says why as it opens, since the service adds
-  no rule to one. A watched row's detail lists every rule on the same spread or contract; two rules on
+  said, and the next "add" sends. Once the page draws other links than a refusal said, the refusal goes
+  and the next "add" is judged by what is drawn (#558). Linked to none before and after is no change. The
+  add itself has no limit, as a delete has none, since one given up on may have been made. An answer lost,
+  or a 5xx, is said as a rule that may have been added, to be checked for, and never sent again by itself.
+  A spread stored with one contract twice is refused, and the form says why as it opens, since the service
+  adds no rule to one. A watched row's detail lists every rule on the same spread or contract; two rules on
   one figure are told apart by name on their buttons.
+- **A change to a rule that was stored is said within 8 seconds** (#558): an edit, a mute, a delete or a
+  split entry waits no longer than that for the page to be read again, as "add rule" does. Where the rule
+  is still drawn as it was, a line under it says that it was saved or deleted, and goes once it is drawn
+  otherwise. The write itself has no limit.
 
 ### Words
 

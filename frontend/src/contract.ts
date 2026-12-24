@@ -142,7 +142,8 @@ export const priceDirectionChange = (d: ContractDraft, way: Direction): Partial<
  *  goes, with the ≥ or ≤ pressed for it, since a sold contract's stop means nothing for a bought one, and
  *  the line shows what the new side starts with. A rule that was on by the figure typed stays on, its box
  *  blank or not (#408). The rule "Record as held" brought in was not typed, and stays as it came until
- *  another figure is typed over it. Nothing else changes: not the Entry, the |Δ|, another rule or what was typed while watching. */
+ *  another figure is typed over it. Nothing else changes: not the Entry, the |Δ|, another rule or what
+ *  was typed while watching. */
 export function flipContract(d: ContractDraft): Partial<ContractDraft> {
   const kept = d.recorded !== undefined && d.valueAt === d.recorded.at ? d.recorded : null;
   return {

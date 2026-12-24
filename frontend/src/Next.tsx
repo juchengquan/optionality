@@ -264,9 +264,12 @@ export function Next({ base = import.meta.env.BASE_URL }: {
         if (draft) open({ kind: "contract", draft });
       });
   }, [addKeeper]);
+  // the page read again after a write that is stored by now: one that cannot be, or is not in 8 seconds,
+  // must neither keep that from being said nor deny it
+  const readAfter = useCallback(() => answered(reload()).catch(() => undefined), [reload]);
   const monitorActions = useMemo<MonitorActions>(() => ({
-    patch: async (id, body) => { await patchMonitor(id, body as Record<string, unknown>); await reload(); },
-    remove: async (id, held) => { await deleteMonitor(id, held); await reload(); },
+    patch: async (id, body) => { await patchMonitor(id, body as Record<string, unknown>); await readAfter(); },
+    remove: async (id, held) => { await deleteMonitor(id, held); await readAfter(); },
     // one at a time, and the page read once after, a refusal part way included: what went has gone
     removeAll: async (ids, gone, still) => {
       try {
@@ -277,22 +280,18 @@ export function Next({ base = import.meta.env.BASE_URL }: {
         }
       } finally {
         // what it came to is said after, so a service that has stopped answering must not keep it
-        await answered(reload()).catch(() => undefined);
+        await readAfter();
       }
     },
     readRules: fetchMonitors,
     readHoldings: fetchPositions,
     reread: reload,
-    addRule: async (body) => {
-      await addSpreads(body);
-      // stored by now: a page that cannot be read again must neither keep that from being said nor deny it
-      await answered(reload()).catch(() => undefined);
-    },
-    totalEntry: async (id, entry) => { await setTotalEntry(id, entry); await reload(); },
+    addRule: async (body) => { await addSpreads(body); await readAfter(); },
+    totalEntry: async (id, entry) => { await setTotalEntry(id, entry); await readAfter(); },
     recordAsHeld,
     book: { monitors: ruleMonitors, holdings, privacy },
     retentionDays,
-  }), [reload, retentionDays, ruleMonitors, holdings, privacy, recordAsHeld]);
+  }), [reload, readAfter, retentionDays, ruleMonitors, holdings, privacy, recordAsHeld]);
   // the preview's SPX marker: the book's last batch's derived price, never a Reference's (ADR 0024)
   const priced = book.quotes.find((q) => q.spx !== null) ?? book.holdings?.find((h) => h.spx !== null);
   const spx = priced?.spx ?? null;

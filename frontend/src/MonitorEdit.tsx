@@ -18,6 +18,8 @@
  *  - A refusal is said beside the field it is about, inside the form — so inside any sheet the form
  *    is in. The old dashboard's toast was drawn underneath its form, and a refused change looked
  *    like nothing had happened (ADR 0023).
+ *  - Saved where the page could not be read again after it, the rule is still drawn as it was: a line
+ *    under it says that it was saved, until it is drawn otherwise (#558).
  *  - Deleting asks first; switching a quarantined rule back on says its whole reason first; an
  *    expired one says the day the service will delete it, from the retention `/health` serves.
  *
@@ -48,7 +50,8 @@ import { ErrorWords } from "./shared/ErrorWords";
 import { InfoNote } from "./shared/InfoLabel";
 
 export interface MonitorActions {
-  /** a change, then the page as the service now tells it; throws the service's refusal */
+  /** a change, then the page as the service now tells it, waited for 8 seconds at most, as after every
+   *  write here (`shared/answered.ts`); throws the service's refusal */
   patch: (id: string, body: PatchBody) => Promise<void>;
   /** the rule deleted, then the page as the service now tells it; throws the service's refusal, which
    *  is what a holding's rule gets unless `held` says the owner was asked about it as one (#553) */
@@ -88,6 +91,9 @@ export function MonitorControls({ rule, expiredSaid = false }: { rule: Rule; exp
   return actions ? <Controls actions={actions} rule={rule} expiredSaid={expiredSaid} /> : null;
 }
 
+const SAVED = "saved: the change is shown here once the page is read again";
+const DELETED = "deleted: it goes from here once the page is read again";
+
 type Doing = "idle" | "editing" | "deleting" | "enabling" | "splitting";
 
 function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rule: Rule; expiredSaid: boolean }) {
@@ -103,6 +109,8 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
   const [error, setError] = useState<{ text: string; at: Spot } | null>(null);
   const [busy, setBusy] = useState(false);
   const [saidSplit, setSaidSplit] = useState(false);
+  // the last write that was stored, and the rule as it was drawn when that was sent
+  const [stored, setStored] = useState<{ words: string; was: string } | null>(null);
   const editButton = useRef<HTMLButtonElement>(null);
   const splitButton = useRef<HTMLButtonElement>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -112,20 +120,29 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
   const book = actions.book;
   const splits = Boolean(actions.totalEntry && book) && splitOffered(rule);
 
-  const to = (next: Doing) => { setError(null); setSaidSplit(false); setDoing(next); };
+  const drawn = JSON.stringify(rule);
+  // drawn otherwise since, and not said again should it go back to what it was. Until then the page could
+  // not be read again after the write, and the eye is told that it was stored
+  if (stored !== null && stored.was !== drawn) setStored(null);
+
+  const to = (next: Doing) => { setError(null); setSaidSplit(false); setStored(null); setDoing(next); };
   const close = () => { to("idle"); editButton.current?.focus(); };
   /** back to the button that opened the form */
   const back = (button: React.RefObject<HTMLButtonElement | null>) => { to("idle"); button.current?.focus(); };
 
   /** One write, its refusal said where `at` says, or beside the buttons. While it is on its way
    *  every control that writes is disabled — a "keep it" pressed during a delete closed the
-   *  question while the delete went through. */
+   *  question while the delete went through.
+   *  @param words said once it is stored, for as long as the rule is still drawn as it was; null where
+   *  `after` says it */
   const run = async (
-    write: () => Promise<void>, after: () => void, refocus = false,
+    write: () => Promise<void>, after: () => void, words: string | null, refocus = false,
     spot: (text: string) => Spot = (text) => (doing === "editing" ? spotOf(text) : "form"),
   ) => {
+    const done = () => { after(); setStored(words === null ? null : { words, was: drawn }); };
     setBusy(true);
     setError(null);
+    setStored(null);
     // where the focus goes if this rule leaves: the surface it was drawn in, found BEFORE the page
     // reloads and takes the rule — and with it the focused button — somewhere else or nowhere
     const home = refocus ? homeOf(root.current) : null;
@@ -135,10 +152,10 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
         // committed NOW, as `holdIt` does: the focus below goes to the edit button, which is
         // disabled until `busy` is drawn false. Left to a batch, the timer could run first (#350,
         // captured under load): the focus went nowhere and the render then took the rule.
-        flushSync(() => { setBusy(false); after(); });
+        flushSync(() => { setBusy(false); done(); });
         setTimeout(() => settleFocus(root.current, editButton.current, home), 0);
       } else {
-        after();
+        done();
       }
     } catch (e: unknown) {
       const text = rawError(e);
@@ -154,7 +171,7 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
     if ("error" in out) { setError({ text: out.error, at: out.at }); return; }
     if (out.body === null) { close(); return; }
     const body = out.body;
-    void run(() => actions.patch(rule.id, body), close, false, (text) => spotOf(text, body, opened));
+    void run(() => actions.patch(rule.id, body), close, SAVED, false, (text) => spotOf(text, body, opened));
   };
 
   // the whole reason, while the rule is still quarantined: a write lands and the page reloads before
@@ -186,7 +203,7 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
         {toggle ? (
           <button type="button" className={toggle.icon ? "nx-mon-icon" : "nx-mon-button"} aria-label={toggle.label}
                   title={toggle.icon ? toggle.words : undefined} disabled={busy}
-                  onClick={() => void run(() => actions.patch(rule.id, toggle.body), () => to("idle"), true)}>
+                  onClick={() => void run(() => actions.patch(rule.id, toggle.body), () => to("idle"), SAVED, true)}>
             {toggle.icon ? <toggle.icon aria-hidden="true" /> : toggle.words}
           </button>
         ) : null}
@@ -211,12 +228,16 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
         </button>
       </div>
       {error && !["editing", "splitting"].includes(doing) ? <Refusal text={error.text} /> : null}
+      {/* mounted empty as a write leaves and filled after it, so a reader hears it. Not before: these are
+          drawn in the page too, and a sheet opened over it hides it from a reader in pieces, not as one,
+          where it has an `aria-live` anywhere in it */}
+      {busy || stored ? <p className={stored ? "nx-meta" : "sr-only"} aria-live="polite">{stored?.words}</p> : null}
       {/* mounted empty and filled, so a screen reader announces it; only where a split is offered */}
       {splits ? <p className="nx-meta" role="status">{saidSplit ? "total entry saved" : ""}</p> : null}
 
       {doing === "deleting" ? (
         <Ask label={`delete ${label}?`} yes="delete it" no="keep it" busy={busy} destructive
-             onYes={() => void run(() => actions.remove(rule.id, askedOf.length > 0), () => to("idle"), true)} onNo={close}>
+             onYes={() => void run(() => actions.remove(rule.id, askedOf.length > 0), () => to("idle"), DELETED, true)} onNo={close}>
           {`Delete the rule ${storedRuleWords(rule.field, rule.combo, rule.compare, rule.direction, rule.threshold)} for good? `
             + (askedOf.length === 0 ? "The service forgets it; a holding it watched is kept."
               : `It is watching your holding${askedOf.length > 1 ? "s" : ""} ${askedOf.join(" and ")}, `
@@ -225,7 +246,7 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
       ) : null}
       {doing === "enabling" && why !== null ? (
         <Ask label={`switch ${label} back on?`} yes="switch it on" no="keep it" busy={busy}
-             onYes={() => void run(() => actions.patch(rule.id, { enabled: true }), () => to("idle"), true)}
+             onYes={() => void run(() => actions.patch(rule.id, { enabled: true }), () => to("idle"), SAVED, true)}
              onNo={close}>
           {`Switched off by the service: ${why}. Switch it back on once that is fixed: the next sweep `
             + "checks it again, and switches it off again if nothing has changed."}
@@ -240,7 +261,7 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
                    onError={(text) => setError(text === null ? null : { text, at: "threshold" })}
                    onCancel={() => back(splitButton)}
                    onSave={(entry) => run(() => actions.totalEntry!(rule.id, entry),
-                     () => { back(splitButton); setSaidSplit(true); }, false, () => "threshold")} />
+                     () => { back(splitButton); setSaidSplit(true); }, null, false, () => "threshold")} />
       ) : null}
     </div>
   );
