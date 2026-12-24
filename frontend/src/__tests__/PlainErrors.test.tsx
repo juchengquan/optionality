@@ -91,12 +91,20 @@ describe("a reason the service serves, through the page (the boundary in api.ts)
       document.cookie = `ui_arrangement=${arrangement};path=/`;
       svc.alter.set("/quotes", (rows) => (rows as Entry[]).map((e) => e.id === "w-dec18" ? { ...e, error: SOCKET } : e));
       render(<Next />);
-      await waitFor(() => expect(document.body.textContent).toContain("moomoo could not be reached"));
       const name = "1218_P7150";
       if (arrangement === "desk") {
-        const row = [...document.querySelectorAll<HTMLElement>(".nxd-row[data-ref]")].find((r) => r.dataset.ref === "w-dec18")!;
+        // the row says that it is at fault, and its detail why: no line over the book says it a second
+        // time on the desk (the owner, 2026-12-24)
+        const row = await waitFor(() => {
+          const r = document.querySelector<HTMLElement>(".nxd-row[data-ref='w-dec18']");
+          expect(r?.dataset.state).toBe("fault");
+          return r!;
+        });
+        expect(within(row).getByText("fault")).toBeTruthy();
+        expect(document.body.textContent).not.toContain("moomoo could not be reached");
         fireEvent.click(within(row).getByRole("button", { name: heldOrNot(name) }));
       } else {
+        await waitFor(() => expect(document.body.textContent).toContain("moomoo could not be reached"));
         fireEvent.click(screen.getByRole("button", { name: heldOrNot(`details of ${name}`) }));
       }
       const detail = arrangement === "desk"
