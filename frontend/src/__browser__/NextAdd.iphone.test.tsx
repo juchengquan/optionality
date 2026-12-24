@@ -234,6 +234,65 @@ describe("the top of the sheet (2026-12-24)", () => {
     });
   }
 
+  for (const [width, size] of [[390, ""], [320, ""], [390, "24px"], [320, "24px"]] as const) {
+    it(`offers the nearest strikes under their own leg, a finger wide and over nothing else, at ${width}px${size ? ` and a ${size} text size` : ""}`, async () => {
+      await page.viewport(width, 664);
+      document.documentElement.style.fontSize = size;
+      await openPhone();
+      const sheet = await openSheet();
+      await userEvent.click(within(sheet).getByRole("button", { name: "condor" }));
+      const strikes = ["7160", "7110", "7700", "10"];
+      for (const [i, k] of strikes.entries()) await userEvent.fill(within(sheet).getByLabelText(`spread 1, leg ${i + 1} strike`), k);
+      await userEvent.tab();
+      const offers = () => [...sheet.querySelectorAll<HTMLElement>(".nx-add-offer")];
+      await waitFor(() => expect(offers()).toHaveLength(3));
+      expect(offers().map((o) => within(o).getAllByRole("button").map((b) => b.textContent))).toEqual([["7150", "7175"], ["7100", "7125"], ["25"]]);
+      const legs = [...sheet.querySelectorAll(".nx-add-leg")].map((l) => l.getBoundingClientRect());
+      for (const [i, l] of legs.entries()) expect(l.bottom, `leg ${i + 1}`).toBeLessThanOrEqual(legs[i + 1]?.top ?? Infinity);
+      for (const o of offers()) {
+        const r = o.getBoundingClientRect();
+        for (const other of o.parentElement!.children) {
+          if (other !== o) expect(other.getBoundingClientRect().bottom, other.getAttribute("aria-label") ?? "").toBeLessThanOrEqual(r.top);
+        }
+      }
+      expect(tooSmall(sheet.querySelector(".nx-add-legs")!)).toEqual([]);
+      expect(pastTheEdge(sheet.querySelector(".nx-add-legs")!)).toEqual([]);
+      expect(overflowsSideways()).toBe(false);
+      await userEvent.click(within(sheet).getByRole("button", { name: "spread 1, leg 2 strike: use 7125" }));
+      expect(within(sheet).getByLabelText<HTMLInputElement>("spread 1, leg 2 strike").value).toBe("7125");
+      expect(offers()).toHaveLength(2);
+      // the keyboard stays down: a finger's press puts the focus in no box
+      expect(document.activeElement?.tagName).not.toBe("INPUT");
+      await userEvent.click(within(sheet).getByRole("button", { name: "contract" }));
+      await userEvent.fill(within(sheet).getByLabelText("strike"), "7160");
+      await userEvent.tab();
+      await waitFor(() => expect(offers()).toHaveLength(1));
+      expect(tooSmall(offers()[0]!)).toEqual([]);
+      expect(pastTheEdge(sheet)).toEqual([]);
+    });
+  }
+
+  it("brings a strike it refuses to save for into sight, clear of the sheet's foot", async () => {
+    const sent = await openPhone();
+    const sheet = await openSheet();
+    await userEvent.fill(within(sheet).getByLabelText("expiry"), EXPIRY);
+    await userEvent.fill(within(sheet).getByLabelText("spread 1, leg 1 strike"), "7160");
+    await userEvent.fill(within(sheet).getByLabelText("spread 1, leg 2 strike"), "7100");
+    await userEvent.fill(within(sheet).getByLabelText("spread 1 value threshold"), "0.4");
+    await userEvent.fill(within(sheet).getByLabelText("spread 1 delta threshold"), "0.12");
+    sheet.scrollTop = sheet.scrollHeight;
+    await settle();
+    await userEvent.click(within(sheet).getByRole("button", { name: "Watch it + 2 rules" }));
+    const said = within(sheet).getByRole("alert");
+    expect(said.textContent).toBe("7160 is not a multiple of 25");
+    await waitFor(() => {
+      const offer = said.parentElement!.getBoundingClientRect();
+      expect(offer.top).toBeGreaterThan(sheet.getBoundingClientRect().top + 12);
+      expect(offer.bottom).toBeLessThan(sheet.querySelector(".nx-add-actions")!.getBoundingClientRect().top);
+    });
+    expect(sent).toEqual([]);
+  });
+
   it("leaves Settings its title", async () => {
     await openPhone();
     await userEvent.click(screen.getByRole("button", { name: "settings" }));

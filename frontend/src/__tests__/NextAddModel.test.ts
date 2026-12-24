@@ -144,7 +144,7 @@ describe("the body a save posts", () => {
     // side — the size of which, compared abs, rang the old ">= 11" stop at max profit
     let d = addSpread({ ...newDraft("2026-11-11"), held: true, expiry: "2026-12-18", spreads: [] }, "condor");
     const key = d.spreads[0]!.key;
-    ["7000", "6990", "7230", "7200"].forEach((k, i) => { d = setLeg(d, key, i, { strike: k }); });
+    ["7000", "6975", "7225", "7200"].forEach((k, i) => { d = setLeg(d, key, i, { strike: k }); });
     d = { ...d, spreads: [{ ...d.spreads[0]!, entry: "5.50" }] };
     const body = bodyOf(d);
     expect(SpreadsIn.safeParse(body).success).toBe(true);

@@ -260,6 +260,31 @@ describe("the top of the panel (2026-12-24)", () => {
   });
 });
 
+describe("a strike that is not a multiple of 25 (2026-12-24)", () => {
+  it("is said under its leg, moving nothing from under the press that left its box", async () => {
+    for (const width of [900, 1440]) {
+      await openDesk(width);
+      await userEvent.click(screen.getByRole("button", { name: "add" }));
+      const strike = within(panel()).getByLabelText<HTMLInputElement>("spread 1, leg 1 strike");
+      await userEvent.click(strike);
+      await userEvent.keyboard("7160");
+      expect(panel().querySelector(".nx-add-offer")).toBeNull();
+      // straight from the box to the leg below, which what is said pushes down
+      await userEvent.click(within(panel()).getByRole("button", { name: /^spread 1, leg 2 type: PUT/ }));
+      expect(within(panel()).getByRole("button", { name: /^spread 1, leg 2 type: CALL/ })).toBeTruthy();
+      await waitFor(() => expect(panel().querySelector(".nx-add-offer")).not.toBeNull());
+      const offer = panel().querySelector(".nx-add-offer")!.getBoundingClientRect();
+      expect(offer.top).toBeGreaterThanOrEqual(strike.getBoundingClientRect().bottom);
+      expect(offer.bottom).toBeLessThanOrEqual(within(panel()).getByLabelText("spread 1, leg 2 strike").getBoundingClientRect().top);
+      expect(overflowsSideways()).toBe(false);
+      await userEvent.click(within(panel()).getByRole("button", { name: "spread 1, leg 1 strike: use 7150" }));
+      expect(strike.value).toBe("7150");
+      expect(panel().querySelector(".nx-add-offer")).toBeNull();
+      cleanup();
+    }
+  });
+});
+
 describe("the dates (2026-12-24)", () => {
   afterEach(() => { vi.useRealTimers(); });
 

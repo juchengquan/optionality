@@ -21,6 +21,8 @@ import { ruleField, ruleWords, shortRule } from "./needs";
 import { ShortWords } from "./RuleWords";
 import { DraftPreview } from "./Payoff";
 import { DirectionButton } from "./DirectionButton";
+import { offerTie, StrikeOffer, useStrikeOffers } from "./StrikeOffer";
+import { strikeFault } from "./strikes";
 import { ExpiryField } from "./ExpiryField";
 import { HoldOrWatch } from "./HoldOrWatch";
 import { InfoNote } from "./shared/InfoLabel";
@@ -70,12 +72,18 @@ export function AddContract({
   useEffect(() => {
     if (error) form.current?.querySelector(".nx-add-error")?.scrollIntoView?.({ block: "nearest" });
   }, [error]);
+  const offers = useStrikeOffers(form);
   const set = (change: Partial<ContractDraft>) => { setDraft({ ...draft, ...change }); setError(null); };
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     const out = contractBody(draft, today);
-    if ("error" in out) { setError({ text: out.error, at: out.at }); return; }
+    if ("error" in out) {
+      // one not a multiple of 25 is said with what to use instead, and only there
+      if (strikeFault(draft.strike, draft.given) && out.at === "strike") { setError(null); offers.refuse(); }
+      else setError({ text: out.error, at: out.at });
+      return;
+    }
     if (saving) return;
     setSaving(true);
     try {
@@ -98,6 +106,9 @@ export function AddContract({
     ? <div id={errorId(spot)} className="nx-add-error" role="alert"><ErrorWords raw={error.text} /></div> : null;
   const thresholdTie = error?.at === "threshold" ? tie("threshold")
     : fault && (draft.rule || !draft.held) ? { "aria-invalid": true, "aria-describedby": `${id}-fault` } : {};
+
+  const box = `${id}-strike`;
+  const step = offers.typing === "strike" ? null : strikeFault(draft.strike, draft.given);
 
   const held = draft.held;
   // a watched contract always has its rule: with none it would record nothing
@@ -149,11 +160,13 @@ export function AddContract({
               </div>
               <label className="nx-add-field nx-add-strike">
                 <span>strike</span>
-                <input aria-label="strike" inputMode="decimal" value={draft.strike} autoComplete="off" {...tie("strike")}
-                       onChange={(e) => set({ strike: e.target.value })} />
+                <input id={box} aria-label="strike" inputMode="decimal" value={draft.strike} autoComplete="off"
+                       {...tie("strike")} {...offerTie(box, step !== null)} onBlur={() => offers.leave("strike")}
+                       onChange={(e) => { offers.typed("strike"); set({ strike: e.target.value }); }} />
               </label>
             </div>
             {said("strike")}
+            {step ? <StrikeOffer id={box} of="strike" fault={step} refused={offers.refused} onTake={(k) => set({ strike: k })} /> : null}
             {held ? (
               <>
                 <div className="nx-add-row">

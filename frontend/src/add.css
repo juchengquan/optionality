@@ -83,6 +83,11 @@
 .nx-add-unleg { display: inline-flex; align-items: center; justify-content: center; padding: 0.25rem 0.5rem; }
 .nx-add-unleg svg { width: 0.875rem; height: 0.875rem; }
 
+/* a strike that is not a multiple of 25, under its own leg, with the nearest to press */
+.nx-add-offer { grid-row: 2; grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
+.nx-add-nearest { display: inline-flex; flex-wrap: wrap; gap: 0.75rem 0.5rem; }
+.nx-add-nearest button { background: var(--background); font-variant-numeric: tabular-nums; }
+
 /* the form's controls, one look: a soft grey when chosen, never the page's ink. Only Save and a
    short leg's − are black (the owner, 2026-12-23) */
 .nx-seg { display: inline-flex; gap: 0.25rem; }
@@ -216,6 +221,7 @@ html[data-nx-arrangement="phone"] .nx-add-leg { grid-template-columns: 44px 3rem
   html[data-nx-arrangement="phone"] .nx-add-leg { grid-template-columns: 44px 44px minmax(0, 1fr) auto; }
   html[data-nx-arrangement="phone"] .nx-add-leg:has(.nx-add-unleg) { grid-template-columns: 44px 44px minmax(0, 1fr) 44px; }
   .nx-add-leg > input:not(.nx-add-qty) { grid-row: 2; grid-column: 1 / -1; }
+  .nx-add-leg > .nx-add-offer { grid-row: 3; }
 }
 html[data-nx-arrangement="phone"] .nx-add-name input { width: 100%; }
 html[data-nx-arrangement="phone"] .nx-add-name { flex: 1 1 auto; }

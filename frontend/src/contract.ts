@@ -16,6 +16,7 @@
  *  - Opened starts as the New York trading day, never the local one (ADR 0011), as #293's does.
  */
 import { readNumber } from "./shared/numbers";
+import { strikeFault } from "./strikes";
 import type { DraftPayoff, Monitor } from "./shared/api";
 import {
   attachedWords, besideOf, contractCode, derivedName, type PlannedRule, ruleWords, takesOver, type HeldLegs, type OptionType,
@@ -44,6 +45,8 @@ export interface ContractDraft {
   option_type: OptionType;
   /** as typed */
   strike: string;
+  /** the strike "Record as held" brought in: as it came, it need be no multiple of 25 (`strikes.ts`) */
+  given?: string;
   field: string;
   direction: Direction;
   compare: Compare;
@@ -107,7 +110,7 @@ export function contractFromWatch(
   if (c === null) return null;
   return {
     ...newContract(today), held: true, expiry: r.strike_date, option_type: c.option_type, strike: String(c.strike),
-    field: r.field, direction: r.direction === "below" ? "below" : "above", compare: r.compare === "signed" ? "signed" : "abs",
+    given: String(c.strike), field: r.field, direction: r.direction === "below" ? "below" : "above", compare: r.compare === "signed" ? "signed" : "abs",
     threshold: String(r.threshold), name: uniqueName(contractName(r.strike_date, c.option_type, c.strike), taken),
   };
 }
@@ -132,6 +135,8 @@ export function contractBody(d: ContractDraft, today: string): { body: SpreadsBo
   if (d.expiry < today) return { error: "that expiry has passed", at: "expiry" };
   const strike = typed(d.strike);
   if (strike === null || strike <= 0) return { error: "type the strike", at: "strike" };
+  const step = strikeFault(d.strike, d.given);
+  if (step) return { error: step.words, at: "strike" };
   const leg = { side: d.side, option_type: d.option_type, strike };
   const name = d.name.trim() || contractName(d.expiry, d.option_type, strike);
 

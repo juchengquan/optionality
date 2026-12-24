@@ -100,7 +100,8 @@ describe("the name", () => {
     for (const typed of ["+7150", "7150.0", "07150", " 7150 "]) {
       expect(bodyOf(put({ strike: typed })).spreads[0]!.name).toBe("20261218_P7150");
     }
-    expect(bodyOf(put({ strike: "7152.5" })).spreads[0]!.name).toBe("20261218_P7152.5");
+    // a decimal in the name itself; the form refuses to save such a strike (`strikes.ts`)
+    expect(contractName("2026-12-18", "PUT", 7152.5)).toBe("20261218_P7152.5");
   });
 });
 

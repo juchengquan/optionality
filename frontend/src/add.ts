@@ -23,6 +23,7 @@
  *    without a word (ADR 0011).
  */
 import { readNumber } from "./shared/numbers";
+import { strikeFault } from "./strikes";
 import type { DraftPayoff, Monitor, Payoff } from "./shared/api";
 import { storedRuleWords } from "./needs";
 
@@ -37,6 +38,8 @@ interface LegDraft {
   option_type: OptionType;
   /** as typed */
   strike: string;
+  /** the strike "Record as held" brought in: as it came, it need be no multiple of 25 (`strikes.ts`) */
+  given?: string;
   /** how many of the contract one of the spread holds, as typed; "1" until changed (#351) */
   qty: string;
 }
@@ -181,7 +184,7 @@ function straightened(shape: Preset, from: LegDraft[]): LegDraft[] {
   return plain.map((l, i) => {
     const at = from.length === plain.length ? i : left.findIndex((x) => x.side === l.side && x.option_type === l.option_type);
     const was = from.length === plain.length ? from[at] : at < 0 ? undefined : left.splice(at, 1)[0];
-    return was ? { ...l, key: was.key, strike: was.strike } : l;
+    return was ? { ...l, key: was.key, strike: was.strike, given: was.given } : l;
   });
 }
 
@@ -209,7 +212,7 @@ interface WatchedCombo {
 export function heldFromWatch(w: WatchedCombo, today: string): AddDraft {
   const legs: LegDraft[] = w.legs.map((l) => ({
     key: `l${++keys}`, side: l.sign < 0 ? "short" : "long", option_type: l.option_type === "CALL" ? "CALL" : "PUT",
-    strike: String(l.strike), qty: String(l.qty ?? 1),
+    strike: String(l.strike), given: String(l.strike), qty: String(l.qty ?? 1),
   }));
   // legs that are no shape of the row's are remembered under the nearest to them
   const types = new Set(legs.map((l) => l.option_type));
@@ -459,14 +462,19 @@ export const deltaShown = (held: boolean, s: SpreadDraft) => s.deltaAt ?? deltaD
 
 const strikes = (s: SpreadDraft) => s.legs.map((l) => typed(l.strike));
 
-/** The draft as the request that saves it, or the first thing wrong with it. */
-export function spreadsBody(d: AddDraft): { body: SpreadsBody } | { error: string } {
+/** The draft as the request that saves it, or the first thing wrong with it: `at` a strike where that is
+ *  said under its own box (`StrikeOffer`). */
+export function spreadsBody(d: AddDraft): { body: SpreadsBody } | { error: string; at?: "strike" } {
   if (d.expiry.trim() === "") return { error: "type the expiry" };
   const spreads: SpreadBody[] = [];
   for (const [i, s] of d.spreads.entries()) {
     const which = `spread ${i + 1}`;
     const ks = strikes(s);
     if (ks.some((k) => k === null || k <= 0)) return { error: `${which}: type every strike` };
+    for (const [j, l] of s.legs.entries()) {
+      const fault = strikeFault(l.strike, l.given);
+      if (fault) return { error: `${which}, leg ${j + 1}: ${fault.words}`, at: "strike" };
+    }
     const unread = s.legs.findIndex((l) => quantity(l.qty) === null);
     if (unread >= 0) return { error: `${which}, leg ${unread + 1}: the quantity is a whole number from 1 to ${MAX_QTY}` };
     const legs = s.legs.map((l, j) => legBody(l, ks[j]!));

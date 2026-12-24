@@ -213,7 +213,7 @@ describe("Record as held (#408)", () => {
   describe("a watched contract", () => {
     it("opens as held, short, with its contract, its derived name and the watch rule as saved", () => {
       expect(contractFromWatch(ruleOfEntry(LONE), TODAY, ["20261231_C8000"])).toEqual({
-        held: true, rule: true, expiry: "2026-12-31", opened: TODAY, option_type: "CALL", strike: "8000",
+        held: true, rule: true, expiry: "2026-12-31", opened: TODAY, option_type: "CALL", strike: "8000", given: "8000",
         field: "option_delta", direction: "above", compare: "abs", threshold: "0.1", side: "short",
         entry: "", contracts: "1", name: "20261231_C8000-2",
       });

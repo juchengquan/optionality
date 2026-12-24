@@ -32,6 +32,8 @@ import {
 } from "./add";
 import { TakeOver } from "./TakeOver";
 import { AddContract } from "./AddContract";
+import { offerTie, StrikeOffer, useStrikeOffers, type StrikeOffers } from "./StrikeOffer";
+import { strikeFault } from "./strikes";
 import { ExpiryField } from "./ExpiryField";
 import { HoldOrWatch } from "./HoldOrWatch";
 import { newContract, type ContractDraft } from "./contract";
@@ -150,6 +152,7 @@ function SpreadForm({
   const change = setDraft;
   const expiry = useRef<HTMLInputElement>(null);
   const form = useRef<HTMLFormElement>(null);
+  const offers = useStrikeOffers(form);
   useEffect(() => {
     if (!autoFocus) return;
     if (prefilled) form.current?.querySelector<HTMLInputElement>('input[aria-label="spread 1 entry"]')?.focus();
@@ -163,7 +166,10 @@ function SpreadForm({
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     const out = spreadsBody(draft);
-    if ("error" in out) { setError(out.error); return; }
+    if ("error" in out) {
+      if (out.at === "strike") { setError(null); offers.refuse(); } else setError(out.error);
+      return;
+    }
     if (saving) return;
     setSaving(true);
     try {
@@ -199,7 +205,7 @@ function SpreadForm({
       </div>
 
       {draft.spreads.map((s, i) => (
-        <SpreadFields key={s.key} index={i} spread={s} draft={draft} privacy={privacy} id={id}
+        <SpreadFields key={s.key} index={i} spread={s} draft={draft} privacy={privacy} id={id} offers={offers}
                       keeping={keeping[i] ?? { kept: [], attached: [] }} taking={taking === null ? null : taking[i] ?? []} taken={taken}
                       spx={spx} spxReason={spxReason} onChange={change}
                       onRemove={draft.spreads.length > 1 ? () => change(removeSpread(draft, s.key)) : null} />
@@ -230,8 +236,10 @@ const SHAPE_WORDS: Record<Preset, string> = { put: "put spread", call: "call spr
 /** What a pointer is told besides: a condor may also be entered as two spreads. */
 const SHAPE_TITLES: Record<Preset, string> = { ...SHAPE_WORDS, condor: "condor as one holding" };
 
-function SpreadFields({ index, spread: s, draft, privacy, id, keeping, taking, taken, spx, spxReason, onChange, onRemove }: {
+function SpreadFields({ index, spread: s, draft, privacy, id, offers, keeping, taking, taken, spx, spxReason, onChange, onRemove }: {
   index: number; spread: SpreadDraft; draft: AddDraft; privacy: boolean; id: string;
+  /** which strike is being typed, and what to say of one that is not a multiple of 25 */
+  offers: StrikeOffers;
   /** the watch rules saving this spread keeps beside its holding's own, and the ones it attaches, in
    *  words (#501) */
   keeping: { kept: string[]; attached: string[] };
@@ -276,7 +284,11 @@ function SpreadFields({ index, spread: s, draft, privacy, id, keeping, taking, t
             </div>
           ) : null}
           <ol className="nx-add-legs">
-            {s.legs.map((l, j) => (
+            {s.legs.map((l, j) => {
+              const strike = `spread ${n}, leg ${j + 1} strike`, box = `${id}-${l.key}`;
+              const fault = offers.typing === l.key ? null : strikeFault(l.strike, l.given);
+              const setStrike = (k: string) => onChange(setLeg(draft, s.key, j, { strike: k }));
+              return (
               <li key={l.key} className="nx-add-leg" data-side={l.side}>
                 {/* − and +, the book's own notation for a leg (−P6800 +P6750), the word to a pointer and a
                     reader (2026-11-16) */}
@@ -292,8 +304,10 @@ function SpreadFields({ index, spread: s, draft, privacy, id, keeping, taking, t
                         onClick={() => onChange(setLeg(draft, s.key, j, { option_type: l.option_type === "PUT" ? "CALL" : "PUT" }))}>
                   {l.option_type}
                 </button>
-                <input aria-label={`spread ${n}, leg ${j + 1} strike`} inputMode="decimal" value={l.strike}
-                       placeholder="strike" onChange={(e) => onChange(setLeg(draft, s.key, j, { strike: e.target.value }))} />
+                <input id={box} aria-label={strike} inputMode="decimal" value={l.strike} placeholder="strike"
+                       {...offerTie(box, fault !== null)} onBlur={() => offers.leave(l.key)}
+                       onChange={(e) => { offers.typed(l.key); setStrike(e.target.value); }} />
+                {fault ? <StrikeOffer id={box} of={strike} fault={fault} refused={offers.refused} onTake={setStrike} /> : null}
                 {s.legs.length > MIN_LEGS ? (
                   <button type="button" className="nx-add-toggle nx-add-unleg" aria-label={`remove spread ${n}, leg ${j + 1}`}
                           onClick={(e) => {
@@ -305,7 +319,8 @@ function SpreadFields({ index, spread: s, draft, privacy, id, keeping, taking, t
                   </button>
                 ) : null}
               </li>
-            ))}
+              );
+            })}
           </ol>
           {s.legs.length < MAX_LEGS ? (
             <button ref={addLegButton} type="button" className="nx-add-ghost" aria-label={`spread ${n}: add a leg`}
