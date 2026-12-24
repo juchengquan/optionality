@@ -20,6 +20,17 @@ import { answered } from "./shared/answered";
 import type { Entry, Holding } from "./shared/api";
 import { plainWords, rawError } from "./shared/errors";
 
+/** One of the two reads before a rule is sent, refused or not answered: which, and what was thrown. */
+class Unread extends Error {
+  readonly lead: string;
+  constructor(what: "rules" | "holdings", why: unknown) {
+    super(rawError(why));
+    this.lead = `the ${what} could not be read, so what changed elsewhere could not be checked: `;
+  }
+}
+const got = <T,>(what: "rules" | "holdings", asked: Promise<T>) =>
+  answered(asked).catch((why: unknown) => { throw new Unread(what, why); });
+
 /** @param on what a new rule would be on, or null where that cannot be read
  *  @param label what the page calls it
  *  @param of the holding or the watched row the detail is of
@@ -35,7 +46,7 @@ export function RulesWithAdd({ heading, on, label, of, listed, children }: {
   const about: About = "holding" in of ? { holding: of.holding, rules: listed } : of;
   // a watched row's links are its own rule's to say, so it needs no holdings
   const read = async (): Promise<BookNow> => {
-    const [monitors, holdings] = await Promise.all([answered(readRules!()), "holding" in of ? answered(readHoldings!()) : []]);
+    const [monitors, holdings] = await Promise.all([got("rules", readRules!()), "holding" in of ? got("holdings", readHoldings!()) : []]);
     return { monitors, holdings };
   };
   return add && readRules && readHoldings && reread && on ? (
@@ -55,7 +66,7 @@ function Adding({ heading, on, label, note, listed, about, read, reread, add, ch
   // what is typed, and the legs it was typed about: the rule is made on the structure as the page has
   // it when it is sent, so a rename meanwhile is followed, and a corrected quantity is said first
   const [form, setForm] = useState<{ legs: string; draft: Draft } | null>(null);
-  const [error, setError] = useState<{ text: string; at: Spot } | null>(null);
+  const [error, setError] = useState<{ text: string; at: Spot; lead?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   /** the rules listed as the last one was added: where the list is still that, the eye is told too, with
    *  what was said of its contracts then */
@@ -80,10 +91,10 @@ function Adding({ heading, on, label, note, listed, about, read, reread, add, ch
 
   /** Why nothing was added, beside what would change it; by the page where the detail has gone meanwhile.
    *  Drawn first: the page read again may have taken this form, and what it would have said, with it. */
-  const refuse = (text: string, at: Spot, whole = text) => {
+  const refuse = (text: string, at: Spot, lead?: string) => {
     flushSync(() => { setBusy(false); });
-    if (button.current === null) toast.add({ title: `nothing was added to ${label}: ${plainWords(text)}`, type: "error" });
-    else setError({ text: whole, at });
+    if (button.current === null) toast.add({ title: `nothing was added to ${label}: ${lead ?? ""}${plainWords(text)}`, type: "error" });
+    else setError({ text, at, lead: lead === undefined ? undefined : `Nothing was added: ${lead}` });
   };
   /** What has changed since the form opened, said, the page read again and nothing sent; else the book as
    *  just read, which is what the form is about still. */
@@ -100,8 +111,7 @@ function Adding({ heading, on, label, note, listed, about, read, reread, add, ch
       setForm((f) => f && { ...f, legs: shape(found.on.legs) });
     }
     await answered(reread()).catch(() => undefined);
-    const again = lost ? changed : `${changed} Check the rule, then add again.`;
-    refuse(again, "form", `Nothing was added: ${again}`);
+    refuse(lost ? changed : `${changed} Check the rule, then add again.`, "form", "");
     return null;
   };
 
@@ -133,7 +143,7 @@ function Adding({ heading, on, label, note, listed, about, read, reread, add, ch
       button.current?.focus();
     } catch (err: unknown) {
       // the book could not be read again, so nothing was sent
-      refuse(rawError(err), "form");
+      refuse(rawError(err), "form", err instanceof Unread ? err.lead : "");
     } finally {
       sending.current = false;
       setBusy(false);

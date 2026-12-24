@@ -85,6 +85,8 @@ export interface Reads {
   holdings?: (served: Holding[]) => Holding[];
   /** `/positions` alone fails */
   positionsFail?: boolean;
+  /** `/positions/values` alone fails, as while the Provider is down */
+  valuesFail?: boolean;
 }
 
 /** @param extra rules served beside the book: `CS`, to see a holding take a watched spread */
@@ -271,6 +273,7 @@ export function serveRuleEdits(refuse: Refusals = {}, extra: Entry[] = [], reads
       if (path === "/monitors") return reads.monitorsFail ? reply(503, { detail: "monitors are not served" }) : reply(200, reads.rules?.(monitors) ?? monitors);
       if (path === "/health") return reply(200, EDIT_HEALTH);
       const held = reads.holdings?.(holdings) ?? holdings;
+      if (path === "/positions/values" && reads.valuesFail) return reply(502, { detail: "moomoo call failed" });
       if (path === "/positions/values") return reply(200, held.filter((h) => h.closed_on === null));
       if (path === "/references") return reply(200, []);
       // every holding on record as stored: the open ones, and the closed ones named (#296, #373)

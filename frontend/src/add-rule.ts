@@ -54,14 +54,18 @@ export function structureOfHolding(
 
 /** Said where another open holding has one of this one's contracts, as on a roll day: the service then
  *  links a rule on it to neither (`positionsHolding`), so it will not arrive in this holding's list.
- *  Null where none does, or the holdings are not read. */
+ *  Null where none does; and where the page has no holdings, their values not read, that it is not known. */
 export function heldTwiceWords(
   h: Pick<Holding, "id" | "strike_date" | "legs">, holdings: readonly Pick<Holding, "id" | "name" | "strike_date" | "legs">[] | null,
 ): string | null {
+  if (holdings === null) {
+    return "The holdings' values could not be read, so whether another holding has one of its contracts could not be checked. "
+      + "It is checked again as the rule is added.";
+  }
   const codes = (x: Pick<Holding, "strike_date" | "legs">) =>
     new Map(x.legs.map((l) => [contractCode(x.strike_date, l.option_type as OptionType, l.strike), `${l.option_type[0]}${l.strike}`]));
   const mine = codes(h);
-  for (const other of holdings ?? []) {
+  for (const other of holdings) {
     if (other.id === h.id) continue;
     const shared = [...codes(other)].filter(([code]) => mine.has(code)).map(([, label]) => label);
     if (shared.length > 0) {

@@ -126,7 +126,9 @@ describe("a holding that shares a contract with another", () => {
     expect(heldTwiceWords(CALLS, [CALLS])).toBeNull();
     // the same strike at another expiry is another contract
     expect(heldTwiceWords(CALLS, [CALLS, { ...other, strike_date: "2027-01-15" }])).toBeNull();
-    expect(heldTwiceWords(CALLS, null)).toBeNull();
+    // not known is not "none"
+    expect(heldTwiceWords(CALLS, null)).toBe("The holdings' values could not be read, so whether another holding has one of its contracts "
+      + "could not be checked. It is checked again as the rule is added.");
   });
 });
 
@@ -504,14 +506,33 @@ describe("what changed elsewhere while the form was open", () => {
     expect(writes).toEqual([]);
   });
 
-  it("cannot be told where the rules or the holdings are not served: nothing is sent", async () => {
-    for (const fail of [{ monitorsFail: true }, { positionsFail: true }]) {
+  it("cannot be told where the rules or the holdings are not served: it says which, and nothing is sent", async () => {
+    for (const [fail, which] of [[{ monitorsFail: true }, "rules"], [{ positionsFail: true }, "holdings"]] as const) {
       const { writes, reads, add, says } = await typed("1218_C7300", "1218_C7300 held");
       Object.assign(reads, fail);
       add();
-      expect(await says()).toContain("the service failed (503)");
+      expect(await says()).toContain(`Nothing was added: the ${which} could not be read, so what changed elsewhere could not be checked: the service failed (503)`);
       expect(writes).toEqual([]);
       cleanup();
     }
+  });
+
+  it("is not known of a holding whose values could not be read: the form says so, and \"add\" looks", async () => {
+    const reads: Reads = {};
+    const { writes, detail } = await open("desk", "1218_C7300 held", {}, [], 0, reads);
+    reads.valuesFail = true;
+    fireEvent.click(screen.getByRole("button", { name: "refresh now" }));
+    // the holding open is kept, from the last valuation that answered (`kept.ts`)
+    await waitFor(() => expect(within(detail).getByRole("button", { name: "add rule to 1218_C7300" })).toBeTruthy());
+    fireEvent.click(within(detail).getByRole("button", { name: "add rule to 1218_C7300" }));
+    expect(await within(detail).findByText(/^The holdings' values could not be read, so whether another holding/)).toBeTruthy();
+    reads.holdings = (served) => [...served, { ...CALLS, id: "h-roll", name: "1218_roll", legs: [CALLS.legs[0]!] }];
+    threshold(within(detail).getByRole("form"), "9");
+    const add = () => fireEvent.click(within(detail).getByRole("button", { name: "add" }));
+    add();
+    expect((await within(detail).findByRole("alert")).textContent).toContain("C7300 is also in 1218_roll");
+    expect(writes).toEqual([]);
+    add();
+    await waitFor(() => expect(writes).toHaveLength(1));
   });
 });
