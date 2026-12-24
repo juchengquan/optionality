@@ -138,7 +138,13 @@ describe("each line's one direction button on the phone (2026-12-24)", () => {
     await userEvent.click(within(sheet()).getByRole("button", { name: "I hold it" }));
     // the price's figure typed: twice the Entry is offered at or above alone
     await userEvent.fill(screen.getByLabelText("price threshold"), "4.80");
+    // nor does the word after the note's icon, which goes where the rule is no stop: its place is kept
+    const word = () => within(sheet()).getByText("price", { selector: ".nx-add-monitor > span" }).getBoundingClientRect().left;
+    const [was, note] = [word(), () => within(sheet()).queryByRole("button", { name: "about price rule" })];
+    expect(note()).not.toBeNull();
     for (const line of ["price direction", "delta direction"]) await flipMovesNothing(sheet(), line);
+    expect(note()).toBeNull();
+    expect(word()).toBe(was);
     expect(tooSmall(sheet())).toEqual([]);
     expect(pastTheEdge(sheet())).toEqual([]);
   });

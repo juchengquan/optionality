@@ -156,14 +156,17 @@
 .nx-add-choices { display: inline-flex; align-items: center; gap: 0.25rem; min-width: 0; }
 /* the icon takes no height of its own, and on the phone, where its target is 44px wide, no more room
    than it is drawn in (as `.nx-noted`, next.css) */
-.nx-add-monitor > [aria-haspopup="dialog"] { color: var(--muted-foreground); margin-block: -0.5rem; margin-inline: -0.375rem; }
-html[data-nx-arrangement="phone"] .nx-add-monitor > [aria-haspopup="dialog"] { margin-inline: -0.625rem; background: none; }
+.nx-add-monitor > :is([aria-haspopup="dialog"], .nx-add-nonote) { color: var(--muted-foreground); margin-block: -0.5rem; margin-inline: -0.375rem; }
+html[data-nx-arrangement="phone"] .nx-add-monitor > :is([aria-haspopup="dialog"], .nx-add-nonote) { margin-inline: -0.625rem; background: none; }
+/* the icon's place, as wide as its button, kept where this way round it has nothing to say */
+.nx-add-nonote { flex: none; width: 1.75rem; height: 1.75rem; }
+html[data-nx-arrangement="phone"] .nx-add-nonote { width: 44px; }
 html[data-nx-arrangement="phone"] .nx-add-labelled button { margin-inline-start: -0.625rem; background: none; }
 .nx-add-kind { font-size: 0.75rem; font-weight: 600; white-space: nowrap; color: var(--chip-text, var(--chip)); }
 .nx-add-monitor:not([data-on]) .nx-add-kind { color: var(--muted-foreground); }
 /* the contract's price is a "stop" one way and a "signal" the other: as wide for either, so pressing ≥
    or ≤ does not move the icon after it */
-.nx-add-contract .nx-add-kind:has(+ [aria-haspopup="dialog"]) { min-width: 3.25em; }
+.nx-add-contract .nx-add-kind:has(+ :is([aria-haspopup="dialog"], .nx-add-nonote)) { min-width: 3.25em; }
 
 /* a switch, drawn: the track is the picture, and the words inside stay for a reader */
 .nx-add-switch {

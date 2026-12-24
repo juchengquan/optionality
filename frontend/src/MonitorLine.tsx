@@ -24,8 +24,9 @@ export function MonitorLine({ on, onToggle, onRemove, label, held, kind, words, 
   words: ReactNode;
   /** the ≥ / ≤ button beside the threshold, or null where the direction is fixed and in `words` */
   direction: { value: Direction; onChange: (d: Direction) => void; label: string } | null;
-  /** what the rule means, behind its icon */
-  hint?: string;
+  /** what the rule means, behind its icon; null where it has nothing to say this way round but has the
+   *  other, so its place is kept and ≥ / ≤ moves nothing */
+  hint?: string | null;
   /** something that will not work now, in sight */
   state?: string | null;
   value: string; onValue: (v: string) => void; inputLabel: string;
@@ -44,6 +45,7 @@ export function MonitorLine({ on, onToggle, onRemove, label, held, kind, words, 
       ) : null}
       <small className="nx-add-kind">{kind}</small>
       {hint ? <InfoNote about={label}>{hint}</InfoNote> : null}
+      {hint === null ? <span className="nx-add-nonote" aria-hidden="true" /> : null}
       {typeof words === "string" ? <span>{words}</span> : words}
       {/* together, at the line's end: where a line has no room for them they go under it as one */}
       <span className="nx-add-figure">

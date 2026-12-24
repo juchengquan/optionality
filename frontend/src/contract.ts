@@ -121,11 +121,12 @@ export const priceShown = (d: ContractDraft): string =>
     ?? (d.held && d.side === "short" && priceDirection(d) === "above" ? twiceEntry(d.entry) : "");
 
 /** What its figure means, behind its icon: only where the rule is the stop, a short's at or above and a
- *  long's at or below. The other way round it is a signal, which its line already says. */
-export function priceHint(d: ContractDraft): string {
-  if (!d.held) return "";
-  if (d.side === "short") return priceDirection(d) === "above" ? "2× the Entry: the stop" : "";
-  return priceDirection(d) === "below" ? "a bought contract's stop is a fall in its price: at or below" : "";
+ *  long's at or below. The other way round it is a signal, which its line already says: null, for no note
+ *  but its place kept, so that pressing ≥ or ≤ moves nothing. Watched, it never has one. */
+export function priceHint(d: ContractDraft): string | null | undefined {
+  if (!d.held) return undefined;
+  if (d.side === "short") return priceDirection(d) === "above" ? "2× the Entry: the stop" : null;
+  return priceDirection(d) === "below" ? "a bought contract's stop is a fall in its price: at or below" : null;
 }
 
 /** What typing in its box, or pressing ≥ or ≤, changes: the held one, or the watched one. */
