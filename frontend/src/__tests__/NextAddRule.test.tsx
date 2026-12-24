@@ -460,6 +460,26 @@ describe("adding a rule from a detail", () => {
   });
 });
 
+describe("a rule that was stored, and the page that could not be read again after it", () => {
+  it.each([["does not answer", { monitorsSilent: true }], ["fails", { monitorsFail: true }]] as const)(
+    "is said to be added where the service %s the reading, and the form closes", async (_, then) => {
+      const reads: Reads = {};
+      // taken, and from then on the rules are not served
+      const { writes, detail } = await open("desk", "1218_P7150", { spreads: () => { Object.assign(reads, then); return null; } }, [], 0, reads);
+      const button = within(detail).getByRole("button", { name: "add rule to 1218_P7150" });
+      fireEvent.click(button);
+      threshold(within(detail).getByRole("form"), "9");
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], now: new Date("2026-11-10T15:00:00Z") });
+      fireEvent.click(within(detail).getByRole("button", { name: "add" }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(READ_WAIT_MS); });
+      expect(writes.map((w) => w.what)).toEqual(["POST /spreads"]);
+      expect(within(detail).queryByRole("form")).toBeNull();
+      expect(within(detail).getByText(/^rule added/)).toBeTruthy();
+      expect(within(detail).queryByRole("alert")).toBeNull();
+      expect(document.activeElement).toBe(button);
+    });
+});
+
 describe("what changed elsewhere while the form was open", () => {
   /** the form open on `name` with a threshold typed; what `reads` is given then, the page has not read */
   async function typed(name: string, detailOf = name, extra: Entry[] = []) {

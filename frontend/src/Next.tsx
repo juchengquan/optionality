@@ -283,7 +283,11 @@ export function Next({ base = import.meta.env.BASE_URL }: {
     readRules: fetchMonitors,
     readHoldings: fetchPositions,
     reread: reload,
-    addRule: async (body) => { await addSpreads(body); await reload(); },
+    addRule: async (body) => {
+      await addSpreads(body);
+      // stored by now: a page that cannot be read again must neither keep that from being said nor deny it
+      await answered(reload()).catch(() => undefined);
+    },
     totalEntry: async (id, entry) => { await setTotalEntry(id, entry); await reload(); },
     recordAsHeld,
     book: { monitors: ruleMonitors, holdings, privacy },
