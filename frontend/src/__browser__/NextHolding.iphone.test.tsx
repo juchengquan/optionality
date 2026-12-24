@@ -5,13 +5,14 @@
  *  instance only; the desk is `NextHolding.test.tsx`.
  */
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Next } from "../Next";
 import { holdingService, type HoldingService } from "../testing/holdingService";
 import type { Monitor } from "../shared/api";
 import { HOLDINGS, MONITORS, QUOTES } from "../testing/ownerBook";
+import { asIos, dateBoxes } from "./dateRows";
 import { overflowsSideways, settle } from "./nextBook";
 import { hitBox } from "./targets";
 
@@ -93,6 +94,45 @@ describe("opening a sheet", () => {
       if (title) expect(heading.textContent).toBe(title);
       expect(document.activeElement).toBe(heading);
     });
+});
+
+describe("the edit and close forms' date boxes, as iOS sizes them (the owner, 2026-12-24)", () => {
+  afterEach(async () => {
+    document.documentElement.style.fontSize = "";
+    await page.viewport(390, 664);
+  });
+
+  for (const [form, name] of [["edit", "opened"], ["close…", "closed on"]] as const) {
+    for (const [width, size] of [[390, ""], [320, ""], [320, "24px"]] as const) {
+      it(`"${name}" stays inside its field, over nothing beside it: ${form}, at ${width}px${size ? ` and a ${size} text size` : ""}`, async () => {
+        await page.viewport(width, 664);
+        document.documentElement.style.fontSize = size;
+        await openPhone();
+        const sheet = await sheetOf("h-ic");
+        await userEvent.click(within(sheet).getByRole("button", { name: form }));
+        await settle();
+        const hold = sheet.querySelector<HTMLElement>(".nx-hold")!;
+        const boxes = dateBoxes(hold);
+        expect(boxes.map((b) => b.getAttribute("aria-label"))).toEqual([name]);
+        asIos(boxes);
+        const box = boxes[0]!.getBoundingClientRect(), field = boxes[0]!.closest(".nx-hold-field")!.getBoundingClientRect();
+        expect(box.left).toBeGreaterThanOrEqual(field.left - 0.5);
+        expect(box.right).toBeLessThanOrEqual(field.right + 0.5);
+        // wide enough for the date as it writes it
+        expect(box.width).toBeGreaterThan(120);
+        const others = [...hold.querySelectorAll<HTMLElement>("input, button, small")]
+          .filter((el) => el !== boxes[0] && el.getClientRects().length > 0);
+        expect(others.length).toBeGreaterThan(3);
+        expect(others.filter((el) => {
+          const r = el.getBoundingClientRect();
+          return r.left < box.right - 0.5 && box.left < r.right - 0.5 && r.top < box.bottom - 0.5 && box.top < r.bottom - 0.5;
+        }).map((el) => el.getAttribute("aria-label") ?? el.textContent)).toEqual([]);
+        expect(tooSmall(hold)).toEqual([]);
+        expect(pastTheEdge(sheet)).toEqual([]);
+        expect(overflowsSideways()).toBe(false);
+      });
+    }
+  }
 });
 
 describe("changing a holding from the phone's sheet", () => {

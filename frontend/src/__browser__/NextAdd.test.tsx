@@ -13,6 +13,7 @@ import { firstRow, titleDrawn, topFaults } from "./addTop";
 import { dateBoxes, dateFaults, EXPIRY, labelOf, NOW, placesOf } from "./dateRows";
 import { overflowsSideways, serveAdding, settle } from "./nextBook";
 import { directionButton } from "../testing/direction";
+import { kindsDrawn, openNotes, saveInSight } from "../testing/addShape";
 import { flipMovesNothing } from "../testing/flips";
 
 afterEach(cleanup);
@@ -41,6 +42,14 @@ async function openDesk(width = 1440, spreads = { status: 201, body: ADDED as ob
 }
 
 const panel = () => screen.getByRole("dialog", { name: "Add a spread or contract" });
+/** The panel, open and come to rest, on a screen of any height. */
+async function openPanel(width = 1440, height = 900, spreads?: { status: number; body: object }): Promise<HTMLElement> {
+  await openDesk(width, spreads);
+  await page.viewport(width, height);
+  await userEvent.click(screen.getByRole("button", { name: "add" }));
+  await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined)));
+  return panel();
+}
 /** What a spread's preview says its maximum loss is. */
 const maxLoss = (n: number) => [...document.querySelectorAll(`[data-spread="${n}"] .nx-payoff-kv div`)]
   .find((d) => d.querySelector("dt")?.textContent === "max loss")?.querySelector("dd")?.textContent ?? null;
@@ -395,4 +404,84 @@ describe("what each choice does, said on it (#408)", () => {
       }
     });
   }
+});
+
+describe("the form's shape (the owner, 2026-12-23)", () => {
+  afterEach(async () => {
+    await page.viewport(1440, 900);
+  });
+
+  const REFUSED = { status: 422, body: { detail: "contract does not exist: US.SPXW261218P7100000 — check strike and expiry" } };
+  /** The form filled in, so that only the service can refuse it. */
+  async function fillIn(sheet: HTMLElement, form: "put spread" | "contract"): Promise<void> {
+    await userEvent.click(within(sheet).getByRole("button", { name: form }));
+    await userEvent.click(within(sheet).getByRole("button", { name: "I hold it" }));
+    await userEvent.fill(within(sheet).getByLabelText("expiry"), EXPIRY);
+    const strikes = form === "contract" ? { strike: "7150" } : { "spread 1, leg 1 strike": "7150", "spread 1, leg 2 strike": "7100" };
+    for (const [box, k] of Object.entries(strikes)) await userEvent.fill(within(sheet).getByLabelText(box), k);
+    await userEvent.fill(within(sheet).getByLabelText(form === "contract" ? "entry" : "spread 1 entry"), "1.50");
+  }
+
+  for (const form of ["put spread", "contract"] as const) {
+    for (const [width, height] of [[1920, 1000], [1440, 600], [900, 600], [956, 440]] as const) {
+      it(`keeps Save in sight however far it is scrolled, and what the service refused: ${form}, at ${width}×${height}`, async () => {
+        const sheet = await openPanel(width, height, REFUSED);
+        await fillIn(sheet, form);
+        // two spreads, so there is something to scroll
+        if (form === "put spread") await userEvent.click(within(sheet).getByRole("button", { name: "add another spread" }));
+        const filled = await saveInSight(sheet);
+        expect(filled.faults).toEqual([]);
+        if (form === "put spread" && height < 900) expect(filled.scrolled).toBeGreaterThan(40);
+        if (form === "put spread") await userEvent.click(within(sheet).getByRole("button", { name: "remove spread 2" }));
+        await userEvent.click(within(sheet).getByRole("button", { name: /^Record/ }));
+        await within(sheet).findByRole("alert");
+        expect((await saveInSight(sheet)).faults).toEqual([]);
+      });
+    }
+
+    it(`names each rule in its kind's colour, its switch too, and in neither when it is off: ${form}`, async () => {
+      const sheet = await openPanel();
+      await userEvent.click(within(sheet).getByRole("button", { name: form }));
+      expect(await kindsDrawn(sheet)).toEqual(["entry entry entry", "entry entry entry"]);
+      await fillIn(sheet, form);
+      expect(await kindsDrawn(sheet)).toEqual(["stop alarm alarm", "risk alarm alarm"]);
+      for (const s of within(sheet).getAllByRole("switch")) await userEvent.click(s);
+      expect(await kindsDrawn(sheet)).toEqual(["stop off off", "risk off off"]);
+    });
+
+    it(`opens every note over the form, which stays open with what was typed: ${form}`, async () => {
+      const sheet = await openPanel();
+      await fillIn(sheet, form);
+      expect(await openNotes(sheet)).toEqual(["I hold it or Watch it", "opened",
+        form === "contract" ? "price rule" : "spread 1 value rule", "the payoff chart"]);
+    });
+  }
+
+  it("switches a rule off and on from the keyboard, by Space and by Enter, saving nothing", async () => {
+    await page.viewport(1440, 900);
+    const sent = serveAdding({ status: 201, body: ADDED });
+    render(<Next />);
+    await settle();
+    await userEvent.click(screen.getByRole("button", { name: "add" }));
+    for (const [form, name] of [["put spread", "spread 1 delta rule"], ["contract", "price rule"]] as const) {
+      await userEvent.click(within(panel()).getByRole("button", { name: form }));
+      const rule = () => within(panel()).getByRole("switch", { name });
+      // reached by Tab, from the switch or the box before it
+      const stops = [...panel().querySelectorAll<HTMLElement>("button, input")].filter((e) => !e.hasAttribute("disabled") && e.getClientRects().length > 0);
+      stops[stops.indexOf(rule()) - 1]!.focus();
+      await userEvent.keyboard("{Tab}");
+      expect(document.activeElement).toBe(rule());
+      // where the focus is, to be seen
+      expect(rule().matches(":focus-visible")).toBe(true);
+      const s = getComputedStyle(rule());
+      expect(s.outlineStyle !== "none" || s.boxShadow !== "none", "the switch shows its focus").toBe(true);
+      for (const [key, on] of [[" ", "false"], ["{Enter}", "true"]] as const) {
+        await userEvent.keyboard(key);
+        expect(rule().getAttribute("aria-checked")).toBe(on);
+        expect(document.activeElement).toBe(rule());
+        expect(rule().parentElement!.querySelector("input")!.disabled).toBe(on === "false");
+      }
+    }
+    expect(sent).toEqual([]);
+  });
 });

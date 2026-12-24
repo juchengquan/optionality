@@ -10,10 +10,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Next } from "../Next";
 import { firstRow, titleDrawn, topFaults } from "./addTop";
-import { dateBoxes, dateFaults, EXPIRY, labelOf, NOW, placesOf } from "./dateRows";
+import { asIos, dateBoxes, dateFaults, EXPIRY, labelOf, NOW, placesOf } from "./dateRows";
 import { overflowsSideways, serveAdding, settle } from "./nextBook";
 import { hitBox } from "./targets";
 import { directionButton } from "../testing/direction";
+import { kindsDrawn, openNotes, saveInSight } from "../testing/addShape";
 import { flipMovesNothing } from "../testing/flips";
 
 afterEach(cleanup);
@@ -76,16 +77,6 @@ function pastTheEdge(root: Element): string[] {
 }
 
 describe("the dates, as iOS sizes them", () => {
-  /** What WebKit does on iOS to a date box that keeps the system's look, and only to one that does
-   *  (`adjustInputElementButtonStyle`, RenderThemeIOS.mm): its padding is added to its width. Chromium
-   *  under an iPhone's profile does not, which is how two overlapping boxes reached the owner's phone. */
-  function asIos(boxes: HTMLInputElement[]) {
-    for (const e of boxes.filter((b) => getComputedStyle(b).appearance !== "none")) {
-      e.style.setProperty("box-sizing", "content-box", "important");
-      e.style.setProperty("min-width", "95px", "important");
-    }
-  }
-
   afterEach(async () => {
     vi.useRealTimers();
     document.documentElement.style.fontSize = "";
@@ -529,4 +520,57 @@ describe("what each choice does, said on it (#408)", () => {
       expect(overflowsSideways()).toBe(false);
     }
   });
+});
+
+describe("the form's shape (the owner, 2026-12-23)", () => {
+  afterEach(async () => {
+    document.documentElement.style.fontSize = "";
+    await page.viewport(390, 664);
+  });
+
+  const REFUSED = { status: 422, body: { detail: "contract does not exist: US.SPXW261218P7100000 — check strike and expiry" } };
+  /** The form filled in, so that only the service can refuse it. */
+  async function fillIn(sheet: HTMLElement, form: "put spread" | "contract"): Promise<void> {
+    await userEvent.click(within(sheet).getByRole("button", { name: form }));
+    await userEvent.click(within(sheet).getByRole("button", { name: "I hold it" }));
+    await userEvent.fill(within(sheet).getByLabelText("expiry"), EXPIRY);
+    const strikes = form === "contract" ? { strike: "7150" } : { "spread 1, leg 1 strike": "7150", "spread 1, leg 2 strike": "7100" };
+    for (const [box, k] of Object.entries(strikes)) await userEvent.fill(within(sheet).getByLabelText(box), k);
+    await userEvent.fill(within(sheet).getByLabelText(form === "contract" ? "entry" : "spread 1 entry"), "1.50");
+  }
+
+  for (const form of ["put spread", "contract"] as const) {
+    for (const [width, size] of [[390, ""], [320, ""], [390, "24px"], [320, "24px"]] as const) {
+      it(`keeps Save in sight however far it is scrolled, and what the service refused: ${form}, at ${width}px${size ? ` and a ${size} text size` : ""}`, async () => {
+        await page.viewport(width, 664);
+        document.documentElement.style.fontSize = size;
+        await openPhone(REFUSED);
+        const sheet = await openSheet();
+        await fillIn(sheet, form);
+        const filled = await saveInSight(sheet);
+        expect(filled.faults).toEqual([]);
+        expect(filled.scrolled).toBeGreaterThan(40);
+        await userEvent.click(within(sheet).getByRole("button", { name: /^Record/ }));
+        await within(sheet).findByRole("alert");
+        expect((await saveInSight(sheet)).faults).toEqual([]);
+      });
+    }
+
+    it(`names each rule in its kind's colour, its switch too, and in neither when it is off: ${form}`, async () => {
+      const sheet = await openPhone().then(openSheet);
+      await userEvent.click(within(sheet).getByRole("button", { name: form }));
+      expect(await kindsDrawn(sheet)).toEqual(["entry entry entry", "entry entry entry"]);
+      await fillIn(sheet, form);
+      expect(await kindsDrawn(sheet)).toEqual(["stop alarm alarm", "risk alarm alarm"]);
+      for (const s of within(sheet).getAllByRole("switch")) await userEvent.click(s);
+      expect(await kindsDrawn(sheet)).toEqual(["stop off off", "risk off off"]);
+    });
+
+    it(`opens every note over the form, which stays open with what was typed: ${form}`, async () => {
+      const sheet = await openPhone().then(openSheet);
+      await fillIn(sheet, form);
+      expect(await openNotes(sheet)).toEqual(["I hold it or Watch it", "opened",
+        form === "contract" ? "price rule" : "spread 1 value rule", "the payoff chart"]);
+    });
+  }
 });

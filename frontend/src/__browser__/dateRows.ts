@@ -1,12 +1,22 @@
 /** The Add forms' dates as they are drawn, MEASURED (the owner, 2026-12-24): each date a line of its
  *  own, its box on the left and what it is called to the right of it. Shared by the desk's and the
- *  phone's suites, for both forms. */
+ *  phone's suites, for both forms; and iOS's rule for a date box, which every form's meets. */
 
 /** 09:30 on 11 November in Singapore, the evening of the 10th in New York: 18 December is 38 days off. */
 export const NOW = new Date("2026-11-11T01:30:00Z");
 export const EXPIRY = "2026-12-18";
 
 export const dateBoxes = (root: HTMLElement) => [...root.querySelectorAll<HTMLInputElement>('input[type="date"]')];
+
+/** What WebKit does on iOS to a date box that keeps the system's look, and only to one that does
+ *  (`adjustInputElementButtonStyle`, RenderThemeIOS.mm): its padding is added to its width. Chromium
+ *  under an iPhone's profile does not, which is how two overlapping boxes reached the owner's phone. */
+export function asIos(boxes: HTMLInputElement[]) {
+  for (const e of boxes.filter((b) => getComputedStyle(b).appearance !== "none")) {
+    e.style.setProperty("box-sizing", "content-box", "important");
+    e.style.setProperty("min-width", "95px", "important");
+  }
+}
 
 /** A box's label as drawn: the words beside it, and the ⓘ that is among them. */
 export const labelOf = (box: HTMLElement) => box.closest(".nx-add-date")!.querySelector<HTMLElement>(":scope > span:not(.nx-add-datebox)")!;

@@ -4,7 +4,7 @@
  *  clear of every other, and put SPX's dot on the scale. With no derived price the same strikes
  *  and Δ are drawn and the reason wraps inside the card. Runs in the suite's `iphone` instance.
  */
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -13,7 +13,9 @@ import { Next } from "../Next";
 import { StrikeStrip } from "../StrikeStrip";
 import { stripOfHolding, type Strip } from "../strip";
 import { HOLDINGS, MONITORS, payoffAnswer, QUOTES, samplesAnswer, volAnswer, served } from "../testing/ownerBook";
+import { STALE_SPX_REASON } from "../testing/pageWalk";
 import { overflowsSideways, settle } from "./nextBook";
+import { tooSmall } from "./targets";
 
 afterEach(cleanup);
 
@@ -438,4 +440,63 @@ describe("a whole strip is drawn bolder (2026-12-23)", () => {
     expect(getComputedStyle(compact.querySelector(".nxs-line")!).height).toBe("1px");
     expect(getComputedStyle(compact.querySelector(".nxs-spx")!).width).toBe("8px");
   });
+});
+
+describe("the icon that says why SPX's price is not current (the owner, 2026-12-24)", () => {
+  afterEach(async () => {
+    document.documentElement.style.fontSize = "";
+    await page.viewport(390, 664);
+  });
+  const animationsDone = async () => {
+    await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined)));
+    await new Promise((r) => setTimeout(r, 50));
+  };
+
+  for (const [width, size] of [[390, ""], [320, ""], [390, "20px"], [390, "24px"], [320, "24px"]] as const) {
+    it(`takes a tap where it is drawn, lies over no strike's label, and its note stays on the screen, at ${width}px${size ? ` and a ${size} text size` : ""}`, async () => {
+      await page.viewport(width, 664);
+      document.documentElement.style.fontSize = size;
+      for (const ref of ["h-puts", "h-calls", "h-ic", "w-dec04"]) {
+        cleanup();
+        const old = <T extends Entry | Holding>(row: T): T => ({ ...row, spx_reason: STALE_SPX_REASON });
+        serve(QUOTES.map(old), HOLDINGS.map(old));
+        render(<Next />);
+        await settle();
+        await userEvent.click(within(card(ref)).getByRole("button", { name: /details of/ }));
+        const sheet = await screen.findByRole("dialog");
+        await animationsDone();
+        const fig = within(sheet).getByRole("figure", { name: "strike strip" });
+        const icon = within(fig).getByRole("button", { name: "about SPX's price" });
+        icon.scrollIntoView({ block: "center" });
+        // but at the narrowest with the largest text, where the 6900 label is 2.6px past the strip, in
+        // the card's own padding, icon or none
+        if (width === 390 || size === "") expect(faults(fig, sheet), ref).toEqual([]);
+        // the picture itself, against every word drawn on the strip: a finger's area may lie over
+        // them, being drawn nowhere and they being nothing to press
+        const drawn = icon.querySelector("svg")!.getBoundingClientRect();
+        expect(inside(drawn, fig.getBoundingClientRect()), ref).toBe(true);
+        const words = [...fig.querySelectorAll<HTMLElement>(".nxs-l, .nxs-spx-l > b, .nxs-gap-l")]
+          .filter((l) => getComputedStyle(l).visibility === "visible");
+        expect(words.length, ref).toBeGreaterThan(2);
+        expect(words.filter((l) => overlap(l.getBoundingClientRect(), drawn)).map((l) => l.textContent), ref).toEqual([]);
+        expect(tooSmall([icon]), ref).toEqual([]);
+        // a tap at the middle of what is drawn is the icon's
+        const at = icon.getBoundingClientRect(), mark = icon.querySelector("svg")!.getBoundingClientRect();
+        expect(icon.contains(document.elementFromPoint(middle(icon.querySelector("svg")!), mark.top + mark.height / 2)), ref).toBe(true);
+        await userEvent.click(icon, { position: { x: middle(icon.querySelector("svg")!) - at.left, y: mark.top + mark.height / 2 - at.top } });
+        const note = await screen.findByRole("dialog", { name: "about SPX's price" });
+        await animationsDone();
+        expect(note.textContent).toBe(`This SPX price is not current: ${STALE_SPX_REASON}.`);
+        const r = note.getBoundingClientRect();
+        expect(r.left, ref).toBeGreaterThanOrEqual(0);
+        expect(r.top, ref).toBeGreaterThanOrEqual(0);
+        expect(r.right, ref).toBeLessThanOrEqual(document.documentElement.clientWidth + 0.5);
+        expect(r.bottom, ref).toBeLessThanOrEqual(innerHeight + 0.5);
+        await userEvent.keyboard("{Escape}");
+        await vi.waitFor(() => expect(screen.queryByRole("dialog", { name: "about SPX's price" })).toBeNull());
+        expect(sheet.isConnected, ref).toBe(true);
+        expect(overflowsSideways(), ref).toBe(false);
+      }
+    });
+  }
 });
