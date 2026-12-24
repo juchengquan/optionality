@@ -15,6 +15,7 @@ import { DeskBook } from "../desk/DeskBook";
 import { PhoneBook } from "../phone/PhoneBook";
 import { fieldWords } from "../needs";
 import { ruleFigures, wholeMissing } from "../quotefigures";
+import { RuleFigures } from "../RuleFigures";
 import { HOLDINGS, MONITORS, QUOTES } from "../testing/ownerBook";
 
 afterEach(cleanup);
@@ -222,6 +223,14 @@ function drawn(scope: HTMLElement, label: string): string {
   return dt[0]!.nextElementSibling!.textContent!;
 }
 
+/** The row's main line, over the figures: its value and its Δ, which the figures do not repeat. */
+const main = (scope: HTMLElement) =>
+  ["value", "delta"].map((k) => scope.querySelector(`.nxp-watch-figs [data-${k}] dd`)!.textContent);
+const labels = (scope: HTMLElement) =>
+  [...within(scope).getByRole("group", { name: "figures" }).querySelectorAll("dt")].map((d) => d.textContent);
+const reasons = (scope: HTMLElement) =>
+  [...scope.querySelectorAll("[data-figures-why]")].map((p) => p.textContent);
+
 const deskRow = (id: string) =>
   [...document.querySelectorAll<HTMLElement>(".nxd-row[data-ref]")].find((r) => r.dataset.ref === id)!;
 const card = (ref: string) =>
@@ -242,8 +251,7 @@ async function openPhone(id: string, book: Entry[] = BOOK, privacy = false): Pro
 describe.each([["the desk's inspector", openDesk], ["the phone's sheet", openPhone]])("%s", (_, open) => {
   it("shows every figure of a single contract", async () => {
     const at = await open("w-lone");
-    expect(drawn(at, "value")).toBe("0.50");
-    expect(drawn(at, "Δ")).toBe("0.040");
+    expect(main(at)).toEqual(["0.50", "0.040"]);
     expect(drawn(at, "Γ")).toBe("0.0001");
     expect(drawn(at, "Θ")).toBe("\u22120.06");
     expect(drawn(at, "ν")).toBe("0.43");
@@ -253,9 +261,32 @@ describe.each([["the desk's inspector", openDesk], ["the phone's sheet", openPho
     expect(drawn(at, "last")).toBe("0.60");
     // a trade is the market's: on New York's clock, marked ET, never ISO (part F)
     expect(drawn(at, "last trade")).toBe("Wed 20261111 10:58 ET");
-    // in that order: value, the greeks, IV, then the quote's detail
-    expect([...within(at).getByRole("group", { name: "figures" }).querySelectorAll("dt")].map((d) => d.textContent))
-      .toEqual(["value", "Δ", "Γ", "Θ", "ν", "IV", "bid", "ask", "last", "last trade"]);
+    // in that order: the greeks, IV, then the quote's detail; the value and Δ are the main line's
+    // alone (the owner, 2026-12-24)
+    expect(labels(at)).toEqual(["Γ", "Θ", "ν", "IV", "bid", "ask", "last", "last trade"]);
+    expect(reasons(at)).toEqual([]);
+  });
+
+  it("keeps the reason a value or a Δ in the main line is a dash, though neither is listed again (2026-12-24)", async () => {
+    const { mid_price: _mid, option_delta: _delta, ...rest } = FULL;
+    const at = await open("w-lone", BOOK.map((q) => q.id === "w-lone" ? { ...q, quote: rest } as Entry : q));
+    expect(main(at)).toEqual(["—", "—"]);
+    expect(labels(at)).toEqual(["Γ", "Θ", "ν", "IV", "bid", "ask", "last", "last trade"]);
+    expect(reasons(at)).toEqual(["value: needs both a bid and an ask", "Δ: not served for this contract"]);
+  });
+
+  it("names Δ with the others a reason is shared by, on a spread (2026-12-24)", async () => {
+    const at = await open("w-dec18");
+    expect(labels(at)).toEqual(["Γ", "Θ", "ν"]);
+    expect(reasons(at)).toEqual(["Δ Γ Θ ν: a leg has no figure, and no sum is taken from part of them"]);
+  });
+
+  it("still lists every figure of a rule on something held, cost to close and Δ included", async () => {
+    const at = document.createElement("div");
+    document.body.append(at);
+    render(<RuleFigures entry={quote("r-calls")} className="x" />, { container: at });
+    expect(labels(at)).toEqual(["cost to close", "Δ", "Γ", "Θ", "ν", "value"]);
+    at.remove();
   });
 
   it("says a figure not served as a dash with its reason, beside it", async () => {
@@ -267,8 +298,7 @@ describe.each([["the desk's inspector", openDesk], ["the phone's sheet", openPho
   it("shows a combo's value and the greeks the service summed, and no IV", async () => {
     const greeks = { option_delta: -0.0512, option_gamma: -0.00031, option_theta: 0.731, option_vega: -1.284 };
     const at = await open("w-dec18", BOOK.map((q) => q.id === "w-dec18" ? { ...q, combo_greeks: greeks } as Entry : q));
-    expect(drawn(at, "value")).toBe("\u22122.40");
-    expect(drawn(at, "Δ")).toBe("\u22120.051");
+    expect(main(at)).toEqual(["\u22122.40", "\u22120.051"]);
     expect(drawn(at, "Γ")).toBe("\u22120.0003");
     expect(drawn(at, "Θ")).toBe("0.73");
     expect(drawn(at, "ν")).toBe("\u22121.28");
@@ -280,15 +310,15 @@ describe.each([["the desk's inspector", openDesk], ["the phone's sheet", openPho
       ? { ...q, field: "option_delta", threshold: 0.2, combo_value: -0.05, watched: -0.05,
           combo_greeks: { option_delta: -0.0512 } } as Entry : q);
     const at = await open("w-dec18", delta);
-    expect(drawn(at, "value")).toBe("— no rule on these contracts watches their value");
-    expect(drawn(at, "Δ")).toBe("\u22120.051");
+    expect(main(at)).toEqual(["—", "\u22120.051"]);
+    expect(reasons(at)).toContain("value: no rule on these contracts watches their value");
   });
 
   it("labels the spread value once in the whole of it, for a rule on the spread's price", async () => {
     const at = await open("w-dec18");
     // as a figure's label, anywhere in the sheet or inspector — the facts once had one of their own
     expect(within(at).getAllByText("value", { selector: "dt" })).toHaveLength(1);
-    expect(drawn(at, "value")).toBe("\u22122.40");
+    expect(main(at)[0]).toBe("\u22122.40");
   });
 
   it("says once why there are no figures, rather than a dash per figure", async () => {

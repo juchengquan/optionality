@@ -85,18 +85,18 @@ describe("one section order, on the desk and the phone (part J)", () => {
     expect(desk).toEqual(["level", "figures", "rules", "history"]);
   });
 
-  it("opens a rule's figures with its value, and says what it watches in its rule alone, on both (2026-12-24)", async () => {
+  it("leaves a rule's value to its main line, and says what it watches in its rule alone, on both (2026-12-24)", async () => {
     render(<DeskBook {...props()} />);
     const row = [...document.querySelectorAll<HTMLElement>(".nxd-row[data-ref]")].find((r) => r.dataset.ref === "w-dec18")!;
     fireEvent.click(within(row).getByRole("button", { name: "1218_P7150" }));
     const said = (root: Element) => [root.querySelector("[data-section='figures'] dt")!.textContent,
       [...root.querySelectorAll("dt")].filter((d) => /^(watches|compare)$/.test(d.textContent!)).length,
-      root.querySelector("[data-section='rules'] .nx-rule-short")!.textContent!.startsWith("|value| ≥ ")];
-    expect(said(screen.getByRole("complementary", { name: "inspector: 1218_P7150" }))).toEqual(["value", 0, true]);
+      root.querySelector("[data-section='rules'] .nx-rule-short")!.textContent!.startsWith("price ≥ ")];
+    expect(said(screen.getByRole("complementary", { name: "inspector: 1218_P7150" }))).toEqual(["Γ", 0, true]);
     cleanup();
     render(<div className="nx"><PhoneBook {...props()} /></div>);
     fireEvent.click(screen.getByRole("button", { name: "details of 1218_P7150" }));
-    expect(said(await screen.findByRole("dialog"))).toEqual(["value", 0, true]);
+    expect(said(await screen.findByRole("dialog"))).toEqual(["Γ", 0, true]);
   });
 });
 

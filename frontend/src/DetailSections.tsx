@@ -223,9 +223,10 @@ export function RuleSections({
     payoff: entry.legs && watched ? (
       <WatchedPayoff entry={entry} session={session} spxSaid={stripDraws(stripOfEntry(entry))} folded={surface === "phone"} />
     ) : null,
-    // every figure of its contract or combo, the reason beside each dash (#332). What it watches, and
-    // whether by its size, is said by its rule below, `|value| ≥ 6.00`, and not here (2026-12-24)
-    figures: <RuleFigures entry={entry} held={entry.held && !overlap} className={c.facts} />,
+    // every figure of its contract or combo, the reason beside each dash (#332), but a watched row's
+    // value and Δ, which its main line says (2026-12-24). What it watches, and whether by its size,
+    // is said by its rule below, `price ≥ 6.00`, and not here (2026-12-24)
+    figures: <RuleFigures entry={entry} held={entry.held && !overlap} underMain={watched} className={c.facts} />,
     rules: (
       <RulesWithAdd key={entry.id} heading={<Heading surface={surface} of="rules" />} on={structureOfEntry(entry)}
                     label={entryName(entry)} listed={rules.map((r) => r.id)}>

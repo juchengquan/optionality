@@ -729,7 +729,8 @@ describe("a combo that only partly overlaps a holding (#346)", () => {
     fireEvent.click(within(row("r-8100")).getByRole("button", { name: "1231_8100" }));
     const insp = screen.getByRole("complementary", { name: "inspector: 1231_8100" });
     const labels = [...within(insp).getByRole("group", { name: "figures" }).querySelectorAll("dt")].map((d) => d.textContent);
-    expect(labels).toEqual(["value", "Δ", "Γ", "Θ", "ν"]);
+    // its value and Δ are its main line's (2026-12-24)
+    expect(labels).toEqual(["Γ", "Θ", "ν"]);
   });
 
   it("says it in the inspector too, and the note survives privacy, having no $ and no count in it", () => {

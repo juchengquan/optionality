@@ -169,8 +169,8 @@ describe("on the phone", () => {
 });
 
 describe("in the detail, as in the row (review of #420)", () => {
-  /** The value a detail's figures say, by their first figure: the value of a watched row. */
-  const detailValue = (root: Element) => root.querySelector(".nx-figures div:first-child dd")?.textContent ?? null;
+  /** The value a detail's main line says (2026-12-24): its figures do not list it again. */
+  const detailValue = (root: Element) => root.querySelector(".nxp-watch-figs [data-value] dd")?.textContent ?? null;
 
   it("out of the session, says each watched row's last price in the inspector and the sheet, as its row and card do", async () => {
     render(<DeskBook {...props(false)} />);

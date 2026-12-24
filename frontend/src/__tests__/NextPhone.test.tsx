@@ -658,7 +658,8 @@ describe("a combo that only partly overlaps a holding (#346)", () => {
     fireEvent.click(within(card("r-8100")).getByRole("button", { name: /details of 1231_8100/ }));
     const sheet = await screen.findByRole("dialog");
     const labels = [...within(sheet).getByRole("group", { name: "figures" }).querySelectorAll("dt")].map((d) => d.textContent);
-    expect(labels).toEqual(["value", "Δ", "Γ", "Θ", "ν"]);
+    // its value and Δ are its main line's (2026-12-24)
+    expect(labels).toEqual(["Γ", "Θ", "ν"]);
   });
 
   it("is placed the same outside the session", () => {
