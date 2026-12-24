@@ -149,6 +149,7 @@ describe("a save in flight", () => {
     answer = new Promise(() => undefined);
     render(<AddSpread privacy={false} spx={null} spxReason={null} onSaved={vi.fn()} monitors={[]} holdings={[]}
                       onCancel={() => undefined} now={SGT_MORNING} />);
+    fireEvent.click(screen.getByRole("button", { name: "I hold it" }));
     type("expiry", "2026-12-18");
     type("spread 1, leg 1 strike", "7150");
     type("spread 1, leg 2 strike", "7100");

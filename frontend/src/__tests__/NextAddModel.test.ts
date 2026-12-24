@@ -41,14 +41,20 @@ const bodyOf = (d: AddDraft) => {
 };
 
 describe("a new draft", () => {
-  it("is one put spread, held, opened on the New York trading day it is given", () => {
+  it("is one put spread, watched, opened on the New York trading day it is given once held", () => {
     const d = newDraft("2026-11-11");
-    expect(d.held).toBe(true);
+    expect(d.held).toBe(false);
     expect(d.opened).toBe("2026-11-11");
     expect(d.expiry).toBe("");
     expect(d.spreads).toHaveLength(1);
     expect(d.spreads[0]!.legs.map((l) => [l.side, l.option_type])).toEqual([["short", "PUT"], ["long", "PUT"]]);
     expect([valueEnabled(d.held, d.spreads[0]!), deltaEnabled(d.spreads[0]!)]).toEqual([true, true]);
+  });
+
+  it("fills in no figure for either choice, so pressing I hold it later is what starting held was (2026-12-24)", () => {
+    const [s] = newDraft("2026-11-11").spreads;
+    expect([s!.valueOn, s!.valueAt, s!.watchAt, s!.deltaOn, s!.deltaAt, s!.valueDirection, s!.watchDirection, s!.entry])
+      .toEqual([null, null, null, null, null, null, null, ""]);
   });
 
   it("adds a call spread, and a condor as ONE four-leg holding", () => {
@@ -122,7 +128,7 @@ describe("the body a save posts", () => {
   });
 
   it("gives a delta Monitor to EVERY short leg of a four-leg holding", () => {
-    let d = addSpread({ ...newDraft("2026-11-11"), expiry: "2026-12-18", spreads: [] }, "condor");
+    let d = addSpread({ ...newDraft("2026-11-11"), held: true, expiry: "2026-12-18", spreads: [] }, "condor");
     const key = d.spreads[0]!.key;
     ["7150", "7100", "7700", "7750"].forEach((k, i) => { d = setLeg(d, key, i, { strike: k }); });
     d = { ...d, spreads: [{ ...d.spreads[0]!, entry: "2.75" }] };
@@ -136,7 +142,7 @@ describe("the body a save posts", () => {
   it("posts a held credit's stop as its cost to close, so it never rings at max profit", () => {
     // the review's demo: an iron condor taken in for 5.50, whose value reaches +30 past its call
     // side — the size of which, compared abs, rang the old ">= 11" stop at max profit
-    let d = addSpread({ ...newDraft("2026-11-11"), expiry: "2026-12-18", spreads: [] }, "condor");
+    let d = addSpread({ ...newDraft("2026-11-11"), held: true, expiry: "2026-12-18", spreads: [] }, "condor");
     const key = d.spreads[0]!.key;
     ["7000", "6990", "7230", "7200"].forEach((k, i) => { d = setLeg(d, key, i, { strike: k }); });
     d = { ...d, spreads: [{ ...d.spreads[0]!, entry: "5.50" }] };
@@ -292,7 +298,7 @@ describe("a stop that can never fire", () => {
     const rich = { ...d.spreads[0]!, entry: "25" };
     expect(at(d, rich, -25)).toBe("the stop at 50.00 can never fire: this spread costs at most 50.00 to close");
     // a condor as one holding costs at most its wider side: whatever the payoff route says it is
-    let c = addSpread({ ...newDraft("2026-11-11"), expiry: "2026-12-18", spreads: [] }, "condor");
+    let c = addSpread({ ...newDraft("2026-11-11"), held: true, expiry: "2026-12-18", spreads: [] }, "condor");
     ["7150", "7100", "7700", "7800"].forEach((k, i) => { c = setLeg(c, c.spreads[0]!.key, i, { strike: k }); });
     const s = { ...c.spreads[0]!, entry: "60" };
     expect(at(c, s, -40)).toBe("the stop at 120.00 can never fire: this spread costs at most 100.00 to close");
@@ -330,7 +336,7 @@ describe("a stop that can never fire", () => {
 
 /** A six-leg spread on one expiry: the condor with a further wing bought on each side. */
 function sixLegs(): AddDraft {
-  let d = addSpread({ ...newDraft("2026-11-11"), expiry: "2026-12-18", spreads: [] }, "condor");
+  let d = addSpread({ ...newDraft("2026-11-11"), held: true, expiry: "2026-12-18", spreads: [] }, "condor");
   const key = d.spreads[0]!.key;
   d = addLeg(addLeg(d, key), key);
   ["7150", "7100", "7700", "7750", "7050", "7800"].forEach((k, i) => { d = setLeg(d, key, i, { strike: k }); });

@@ -124,6 +124,7 @@ describe("in the Add sheet's preview", () => {
     await userEvent.click(screen.getByRole("button", { name: "add" }));
     const sheet = await screen.findByRole("dialog", { name: "Add a spread or contract" });
     await animationsDone();
+    await userEvent.click(within(sheet).getByRole("button", { name: "I hold it" }));
     await userEvent.fill(screen.getByLabelText("expiry"), "2026-12-18");
     for (let i = 2; i < 6; i++) await userEvent.click(within(sheet).getByRole("button", { name: "spread 1: add a leg" }));
     for (const [i, k] of ["7150", "7100", "7050", "7000", "6950", "7700"].entries()) {

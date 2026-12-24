@@ -100,12 +100,13 @@ describe("the dates, as iOS sizes them", () => {
 });
 
 describe("adding a condor on the phone", () => {
-  it("takes 3 taps and 7 typed fields where the audit measured about 40 and 16, the expiry typed once", async () => {
+  it("takes 4 taps and 7 typed fields where the audit measured about 40 and 16, the expiry typed once", async () => {
     const sent = await openPhone();
     const { n, tap, type } = counter();
     await tap(addTab());
     const sheet = await screen.findByRole("dialog", { name: "Add a spread or contract" });
     await animationsDone();
+    await tap(within(sheet).getByRole("button", { name: "I hold it" }));
     await type("expiry", "2026-12-18");
     await type("spread 1, leg 1 strike", "7150");
     await type("spread 1, leg 2 strike", "7100");
@@ -117,7 +118,7 @@ describe("adding a condor on the phone", () => {
     await tap(within(sheet).getByRole("button", { name: "Record 2 holdings + 4 rules" }));
     await waitFor(() => expect(sent).toHaveLength(1));
 
-    expect(n).toEqual({ taps: 3, typed: 7 });
+    expect(n).toEqual({ taps: 4, typed: 7 });
     expect(n.taps).toBeLessThan(34);
     expect(n.typed).toBeLessThan(16);
     const body = sent[0] as { strike_date: string; spreads: { held: boolean; monitors: unknown[] }[] };
@@ -131,6 +132,7 @@ describe("the Add sheet", () => {
   it("pushes nothing sideways, with a condor's four legs and its preview in it", async () => {
     await openPhone();
     const sheet = await openSheet();
+    await userEvent.click(within(sheet).getByRole("button", { name: "I hold it" }));
     await userEvent.click(within(sheet).getByRole("button", { name: "condor as one holding" }));
     for (const [i, k] of ["7150", "7100", "7700", "7750"].entries()) {
       await userEvent.fill(screen.getByLabelText(`spread 2, leg ${i + 1} strike`), k);
@@ -171,15 +173,19 @@ describe("the Add sheet", () => {
   it("gives every control a 44pt target, and every box 16px text so iOS does not zoom", async () => {
     await openPhone();
     const sheet = await openSheet();
-    expect(tooSmall(sheet)).toEqual([]);
-    const small = [...sheet.querySelectorAll("input")]
-      .filter((el) => parseFloat(getComputedStyle(el).fontSize) < 16).map((el) => el.getAttribute("aria-label"));
-    expect(small).toEqual([]);
+    for (const choice of ["Watch it", "I hold it"]) {
+      await userEvent.click(within(sheet).getByRole("button", { name: choice }));
+      expect(tooSmall(sheet)).toEqual([]);
+      const small = [...sheet.querySelectorAll("input")]
+        .filter((el) => parseFloat(getComputedStyle(el).fontSize) < 16).map((el) => el.getAttribute("aria-label"));
+      expect(small).toEqual([]);
+    }
   });
 
   it("says a refusal inside the sheet, where it can be read", async () => {
     await openPhone({ status: 422, body: { detail: "contract does not exist: US.SPXW261218P7100000 — check strike and expiry" } });
     const sheet = await openSheet();
+    await userEvent.click(within(sheet).getByRole("button", { name: "I hold it" }));
     await userEvent.fill(screen.getByLabelText("expiry"), "2026-12-18");
     await userEvent.fill(screen.getByLabelText("spread 1, leg 1 strike"), "7150");
     await userEvent.fill(screen.getByLabelText("spread 1, leg 2 strike"), "7100");
@@ -204,8 +210,9 @@ describe("the Add sheet", () => {
 });
 
 /** A combo of `n` legs, entered in the sheet as the owner would: legs added to two, each strike
- *  typed, the last leg made a short call — its own side and type — and the Entry. */
+ *  typed, the last leg made a short call — its own side and type — and the Entry of a holding. */
 async function enterCombo(sheet: HTMLElement, n: number): Promise<void> {
+  await userEvent.click(within(sheet).getByRole("button", { name: "I hold it" }));
   await userEvent.fill(screen.getByLabelText("expiry"), "2026-12-18");
   for (let i = 2; i < n; i++) await userEvent.click(within(sheet).getByRole("button", { name: "spread 1: add a leg" }));
   const strikes = ["7150", "7100", "7050", "7000", "6950"].slice(0, n - 1).concat("7700");

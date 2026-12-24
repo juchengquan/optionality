@@ -44,10 +44,11 @@ const curveOf = (n: number) =>
   document.querySelector(`[data-spread="${n}"] [data-curve]`)?.getAttribute("d") ?? null;
 
 describe("adding a condor on the desk", () => {
-  it("takes 3 clicks and 7 typed fields where the audit measured 34 and 16, the expiry typed once", async () => {
+  it("takes 4 clicks and 7 typed fields where the audit measured 34 and 16, the expiry typed once", async () => {
     const sent = await openDesk();
     const { n, click, type } = counter();
     await click(screen.getByRole("button", { name: "add" }));
+    await click(within(panel()).getByRole("button", { name: "I hold it" }));
     await type("expiry", "2026-12-18");
     await type("spread 1, leg 1 strike", "7150");
     await type("spread 1, leg 2 strike", "7100");
@@ -59,7 +60,7 @@ describe("adding a condor on the desk", () => {
     await click(within(panel()).getByRole("button", { name: "Record 2 holdings + 4 rules" }));
     await waitFor(() => expect(sent).toHaveLength(1));
 
-    expect(n).toEqual({ clicks: 3, typed: 7 });
+    expect(n).toEqual({ clicks: 4, typed: 7 });
     expect(n.clicks).toBeLessThan(34);
     expect(n.typed).toBeLessThan(16);
     const body = sent[0] as { strike_date: string; spreads: { held: boolean; monitors: unknown[] }[] };
@@ -75,6 +76,7 @@ describe("the preview beside the form", () => {
   it("draws as the legs are typed, and turns over when a leg's side is flipped", async () => {
     await openDesk();
     await userEvent.click(screen.getByRole("button", { name: "add" }));
+    await userEvent.click(within(panel()).getByRole("button", { name: "I hold it" }));
     await userEvent.fill(screen.getByLabelText("spread 1, leg 1 strike"), "7150");
     await userEvent.fill(screen.getByLabelText("spread 1, leg 2 strike"), "7100");
     await userEvent.fill(screen.getByLabelText("spread 1 entry"), "1.50");
@@ -96,8 +98,9 @@ describe("the preview beside the form", () => {
 });
 
 /** A combo of `n` legs, entered in `root` as the owner would: legs added to two, each strike typed,
- *  the last leg made a short call — its own side and type — and the Entry. */
+ *  the last leg made a short call — its own side and type — and the Entry of a holding. */
 async function enterCombo(root: HTMLElement, n: number): Promise<void> {
+  await userEvent.click(within(root).getByRole("button", { name: "I hold it" }));
   await userEvent.fill(screen.getByLabelText("expiry"), "2026-12-18");
   for (let i = 2; i < n; i++) await userEvent.click(within(root).getByRole("button", { name: "spread 1: add a leg" }));
   const strikes = ["7150", "7100", "7050", "7000", "6950"].slice(0, n - 1).concat("7700");
@@ -146,6 +149,7 @@ describe("a refused request", () => {
   it("is said in the form, on top, where it can be read", async () => {
     await openDesk(1440, { status: 409, body: { detail: "position '1218_P7150_P7100' already exists" } });
     await userEvent.click(screen.getByRole("button", { name: "add" }));
+    await userEvent.click(within(panel()).getByRole("button", { name: "I hold it" }));
     await userEvent.fill(screen.getByLabelText("expiry"), "2026-12-18");
     await userEvent.fill(screen.getByLabelText("spread 1, leg 1 strike"), "7150");
     await userEvent.fill(screen.getByLabelText("spread 1, leg 2 strike"), "7100");
@@ -166,6 +170,7 @@ describe("the panel's fit", () => {
     it(`pushes nothing sideways at ${width}px, with two spreads open`, async () => {
       await openDesk(width);
       await userEvent.click(screen.getByRole("button", { name: "add" }));
+      await userEvent.click(within(panel()).getByRole("button", { name: "I hold it" }));
       await userEvent.click(within(panel()).getByRole("button", { name: "condor as one holding" }));
       await userEvent.fill(screen.getByLabelText("spread 2, leg 1 strike"), "7150");
       await settle();
@@ -207,6 +212,7 @@ describe("the panel's fit", () => {
   it("sets each spread's payoff beside its fields when there is room", async () => {
     await openDesk(1440);
     await userEvent.click(screen.getByRole("button", { name: "add" }));
+    await userEvent.click(within(panel()).getByRole("button", { name: "I hold it" }));
     const spread = document.querySelector<HTMLElement>('[data-spread="1"]')!;
     const fields = spread.querySelector(".nx-add-fields")!.getBoundingClientRect();
     const payoff = within(spread).getByRole("group", { name: "payoff at expiry" }).getBoundingClientRect();
@@ -222,6 +228,7 @@ describe("privacy", () => {
     document.cookie = "ui_privacy=on;path=/";
     await openDesk();
     await userEvent.click(screen.getByRole("button", { name: "add" }));
+    await userEvent.click(within(panel()).getByRole("button", { name: "I hold it" }));
     const count = screen.getByLabelText("spread 1 contracts") as HTMLInputElement;
     await userEvent.fill(count, "12");
     expect(count.value).toBe("12");
@@ -231,6 +238,7 @@ describe("privacy", () => {
   it("leaves it readable with privacy off", async () => {
     await openDesk();
     await userEvent.click(screen.getByRole("button", { name: "add" }));
+    await userEvent.click(within(panel()).getByRole("button", { name: "I hold it" }));
     expect(getComputedStyle(screen.getByLabelText("spread 1 contracts")).getPropertyValue("-webkit-text-security")).toBe("none");
   });
 });

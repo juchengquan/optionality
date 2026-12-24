@@ -49,6 +49,13 @@ function open(over: { privacy?: boolean; monitors?: Monitor[] } = {}) {
   return { form: screen.getByRole("form", { name: "add a spread" }), onSaved };
 }
 
+/** The same, recorded as a holding: the form starts as "Watch it" (the owner, 2026-12-24). */
+function openHeld(over: Parameters<typeof open>[0] = {}) {
+  const opened = open(over);
+  fireEvent.click(screen.getByRole("button", { name: "I hold it" }));
+  return opened;
+}
+
 const type = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
@@ -67,8 +74,38 @@ function enterCondor() {
 const posted = () => asked.filter((a) => a.what === "POST /spreads");
 
 describe("the add form", () => {
+  it("starts as Watch it, what tapping it gives, and I hold it brings the holding's date and stop (2026-12-24)", async () => {
+    const pressed = () => ["I hold it", "Watch it"].map((name) => screen.getByRole("button", { name }).getAttribute("aria-pressed"));
+    // the buttons by their words and what they are, the boxes by what is in them: everything drawn but ids
+    const drawn = () => [screen.getByRole("form", { name: "add a spread" }).textContent,
+      ...[...document.querySelectorAll<HTMLElement>("form input, form [role=switch], form button")].map((el) =>
+        `${el.getAttribute("aria-label") ?? el.textContent}: ${(el as HTMLInputElement).value ?? ""} ${el.getAttribute("aria-checked") ?? ""} ${(el as HTMLInputElement).disabled}`)];
+    const { onSaved } = open();
+    expect(pressed()).toEqual(["false", "true"]);
+    expect(screen.queryByLabelText("opened")).toBeNull();
+    const fresh = drawn();
+    fireEvent.click(screen.getByRole("button", { name: "Watch it" }));
+    expect(drawn()).toEqual(fresh);
+
+    fireEvent.click(screen.getByRole("button", { name: "I hold it" }));
+    expect((screen.getByLabelText("opened") as HTMLInputElement).value).toBe("2026-11-10");
+    type("spread 1 entry", "1.50");
+    expect((screen.getByLabelText("spread 1 value threshold") as HTMLInputElement).value).toBe("3.00");
+    expect((screen.getByLabelText("spread 1 delta threshold") as HTMLInputElement).value).toBe("0.30");
+
+    // back to watching, and what it sends: the owner's own thresholds, no holding's figure among them
+    fireEvent.click(screen.getByRole("button", { name: "Watch it" }));
+    type("expiry", "2026-12-18");
+    type("spread 1, leg 1 strike", "7150");
+    type("spread 1, leg 2 strike", "7100");
+    fireEvent.click(screen.getByRole("button", { name: /^Watch it \+/ }));
+    expect(screen.getByRole("alert").textContent).toBe("spread 1: type the value its rule watches for");
+    expect(posted()).toEqual([]);
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+
   it("starts Opened on the New York trading day, not the local one", () => {
-    open();
+    openHeld();
     expect((screen.getByLabelText("opened") as HTMLInputElement).value).toBe("2026-11-10");
   });
 
@@ -79,8 +116,8 @@ describe("the add form", () => {
     const label = () => box.closest("label")!.textContent;
     expect(label()).toBe("expiry");
     expect(box.getAttribute("aria-describedby")).toBeNull();
-    for (const watched of [false, true]) {
-      if (watched) fireEvent.click(screen.getByRole("button", { name: "Watch it" }));
+    for (const choice of ["I hold it", "Watch it"]) {
+      fireEvent.click(screen.getByRole("button", { name: choice }));
       for (const [day, words] of [["2026-12-18", "expiry · 38 DTE"], ["2026-11-11", "expiry · 1 DTE"], ["2026-11-10", "expiry · 0 DTE"],
         ["2026-11-09", "expiry"], ["0002-12-18", "expiry"], ["", "expiry"]] as const) {
         type("expiry", day);
@@ -94,7 +131,7 @@ describe("the add form", () => {
   });
 
   it("saves a condor as two holdings and four Monitors in one request the route accepts", async () => {
-    const { onSaved } = open();
+    const { onSaved } = openHeld();
     enterCondor();
     const save = screen.getByRole("button", { name: "Record 2 holdings + 4 rules" });
     fireEvent.click(save);
@@ -107,7 +144,7 @@ describe("the add form", () => {
   });
 
   it("creates no Monitor that was switched off", async () => {
-    const { onSaved } = open();
+    const { onSaved } = openHeld();
     enterCondor();
     fireEvent.click(screen.getByRole("switch", { name: "spread 2 delta rule" }));
     expect(screen.getByRole("switch", { name: "spread 2 delta rule" }).getAttribute("aria-checked")).toBe("false");
@@ -119,7 +156,7 @@ describe("the add form", () => {
 
   it("says a refusal from the service IN the form, and keeps what was typed", async () => {
     answer = { status: 409, body: { detail: "position '20261218_P7150_P7100' already exists" } };
-    const { form, onSaved } = open();
+    const { form, onSaved } = openHeld();
     enterCondor();
     fireEvent.click(screen.getByRole("button", { name: /^Record/ }));
     const alert = await within(form).findByRole("alert");
@@ -129,7 +166,7 @@ describe("the add form", () => {
   });
 
   it("says what is missing before asking the service anything", () => {
-    const { form } = open();
+    const { form } = openHeld();
     type("spread 1, leg 1 strike", "7150");
     fireEvent.click(screen.getByRole("button", { name: /^Record/ }));
     expect(within(form).getByRole("alert").textContent).toBe("type the expiry");
@@ -159,16 +196,16 @@ describe("the add form", () => {
   });
 
   it("hides the contract count under privacy, with the class that masks it", () => {
-    open({ privacy: true });
+    openHeld({ privacy: true });
     // the class is what draws the digits as dots (add.css); the browser suite measures that it does
     expect(screen.getByLabelText("spread 1 contracts").classList.contains("nx-private")).toBe(true);
     cleanup();
-    open({ privacy: false });
+    openHeld({ privacy: false });
     expect(screen.getByLabelText("spread 1 contracts").classList.contains("nx-private")).toBe(false);
   });
 
   it("words a held credit's stop as its cost to close, and a watched spread's as its value", () => {
-    open();
+    openHeld();
     const line = () => screen.getByRole("switch", { name: "spread 1 value rule" }).parentElement!.textContent;
     expect(line()).toMatch(/^on\s*stop\s*cost to close ≥/);
     fireEvent.click(screen.getByRole("button", { name: "Watch it" }));
@@ -177,7 +214,7 @@ describe("the add form", () => {
   });
 
   it("starts a debit spread's stop switched off, and says why", async () => {
-    open();
+    openHeld();
     type("spread 1, leg 1 strike", "7150");
     type("spread 1, leg 2 strike", "7100");
     type("spread 1 entry", "-1.50");
@@ -189,7 +226,7 @@ describe("the add form", () => {
   });
 
   it("warns, and keeps it on, when a credit's stop can never fire — from the payoff served", async () => {
-    open();
+    openHeld();
     type("spread 1, leg 1 strike", "7150");
     type("spread 1, leg 2 strike", "7100");
     type("spread 1 entry", "30");
@@ -213,7 +250,7 @@ describe("the add form", () => {
       last_checked_at: null, created_at: null,
     };
     answer = { status: 201, body: { positions: [{ id: "p1", name: "x" }], monitors: [] } };
-    const { onSaved } = open({ monitors: [watching] });
+    const { onSaved } = openHeld({ monitors: [watching] });
     type("expiry", "2026-12-18");
     type("spread 1, leg 1 strike", "7150");
     type("spread 1, leg 2 strike", "7100");
@@ -232,7 +269,7 @@ describe("the add form", () => {
       scope: null, positions: [], disabled_reason: null, triggered: false, last_value: null,
       last_checked_at: null, created_at: null,
     };
-    open({ monitors: [watching] });
+    openHeld({ monitors: [watching] });
     type("expiry", "2026-12-18");
     type("spread 1, leg 1 strike", "7150");
     type("spread 1, leg 2 strike", "7100");
@@ -251,7 +288,7 @@ describe("a watch rule saved under #293's name (#351)", () => {
       scope: null, positions: [], disabled_reason: null, triggered: false, last_value: null,
       last_checked_at: null, created_at: null,
     };
-    const { onSaved } = open({ monitors: [watching] });
+    const { onSaved } = openHeld({ monitors: [watching] });
     type("expiry", "2026-12-18");
     type("spread 1, leg 1 strike", "7150");
     type("spread 1, leg 2 strike", "7100");
@@ -272,7 +309,7 @@ describe("legs added and removed (#334)", () => {
 
   for (const n of [3, 5, 6]) {
     it(`saves a ${n}-leg combo, each leg its own side, type and strike, previewed whole`, async () => {
-      const { onSaved } = open();
+      const { onSaved } = openHeld();
       type("expiry", "2026-12-18");
       const strikes = ["7150", "7100", "7050", "7000", "6950", "6900"];
       for (let i = 2; i < n; i++) addLeg();
@@ -341,7 +378,7 @@ describe("legs added and removed (#334)", () => {
   });
 
   it("gives a structure with no short leg no |Δ| Monitor, and saves it without one", async () => {
-    const { onSaved } = open();
+    const { onSaved } = openHeld();
     type("expiry", "2026-12-18");
     type("spread 1, leg 1 strike", "7150");
     type("spread 1, leg 2 strike", "7100");
@@ -356,7 +393,7 @@ describe("legs added and removed (#334)", () => {
 
 describe("a quantity per leg (#351)", () => {
   it("saves a butterfly as three legs, its middle sold twice over, previewed with the quantity", async () => {
-    const { onSaved } = open();
+    const { onSaved } = openHeld();
     type("expiry", "2026-12-18");
     fireEvent.click(screen.getByRole("button", { name: "spread 1: add a leg" }));
     ["7100", "7150", "7200"].forEach((k, i) => type(`spread 1, leg ${i + 1} strike`, k));
@@ -380,7 +417,7 @@ describe("a quantity per leg (#351)", () => {
   });
 
   it("says a quantity it cannot read before asking the service anything", () => {
-    open();
+    openHeld();
     type("expiry", "2026-12-18");
     type("spread 1, leg 1 strike", "7150");
     type("spread 1, leg 2 strike", "7100");
@@ -395,7 +432,7 @@ describe("a quantity per leg (#351)", () => {
 describe("the preview", () => {
 
   it("redraws as a strike is typed: the legs named under it, and the readout off the new curve (#396)", async () => {
-    open();
+    openHeld();
     type("spread 1, leg 1 strike", "7150");
     type("spread 1, leg 2 strike", "7100");
     type("spread 1 entry", "1.50");
@@ -420,7 +457,7 @@ describe("the preview", () => {
   });
 
   it("asks for the payoff once the strikes are typed, per contract, and again when a side flips", async () => {
-    open();
+    openHeld();
     expect(screen.getByText("type the strikes")).toBeTruthy();
     type("spread 1, leg 1 strike", "7150");
     type("spread 1, leg 2 strike", "7100");
@@ -575,7 +612,7 @@ describe("a spread's rules at or above, or at or below (#405)", () => {
   });
 
   it("keeps a held credit's stop the cost to close ≥, offering a choice for its delta only", async () => {
-    const { onSaved } = open();
+    const { onSaved } = openHeld();
     type("expiry", "2026-12-18");
     type("spread 1, leg 1 strike", "7150");
     type("spread 1, leg 2 strike", "7100");
@@ -593,7 +630,7 @@ describe("a spread's rules at or above, or at or below (#405)", () => {
   });
 
   it("starts a held debit's value rule at ≤ when switched on, and posts it below (owner, #405)", async () => {
-    const { onSaved } = open();
+    const { onSaved } = openHeld();
     type("expiry", "2026-12-18");
     type("spread 1, leg 1 strike", "7150");
     type("spread 1, leg 2 strike", "7100");
@@ -609,7 +646,7 @@ describe("a spread's rules at or above, or at or below (#405)", () => {
   });
 
   it("calls a held spread's |Δ| ≥ a risk, and its |Δ| ≤ a close-cheap signal", () => {
-    open();
+    openHeld();
     const line = () => screen.getByRole("switch", { name: "spread 1 delta rule" }).parentElement!;
     expect(line().querySelector("small")!.textContent).toBe("risk");
     press("delta", "≤ at or below");
@@ -619,7 +656,7 @@ describe("a spread's rules at or above, or at or below (#405)", () => {
   });
 
   it("lets a held debit's value rule be pressed back to ≥, posting no direction", async () => {
-    const { onSaved } = open();
+    const { onSaved } = openHeld();
     type("expiry", "2026-12-18");
     type("spread 1, leg 1 strike", "7150");
     type("spread 1, leg 2 strike", "7100");
@@ -658,6 +695,7 @@ describe("what a held save takes over (#408)", () => {
   it("says it cannot say yet while the holdings are not read, in both forms, and nothing for a watched one", () => {
     render(<AddSpread privacy={false} spx={null} spxReason={null} onSaved={vi.fn()} monitors={[]} holdings={null}
                       onCancel={() => undefined} now={SGT_MORNING} />);
+    fireEvent.click(screen.getByRole("button", { name: "I hold it" }));
     const words = "The holdings are not read yet, so which other rules this holding takes over is the service's to say once it is saved.";
     type("expiry", "2026-12-18");
     type("spread 1, leg 1 strike", "7150");

@@ -148,9 +148,10 @@ function spread(preset: Preset): SpreadDraft {
   };
 }
 
-/** A put spread, held, opened `today` — a New York trading day, which the caller supplies. */
+/** A put spread, watched until "I hold it" is pressed (the owner, 2026-12-24; held until then), as a
+ *  new contract is — and opened, once held, `today`: a New York trading day, which the caller supplies. */
 export function newDraft(today: string): AddDraft {
-  return { held: true, expiry: "", opened: today, spreads: [spread("put")] };
+  return { held: false, expiry: "", opened: today, spreads: [spread("put")] };
 }
 
 /** A watched spread's rule as `/monitors` serves it: its name, its expiry and its legs, each SIGNED —

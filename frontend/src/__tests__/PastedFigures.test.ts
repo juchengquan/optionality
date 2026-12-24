@@ -38,7 +38,7 @@ describe("a figure pasted from the page into each box", () => {
   });
 
   it("the add form's Entry, a debit paid", () => {
-    let d = { ...newDraft("2026-11-11"), expiry: "2026-12-18" };
+    let d = { ...newDraft("2026-11-11"), held: true, expiry: "2026-12-18" };
     const key = d.spreads[0]!.key;
     d = setLeg(d, key, 0, { strike: "7150" });
     d = setLeg(d, key, 1, { strike: "7100" });

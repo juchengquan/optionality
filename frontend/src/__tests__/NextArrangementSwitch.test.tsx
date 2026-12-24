@@ -108,6 +108,7 @@ describe("a save out across a switch of arrangement", () => {
     fireEvent.click(screen.getByRole("button", { name: "add" }));
     const form = within(await addSheet()).getByRole("form", { name: "add a spread" });
     const type = (l: string, v: string) => fireEvent.change(within(form).getByLabelText(l), { target: { value: v } });
+    fireEvent.click(within(form).getByRole("button", { name: "I hold it" }));
     type("expiry", "2026-12-18"); type("spread 1, leg 1 strike", "7150"); type("spread 1, leg 2 strike", "7100");
     type("spread 1 entry", "1.50");
     fireEvent.click(within(form).getByRole("button", { name: /^Record/ }));
