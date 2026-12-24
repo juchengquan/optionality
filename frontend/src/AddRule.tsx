@@ -5,7 +5,7 @@ import { useContext, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { Plus } from "lucide-react";
 
-import { addRuleBody, addRuleSpot, copyWords, heldTwiceWords, newRuleOn, shape, type Structure } from "./add-rule";
+import { addRuleBody, addRuleSpot, copyWords, heldTwiceWords, newRuleOn, shape, unaddable, type Structure } from "./add-rule";
 import type { Draft, Spot } from "./edit";
 import { EditForm, MonitorActionsContext, type MonitorActions } from "./MonitorEdit";
 import type { Holding, Monitor } from "./shared/api";
@@ -49,7 +49,9 @@ function Adding({ heading, on, label, note, listed, monitors, add, children }: {
 
   const open = () => {
     setForm({ legs: shape(on.legs), draft: newRuleOn(on, label).draft });
-    setError(null);
+    // said before a threshold is typed for nothing
+    const never = unaddable(on);
+    setError(never === null ? null : { text: never, at: "form" });
     setAdded(null);
   };
   // while it is on its way nothing closes the form: it stays to say how the write went

@@ -83,6 +83,39 @@ describe("what a new rule is on", () => {
   });
 });
 
+describe("a spread stored with one contract in it twice, which the service takes no rule on", () => {
+  const legs = (...signs: number[]) => signs.map((sign) => ({ sign, option_type: "PUT", strike: 7100 }));
+  const stored = (more: ReturnType<typeof legs>) => ({ ...SPREAD, legs: [SPREAD.legs![0]!, ...more] }) as Entry;
+  const twice = "P7100 is in this spread twice, and the service adds no rule to a spread stored so. "
+    + "Add the spread again under another name, with P7100 as one leg with a quantity.";
+  const bothWays = "P7100 is in this spread both short and long, and the service adds no rule to a spread stored so.";
+
+  it("is refused in plain words before anything else is asked of the form, and its legs are never summed", () => {
+    for (const [entry, words] of [[stored(legs(1, 1)), twice], [stored(legs(1, -1)), bothWays]] as const) {
+      const on = structureOfEntry(entry)!;
+      expect(on.legs).toHaveLength(3);
+      for (const threshold of ["", "3.5"]) {
+        expect(addRuleBody(on, { ...newRuleOn(on, "x").draft, threshold })).toEqual({ error: words, at: "form" });
+      }
+    }
+    // the same strike as a call and as a put is two contracts
+    const straddle = structureOfEntry({ ...SPREAD, legs: [{ sign: -1, option_type: "PUT", strike: 7100 }, { sign: -1, option_type: "CALL", strike: 7100 }] } as Entry)!;
+    expect("body" in addRuleBody(straddle, { ...newRuleOn(straddle, "x").draft, threshold: "3.5" })).toBe(true);
+  });
+
+  it("says so as the form opens, and again to an \"add\", with nothing sent", async () => {
+    const { writes, detail } = await open("phone", "1218_twice", {}, [{ ...stored(legs(1, 1)), id: "w-twice", code: "1218_twice" } as Entry]);
+    fireEvent.click(within(detail).getByRole("button", { name: "add rule to 1218_twice" }));
+    const form = within(detail).getByRole("form");
+    expect(within(form).getByRole("alert").textContent).toBe(twice);
+    threshold(form, "3.5");
+    fireEvent.click(within(form).getByRole("button", { name: "add" }));
+    expect(within(form).getByRole("alert").textContent).toBe(twice);
+    await act(async () => { await new Promise((done) => { setTimeout(done, 20); }); });
+    expect(writes).toEqual([]);
+  });
+});
+
 describe("a holding that shares a contract with another", () => {
   it("is said, since the service then links a rule on it to neither", () => {
     const other = { ...CALLS, id: "h-roll", name: "1218_roll", legs: [CALLS.legs[0]!] };

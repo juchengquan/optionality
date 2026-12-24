@@ -87,8 +87,29 @@ export function newRuleOn(on: Structure, label: string): { rule: Rule; draft: Dr
   };
 }
 
+/** Why no rule can be added to a structure, whatever is typed, or null. A combo stored with one contract
+ *  in two of its legs is refused by the route (`twiceOverWords`), which wants one leg with a quantity:
+ *  said here in the owner's words, and the two never summed into one, which would be another spread. */
+export function unaddable(on: Structure): string | null {
+  const seen = new Map<string, Side>();
+  for (const l of on.legs) {
+    const contract = `${l.option_type[0]}${l.strike}`;
+    const before = seen.get(contract);
+    if (before !== undefined) {
+      const cannot = "and the service adds no rule to a spread stored so.";
+      return before === l.side
+        ? `${contract} is in this spread twice, ${cannot} Add the spread again under another name, with ${contract} as one leg with a quantity.`
+        : `${contract} is in this spread both short and long, ${cannot}`;
+    }
+    seen.set(contract, l.side);
+  }
+  return null;
+}
+
 /** The draft as the request that adds it, or the first thing wrong with it and where to say so. */
 export function addRuleBody(on: Structure, d: Draft): { body: SpreadsBody } | { error: string; at: Spot } {
+  const never = unaddable(on);
+  if (never !== null) return { error: never, at: "form" };
   if (d.threshold.trim() === "") return { error: "type a threshold", at: "threshold" };
   const threshold = readNumber(d.threshold);
   if (threshold === null) return { error: "the threshold is not a number", at: "threshold" };
