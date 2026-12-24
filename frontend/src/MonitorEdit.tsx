@@ -38,7 +38,7 @@ import {
   ruleLabelAmong, splitCounts, splitOffered, splitPreview, spotOf, stateOf, totalOf,
   type Draft, type PatchBody, type Rule, type Spot,
 } from "./edit";
-import { fieldWords, storedRuleWords } from "./needs";
+import { ruleField, storedRuleWords } from "./needs";
 import { ShortWords } from "./RuleWords";
 import { DirectionPair } from "./DirectionPair";
 import { writtenDate } from "./shared/times";
@@ -325,7 +325,7 @@ export function EditForm({ rule, label, draft, busy, error, adding = false, onDr
         <div className="nx-mon-field">
           <label htmlFor={`${id}-field`}>what it watches</label>
           <select id={`${id}-field`} value={draft.field} onChange={(e) => set({ field: e.target.value })} {...tie("field")}>
-            {fieldsFor(rule).map((f) => <option key={f} value={f}>{fieldWords(f)}</option>)}
+            {fieldsFor(rule).map((f) => <option key={f} value={f}>{ruleField(f)}</option>)}
           </select>
           {said("field")}
         </div>

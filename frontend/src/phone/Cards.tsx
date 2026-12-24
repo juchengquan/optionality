@@ -12,7 +12,7 @@ import { Chip } from "../Book";
 import { CardHead, HoldingHero, RuleHero } from "../CardFace";
 import { LEVEL_WORDS, levelWords } from "../levels";
 import { Glyph } from "../NeedsLine";
-import { entryName, fieldWords, monitorName, type CardFigure } from "../needs";
+import { entryName, monitorName, ruleField, type CardFigure } from "../needs";
 import { reasonWhy } from "../shared/groups";
 import { RuleWords } from "../RuleWords";
 import { alsoWords, drawnUnder, ownRule, type Elsewhere, type PlacedHolding } from "../placement";
@@ -160,7 +160,7 @@ export function OffList({ quarantined, muted }: { quarantined: Monitor[]; muted:
       {quarantined.map((m) => (
         <li key={m.id} className="nxp-card" data-monitor={m.id} data-state="quarantined">
           <span className="nxp-name">{monitorName(m)}</span>
-          <span className="nxp-sentence">{fieldWords(m.field)}</span>
+          <span className="nxp-sentence">{ruleField(m.field)}</span>
           <span className="nx-chip" data-attention="fault"><OctagonAlert aria-hidden="true" />quarantined</span>
           <span className="nxp-meta">{reasonWhy(m.disabled_reason)}</span>
           <MonitorControls rule={ruleOfMonitor(m)} />
@@ -169,7 +169,7 @@ export function OffList({ quarantined, muted }: { quarantined: Monitor[]; muted:
       {muted.map((m) => (
         <li key={m.id} className="nxp-card" data-monitor={m.id} data-state="muted">
           <span className="nxp-name">{monitorName(m)}</span>
-          <span className="nxp-sentence">{fieldWords(m.field)}</span>
+          <span className="nxp-sentence">{ruleField(m.field)}</span>
           <span className="nxp-meta">{mutedWords(m.disabled_reason)}</span>
           <MonitorControls rule={ruleOfMonitor(m)} expiredSaid={m.disabled_reason === "expired"} />
         </li>

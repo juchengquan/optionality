@@ -17,7 +17,7 @@ import {
   CONTRACT_FIELDS, contractBody, contractName, contractNote, contractKeeps, contractPreview, contractTakesOver,
   contractSaveWords, refusalSpot, thresholdFault, type ContractDraft, type ContractSpot,
 } from "./contract";
-import { fieldWords, ruleWords, shortRule } from "./needs";
+import { ruleField, ruleWords, shortRule } from "./needs";
 import { ShortWords } from "./RuleWords";
 import { DraftPreview } from "./Payoff";
 import { DirectionPair } from "./DirectionPair";
@@ -210,7 +210,7 @@ export function AddContract({
               <span>what it watches</span>
               <select aria-label="what it watches" disabled={!ruleOn} value={draft.field} {...tie("field")}
                       onChange={(e) => set({ field: e.target.value })}>
-                {CONTRACT_FIELDS.map((f) => <option key={f} value={f}>{fieldWords(f)}</option>)}
+                {CONTRACT_FIELDS.map((f) => <option key={f} value={f}>{ruleField(f)}</option>)}
               </select>
             </label>
             {/* a pair, as the spread form's rules choose it (#405) */}

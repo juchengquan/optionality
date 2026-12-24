@@ -13,7 +13,7 @@ import { heldLeg, signedLeg, type WrittenLeg } from "./shared/format";
 import { writtenDate } from "./shared/times";
 import type { ArrangementChoice } from "./shared/prefs";
 import { rowName, tableRows, type DeskRow } from "./desk/columns";
-import { fieldWords, monitorName } from "./needs";
+import { monitorName, ruleField } from "./needs";
 import { ownRule, type BookModel } from "./placement";
 
 type FindKind =
@@ -65,7 +65,7 @@ function strikeOf(code: string): number | null {
 }
 
 /** What a rule watches, as it is SPOKEN, for finding it: the page writes the field as a symbol
- *  (`fieldWords`, #404), and nobody types "Δ" into a search box. A rule on a spread is found by
+ *  (`ruleField`, #404), and nobody types "Δ" into a search box. A rule on a spread is found by
  *  "spread" too, which its field's words said ("spread value", "spread delta") until #404. */
 const SPOKEN: Record<string, string> = {
   mid_price: "value price mid", option_delta: "delta", option_gamma: "gamma", option_theta: "theta",
@@ -79,7 +79,7 @@ const SPOKEN: Record<string, string> = {
 function findable(
   ref: string, kind: FindKind, name: string, date: string, legs: Leg[], storedField: string | null, combo = false,
 ): Findable {
-  const field = storedField === null ? null : fieldWords(storedField);
+  const field = storedField === null ? null : ruleField(storedField);
   // the legs apart, for the palette to draw
   const before = [kind, writtenDate(date)].filter(Boolean).join(" · ");
   const parts = { before: legs.length > 0 ? `${before} · ` : before, legs, after: field ? ` · ${field}` : "" };

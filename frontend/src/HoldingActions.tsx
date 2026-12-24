@@ -25,7 +25,7 @@ import {
 } from "./holding";
 import { MonitorControls } from "./MonitorEdit";
 import { ruleOfMonitor } from "./edit";
-import { fieldWords, monitorName } from "./needs";
+import { monitorName, ruleField } from "./needs";
 import "./holding.css";
 import { rawError } from "./shared/errors";
 import { writtenDate } from "./shared/times";
@@ -61,7 +61,7 @@ function watchingOf(holding: Holding, monitors: Monitor[], rules: Entry[]): Watc
   const ids = new Set(rules.map((r) => r.id));
   return monitors
     .filter((m) => ids.has(m.id) || m.positions.some((p) => p.id === holding.id))
-    .map((m) => ({ id: m.id, name: `${monitorName(m)} · ${fieldWords(m.field)}` }));
+    .map((m) => ({ id: m.id, name: `${monitorName(m)} · ${ruleField(m.field)}` }));
 }
 
 export function HoldingActions({ holding, monitors, rules, privacy, writes, now }: {

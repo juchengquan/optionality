@@ -40,7 +40,7 @@ export type AddInitial =
 import { DraftPreview } from "./Payoff";
 import { DirectionPair, type Direction } from "./DirectionPair";
 import { InfoNote } from "./shared/InfoLabel";
-import { fieldWords } from "./needs";
+import { ruleField } from "./needs";
 import "./add.css";
 import { rawError } from "./shared/errors";
 import { ErrorWords } from "./shared/ErrorWords";
@@ -321,7 +321,7 @@ function SpreadFields({ index, spread: s, draft, privacy, id, keeping, taking, t
                      held={held}
                      // a held debit's value RISING is no stop
                      kind={!held ? "entry" : isCreditStop(held, s) || valueDirectionShown(held, s) === "below" ? "stop" : "signal"}
-                     words={isCreditStop(held, s) ? "cost to close ≥" : `|${fieldWords("mid_price")}|`}
+                     words={isCreditStop(held, s) ? `${ruleField("mid_price")} ≥` : ruleField("mid_price")}
                      direction={valueChoosable(held, s)
                        ? { value: valueDirectionShown(held, s), onChange: (d) => set(valueDirectionChange(held, d)), label: `spread ${n} value direction` }
                        : null}

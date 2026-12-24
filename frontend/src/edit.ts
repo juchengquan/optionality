@@ -9,7 +9,7 @@ import { readNumber } from "./shared/numbers";
 import type { Added, Entry, Holding, Monitor } from "./shared/api";
 import { ruleWords as monitorWords } from "./add";
 import { contractOfCode } from "./contract";
-import { entryName, fieldWords, monitorName, ruleWords, shortRule, storedRuleWords } from "./needs";
+import { entryName, monitorName, ruleField, ruleWords, shortRule, storedRuleWords } from "./needs";
 import { reasonWhy } from "./shared/groups";
 
 /** A rule as the editor needs it, from either door: a row of `/quotes` (on, with figures) or of
@@ -55,7 +55,7 @@ export function ruleOfMonitor(m: Monitor): Rule {
 }
 
 /** How a rule is named on every control about it: two rules on one contract differ by their field. */
-export const ruleLabel = (r: Rule) => `${r.name} ${fieldWords(r.field)}`;
+export const ruleLabel = (r: Rule) => `${r.name} ${ruleField(r.field)}`;
 
 /** ...and two on one FIELD of it by the whole rule: "edit 1218_P7150 value" twice in one list told
  *  nobody, by ear, which of them it was about (review of #552). */
@@ -187,7 +187,7 @@ export function stateOf(r: Rule, today: string): RuleState {
 const QUARANTINE_FOUND: Record<string, (r: Rule) => string> = {
   "unknown-contract": (r) => `${r.code}: its strike or its expiry is not one it lists`,
   "no-figure": (r) =>
-    `its ${fieldWords(r.field)}, sweep after sweep: what a provider serves depends on the account, so watch a figure it does serve`,
+    `its ${ruleField(r.field)}, sweep after sweep: what a provider serves depends on the account, so watch a figure it does serve`,
   unreadable: () => "a leg or an expiry the service cannot make sense of",
 };
 
