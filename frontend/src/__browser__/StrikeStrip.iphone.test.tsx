@@ -331,7 +331,8 @@ describe("the SPX label over its dot (2026-12-23)", () => {
 
 describe("a whole strip is drawn bolder (2026-12-23)", () => {
   it("draws 16px strike figures, a 4px axis line and gap bar, and a 16px SPX dot, the desk's compact scale as it was", () => {
-    render(<div style={{ width: "358px" }}><StrikeStrip strip={stripOfHolding(HOLDINGS[1]!)!} /></div>);
+    // inside `.nx`, where the two types' colours are defined
+    render(<div className="nx" style={{ width: "358px" }}><StrikeStrip strip={stripOfHolding(HOLDINGS[1]!)!} /></div>);
     const whole = screen.getByRole("figure", { name: "strike strip" });
     expect(getComputedStyle(whole.querySelector(".nxs-line")!).height).toBe("4px");
     expect(getComputedStyle(whole.querySelector(".nxs-k[data-side=short] .nxs-l > b")!).fontSize).toBe("16px");
@@ -339,8 +340,10 @@ describe("a whole strip is drawn bolder (2026-12-23)", () => {
     const gap = whole.querySelector<HTMLElement>(".nxs-gap")!;
     expect(getComputedStyle(gap).height).toBe("4px");
     expect(getComputedStyle(gap).visibility).toBe("visible");
-    expect(getComputedStyle(gap, "::before").backgroundColor).toBe(
-      getComputedStyle(whole.querySelector(".nxs-k[data-side=short]")!, "::before").backgroundColor);
+    // the bar is SPX's ink, not the colour the short strike's mark takes from its type (2026-12-24)
+    const bar = getComputedStyle(gap, "::before").backgroundColor;
+    expect(bar).toBe(getComputedStyle(whole.querySelector(".nxs-spx")!).backgroundColor);
+    expect(bar).not.toBe(getComputedStyle(whole.querySelector(".nxs-k[data-side=short]")!, "::before").backgroundColor);
     cleanup();
 
     render(<StrikeStrip strip={stripOfHolding(HOLDINGS[1]!)!} compact />);

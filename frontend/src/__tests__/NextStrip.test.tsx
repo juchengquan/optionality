@@ -124,6 +124,20 @@ describe("the strip as drawn", () => {
     expect(legMarks(fig.querySelector("figcaption")!)).toEqual(["C7400 short CALL", "P6300 short PUT"]);
   });
 
+  it("marks each strike and each spread's band with its own option type, for its colour, whole and compact (2026-12-24)", () => {
+    const types = (sel: string) => [...document.querySelectorAll<HTMLElement>(sel)].map((e) => e.dataset.type);
+    // the condor; then a put spread SPX has fallen through, whose strikes both stand above it: the
+    // type is the leg's own, never the side of SPX it is on
+    const past: Strip = { ...stripOfHolding(holding("h-puts"))!, spx: 6300 };
+    for (const compact of [false, true]) {
+      const { rerender } = render(<StrikeStrip strip={stripOfHolding(holding("h-ic"))!} compact={compact} />);
+      for (const sel of [".nxs-wing", ".nxs-k[data-side=short]", ".nxs-k[data-side=long]"]) expect(types(sel), sel).toEqual(["CALL", "PUT"]);
+      rerender(<StrikeStrip strip={past} compact={compact} />);
+      expect(types(".nxs-wing, .nxs-k")).toEqual(["PUT", "PUT", "PUT"]);
+      cleanup();
+    }
+  });
+
   it("draws each short strike's distance on the scale, from SPX's dot to the strike, and says it to a reader only below (2026-11-17)", () => {
     const strip = stripOfHolding(holding("h-ic"))!;
     render(<StrikeStrip strip={strip} />);

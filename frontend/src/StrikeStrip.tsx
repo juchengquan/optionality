@@ -119,7 +119,7 @@ function Drawn({ strip, compact, reasonSaid }: { strip: Strip; compact: boolean;
     if (longs.length === 0) return [];
     const long = longs.reduce((a, b) => (Math.abs(b.strike - k.strike) < Math.abs(a.strike - k.strike) ? b : a));
     const [a, b] = [at(k.strike), at(long.strike)].sort((p, q) => p - q);
-    return [{ key: `${k.code}`, left: a!, width: b! - a! }];
+    return [{ key: `${k.code}`, type: k.option_type, left: a!, width: b! - a! }];
   });
   const pct = (x: number) => `${x.toFixed(2)}%`;
   // short strikes too close for their labels to sit apart — an iron fly's two at one strike, or
@@ -130,15 +130,15 @@ function Drawn({ strip, compact, reasonSaid }: { strip: Strip; compact: boolean;
   const scale = (
     <div className="nxs-scale" aria-hidden="true">
       <span className="nxs-line" />
-      {wings.map((w) => <span key={w.key} className="nxs-wing" style={{ left: pct(w.left), width: pct(w.width) }} />)}
+      {wings.map((w) => <span key={w.key} className="nxs-wing" data-type={w.type} style={{ left: pct(w.left), width: pct(w.width) }} />)}
       {strip.longs.map((l, i) => (
-        <span key={`l${i}`} className="nxs-k" data-side="long"
+        <span key={`l${i}`} className="nxs-k" data-side="long" data-type={l.option_type}
               style={{ left: pct(at(l.strike)) }}>
           {compact ? null : <span className="nxs-l">{l.strike}</span>}
         </span>
       ))}
       {strip.shorts.map((k) => (
-        <span key={k.code} className="nxs-k" data-side="short"
+        <span key={k.code} className="nxs-k" data-side="short" data-type={k.option_type}
               style={{ left: pct(at(k.strike)) }}>
           {compact || crowded ? null : <span className="nxs-l"><b>{k.strike}</b><i>{deltaWords(k.delta)}</i></span>}
         </span>
