@@ -10,7 +10,8 @@
  *  Plain HTML positioned in percentages rather than an SVG: the scale takes whatever width its box
  *  has, so the phone's 390px and the desk's inspector draw the same strip with nothing measured,
  *  and the scale's padding (`scaleOf`) keeps a label centred on the outermost mark inside the box —
- *  measured under the iPhone profile at a 24px text size.
+ *  measured under the iPhone profile at a 24px text size — but a short strike's on a 320px screen,
+ *  which the stylesheet moves in from the edge by what it was past it (#560).
  */
 import { useLayoutEffect, useRef, useState } from "react";
 
@@ -136,19 +137,21 @@ function Drawn({ strip, compact, reasonSaid }: { strip: Strip; compact: boolean;
     return [{ key: `${k.code}`, type: k.option_type, left: a!, width: b! - a! }];
   });
   const pct = (x: number) => `${x.toFixed(2)}%`;
+  // a strike's place, and the same as a bare number for the stylesheet to keep its label inside by
+  const placed = (x: number) => ({ left: pct(x), "--at": x.toFixed(2) }) as React.CSSProperties;
   const scale = (
     <div className="nxs-scale" aria-hidden="true">
       <span className="nxs-line" />
       {wings.map((w) => <span key={w.key} className="nxs-wing" data-type={w.type} style={{ left: pct(w.left), width: pct(w.width) }} />)}
       {strip.longs.map((l, i) => (
         <span key={`l${i}`} className="nxs-k" data-side="long" data-type={l.option_type}
-              style={{ left: pct(at(l.strike)) }}>
+              style={placed(at(l.strike))}>
           {compact ? null : <span className="nxs-l">{l.strike}</span>}
         </span>
       ))}
       {strip.shorts.map((k) => (
         <span key={k.code} className="nxs-k" data-side="short" data-type={k.option_type}
-              style={{ left: pct(at(k.strike)) }}>
+              style={placed(at(k.strike))}>
           {compact || crowded ? null : <span className="nxs-l"><b>{k.strike}</b><i>{deltaWords(k.delta)}</i></span>}
         </span>
       ))}

@@ -120,17 +120,55 @@ describe("on the cards", () => {
     expect(overflowsSideways()).toBe(false);
   });
 
-  it("keeps every label inside its strip and apart when the reader's text is larger", async () => {
-    // a larger text size widens every label while the scale stays the card's width: the scale's
-    // padding is what keeps a label centred on the outermost mark inside the strip
+  for (const width of [390, 320]) {
+    it(`keeps every label inside its strip and apart when the reader's text is larger, at ${width}px`, async () => {
+      // a larger text size widens every label while the scale stays the card's width: the scale's
+      // padding keeps most labels centred on the outermost mark inside the strip, and at 320px the
+      // widest, a short strike's, moves in from the edge
+      await page.viewport(width, 664);
+      document.documentElement.style.fontSize = "24px";
+      try {
+        await show();
+        for (const ref of PRICED) {
+          const fig = within(card(ref)).getByRole("figure", { name: "strike strip" });
+          expect(faults(fig, card(ref)), ref).toEqual([]);
+        }
+        expect(overflowsSideways()).toBe(false);
+      } finally {
+        document.documentElement.style.fontSize = "";
+        await page.viewport(390, 664);
+      }
+    });
+
+    it(`leaves every strike's label centred on its mark at the usual text size, at ${width}px`, async () => {
+      await page.viewport(width, 664);
+      try {
+        await show();
+        const off = PRICED.flatMap((ref) => [...card(ref).querySelectorAll(".nxs-l")].map((l) =>
+          ({ ref, label: l.textContent, by: middle(l) - l.parentElement!.getBoundingClientRect().left })));
+        expect(off.length).toBeGreaterThan(PRICED.length);
+        expect(off.filter((l) => Math.abs(l.by) > 0.1)).toEqual([]);
+      } finally {
+        await page.viewport(390, 664);
+      }
+    });
+  }
+
+  it("moves a strike's label in from either edge by no more than it was past it", () => {
     document.documentElement.style.fontSize = "24px";
     try {
-      await show();
-      for (const ref of PRICED) {
-        const fig = within(card(ref)).getByRole("figure", { name: "strike strip" });
-        expect(faults(fig, card(ref)), ref).toEqual([]);
+      // the one short strike SPX is far above, and the one it is far below, with no long beyond them
+      const ends: [Strip, "left" | "right"][] = [
+        [{ shorts: [served("2026-12-18", "PUT", 6900, -0.48, 38, 7400)], longs: [{ option_type: "PUT", strike: 6950 }], spx: 7400, reason: null }, "left"],
+        [{ shorts: [served("2026-12-18", "CALL", 7400, 0.48, 38, 6900)], longs: [{ option_type: "CALL", strike: 7350 }], spx: 6900, reason: null }, "right"],
+      ];
+      for (const [strip, edge] of ends) {
+        const fig = drawn(strip, 238);
+        const label = fig.querySelector(".nxs-k[data-side=short] .nxs-l")!;
+        const [l, f] = [label.getBoundingClientRect(), fig.getBoundingClientRect()];
+        expect(Math.abs(edge === "left" ? l.left - f.left : f.right - l.right), edge).toBeLessThan(0.1);
+        expect(faults(fig, screen.getByTestId("box")), edge).toEqual([]);
       }
-      expect(overflowsSideways()).toBe(false);
     } finally {
       document.documentElement.style.fontSize = "";
     }
@@ -482,9 +520,7 @@ describe("the icon that says why SPX's price is not current (the owner, 2026-12-
         const fig = within(sheet).getByRole("figure", { name: "strike strip" });
         const icon = within(fig).getByRole("button", { name: "about SPX's price" });
         icon.scrollIntoView({ block: "center" });
-        // but at the narrowest with the largest text, where the 6900 label is 2.6px past the strip, in
-        // the card's own padding, icon or none
-        if (width === 390 || size === "") expect(faults(fig, sheet), ref).toEqual([]);
+        expect(faults(fig, sheet), ref).toEqual([]);
         // the picture itself, against every word drawn on the strip: a finger's area may lie over
         // them, being drawn nowhere and they being nothing to press
         const drawn = icon.querySelector("svg")!.getBoundingClientRect();

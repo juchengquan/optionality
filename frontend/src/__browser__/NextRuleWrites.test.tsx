@@ -188,6 +188,24 @@ describe("a watched row's own bar in the inspector", () => {
   }
 });
 
+describe("a holding's own bar in the inspector", () => {
+  it("keeps each icon beside its word where the inspector is narrowest: over it is the phone's (#560)", async () => {
+    await openDesk({}, 900);
+    const panel = await inspect("1218_C7300 held");
+    const bar = panel.querySelector<HTMLElement>(".nx-hold-bar")!;
+    // narrower than what stacks the phone's
+    expect(bar.getBoundingClientRect().width).toBeLessThan(16.75 * 16);
+    const buttons = [...bar.querySelectorAll<HTMLElement>("button")];
+    expect(buttons.map((b) => b.textContent)).toEqual(["edit", "close…", "delete…"]);
+    for (const b of buttons) {
+      const word = document.createRange();
+      word.selectNodeContents(b.lastChild!);
+      expect(b.querySelector("svg")!.getBoundingClientRect().right, b.textContent!).toBeLessThan(word.getBoundingClientRect().left);
+      expect(b.scrollWidth, b.textContent!).toBeLessThanOrEqual(b.clientWidth);
+    }
+  });
+});
+
 describe("Record as held from the inspector (#408)", () => {
   it("opens the add sheet on screen, prefilled as held, the Entry focused; the save keeps the watch rules beside (#501)", async () => {
     const writes = await openDesk();
