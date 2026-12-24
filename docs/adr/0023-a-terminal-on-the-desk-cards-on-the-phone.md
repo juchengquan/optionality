@@ -38,7 +38,8 @@ favour of the rule's arrowed distance (last section). **Amended 2026-11-17: one 
 and watches together under each expiry, held spreads first, a "held" tag, a holding's own rule on
 its row; it supersedes "holdings first and then the watchlist" on every surface and the saved
 picture's Holdings and Watchlist sections (last section). **Amended 2026-12-22 (#533):** a phone
-turned sideways stays on the phone arrangement (last section). **Amended 2026-12-23: the phone's cards, the strike strip and the palette** (last section): a card's auto-name draws its legs as its title, a held card's hero is its P&L with the cost to close at its right, the strip is bolder with SPX labelled over its dot, and the palette is deeper by day. Decided by the owner on 2026-11-09 and 2026-11-10, in the design session that
+turned sideways stays on the phone arrangement (last section). **Amended 2026-12-23: the phone's cards, the strike strip and the palette** (last section): a card's auto-name draws its legs as its title, a held card's hero is its P&L with the cost to close at its right, the strip is bolder with SPX labelled over its dot, and the palette is deeper by day. **Amended 2026-12-24 (#554):** the SPX
+reports are linked from the desk's header and from the phone's Settings (last section). Decided by the owner on 2026-11-09 and 2026-11-10, in the design session that
 opened the redesign. It started from five research reports (commercial platforms, open source,
 design patterns, an audit of the dashboard as it stood, and a map of what the backend can supply),
 went through a grilling, and ended with a three-way prototype the owner tried on both screens:
@@ -1597,3 +1598,39 @@ cadence that is no preset is the one shown; a down Provider or bad alarms draws 
 `__browser__/NextSettingsNotes.test.tsx` and `.iphone.test.tsx` (each note inside the window at
 1440px, at 390px and at 320px, closing by Escape at once, by Escape, and by its icon again; the
 icons 44pt on a phone), and `NextReadable*.test.tsx`, which measures every note's contrast.
+
+## Amended 2026-12-24: the way to the SPX reports (#554)
+
+The SPX research reports have a site of their own beside this one on the same address, at `/spx/`, and
+nothing here led to it. Decided by the owner:
+
+- **A link, never the reports themselves.** No report is copied into the dashboard, so a new one needs
+  no deploy here, and neither the page nor the alarms depend on that site. Nothing is asked of it
+  until the link is pressed: no prefetch, no check that it is up.
+- **On the desk, in the header**, right after the account's link and drawn as it is, named "reports".
+- **On the phone, in Settings**: "Reports", the last row of its list, after the four groups. The
+  phone's header has no room for it — six controls fill 320px, and the eye takes the seventh place
+  where there is one — so it is unchanged at every width. The row is drawn as the rows above it and is
+  a link, not a fifth group: it opens nothing inside the sheet. The desk's Settings does not have it.
+- **The same tab**, as the account's link, so the book stops polling when it is left.
+- **One Back from the reports is the book with Settings closed**, and no Back after it does nothing.
+
+The address is one constant, `REPORTS_HREF` in `frontend/src/pages.ts`: from the root and not under the
+bundle's base, since `/opt/spx/` falls through to the book. It is no setting: there is one deployment.
+In local development, or in a copy deployed without that site, the link leads nowhere.
+
+*How Back is made to behave.* Settings' sheet holds a history entry of its own (`useDismissOnBack`), so a
+plain link in it left book, sheet, reports. Tried in Chromium, one Back from there showed Settings
+still open where the browser had restored the page from memory, and where it had loaded it again, left
+an entry whose Back did nothing. So an ordinary press closes Settings, waits for the popstate that takes
+its entry off, and goes only then (`leaveFromPanel`); nothing is timed, because a navigation begun while
+a `history.back()` is under way can be aborted by it. A press that opens a tab or window of its own is
+the browser's, and leaves Settings as it was.
+
+The reports do not follow "hide the money", which is this dashboard's setting.
+
+Held by `tools/reports-link.test.mjs` (a real browser over the committed build: the press, one Back and
+the Back after it, for a book loaded again and one restored from memory, and while Settings is already
+closing; a tab of its own; nothing asked for before the press), `__tests__/NextReports.test.tsx`,
+`__tests__/NextSettingsGroups.test.tsx`, and the header's and the list's measures in
+`__browser__/NextLayout.test.tsx` and `.iphone.test.tsx`.

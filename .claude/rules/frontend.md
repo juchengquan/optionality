@@ -2,7 +2,7 @@
 paths:
   - "frontend/**"
   - "deploy/Caddyfile"
-  - "tools/{first-load,app-icon,page-changed}*.mjs"
+  - "tools/{first-load,app-icon,page-changed,reports-link}*.mjs"
   - "tools/{touch-icon,page-changed}.mjs"
 ---
 
@@ -56,7 +56,12 @@ paths:
   book. Settings is drawn in groups after Flock's Settings (2026-12-21): on the desk a tablist of four
   (Needs you, Service, Look, Refresh) down the left beside one pane that keeps every group
   mounted, the unopened ones inert, moved by the arrow keys, Home and End; on the phone Flock's
-  list, one row a group with a chevron, opening that group under a back arrow, one group at a time.
+  list, one row a group with a chevron, opening that group under a back arrow, one group at a time —
+  and, after the four, a row that is a link and no group: "Reports" (#554), the SPX reports' own site
+  at `/spx/` (`REPORTS_HREF`, from the root and never under the base), which on the desk is the
+  header's "reports" beside the account's link instead. A link inside a sheet leaves by
+  `leaveFromPanel` (`shared/useDismissOnBack.ts`), which gives the sheet's history entry back before it
+  goes: a plain one leaves a Back that does nothing (`tools/reports-link.test.mjs`).
   A choice of a few values is a native drop-down (the refresh one also offering the cadence in
   force when it is none of its presets), its label beside an info icon that opens what it means in
   a popover (a refusal, or a value the service would not use, stays in sight under the box), and a

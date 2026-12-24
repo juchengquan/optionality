@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { ClipboardCopy, Eye, EyeOff, ImageDown, Landmark, Plus, RefreshCw, Search, Settings2 } from "lucide-react";
+import { ClipboardCopy, Eye, EyeOff, ImageDown, Landmark, Newspaper, Plus, RefreshCw, Search, Settings2 } from "lucide-react";
 
 import "./next.css";
 import {
@@ -32,7 +32,7 @@ import { keptBesideBy, takenOverBy, type Rule } from "./edit";
 import { ClosedResult } from "./ClosedResult";
 import type { ClosedOutcome, HoldingWrites } from "./HoldingActions";
 import { arrangementFor, usePhoneTouch, useViewportWidth } from "./arrangement";
-import { accountHref } from "./pages";
+import { accountHref, REPORTS_HREF } from "./pages";
 import type { BookProps } from "./Book";
 import { DeskBook } from "./desk/DeskBook";
 import { DeskJournal } from "./desk/DeskJournal";
@@ -495,6 +495,14 @@ export function Next({ base = import.meta.env.BASE_URL }: {
            className={buttonVariants({ variant: "ghost", size: "sm" })}>
           <Landmark />
         </a>
+        {/* the SPX reports (#554), a site of their own: the desk's alone, since the phone's header is
+            full — there it is the last row of Settings */}
+        {phone ? null : (
+          <a href={REPORTS_HREF} aria-label="reports" data-slot="button"
+             className={buttonVariants({ variant: "ghost", size: "sm" })}>
+            <Newspaper />
+          </a>
+        )}
         {/* Add and Settings on the phone too since #410, where they were tabs of a bar along the
             bottom: each opens its bottom sheet there, and the desk's panel and side sheet here */}
         <Button ref={plusButton} variant="ghost" size="sm" aria-label="add" aria-haspopup="dialog"

@@ -28,7 +28,7 @@ import { DIST, serveDashboard } from "./dashboard.mjs";
 
 const BASE = "/opt/";
 /** 10:14 in New York on a Tuesday: the instant the stub's last sweep ran. */
-const NOW = "2026-11-10T15:14:06Z";
+export const NOW = "2026-11-10T15:14:06Z";
 const SWEPT = "2026-11-10 23:14:05+08:00";
 const { defaultBrowserType: _, ...IPHONE } = devices["iPhone 13"];
 const SIZES = { desk: { viewport: { width: 1440, height: 900 } }, iphone: IPHONE };
@@ -49,7 +49,7 @@ const LISTS = {
 
 /** The stub API on a free port: the reads above, a 404 for any other, and no write but the draft
  *  payoff, which is a read sent as a POST. */
-function stubApi() {
+export function stubApi() {
   const server = createServer((req, res) => {
     const path = req.url.split("?")[0];
     const read = payoffAnswer(path) ?? (req.method === "GET"
