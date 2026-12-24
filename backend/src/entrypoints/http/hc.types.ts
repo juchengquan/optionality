@@ -77,8 +77,9 @@ async function endpoints() {
     }),
     monitorPatched: await client.monitors[":id"].$patch({ param: id, json: { threshold: 0.5 } }),
     totalEntry: await client.monitors[":id"]["total-entry"].$post({ param: id, json: { entry: 3.21 } }),
-    // `held` says the rule is an open holding's (#553); left out, such a rule is refused
-    monitorDeleted: await client.monitors[":id"].$delete({ param: id, query: { held: "true" } }),
+    // `held` names the open holdings the rule may go for, by id, joined by commas (#565): a rule
+    // watching any other is refused, and so is any holding's rule where it is left out
+    monitorDeleted: await client.monitors[":id"].$delete({ param: id, query: { held: "h-1,h-2" } }),
 
     // --- settings -----------------------------------------------------------------------
     // the sweep's interval, set from the page's Settings or back to .env's (#442)
