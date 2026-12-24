@@ -9,6 +9,7 @@ import { page, userEvent } from "vitest/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Next } from "../Next";
+import { titleDrawn, topFaults } from "./addTop";
 import { dateBoxes, dateFaults, EXPIRY, labelOf, NOW, placesOf } from "./dateRows";
 import { overflowsSideways, serveAdding, settle } from "./nextBook";
 
@@ -219,6 +220,30 @@ describe("the panel's fit", () => {
     const payoff = within(spread).getByRole("group", { name: "payoff at expiry" }).getBoundingClientRect();
     expect(payoff.left).toBeGreaterThanOrEqual(fields.right);
     expect(payoff.top).toBeLessThan(fields.bottom);
+  });
+});
+
+describe("the top of the panel (2026-12-24)", () => {
+  afterEach(() => { document.documentElement.style.fontSize = ""; });
+
+  for (const [width, size] of [[900, ""], [1440, ""], [900, "24px"]] as const) {
+    it(`draws no title, and its first row level with the close button and clear of it, at ${width}px${size ? ` and a ${size} text size` : ""}`, async () => {
+      document.documentElement.style.fontSize = size;
+      await openDesk(width);
+      await userEvent.click(screen.getByRole("button", { name: "add" }));
+      await settle();
+      for (const what of ["one contract", "a spread"]) {
+        await userEvent.click(within(panel()).getByRole("button", { name: what }));
+        expect(titleDrawn(panel())).toBe("");
+        expect(topFaults(panel())).toEqual([]);
+      }
+    });
+  }
+
+  it("leaves Settings its title", async () => {
+    await openDesk();
+    await userEvent.click(screen.getByRole("button", { name: "settings" }));
+    expect(titleDrawn(await screen.findByRole("dialog", { name: "Settings" }))).toBe("Settings");
   });
 });
 

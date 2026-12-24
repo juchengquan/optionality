@@ -280,8 +280,9 @@ describe.each(FILLED)("the focus, in %s sheet", (_name, open, more) => {
       el.focus();
       await frame();
       const under = Math.max(...stuck.map((over) => over.getBoundingClientRect().bottom)) - top(el);
-      // clear of it by more than Safari falls short: it scrolls a text box 7px less far than Chromium
-      if (under > -8) covered.push(`${el.getAttribute("aria-label") ?? el.textContent ?? ""} by ${under.toFixed(1)}px`);
+      // clear of it by more than Safari falls short: it scrolls a text box 7px less far than Chromium.
+      // At the very top nothing was left to scroll: the Add form's first row rests right under the handle
+      if (under > (sheet.scrollTop <= 0 ? 0 : -8)) covered.push(`${el.getAttribute("aria-label") ?? el.textContent ?? ""} by ${under.toFixed(1)}px`);
     }
     expect(tried, "nothing in it could be scrolled there").toBeGreaterThan(0);
     expect(covered).toEqual([]);

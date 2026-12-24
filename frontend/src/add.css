@@ -198,6 +198,23 @@ html[data-nx-arrangement="phone"] .nx-add-name { flex: 1 1 auto; }
 
 /* what to add (#331): a spread, or one contract, chosen above the form that adds it */
 .nx-add-what { display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; }
+/* on the line of the sheet's close button, which the choice keeps clear of, wrapping where a large
+   text leaves the two no room: the button is 0.75rem from the sheet's edge, this row 1rem */
+.nx-add-what > .nx-seg {
+  flex-wrap: wrap; row-gap: 0.75rem;
+  margin-inline-end: calc(max(44px, var(--nx-control-h)) + 0.25rem);
+}
+/* the handle's grip drawn 4px higher than in a sheet with a title, or it would touch these buttons */
+[data-slot="sheet-content"]:has(.nx-add-what) [data-slot="sheet-grip"] { margin-top: 0.25rem; }
+/* on the phone it is right under the grab handle, whose strip stays the handle's: so a button's 44pt
+   reaches down from it alone, with the room for that under the row. It lies over the part of the
+   handle's area that comes down past the strip, and only it does, being drawn nowhere: the button
+   itself still goes under the handle as it scrolls */
+html[data-nx-arrangement="phone"] .nx-add-what > .nx-seg { margin-bottom: 0.375rem; }
+html[data-nx-arrangement="phone"] .nx-add-what > .nx-seg button::after {
+  /* from its border's outside, which is what the 1px is */
+  z-index: 4; top: -1px; bottom: min(-1px, calc(100% - 43px));
+}
 
 /* one contract's Monitor: its sentence, then what it watches, which way, how, and at what */
 .nx-add select {

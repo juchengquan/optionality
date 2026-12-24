@@ -9,6 +9,7 @@ import { page, userEvent } from "vitest/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Next } from "../Next";
+import { firstRow, titleDrawn, topFaults } from "./addTop";
 import { dateBoxes, dateFaults, EXPIRY, labelOf, NOW, placesOf } from "./dateRows";
 import { overflowsSideways, serveAdding, settle } from "./nextBook";
 import { hitBox } from "./targets";
@@ -121,6 +122,63 @@ describe("the dates, as iOS sizes them", () => {
       });
     }
   }
+});
+
+describe("the top of the sheet (2026-12-24)", () => {
+  afterEach(async () => {
+    document.documentElement.style.fontSize = "";
+    await page.viewport(390, 664);
+  });
+
+  for (const what of ["a spread", "one contract"]) {
+    for (const [width, size] of [[390, ""], [320, ""], [390, "24px"], [320, "24px"]] as const) {
+      it(`draws no title, and its first row level with the close button and clear of it: ${what}, at ${width}px${size ? ` and a ${size} text size` : ""}`, async () => {
+        await page.viewport(width, 664);
+        document.documentElement.style.fontSize = size;
+        await openPhone();
+        const sheet = await openSheet();
+        await userEvent.click(within(sheet).getByRole("button", { name: what }));
+        expect(titleDrawn(sheet)).toBe("");
+        expect(topFaults(sheet, 44)).toEqual([]);
+        // the close button's 44pt and the row's own, under the grab handle, which is still there
+        expect(sheet.querySelector('[data-slot="sheet-handle"]')!.getBoundingClientRect().height).toBeGreaterThanOrEqual(12);
+        const grip = sheet.querySelector('[data-slot="sheet-grip"]')!.getBoundingClientRect();
+        expect(firstRow(sheet).getBoundingClientRect().top - grip.bottom, "the grip touches the row").toBeGreaterThanOrEqual(3);
+        const close = hitBox(within(sheet).getByRole("button", { name: "close sheet" }));
+        expect(Math.min(close.width, close.height)).toBeGreaterThanOrEqual(44);
+        expect(tooSmall(firstRow(sheet))).toEqual([]);
+        expect(tooSmall(within(sheet).getByRole("group", { name: "add as" }))).toEqual([]);
+      });
+    }
+  }
+
+  it("shares its line with the grab handle: a button's taps are its own, the grip and beside it the handle's, scrolled or not", async () => {
+    await openPhone();
+    const sheet = await openSheet();
+    const handle = sheet.querySelector('[data-slot="sheet-handle"]')!;
+    const at = (x: number, y: number) => { const r = sheet.getBoundingClientRect(); return document.elementFromPoint(x, r.top + y)!; };
+    const one = within(sheet).getByRole("button", { name: "one contract" });
+    const right = one.getBoundingClientRect().right, middle = document.documentElement.clientWidth / 2;
+    // inside the 128px the handle reaches across
+    expect(right - 4).toBeGreaterThan(middle - 64);
+    for (const y of [15, 20, 26]) expect(one.contains(at(right - 4, y)), `${y}px down`).toBe(true);
+    expect(right).toBeLessThan(middle + 60);
+    const handles = () => [[0, 4], [0, 10], [-50, 9], [60, 4], [60, 20]].map(([x, y]) => handle.contains(at(middle + x!, y!)));
+    expect(handles()).toEqual([true, true, true, true, true]);
+    // drawn under the handle once it scrolls, since only its area is raised
+    expect(getComputedStyle(one).zIndex).toBe("auto");
+    sheet.scrollTop = 200;
+    await settle();
+    expect(handles()).toEqual([true, true, true, true, true]);
+  });
+
+  it("leaves Settings its title", async () => {
+    await openPhone();
+    await userEvent.click(screen.getByRole("button", { name: "settings" }));
+    const sheet = await screen.findByRole("dialog", { name: "Settings" });
+    await animationsDone();
+    expect(titleDrawn(sheet)).toBe("Settings");
+  });
 });
 
 describe("adding a condor on the phone", () => {

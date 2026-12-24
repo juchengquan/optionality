@@ -258,13 +258,12 @@ for (const arrangement of ["desk", "phone"] as const) {
       expect(seen(where)).toContain("US.SPXW261211C8300000: its strike or its expiry is not one it lists.");
     });
 
-    it("titles the Add sheet once: its choices say a spread or one contract", async () => {
+    it("draws no title on the Add sheet: the button said add, its choices say a spread or one contract", async () => {
       await openPage(arrangement);
       fireEvent.click(screen.getByRole("button", { name: "add" }));
-      // named in full to a reader, titled "Add" on screen: its first control says the rest
+      // named in full to a reader, and nothing of it on screen (the owner, 2026-12-24)
       const sheet = await screen.findByRole("dialog", { name: "Add a spread or contract" });
-      expect(seen(sheet)).not.toContain("Add a spread or contract");
-      expect(seen(sheet.querySelector("h2, [data-slot='sheet-title']")!).trim()).toBe("Add");
+      expect(seen(sheet)).not.toMatch(/\bAdd\b/);
       const choice = within(sheet).getByRole("group", { name: "what to add" });
       expect(within(choice).getByRole("button", { name: "a spread" })).toBeTruthy();
       expect(within(choice).getByRole("button", { name: "one contract" })).toBeTruthy();
