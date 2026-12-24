@@ -107,6 +107,8 @@ function WatchedActions({ entry, actions }: { entry: Entry; actions: MonitorActi
     }
     // drawn before the first delete leaves: from here "keep it" keeps nothing, and must not be pressable
     flushSync(() => setBusy("deleting"));
+    // which also draws what the page has just heard: a row held meanwhile has taken this bar with it
+    if (mine !== turn.current) return;
     // where the focus goes once this row has left, found while it is still here
     const home = homeOf(root.current);
     const gone = new Set<string>();
@@ -116,7 +118,10 @@ function WatchedActions({ entry, actions }: { entry: Entry; actions: MonitorActi
     const still = async () => {
       if (gone.size === 0) return;
       const was = left(latest);
-      latest = left(watchedNow(entry, await readRules!()));
+      const rules = await readRules!();
+      // the rest deleted elsewhere: what was asked for, and each delete then says it has gone
+      if (!rules.some((m) => was.going.some((r) => r.id === m.id))) return;
+      latest = left(watchedNow(entry, rules));
       const why = nothingGoes(latest);
       if (why !== null) throw new Error(why);
       if (!sameRules(was, latest)) throw new Error("its rules changed meanwhile. Check the list, then delete again.");
@@ -129,13 +134,15 @@ function WatchedActions({ entry, actions }: { entry: Entry; actions: MonitorActi
       setTimeout(() => settleFocus(root.current, button.current, home), 0);
     } catch (e: unknown) {
       const words = gone.size > 0 ? `${gone.size} of ${found.going.length} rules deleted, then: ` : "";
-      // the detail closed, or its row gone, while it was deleting: the page says it, or nobody would
+      // the detail closed, or its row gone, while it was deleting: the page says it, or nobody would.
+      // Drawn first: the page was read again before this was thrown, and a row it has learned is held
+      // takes the bar, and what the bar would have said, with it
+      flushSync(() => setBusy(null));
       if (root.current === null) {
         toast.add({ title: `${found.name} was not all deleted: ${words}${plainError(e)}`, type: "error" });
         return;
       }
       const rest = left(latest);
-      setBusy(null);
       setNow(rest.going.length > 0 ? rest : null);
       setSaid({ words, raw: rawError(e) });
     }

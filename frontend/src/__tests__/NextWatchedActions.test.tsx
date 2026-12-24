@@ -385,6 +385,21 @@ describe("a delete whose last read is still on its way", () => {
     expect(value.removeAll).not.toHaveBeenCalled();
   });
 
+  it("deletes nothing where the page has heard the row is held and has yet to draw it", async () => {
+    const { reads, value, yes, serve } = alone();
+    await yes();
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    const was = env.IS_REACT_ACT_ENVIRONMENT;
+    env.IS_REACT_ACT_ENVIRONMENT = false;
+    onTestFinished(() => { env.IS_REACT_ACT_ENVIRONMENT = was; });
+    // the read's answer is taken up before the page's own news is drawn
+    await new Promise((done) => {
+      setTimeout(() => { serve({ ...SPREAD, held: true }); reads.at(-1)!.answer([OWN]); setTimeout(done, 50); }, 0);
+    });
+    expect(screen.queryByRole("button", { name: "delete…" })).toBeNull();
+    expect(value.removeAll).not.toHaveBeenCalled();
+  });
+
   it("can be called off, and the next asking is its own", async () => {
     const { reads, value, yes, settled } = alone();
     await yes();
@@ -453,6 +468,36 @@ describe("a delete of several rules, something changing between them", () => {
     expect((await within(detail).findByRole("alert")).textContent)
       .toBe("1 of 2 rules deleted, then: 1218_P7150 held has it now. Its rules are changed on the holding.");
     expect(within(detail).queryByRole("button", { name: "delete it" })).toBeNull();
+    expect(writes.map((w) => w.what)).toEqual(["DELETE /monitors/w-second"]);
+  });
+
+  it("says so on the page where the row has turned out held too, its bar gone with it", async () => {
+    const { writes, detail } = await between((reads) => {
+      reads.rules = (served) => served.map((m) => (m.id === "w-dec18" ? { ...m, positions: HELD } : m));
+      reads.quotes = (served) => served.map((q) => (q.id === "w-dec18" ? { ...q, positions: HELD, scope: "all", held: true } : q));
+    });
+    expect(await screen.findByText("1218_P7150 was not all deleted: 1 of 2 rules deleted, then: "
+      + "1218_P7150 held has it now. Its rules are changed on the holding.")).toBeTruthy();
+    expect(within(detail).queryByRole("button", { name: "delete…" })).toBeNull();
+    expect(writes.map((w) => w.what)).toEqual(["DELETE /monitors/w-second"]);
+  });
+
+  it("is finished, with nothing said, where the rest were deleted elsewhere", async () => {
+    const { writes } = await between((reads) => {
+      reads.rules = (served) => served.filter((m) => m.id !== "w-dec18");
+    });
+    // the whole page is asked: the detail itself leaves with its last rule
+    await waitFor(() => expect(screen.queryByRole("group", { name: "delete 1218_P7150?" })).toBeNull());
+    expect(writes.map((w) => w.what)).toEqual(["DELETE /monitors/w-second", "DELETE /monitors/w-dec18"]);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText(/was not all deleted/)).toBeNull();
+  });
+
+  it("does not take a rule renamed meanwhile for one that is gone", async () => {
+    const { writes, detail } = await between((reads) => {
+      reads.rules = (served) => served.map((m) => (m.id === "w-dec18" ? { ...m, code: "renamed" } : m));
+    });
+    expect((await within(detail).findByRole("alert")).textContent).toContain("1 of 2 rules deleted, then: its rules changed meanwhile.");
     expect(writes.map((w) => w.what)).toEqual(["DELETE /monitors/w-second"]);
   });
 
