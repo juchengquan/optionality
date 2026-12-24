@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { contrastInSitu, contrastSeen } from "./nextBook";
-import { weakText } from "./weakText";
+import { weakMarks, weakText } from "./weakText";
 
 afterEach(() => { document.body.replaceChildren(); });
 
@@ -53,5 +53,24 @@ describe("the words a page draws too faint", () => {
       <button disabled style="color: rgb(200, 200, 200)">off</button>
       <p hidden style="color: rgb(200, 200, 200)">hidden</p></div>`;
     expect(weakText().map((w) => /"([^"]*)"/.exec(w)![1])).toEqual(["faint", "drawn", "a hint"]);
+  });
+});
+
+describe("the marks a page draws too faint", () => {
+  it("are named: an icon by its button, a switch's knob and its track; and not a disabled button's icon, nor what is not drawn", () => {
+    const icon = (ink: string) => `<svg class="lucide" width="16" height="16" fill="none" stroke="${ink}"><path d="M2 2 14 14" /></svg>`;
+    const [faint, plain] = ["rgb(200, 200, 200)", "rgb(0, 0, 0)"];
+    const rule = (name: string, track: string) => `<button role="switch" aria-checked="true" aria-label="${name}">
+      <span class="nx-add-track" style="display: block; width: 28px; height: 16px; background: ${track}"></span></button>`;
+    document.body.innerHTML = `<style>button { background: rgb(255, 255, 255) } .nx-add-track::before { content: ""; background: ${plain} }
+        [aria-label="pale"] .nx-add-track::before { background: ${faint} }</style>
+      <div style="background: rgb(255, 255, 255)"><button aria-label="weak">${icon(faint)}</button><button>${icon(plain)} strong</button>
+      <button disabled>${icon(faint)} off</button><button style="display: none">${icon(faint)} hidden</button>
+      ${rule("clear", "rgb(255, 255, 255)")}${rule("pale", "rgb(230, 230, 230)")}</div>`;
+    const seen: string[] = [];
+    expect(weakMarks(document.body, (what) => seen.push(what)).map((w) => /"([^"]*)"/.exec(w)![1]))
+      .toEqual(["weak", "pale, on: its knob on its track", "pale, on: on its card"]);
+    expect(seen).toEqual(["weak", "strong", "clear, on: its knob on its track", "clear, on: on its card",
+      "pale, on: its knob on its track", "pale, on: on its card"]);
   });
 });

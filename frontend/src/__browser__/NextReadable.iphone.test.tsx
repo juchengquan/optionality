@@ -4,7 +4,7 @@ import { commands, page } from "vitest/browser";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { computedGround } from "./outcomes";
-import { clearPage, deleteColours, keptInks, unreadableWords } from "../testing/readable";
+import { clearPage, deleteColours, keptInks, tooFaint } from "../testing/readable";
 
 afterEach(async () => {
   clearPage();
@@ -13,10 +13,10 @@ afterEach(async () => {
   await page.viewport(390, 664);
 });
 
-describe("every word on the phone is readable where it is drawn", () => {
+describe("every word on the phone is readable where it is drawn, and every icon and switch can be made out", () => {
   for (const scheme of ["light", "dark"] as const) {
     it(`in the ${scheme} scheme`, async () => {
-      expect(await unreadableWords("phone", scheme)).toEqual([]);
+      expect(await tooFaint("phone", scheme)).toEqual([]);
     }, 90_000);
   }
 });
