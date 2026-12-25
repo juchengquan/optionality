@@ -52,7 +52,8 @@ read of the rules and its delete, and the rule being deleted is the holding's by
    whether or not it came. It is said in that ONE place, never under the rule, whose detail may go with what
    is read, at once or later. The toast names the rule, is drawn in front of everything, the phone's open
    sheet included, and stays until it is dismissed, "delete…" is pressed on that rule again, wherever it is
-   drawn by then, or the page deletes the rule. There is one a rule at most. Only for a refused DELETE, and
+   drawn by then, or the page deletes the rule. There is one a rule at most. An open sheet
+   leaves it room at its foot, so it never keeps a finger from "delete…". Only for a refused DELETE, and
    only a 4xx: a delete that failed any other way may have been made, and a 404 says the rule has gone, so
    those leave the question as it was, and so does another write refused while it is open.
 

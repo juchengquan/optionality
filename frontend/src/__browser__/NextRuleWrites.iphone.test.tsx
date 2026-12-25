@@ -239,6 +239,49 @@ describe("a rule's delete the service refused (#565)", () => {
     }
   }
 
+  // a rule on a leg, a holding's own and a watched one: each sheet's last controls, wherever they stand
+  for (const [width, height] of [[390, 664], [390, 844], [320, 568]] as const) {
+    for (const [card, rule] of [
+      ["20261218 C7300", LEG_RULE], ["1218_C7300 held", "1218_C7300 price"], ["1218_P7150", "1218_P7150 price"],
+    ] as const) {
+      it(`leaves every button of the sheet of ${card} in reach while it stays, and "delete…" pressed puts it away, at ${width}×${height}`, async () => {
+        await page.viewport(width, height);
+        const { sheet, said } = await refused(card, rule, {}, B.name);
+        expect(parseFloat(getComputedStyle(said).fontSize)).toBe(13.5);
+        const buttons = within(sheet).getAllByRole("button").filter((b) => b.getClientRects().length > 0);
+        expect(buttons.filter((b) => !visible(b)).map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual([]);
+        const ask = within(sheet).getByRole("button", { name: `delete ${rule}` });
+        expect(visible(ask)).toBe(true);
+        await userEvent.click(ask);
+        await waitFor(() => expect(said.isConnected).toBe(false));
+        expect(within(sheet).getByRole("button", { name: "keep it" })).toBeTruthy();
+        // and the room goes with it
+        await animationsDone();
+        const body = sheet.querySelector<HTMLElement>(".nxp-sheet-body")!;
+        expect(parseFloat(getComputedStyle(body).paddingBottom)).toBe(16);
+        expect(overflowsSideways()).toBe(false);
+      });
+    }
+  }
+
+  it("leaves the add form's save in reach while it stays", async () => {
+    const { sheet, said } = await refused("20261218 C7300", LEG_RULE, {}, B.name);
+    await userEvent.click(within(sheet).getByRole("button", { name: "close sheet" }));
+    await waitFor(() => expect(sheet.isConnected).toBe(false));
+    await userEvent.click(screen.getAllByRole("button", { name: /^add/i })[0]!);
+    const form = await waitFor(() => {
+      const foot = document.querySelector<HTMLElement>(".nx-add-actions");
+      expect(foot).toBeTruthy();
+      return foot!;
+    });
+    await animationsDone();
+    expect(said.isConnected).toBe(true);
+    const save = form.querySelector<HTMLElement>('[type="submit"]')!;
+    // where it stands, not brought there: the foot is in sight however far the form is scrolled
+    const r = save.getBoundingClientRect();
+    expect(save.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))).toBe(true);
+  });
+
   for (const [what, card, rule, then, now] of [
     ["its holding closed elsewhere", "1218_C7300 held", "1218_C7300 price", PASSED, B.name],
     ["it was watched, and is held elsewhere since", "1218_P7150", "1218_P7150 price", TAKEN, TAKER.name],
@@ -249,7 +292,7 @@ describe("a rule's delete the service refused (#565)", () => {
       await animationsDone();
       expect(visible(said)).toBe(true);
       // it stays until it is put away
-      await userEvent.click(screen.getByRole("button", { name: "Close toast" }));
+      await userEvent.click(closeButton());
       await waitFor(() => expect(said.isConnected).toBe(false));
       expect(overflowsSideways()).toBe(false);
     });

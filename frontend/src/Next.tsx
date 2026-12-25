@@ -700,7 +700,7 @@ function DeskSheet({ id, open, onClose, finalFocus, up, entryStyle, title, untit
             {description !== undefined ? <SheetDescription>{description}</SheetDescription> : null}
           </SheetHeader>
         )}
-        <div className={untitled ? "px-4 pt-5 pb-4" : "px-4 pb-4"}>{children}</div>
+        <div className={untitled ? "nxd-sheet-body px-4 pt-5 pb-4" : "nxd-sheet-body px-4 pb-4"}>{children}</div>
       </SheetContent>
     </Sheet>
   );

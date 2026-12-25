@@ -183,6 +183,14 @@ function ToastIcon({ type }: { type: string | undefined }) {
 
 function ToastList() {
   const { toasts } = ToastPrimitive.useToastManager()
+  // the front toast's height, as Base UI measured it, kept on the document for the open sheet, which leaves
+  // it that much room at its foot (next.css, #565)
+  const height = toasts[0]?.height ?? 0
+  React.useLayoutEffect(() => {
+    const root = document.documentElement
+    root.style.setProperty("--nx-toast-h", `${height}px`)
+    return () => { root.style.removeProperty("--nx-toast-h") }
+  }, [height])
 
   return toasts.map((toastItem) => (
     <Toast key={toastItem.id} toast={toastItem}>
