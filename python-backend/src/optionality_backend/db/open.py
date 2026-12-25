@@ -5,7 +5,7 @@ The standard library's `sqlite3` directly, with no ORM, blocking, as `node:sqlit
 Decision 6): a query runs on the loop's own thread and holds it, which is what Node does too, so the
 two backends have the same interleavings.
 
-**Where the Python differs, and why.** Two things node:sqlite is by construction and `sqlite3` is
+**Where the Python differs, and why.** Three things node:sqlite is by construction and `sqlite3` is
 only when opened that way:
 
 - **Autocommit**, `isolation_level=None`. Python's default opens a transaction before the first write
@@ -17,6 +17,9 @@ only when opened that way:
   is what HOLDS it — a route written as a plain `def`, which FastAPI would run in its threadpool,
   fails at its first query instead of racing the sweep. The moomoo SDK's worker thread never touches
   the database.
+- **Text that is not UTF-8**, `text_factory`. `sqlite3` raises while FETCHING it, so one damaged value in
+  one row failed every read of its table and every sweep (#574). node:sqlite answers the replacement
+  character for each piece it cannot read, and nothing past a NUL, and `_text` answers the same.
 
 `atomic` rolls back on ANY exit that is not a return, cancellation included, and re-raises it:
 JavaScript has no cancellation, and a task cancelled inside the transaction must not leave BEGIN open
@@ -35,6 +38,11 @@ from .migrate import stamp_all
 SCHEMA = Path(__file__).resolve().parents[4] / "schema" / "schema.sql"
 
 
+def _text(stored: bytes) -> str:
+    """A stored text as node:sqlite reads one: a C string, decoded with U+FFFD for what is no UTF-8."""
+    return stored.partition(b"\0")[0].decode("utf-8", "replace")
+
+
 def open_database(path: Path | str) -> sqlite3.Connection:
     """Open an existing database for reading and writing, with the pragmas the old Python set.
 
@@ -43,6 +51,7 @@ def open_database(path: Path | str) -> sqlite3.Connection:
     silent orphan instead of an error. That is how three bugs got in (#70-#72).
     """
     db = sqlite3.connect(path, isolation_level=None)
+    db.text_factory = _text
     db.execute("PRAGMA journal_mode=WAL")
     db.execute("PRAGMA foreign_keys=ON")
     return db

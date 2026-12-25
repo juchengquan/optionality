@@ -1098,6 +1098,17 @@ export const INPUTS: Record<string, CaseInput[]> = {
       args: [{ ...costStop, threshold: 1.5 }] },
     { fn: "ruleShort", name: "a negative signed threshold has the real minus",
       args: [shape({ compare: "signed", direction: "below", threshold: -0.1 })] },
+    // a stored threshold that is no figure: the rule is still named, by everything else it says (#574)
+    { fn: "ruleShort", name: "a threshold that is no number is a dash", args: [shape({ threshold: NaN })] },
+    { fn: "ruleShort", name: "and an infinite one", args: [shape({ direction: "below", threshold: Infinity })] },
+    { fn: "ruleShort", name: "whose sign says nothing, so it is no cost to close",
+      args: [{ ...costStop, threshold: -Infinity }] },
+    { fn: "ruleShort", name: "a threshold past 1e21 is written as an exponent, never 301 digits", args: [shape({ threshold: 1e300 })] },
+    { fn: "figureShort", name: "and a figure, with the real minus", args: [shape(), -1e21] },
+    { fn: "figureShort", name: "a figure that is no number is a dash", args: [shape(), NaN] },
+    { fn: "figureShort", name: "and an infinite one", args: [costStop, -Infinity] },
+    { fn: "figureShort", name: "a figure beside a threshold that is none keeps its field's places",
+      args: [shape({ threshold: NaN }), 0.087] },
     { fn: "figureShort", name: "a negative delta as served, real minus", args: [shape(), -0.087] },
     { fn: "figureShort", name: "a price to the cent", args: [shape({ field: "mid_price", combo: true }), 2.1] },
     { fn: "figureShort", name: "a gamma to four places", args: [shape({ field: "option_gamma" }), 0.00123] },
@@ -1177,6 +1188,8 @@ export const INPUTS: Record<string, CaseInput[]> = {
     { fn: "agentHoldingNotice", name: "a correction that changed nothing", args: [agentClosed, agentClosed] },
     { fn: "agentHoldingNotice", name: "a holding's contracts corrected",
       args: [agentHolding(), agentHolding({ contracts: 3 })] },
+    { fn: "agentHoldingNotice", name: "a stored count that is none, corrected",
+      args: [agentHolding({ contracts: null }), agentHolding({ contracts: 3 })] },
     { fn: "agentHoldingNotice", name: "a leg's quantity corrected",
       args: [agentHolding(), agentHolding({ legs: [{ side: "long", option_type: "PUT", strike: 6750, qty: 3 }, { side: "short", option_type: "PUT", strike: 6800 }] })] },
     { fn: "agentHoldingNotice", name: "a leg's quantity corrected down, its short leg named with a real minus",
@@ -1465,6 +1478,9 @@ export const INPUTS: Record<string, CaseInput[]> = {
     { fn: "captured", name: "no entry", args: [null, 1.9] },
     { fn: "captured", name: "no cost to close yet", args: [3, null] },
     { fn: "captured", name: "a NaN cost to close is no share", args: [3, NaN] },
+    // an Entry has no lower limit, and a share of one this small is past what a double holds (#574)
+    { fn: "captured", name: "nor is one past what a double holds", args: [5e-324, 1] },
+    { fn: "captured", name: "nor one past it the other way", args: [5e-324, -1] },
   ],
   // --- the payoff at expiry (#291): legs, an Entry and a count, and no market data at all ---
   payoff: [

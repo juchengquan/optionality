@@ -303,6 +303,70 @@ describe("a rule whose record is damaged (#574)", () => {
     expect(last()).toBe("Combo failed: monitor bear-cs cannot be read: created_at must be a time");
   });
 
+  /** What a column can hold that is no finite number. */
+  const NO_FIGURE = ["'high'", "x'0102'", "9e999", "-9e999"];
+
+  it.each(NO_FIGURE)("has a dash in /monitors for a threshold or a last figure of %s, on or off", async (stored) => {
+    const b = bot();
+    await b.handleUpdate(update(`/watchcombo bear-cs ${FUTURE} -C8100 +C8150 4.05`));
+    await b.handleUpdate(update(`/watch ${FUTURE} CALL 8100 0.6`));
+    db.exec("update monitors set last_value = 3.05");
+    for (const enabled of [1, 0]) {
+      const now = enabled === 1 ? "on" : "off";
+      db.exec(`update monitors set enabled = ${enabled}, threshold = ${stored} where code = 'bear-cs'`);
+      await b.handleUpdate(update("/monitors"));
+      expect(last()).toBe("<pre>contract        rule         last   now\n"
+        + `bear-cs         |value| ≥ —  3.05   ${now}\n`
+        + "20261101 C8100  |Δ| ≥ 0.60   3.050  on</pre>");
+      db.exec(`update monitors set threshold = 4.05, last_value = ${stored} where code = 'bear-cs'`);
+      await b.handleUpdate(update("/monitors"));
+      expect(last()).toBe("<pre>contract        rule            last   now\n"
+        + `bear-cs         |value| ≥ 4.05  —      ${now}\n`
+        + "20261101 C8100  |Δ| ≥ 0.60      3.050  on</pre>");
+      db.exec("update monitors set last_value = 3.05");
+    }
+  });
+
+  it("has its line in /monitors where its contract is stored as bytes", async () => {
+    const b = bot();
+    await b.handleUpdate(update(`/watch ${FUTURE} CALL 8100 0.6`));
+    db.exec("update monitors set code = x'0102'");
+    await b.handleUpdate(update("/monitors"));
+    expect(last()).toBe("<pre>contract  rule        last  now\n"
+      + "1,2       |Δ| ≥ 0.60  —     on</pre>");
+  });
+
+  it("has a threshold too long to write out written short, in /monitors", async () => {
+    const b = bot();
+    await b.handleUpdate(update(`/watch ${FUTURE} CALL 8100 0.6`));
+    db.exec("update monitors set threshold = 1e300");
+    await b.handleUpdate(update("/monitors"));
+    expect(last()).toContain("|Δ| ≥ 1e+300  —");
+  });
+
+  it.each(NO_FIGURE)("is named with a dash wherever a rule is named by its short form, its threshold being %s", async (stored) => {
+    const b = bot();
+    await b.handleUpdate(update(`/watchcombo bear-cs ${FUTURE} -C8100 +C8150 4.05`));
+    await b.handleUpdate(update(`/watchcombo bear-cs ${FUTURE} -C8100 +C8150 5`));
+    db.exec(`update monitors set threshold = ${stored} where threshold = 5`);
+    // made at one instant, so listed by id
+    const rows = monitors().sort((x, y) => (x.id < y.id ? -1 : 1));
+    const words = rows.map((m) => `${m.id.slice(0, 8)} |value| ≥ ${m.threshold === 4.05 ? "4.05" : "—"}`).join(", ");
+    for (const command of ["/threshold bear-cs 6", "/unwatch bear-cs"]) {
+      await b.handleUpdate(update(command));
+      expect(last(), command).toBe(`Ambiguous — matches: ${words}`);
+    }
+    // each of the rest answers too, and the damaged one is mended by its id
+    await b.handleUpdate(update("/rename bear-cs bear"));
+    expect(last()).toBe("Renamed bear-cs → bear (alarm state and history kept).");
+    const damaged = rows.find((m) => m.threshold !== 4.05)!.id.slice(0, 8);
+    await b.handleUpdate(update(`/threshold ${damaged} 6`));
+    expect(last()).toBe("bear: alarm when |value| ≥ 6.00");
+    db.exec(`update monitors set threshold = ${stored} where threshold = 6`);
+    await b.handleUpdate(update(`/unwatch ${damaged}`));
+    expect(last()).toBe("Removed monitor for bear.");
+  });
+
   it("is still listed by /monitors, beside the others", async () => {
     const b = bot();
     await b.handleUpdate(update(`/watchcombo bear-cs ${FUTURE} -C8100 +C8150 4.05`));

@@ -387,7 +387,10 @@ def monitor_routes(deps: Deps) -> APIRouter:
             changes["code"] = given.name
         compare = given.compare if given.compare is not None else row["compare"]
         threshold = given.threshold if given.threshold is not None else row["threshold"]
-        why = patch_threshold_error(compare, threshold)
+        # a stored threshold that is no finite number is nobody's to refuse here: the rule can be switched
+        # off, or mended by typing one, and the sweep is what refuses it (#574)
+        judged = finite_or_none(threshold)
+        why = None if judged is None else patch_threshold_error(compare, judged)
         if why:
             raise http_error(422, why)
         field = given.field if given.field is not None else row["field"]

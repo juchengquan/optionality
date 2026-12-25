@@ -30,10 +30,11 @@
  *  the routes that need its legs answer 422 with them (#422). Only a hand edit, a bad import or a
  *  damaged restore writes such a row; the write paths validate.
  */
+import type { RuleShape } from "optionality/domain/alarm";
 import { normalizeStrikeDate } from "optionality/domain/contract";
 import type { Leg, Position, Side } from "optionality/domain/position";
 import type { Monitor, MonitorLeg } from "optionality/domain/monitor";
-import { fromSqliteJson } from "./db/values.ts";
+import { finiteOrNull, fromSqliteJson } from "./db/values.ts";
 import type { MonitorRow, PositionRow } from "./db/rows.ts";
 import { readsAsATime } from "./db/time.ts";
 import { MAX_CONTRACTS, MAX_FIGURE } from "./limits.ts";
@@ -54,7 +55,7 @@ const QTY: Rule = [(v) => Number.isInteger(v) && (v as number) >= 1, "a whole nu
  *  reply can carry (#572). A second rule, after `QTY`, so 1.5 is still told it must be whole. */
 const COUNTABLE: Rule = [(v) => (v as number) <= Number.MAX_SAFE_INTEGER, `at most ${Number.MAX_SAFE_INTEGER}`];
 /** Text the domain reads as a date, `2026-12-18` or `20261218`. */
-function readsAsADate(v: unknown): boolean {
+export function readsAsADate(v: unknown): boolean {
   if (typeof v !== "string") return false;
   try {
     normalizeStrikeDate(v);
@@ -170,6 +171,18 @@ export function toPosition(row: PositionRow): Position & { id: string } {
   take("exit", row.exit, NUMBER_OR_NULL, FINITE_OR_NULL, FIGURE);
   take("closed_on", row.closed_on, TEXT_OR_NULL);
   return { ...position, legs };
+}
+
+/** A stored rule's shape, for the words that name it: read off the row and never refused, because a
+ *  damaged rule has to be named too, by whoever lists it and by the sweep that switches it off (#574).
+ *  A threshold that is no number is NaN, which `ruleShort` writes as a dash. */
+export function storedShape(
+  row: Pick<MonitorRow, "field" | "compare" | "direction" | "threshold" | "legs">,
+): RuleShape {
+  return {
+    field: row.field, combo: row.legs !== null, compare: row.compare, direction: row.direction,
+    threshold: finiteOrNull(row.threshold) ?? NaN,
+  };
 }
 
 /** Whether a stored holding reads as one (`toPosition`), for a caller that refuses rather than lists. */

@@ -57,7 +57,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from optionality.alarm import AlarmPolicy, AlarmState, RuleShape, alarm_transition
+from optionality.alarm import AlarmPolicy, AlarmState, alarm_transition
 from optionality.contract import contract_name
 from optionality.js import js_string
 from optionality.js import truthy as js_truthy
@@ -85,9 +85,9 @@ from ..db.queries import (
 )
 from ..db.rows import MonitorRow, PositionRow
 from ..db.time import from_sql_datetime, to_sql_datetime
-from ..db.values import to_sqlite_bool
+from ..db.values import as_string, to_sqlite_bool
 from ..env import Settings
-from ..hydrate import to_monitor, to_position
+from ..hydrate import reads_as_a_date, stored_shape, to_monitor, to_position
 from ..notify import Notifier, NotifySender, notifier
 from ..ports import QuoteFetcher
 from ..schemas.monitor import DisabledReason
@@ -366,34 +366,28 @@ class MonitorSweeper:
 
         def apply() -> None:
             for monitor in list_monitors(db):
-                # the decision is `optionality.lifecycle.expiry_verdict` (ADR 0017); this applies it
-                try:
-                    verdict = expiry_verdict(
-                        ExpiringMonitor(
-                            code=monitor["code"],
-                            strike_date=monitor["strike_date"],
-                            enabled=bool(monitor["enabled"]),
-                            # the row is not hydrated here, and need not be: the short rule needs only
-                            # whether it is a combo, and an unreadable one still expires (#388)
-                            rule=RuleShape(
-                                field=monitor["field"],
-                                combo=monitor["legs"] is not None,
-                                compare=monitor["compare"],
-                                direction=monitor["direction"],
-                                threshold=monitor["threshold"],
-                            ),
-                        ),
-                        today,
-                        retention,
-                    )
-                except Exception:  # noqa: BLE001 — whatever a damaged row does, it costs its own rule
-                    # a threshold that is no number has no short form, and the raise took the whole sweep
-                    # with it (#574). One still on goes to the read after this, which refuses it, logs why
-                    # and switches it off; one already off is left as it is, with no line about it at
-                    # every sweep.
+                # a strike date that is no date still sorts, and `''` and `'12/18/2026'` sort before any
+                # cutoff: the rule was DELETED as long expired, a holding's as well (#574). So it is not
+                # asked whether it expired. One still on goes to the read after this, which refuses it,
+                # logs why and switches it off; one already off is left as it is, with no line about it at
+                # every sweep.
+                if not reads_as_a_date(monitor["strike_date"]):
                     if monitor["enabled"]:
                         active.append(monitor)
                     continue
+                # the decision is `optionality.lifecycle.expiry_verdict` (ADR 0017); this applies it. The
+                # row is not hydrated here, and need not be: an unreadable one still expires (#388), said
+                # by what it does say
+                verdict = expiry_verdict(
+                    ExpiringMonitor(
+                        code=as_string(monitor["code"]),
+                        strike_date=monitor["strike_date"],
+                        enabled=bool(monitor["enabled"]),
+                        rule=stored_shape(monitor),
+                    ),
+                    today,
+                    retention,
+                )
                 if verdict.notice is not None:
                     notices.append(verdict.notice)
                 if verdict.action == "remove":

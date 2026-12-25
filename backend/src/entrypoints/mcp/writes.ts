@@ -36,7 +36,7 @@ import { displayTime } from "optionality/domain/timefmt";
 import type { Notify, Read, Write } from "../../ports.ts";
 import {
   DESCRIBED, EXPIRY_PATTERN, LOOKUPS, type Tool, type ToolResult, argumentFault, canonical,
-  detailOf, failed, isObject, isRow, keysFault, resolveRow, rounded, written,
+  detailOf, failed, isObject, isRow, keysFault, resolveRow, rounded, servedShape, written,
 } from "./tools.ts";
 
 /** The writes `server.json` lists, one per write tool: the whole of what this door may write. */
@@ -276,7 +276,9 @@ function quantityBody(args: Record<string, unknown>): Checked<Record<string, unk
 const agentHolding = (row: Record<string, unknown>): AgentHolding => ({
   name: String(row.name), strike_date: String(row.strike_date),
   legs: (Array.isArray(row.legs) ? row.legs : []) as AgentHolding["legs"],
-  entry: typeof row.entry === "number" ? row.entry : null, contracts: Number(row.contracts),
+  entry: typeof row.entry === "number" ? row.entry : null,
+  // null on a holding whose stored count no reply can hold (#574): said as a dash, never a 0
+  contracts: typeof row.contracts === "number" ? row.contracts : null,
   opened_at: typeof row.opened_at === "string" ? row.opened_at : null,
   exit: typeof row.exit === "number" ? row.exit : null,
   closed_on: typeof row.closed_on === "string" ? row.closed_on : null,
@@ -284,8 +286,7 @@ const agentHolding = (row: Record<string, unknown>): AgentHolding => ({
 
 /** A rule as the route serves it, as `agentNotice` reads it. */
 const agentRule = (row: Record<string, unknown>): AgentRule => ({
-  code: String(row.code), field: String(row.field), combo: Array.isArray(row.legs) && row.legs.length > 0,
-  compare: String(row.compare), direction: String(row.direction), threshold: Number(row.threshold),
+  ...servedShape(row), code: String(row.code),
   enabled: row.enabled === true,
   // the holdings the route linked it to, by name: what a rule added on one is said with (review of #457)
   holdings: Array.isArray(row.positions) ? (row.positions as { name?: unknown }[]).map((p) => String(p?.name)) : [],

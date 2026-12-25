@@ -157,3 +157,5 @@ class TestAStoredValueForAReplyThatMustAnswerWhateverIsStored574:
         assert [as_string(v) for v in ("calls", 5, 5.0, -4.05, math.inf, None)] == [
             "calls", "5", "5", "-4.05", "Infinity", "",
         ]  # fmt: skip
+        # bytes, as a template writes a Uint8Array
+        assert [as_string(v) for v in (b"\x01\x02", b"\xff", b"")] == ["1,2", "255", ""]

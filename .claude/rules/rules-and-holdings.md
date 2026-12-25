@@ -44,7 +44,9 @@ The full text of these invariants — user-ratified in design sessions; do not "
   `/quotes` leaves it out with a line in the log, the next sweep quarantines it as `unreadable`, and
   `GET /monitors` always answers with it in, whatever it cannot send left empty (a null `threshold`,
   `strike` or `created_at`, no legs), which the page draws as a dash, its editor opening with the
-  figure to be typed. **The limits** (`limits.ts`, #574,
+  figure to be typed; the bot and the MCP door name such a rule with a dash too (`storedShape`,
+  `servedShape`). One whose strike date is no date is never taken for expired, on or off, so no sweep
+  removes it. **The limits** (`limits.ts`, #574,
   the owner's): an Entry, an Exit, a strike and a threshold at most 1,000,000 either side of zero, and at
   most 1,000,000 contracts, the same bound where one is typed — every route, the bot and the MCP
   writes, 422 with nothing written — and where a row is read, so nothing accepted can be a row that
@@ -103,7 +105,8 @@ The full text of these invariants — user-ratified in design sessions; do not "
 - Telegram tables: ~40 monospace chars per row, four columns max — a new question gets a new command
   (`/quotes`, `/greeks`, `/vol`), never a fifth column. `<pre>` + `parse_mode: HTML` only for table replies.
   A rule is written in its SHORT form everywhere (#388) — `|Δ| ≥ 0.20`, `close ≥ 9.44`, the figure
-  as served with a real minus, `↑0.113` / `▲ past 0.050` — by the domain's `ruleShort`,
+  as served with a real minus, a dash for one that is no finite number (#574),
+  `↑0.113` / `▲ past 0.050` — by the domain's `ruleShort`,
   `figureShort` and `distanceShort` (`alarm.ts`), in every alarm, reminder, clear, quarantine and
   expiry message and in `/monitors` (contract, rule, last, state), and drawn so on the dashboard,
   whose copy (`needs.ts`) is held to their golden cases. ONE vocabulary (#404): a price is `value`,

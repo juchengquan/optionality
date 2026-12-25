@@ -648,6 +648,32 @@ class TestTheHistoryToolsTakeANameAsWellAsAnId:
                 ),
             )
 
+    async def test_label_a_rule_whose_stored_threshold_cannot_be_read_with_a_dash(self, mcp):
+        # #574: never a 0.00 nobody stored, which was the TypeScript's, nor the 500 it was here
+        m = mcp()
+        ids = await self.names(m)
+        for stored in ("9e999", "-9e999", "'high'", "x'0102'"):
+            m.h.db.execute(f"update monitors set threshold = {stored} where id = ?", (ids["put_price"],))
+            answer = await m.call("monitor_history", {"id": "20261218 P7100"})
+            labels = sorted([f"{ids['put_delta']} — |Δ| ≥ 0.15", f"{ids['put_price']} — |value| ≥ —"])
+            said = "\n".join(['"20261218 P7100" names 2 rules; call again with one of their ids:', *labels])
+            assert (answer["isError"], answer["text"]) == (True, said), stored
+            # ...and by its id its history is refused in the route's words, which say what is wrong with it
+            why = "answered 422: monitor US.SPXW261218P7100000 cannot be read: threshold must be "
+            assert why in (await m.call("monitor_history", {"id": ids["put_price"]}))["text"], stored
+
+    async def test_label_a_stop_whose_stored_legs_cannot_be_read_as_the_cost_to_close_it_still_is(self, mcp):
+        # #574: the reply leaves such legs an empty list, where a contract's are null
+        m = mcp()
+        ids = await self.names(m)
+        m.h.db.execute(
+            """update monitors set legs = '{not json', field = 'mid_price', compare = 'signed', direction = 'below',
+               threshold = -3.05, code = 'US.SPXW261218P7100000' where id = ?""",
+            (ids["combo"],),
+        )
+        answer = await m.call("monitor_history", {"id": "20261218 P7100"})
+        assert f"{ids['combo']} — close ≥ 3.05" in answer["text"]
+
     async def test_say_what_was_tried_when_nothing_matches_the_contract_included(self, mcp):
         m = mcp()
         await self.names(m)
@@ -1324,6 +1350,22 @@ class TestAFigurePastTheLimit:
         assert (await w.call("edit_monitor", {"id": "20261218 P7100", "threshold": 0.3}))["isError"] is False
 
 
+class TestANameThatMatchesARuleWhoseThresholdCannotBeRead:
+    async def test_labels_it_with_a_dash(self, writing):
+        # #574
+        w, combo, _ = await _set_up(writing)
+        legs = json.loads(w.h.db.execute("select legs from monitors where id = ?", (combo,)).fetchone()[0])
+        rule = {"name": "1218-6800", "strike_date": "2026-12-18", "threshold": 7, "legs": legs}
+        second = await w.created(await w.h.call("/monitors", **json_body(rule)))
+        w.h.db.execute("update monitors set threshold = 9e999 where id = ?", (combo,))
+        labels = sorted([f"{combo} — |value| ≥ —", f"{second} — |value| ≥ 7.00"])
+        assert await w.call("edit_monitor", {"id": "1218-6800", "threshold": 4.8}) == {
+            "isError": True,
+            "text": "\n".join(['"1218-6800" names 2 rules; call again with one of their ids:', *labels]),
+        }
+        assert w.h.sent == []
+
+
 class TestTheNoticeAndTheLog:
     async def test_logs_one_line_for_every_write_attempted_the_door_s_refusals_included_and_none_for_a_read(
         self, writing, caplog
@@ -1793,6 +1835,18 @@ class TestCorrectQuantity:
         assert held["contracts"] == 2
         assert w.h.sent == ["🤖 agent corrected 1016_IC: contracts 1 → 2"]
         assert w.asked == []
+
+    @pytest.mark.parametrize("stored", ["9e999", "'two'", "x'0102'", "9223372036854775807", "1e300"])
+    async def test_mends_a_stored_count_that_is_none_and_says_so_with_a_dash(self, booking, stored):
+        # #574: this was a 500 after the write stood, so the owner was never told of it
+        w = booking()
+        id_ = await w.created(await w.h.call("/positions", **json_body(CONDOR)))
+        w.h.db.execute(f"update positions set contracts = {stored} where id = ?", (id_,))
+        answer = await w.call("correct_quantity", {"id": "1016_IC", "contracts": 2})
+        assert answer["isError"] is False, answer["text"]
+        [held] = await _holdings(w)
+        assert held["contracts"] == 2
+        assert w.h.sent == ["🤖 agent corrected 1016_IC: contracts — → 2"]
 
     async def test_corrects_a_leg_s_quantity_naming_the_leg_and_answers_what_it_did_to_the_rules(self, booking):
         w = booking()

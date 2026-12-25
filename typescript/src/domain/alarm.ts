@@ -149,7 +149,7 @@ const placesOf = (field: string) => PLACES[field] ?? 2;
  *  `close ≥ 9.44`, never as a negative value — and its figure is that cost. */
 function isCostToClose(rule: RuleShape): boolean {
   return rule.combo && rule.field === "mid_price" && rule.compare === "signed"
-    && rule.direction === "below" && rule.threshold < 0;
+    && rule.direction === "below" && Number.isFinite(rule.threshold) && rule.threshold < 0;
 }
 
 /** Whether the rule as SAID is an at-or-above one, which every arrow follows: a cost to close is
@@ -170,11 +170,17 @@ function minus(text: string): string {
   return text.startsWith("-") ? `\u2212${text.slice(1)}` : text;
 }
 
+/** What stands for a threshold or a figure that is not a finite number: a stored rule can hold one, and
+ *  is still named by the rest of what it says, `|value| ≥ —`. Never `0.00`, which nobody typed, nor a
+ *  throw, which left a whole list unanswered for one row (#574). */
+const NO_FIGURE = "—";
+
 /** The places a threshold was typed with: two at least (`0.20`, not `0.2`), and as many more as it
  *  carries, so a delta's 0.125 is never shown as 0.13 — the issue's examples write a delta's 0.2 as
  *  0.20, its field's three places being for the figure, which moves. */
 function typedPlaces(threshold: number): number {
   let places = 2;
+  if (!Number.isFinite(threshold)) return places;
   while (places < 10 && Number(threshold.toFixed(places)) !== threshold) places++;
   return places;
 }
@@ -184,6 +190,7 @@ function typedPlaces(threshold: number): number {
 const shownPlaces = (rule: RuleShape) => Math.max(placesOf(rule.field), typedPlaces(rule.threshold));
 
 function thresholdText(rule: RuleShape): string {
+  if (!Number.isFinite(rule.threshold)) return NO_FIGURE;
   const t = isCostToClose(rule) ? -rule.threshold : rule.threshold;
   return minus(t.toFixed(typedPlaces(t)));
 }
@@ -194,14 +201,17 @@ function sizeText(size: number, places: number): string {
   return Number(size.toFixed(places)) === 0 ? `<${(10 ** -places).toFixed(places)}` : size.toFixed(places);
 }
 
-/** "|Δ| ≥ 0.20", "close ≥ 9.44", "value ≤ −1.50": a rule in symbols, with no figure (#388). */
+/** "|Δ| ≥ 0.20", "close ≥ 9.44", "value ≤ −1.50": a rule in symbols, with no figure (#388). A threshold
+ *  that is no finite number is a dash, "|Δ| ≥ —". */
 export function ruleShort(rule: RuleShape): string {
   return `${subjectOf(rule)} ${saysAbove(rule) ? "≥" : "≤"} ${thresholdText(rule)}`;
 }
 
-/** The figure as served, to its field's places (or the threshold's, if finer), with a real minus — or, for a cost to close, that
- *  cost. Never made absolute: `|Δ|` beside −0.087 is true of its size. */
+/** The figure as served, to its field's places (or the threshold's, if finer), with a real minus — or,
+ *  for a cost to close, that cost. Never made absolute: `|Δ|` beside −0.087 is true of its size. A dash
+ *  where it is no finite number. */
 export function figureShort(rule: RuleShape, value: number): string {
+  if (!Number.isFinite(value)) return NO_FIGURE;
   return minus((isCostToClose(rule) ? -value : value).toFixed(shownPlaces(rule)));
 }
 
@@ -264,7 +274,8 @@ export interface AgentHolding {
   strike_date: string;
   legs: Leg[];
   entry: number | null;
-  contracts: number;
+  /** null where what is stored is no count a reply can hold (#574) */
+  contracts: number | null;
   opened_at: string | null;
   exit: number | null;
   closed_on: string | null;
@@ -279,6 +290,9 @@ function legShort(leg: Leg): string {
 
 /** A price a person typed — an entry, an exit — to its typed places (two at least), a real minus. */
 const typedPrice = (value: number) => minus(value.toFixed(typedPlaces(value)));
+
+/** A holding's count, or a dash where none can be read. */
+const countText = (count: number | null) => (count === null ? NO_FIGURE : String(count));
 
 /** "A", "A and B", "A, B and C". */
 function listed(items: string[]): string {
@@ -297,12 +311,13 @@ function listed(items: string[]): string {
  *  entry and the day it was opened, each left out where it is null; and where the route linked
  *  existing rules to the new holding (`taken`), it names them in the alarms' short form, sorted (in
  *  UTF-16 code units, as `sort` orders strings): `…, taking over 1218-6800 |value| ≥ 4.51`. A
- *  correction says only what changed — a blank exit is `—` — and `unchanged` where nothing did; a
- *  quantity correction names each changed leg by its sign and contract, `−P6800 qty 2 → 1`. */
+ *  correction says only what changed — a blank exit is `—`, as is a stored count that is none — and
+ *  `unchanged` where nothing did; a quantity correction names each changed leg by its sign and
+ *  contract, `−P6800 qty 2 → 1`. */
 export function agentHoldingNotice(before: AgentHolding | null, after: AgentHolding, taken: AgentRule[] = []): string {
   if (before === null) {
     const legs = [...after.legs.filter((l) => l.side === "short"), ...after.legs.filter((l) => l.side !== "short")];
-    const parts = [`🤖 agent recorded ${after.name} ${compactStrikeDate(after.strike_date)} ${legs.map(legShort).join(" ")} ×${after.contracts}`];
+    const parts = [`🤖 agent recorded ${after.name} ${compactStrikeDate(after.strike_date)} ${legs.map(legShort).join(" ")} ×${countText(after.contracts)}`];
     if (after.entry !== null) parts[0] += ` @ ${typedPrice(after.entry)}`;
     if (after.opened_at !== null) parts.push(`opened ${compactStrikeDate(after.opened_at)}`);
     const rules = taken.map((r) => `${contractName(r.code, r.code)} ${ruleShort(r)}`).sort();
@@ -323,7 +338,7 @@ export function agentHoldingNotice(before: AgentHolding | null, after: AgentHold
   const sameLeg = (a: Leg, b: Leg) => a.side === b.side && a.option_type === b.option_type && a.strike === b.strike;
   const legName = (leg: Leg) => `${leg.side === "short" ? "\u2212" : "+"}${leg.option_type === "CALL" ? "C" : "P"}${leg.strike}`;
   const quantities: string[] = [];
-  if (before.contracts !== after.contracts) quantities.push(`contracts ${before.contracts} → ${after.contracts}`);
+  if (before.contracts !== after.contracts) quantities.push(`contracts ${countText(before.contracts)} → ${countText(after.contracts)}`);
   for (const was of before.legs) {
     const now = after.legs.find((leg) => sameLeg(was, leg));
     if (now !== undefined && qtyOf(was) !== qtyOf(now)) quantities.push(`${legName(was)} qty ${qtyOf(was)} → ${qtyOf(now)}`);

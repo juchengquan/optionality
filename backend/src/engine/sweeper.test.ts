@@ -562,6 +562,72 @@ describe("the expiry lifecycle", () => {
     expect(sent.some((t) => t.includes("expired") && t.includes("removed"))).toBe(true);
   });
 
+  /** A strike date that is no date sorts somewhere all the same, and most of these sort before any cutoff:
+   *  each took its rule with it, "expired — removed", a held rule as well (review of #574). */
+  const NO_DATE = ["''", "'0'", "'2026'", "'12/18/2026'", "'18-12-2026'", "'2020-13-45'", "x'0102'", "cast(x'ff' as text)"];
+
+  it.each(NO_DATE)("never deletes a rule whose strike date is %s, linked to a holding or not: it is quarantined", async (stored) => {
+    const pid = "p".repeat(32);
+    db.prepare(
+      `insert into positions (id, name, strategy, strike_date, contracts, entry, legs, created_at)
+       values (?, 'held', 'credit_spread', ?, 1, 2.0, ?, '2026-08-01 00:00:00.000000')`,
+    ).run(pid, daysFromNow(30), toSqliteJson([{ side: "short", option_type: "CALL", strike: 8050 }]));
+    const held = combo({ code: "cmb-held", scope: "all" });
+    const loose = combo({ code: "cmb-loose" });
+    const good = monitor();
+    const over = monitor({ code: "US.SPXW250101C5000000", strike_date: daysFromNow(-10) });
+    db.prepare("insert into monitor_positions values (?, ?)").run(held, pid);
+    db.exec(`update monitors set strike_date = ${stored} where id in ('${held}', '${loose}')`);
+    const s = sweeper(quoting("option_delta", { [CODE]: 0.9 }));
+
+    await s.sweep();
+    const after = [...sent];
+    await tick(s);
+
+    for (const id of [held, loose]) expect(row(id)).toMatchObject({ enabled: 0, disabled_reason: "unreadable" });
+    expect(db.prepare("select count(*) n from monitor_positions").get(), "its link kept").toMatchObject({ n: 1 });
+    expect(after.filter((t) => t.includes("cmb-"))).toEqual([
+      expect.stringContaining("cmb-held disabled: its row could not be read"),
+      expect.stringContaining("cmb-loose disabled: its row could not be read"),
+    ]);
+    expect(sent, "and nothing more on the next sweep").toEqual(after);
+    expect(row(good), "the rest evaluated in that same sweep").toMatchObject({ triggered: 1, last_value: 0.9 });
+    expect(row(over), "a rule truly expired still goes").toBeUndefined();
+  });
+
+  it.each(NO_DATE)("leaves one already off with a strike date of %s as it is, silently", async (stored) => {
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    monitor();
+    const off = combo({ code: "cmb-off", enabled: 0, disabled_reason: "manual" });
+    db.exec(`update monitors set strike_date = ${stored} where id = '${off}'`);
+
+    await sweeper(quoting("option_delta", { [CODE]: 0.1 })).sweep();
+
+    const lines = warned.mock.calls.map((c) => String(c[0]));
+    warned.mockRestore();
+    expect(row(off)).toMatchObject({ enabled: 0, disabled_reason: "manual" });
+    expect([sent, lines]).toEqual([[], []]);
+  });
+
+  it("mutes an expired rule whose threshold is no figure like any other, with a dash for it (#574)", async () => {
+    const id = combo({ code: "cmb-old", strike_date: past() });
+    db.exec(`update monitors set threshold = 'high' where id = '${id}'`);
+    await sweeper(() => Promise.resolve([])).sweep();
+    expect(row(id)).toMatchObject({ enabled: 0, disabled_reason: "expired" });
+    expect(sent).toEqual([expect.stringMatching(/^ℹ️ monitor cmb-old \|value\| ≤ — expired /)]);
+  });
+
+  it.each([
+    ["code", "255 |value| ≤"], ["field", "cmb-old |255| ≤"], ["compare", "cmb-old value ≤"],
+    ["direction", "cmb-old |value| ≥"],
+  ])("mutes an expired rule whose %s is stored as bytes like any other (#574)", async (column, words) => {
+    const id = combo({ code: "cmb-old", strike_date: past() });
+    db.exec(`update monitors set ${column} = x'ff' where id = '${id}'`);
+    await sweeper(() => Promise.resolve([])).sweep();
+    expect(row(id)).toMatchObject({ enabled: 0, disabled_reason: "expired" });
+    expect(sent).toEqual([expect.stringContaining(`ℹ️ monitor ${words} `)]);
+  });
+
   it("takes the position links with it, and leaves the position", async () => {
     // deleting a linked monitor raises FOREIGN KEY constraint failed — inside the sweep, every
     // minute, so the alarm engine stops altogether. The Python had this fault until writing this

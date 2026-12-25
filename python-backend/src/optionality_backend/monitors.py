@@ -19,7 +19,7 @@ from collections.abc import Collection
 from datetime import UTC, datetime
 from typing import Any
 
-from optionality.alarm import RuleShape, rule_short
+from optionality.alarm import rule_short
 from optionality.exit import ExitPolicy
 from optionality.monitor import monitor_contracts
 from optionality.position import Position, positions_holding
@@ -44,7 +44,7 @@ from .db.queries import (
     update_monitor_fields,
 )
 from .db.rows import MonitorRow
-from .hydrate import can_be_read, to_monitor, to_position
+from .hydrate import can_be_read, stored_shape, to_monitor, to_position
 from .limits import MAX_FIGURE
 from .ports import QuoteFetcher
 from .watchlist import LinkedHolding, MonitorForEntry, WatchlistEntry, build_entries, codes_for
@@ -70,15 +70,7 @@ def edited_monitor(row: MonitorRow, changes: dict[str, Any]) -> dict[str, Any]:
 
 def row_short(row: MonitorRow) -> str:
     """A stored rule in its short form (#388): `|Δ| ≥ 0.20`, `close ≥ 3.81`, as every surface says one."""
-    return rule_short(
-        RuleShape(
-            field=row["field"],
-            combo=row["legs"] is not None,
-            compare=row["compare"],
-            direction=row["direction"],
-            threshold=row["threshold"],
-        )
-    )
+    return rule_short(stored_shape(row))
 
 
 def same_rule_words(there: MonitorRow) -> str:

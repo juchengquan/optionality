@@ -300,7 +300,9 @@ export function monitorRoutes(deps: Deps) {
       }
       const compare = given.compare ?? row.compare;
       const threshold = given.threshold ?? row.threshold;
-      const why = patchThresholdError(compare, threshold);
+      // a stored threshold that is no finite number is nobody's to refuse here: the rule can be switched
+      // off, or mended by typing one, and the sweep is what refuses it (#574)
+      const why = patchThresholdError(compare, finiteOrNull(threshold) ?? NaN);
       if (why) throw httpError(422, why);
       const field = given.field ?? row.field;
       // POST refuses a combo on a figure that is not additive across its legs; a PATCH is the

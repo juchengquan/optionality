@@ -112,12 +112,14 @@ def finite_or_none(value: Any) -> float | None:
 
 
 def as_string(value: Any) -> str:
-    """JavaScript's `String(v)` for what a column can hold: text as it is, a number as JS writes it. A NULL
-    is the empty text."""
+    """JavaScript's `String(v)` for what a column can hold: text as it is, a number as JS writes it, and
+    bytes as it writes a Uint8Array, `1,2`. A NULL is the empty text."""
     if isinstance(value, str):
         return value
     if isinstance(value, int | float) and not isinstance(value, bool):
         return js_string(value)
+    if isinstance(value, bytes):
+        return ",".join(str(byte) for byte in value)
     return "" if value is None else str(value)
 
 

@@ -525,6 +525,31 @@ describe("the history tools take a name as well as an id", () => {
     }
   });
 
+  it("label a rule whose stored threshold cannot be read with a dash, never a 0.00 nobody stored (#574)", async () => {
+    start();
+    const ids = await names();
+    for (const stored of ["9e999", "-9e999", "'high'", "x'0102'"]) {
+      h.db.exec(`update monitors set threshold = ${stored} where id = '${ids.putPrice}'`);
+      expect(await call("monitor_history", { id: "20261218 P7100" }), stored).toEqual({
+        isError: true,
+        text: ['"20261218 P7100" names 2 rules; call again with one of their ids:',
+          ...[`${ids.putDelta} — |Δ| ≥ 0.15`, `${ids.putPrice} — |value| ≥ —`].sort()].join("\n"),
+      });
+      // ...and by its id its history is refused in the route's words, which say what is wrong with it
+      expect((await call("monitor_history", { id: ids.putPrice })).text, stored)
+        .toContain("answered 422: monitor US.SPXW261218P7100000 cannot be read: threshold must be ");
+    }
+  });
+
+  it("label a stop whose stored legs cannot be read as the cost to close it still is (#574)", async () => {
+    // the reply leaves such legs an empty list, where a contract's are null
+    start();
+    const ids = await names();
+    h.db.exec(`update monitors set legs = '{not json', field = 'mid_price', compare = 'signed', direction = 'below',
+      threshold = -3.05, code = 'US.SPXW261218P7100000' where id = '${ids.comboRule}'`);
+    expect((await call("monitor_history", { id: "20261218 P7100" })).text).toContain(`${ids.comboRule} — close ≥ 3.05`);
+  });
+
   it("say what was tried when nothing matches, the contract included", async () => {
     start();
     await names();
@@ -1071,6 +1096,21 @@ describe("an agent's writes: add_monitor and edit_monitor, behind MCP_WRITES (#4
       expect((await call("edit_monitor", { id: "1218-6800", threshold: 1_000_000 })).isError).toBe(false);
     });
 
+    it("labels a rule whose stored threshold cannot be read with a dash where a name matches several (#574)", async () => {
+      const { combo } = await setUp();
+      const second = await created(await h.call("/monitors", json({
+        name: "1218-6800", strike_date: "2026-12-18", threshold: 7,
+        legs: JSON.parse((h.db.prepare("select legs from monitors where id = ?").get(combo) as { legs: string }).legs) as unknown,
+      })));
+      h.db.prepare("update monitors set threshold = 9e999 where id = ?").run(combo);
+      expect(await call("edit_monitor", { id: "1218-6800", threshold: 4.8 })).toMatchObject({
+        isError: true,
+        text: ['"1218-6800" names 2 rules; call again with one of their ids:',
+          ...[`${combo} — |value| ≥ —`, `${second} — |value| ≥ 7.00`].sort()].join("\n"),
+      });
+      expect(h.sent).toEqual([]);
+    });
+
     it("refuses to change a rule whose stored threshold cannot be read, counting nothing (#574)", async () => {
       // the notice says a change against the figure before it, and there is none to say: it wrote 0.00
       const { combo } = await setUp({ mcpWritesPer10Min: 1 });
@@ -1526,6 +1566,16 @@ describe("an agent's writes: add_monitor and edit_monitor, behind MCP_WRITES (#4
         expect((await holdings())[0]).toMatchObject({ contracts: 2 });
         expect(h.sent).toEqual(["🤖 agent corrected 1016_IC: contracts 1 → 2"]);
         expect(asked).toEqual([]);
+      });
+
+      it.each(["9e999", "'two'", "x'0102'", "9223372036854775807", "1e300"])("mends a stored count of %s, and says it was a dash, never a 0 nobody stored (#574)", async (stored) => {
+        booking();
+        const id = await created(await h.call("/positions", json(CONDOR)));
+        h.db.exec(`update positions set contracts = ${stored} where id = '${id}'`);
+        const answer = await call("correct_quantity", { id: "1016_IC", contracts: 2 });
+        expect(answer.isError, answer.text).toBe(false);
+        expect((await holdings())[0]).toMatchObject({ contracts: 2 });
+        expect(h.sent).toEqual(["🤖 agent corrected 1016_IC: contracts — → 2"]);
       });
 
       it("corrects a leg's quantity, naming the leg, and answers what it did to the rules", async () => {

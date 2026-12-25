@@ -1163,6 +1163,134 @@
       "expect": "Δ ≤ −0.10"
     },
     {
+      "fn": "ruleShort",
+      "name": "a threshold that is no number is a dash",
+      "args": [
+        {
+          "field": "option_delta",
+          "combo": false,
+          "compare": "abs",
+          "direction": "above",
+          "threshold": {
+            "$num": "NaN"
+          }
+        }
+      ],
+      "expect": "|Δ| ≥ —"
+    },
+    {
+      "fn": "ruleShort",
+      "name": "and an infinite one",
+      "args": [
+        {
+          "field": "option_delta",
+          "combo": false,
+          "compare": "abs",
+          "direction": "below",
+          "threshold": {
+            "$num": "Infinity"
+          }
+        }
+      ],
+      "expect": "|Δ| ≤ —"
+    },
+    {
+      "fn": "ruleShort",
+      "name": "whose sign says nothing, so it is no cost to close",
+      "args": [
+        {
+          "field": "mid_price",
+          "combo": true,
+          "compare": "signed",
+          "direction": "below",
+          "threshold": {
+            "$num": "-Infinity"
+          }
+        }
+      ],
+      "expect": "value ≤ —"
+    },
+    {
+      "fn": "ruleShort",
+      "name": "a threshold past 1e21 is written as an exponent, never 301 digits",
+      "args": [
+        {
+          "field": "option_delta",
+          "combo": false,
+          "compare": "abs",
+          "direction": "above",
+          "threshold": 1e+300
+        }
+      ],
+      "expect": "|Δ| ≥ 1e+300"
+    },
+    {
+      "fn": "figureShort",
+      "name": "and a figure, with the real minus",
+      "args": [
+        {
+          "field": "option_delta",
+          "combo": false,
+          "compare": "abs",
+          "direction": "above",
+          "threshold": 0.2
+        },
+        -1e+21
+      ],
+      "expect": "−1e+21"
+    },
+    {
+      "fn": "figureShort",
+      "name": "a figure that is no number is a dash",
+      "args": [
+        {
+          "field": "option_delta",
+          "combo": false,
+          "compare": "abs",
+          "direction": "above",
+          "threshold": 0.2
+        },
+        {
+          "$num": "NaN"
+        }
+      ],
+      "expect": "—"
+    },
+    {
+      "fn": "figureShort",
+      "name": "and an infinite one",
+      "args": [
+        {
+          "field": "mid_price",
+          "combo": true,
+          "compare": "signed",
+          "direction": "below",
+          "threshold": -9.44
+        },
+        {
+          "$num": "-Infinity"
+        }
+      ],
+      "expect": "—"
+    },
+    {
+      "fn": "figureShort",
+      "name": "a figure beside a threshold that is none keeps its field's places",
+      "args": [
+        {
+          "field": "option_delta",
+          "combo": false,
+          "compare": "abs",
+          "direction": "above",
+          "threshold": {
+            "$num": "NaN"
+          }
+        },
+        0.087
+      ],
+      "expect": "0.087"
+    },
+    {
       "fn": "figureShort",
       "name": "a negative delta as served, real minus",
       "args": [
@@ -2260,6 +2388,55 @@
         }
       ],
       "expect": "🤖 agent corrected dec-condor: contracts 2 → 3"
+    },
+    {
+      "fn": "agentHoldingNotice",
+      "name": "a stored count that is none, corrected",
+      "args": [
+        {
+          "name": "dec-condor",
+          "strike_date": "2026-12-18",
+          "legs": [
+            {
+              "side": "long",
+              "option_type": "PUT",
+              "strike": 6750
+            },
+            {
+              "side": "short",
+              "option_type": "PUT",
+              "strike": 6800
+            }
+          ],
+          "entry": 1.25,
+          "contracts": null,
+          "opened_at": "2026-11-19",
+          "exit": null,
+          "closed_on": null
+        },
+        {
+          "name": "dec-condor",
+          "strike_date": "2026-12-18",
+          "legs": [
+            {
+              "side": "long",
+              "option_type": "PUT",
+              "strike": 6750
+            },
+            {
+              "side": "short",
+              "option_type": "PUT",
+              "strike": 6800
+            }
+          ],
+          "entry": 1.25,
+          "contracts": 3,
+          "opened_at": "2026-11-19",
+          "exit": null,
+          "closed_on": null
+        }
+      ],
+      "expect": "🤖 agent corrected dec-condor: contracts — → 3"
     },
     {
       "fn": "agentHoldingNotice",

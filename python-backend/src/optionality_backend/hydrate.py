@@ -32,13 +32,14 @@ import math
 from collections.abc import Callable
 from typing import Any, NoReturn
 
+from optionality.alarm import RuleShape
 from optionality.contract import normalize_strike_date
 from optionality.monitor import Monitor
 from optionality.position import Position
 
 from .db.rows import MonitorRow, PositionRow
 from .db.time import reads_as_a_time
-from .db.values import from_sqlite_json
+from .db.values import as_string, finite_or_none, from_sqlite_json
 from .limits import MAX_CONTRACTS, MAX_FIGURE
 
 #: A test of one stored value, and the words for what it must be (`hydrate.ts`' `Rule`).
@@ -69,7 +70,7 @@ _MAX_SAFE_INTEGER = 2**53 - 1
 COUNTABLE: Rule = (lambda v: v <= _MAX_SAFE_INTEGER, f"at most {_MAX_SAFE_INTEGER}")
 
 
-def _reads_as_a_date(value: Any) -> bool:
+def reads_as_a_date(value: Any) -> bool:
     """Text the domain reads as a date, `2026-12-18` or `20261218`."""
     if not isinstance(value, str):
         return False
@@ -83,10 +84,10 @@ def _reads_as_a_date(value: Any) -> bool:
 #: an expiry. Checked here because a holding or a rule whose expiry is no date cannot be valued, priced or
 #: counted down — and refused anywhere later it failed the whole book (#422's review) or every rule's price
 #: (#574) with "invalid strike_date". Mirrors `hydrate.ts`.
-EXPIRY: Rule = (_reads_as_a_date, "a date")
+EXPIRY: Rule = (reads_as_a_date, "a date")
 #: a holding's Opened and its Entry, held to the same for the same reason (#572): each asked after its type,
 #: so a value of the wrong type is still told which it must be
-DATE_OR_NULL: Rule = (lambda v: v is None or _reads_as_a_date(v), "a date or null")
+DATE_OR_NULL: Rule = (lambda v: v is None or reads_as_a_date(v), "a date or null")
 FINITE_OR_NULL: Rule = (lambda v: v is None or math.isfinite(v), "a finite number or null")
 
 
@@ -186,6 +187,21 @@ def to_position(row: PositionRow) -> Position:
     read.take("exit", row["exit"], NUMBER_OR_NULL, FINITE_OR_NULL, FIGURE)
     read.take("closed_on", row["closed_on"], TEXT_OR_NULL)
     return Position(**position, legs=legs)
+
+
+def stored_shape(row: MonitorRow) -> RuleShape:
+    """A stored rule's shape, for the words that name it: read off the row and never refused, because a
+    damaged rule has to be named too, by whoever lists it and by the sweep that switches it off (#574). A
+    threshold that is no number is NaN, which `rule_short` writes as a dash; and the text is made text,
+    because the model would refuse what a JavaScript template writes as it finds it."""
+    threshold = finite_or_none(row["threshold"])
+    return RuleShape(
+        field=as_string(row["field"]),
+        combo=row["legs"] is not None,
+        compare=as_string(row["compare"]),
+        direction=as_string(row["direction"]),
+        threshold=math.nan if threshold is None else threshold,
+    )
 
 
 def can_be_read(row: PositionRow) -> bool:

@@ -235,16 +235,55 @@ describe("a damaged rule", () => {
     expect([mended.status, await body(mended)]).toMatchObject([200, { enabled: true, threshold: 8 }]);
     expect((await reads())["/quotes"]).toHaveLength(3);
   });
+
+  it.each(["9e999", "-9e999", "'garbage'", "''", "x'0102'", "x''"])(
+    "with a threshold of %s is switched off by hand, one nobody typed being nobody's to refuse", async (stored) => {
+      const ids = await book();
+      h.db.exec(`update monitors set threshold = ${stored} where id = '${ids.onCalls}'`);
+      const muted = await h.call(`/monitors/${ids.onCalls}`, { ...json({ enabled: false }), method: "PATCH" });
+      expect([muted.status, await body(muted)]).toMatchObject([200, { enabled: false, disabled_reason: "manual", threshold: null }]);
+    });
+});
+
+describe("text that is not UTF-8", () => {
+  it("is served with the replacement character, and nothing else is written over it", async () => {
+    const ids = await book();
+    h.db.exec(`update monitors set scope = cast(x'61ff62' as text) where id = '${ids.onCalls}'`);
+    h.db.exec(`update positions set strategy = cast(x'63e28264' as text) where id = '${ids.calls}'`);
+    const found = await reads();
+    expect(byId(found["/monitors"], ids.onCalls)).toMatchObject({ scope: "a\ufffdb" });
+    expect(byId(found["/positions"], ids.calls)).toMatchObject({ strategy: "c\ufffdd", unreadable: null });
+
+    // a change to another column leaves what is stored in this one exactly as it is
+    const rule = await h.call(`/monitors/${ids.onCalls}`, { ...json({ threshold: 8 }), method: "PATCH" });
+    const held = await h.call(`/positions/${ids.calls}`, { ...json({ entry: 5 }), method: "PATCH" });
+    expect([rule.status, held.status]).toEqual([200, 200]);
+    const hex = (table: string, column: string, id: string) =>
+      (h.db.prepare(`select hex(${column}) as stored from ${table} where id = ?`).get(id) as { stored: string }).stored;
+    expect([hex("monitors", "scope", ids.onCalls), hex("positions", "strategy", ids.calls)]).toEqual(["61FF62", "63E28264"]);
+  });
+});
+
+describe("an Entry too small for a share", () => {
+  it("leaves the book answering, with no share captured", async () => {
+    // 5e-324 is the smallest number there is, and no limit refuses one: the share of it is infinite
+    const ids = await book();
+    const legs = [{ side: "short", option_type: "CALL", strike: 8050 }];
+    const tiny = await made("/positions", { name: "tiny", strike_date: EXPIRY, entry: 5e-324, legs });
+    const found = await reads();
+    expect(byId(found["/positions/values"], tiny)).toMatchObject({ entry: 5e-324, cost_to_close: 5, captured: null });
+    expect(byId(found["/positions/values"], ids.puts)).toMatchObject({ captured: 0.625 });
+  });
 });
 
 describe("any column of either table", () => {
-  it.each(["monitors", "positions"] as const)("of %s may hold bytes, text or an infinity, and the four still answer", async (table) => {
+  it.each(["monitors", "positions"] as const)("of %s may hold bytes, text of any kind or an infinity, and the four still answer", async (table) => {
     const ids = await book();
     const columns = (h.db.prepare(`pragma table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
     const [id, healthy] = table === "monitors" ? [ids.onCalls, ids.onPuts] : [ids.calls, ids.puts];
     // the id names the row; nothing else is left out, so a column added later is asked about too
     for (const column of columns.filter((c) => c !== "id")) {
-      for (const damage of ["x'0102'", "'garbage'", "9e999"]) {
+      for (const damage of ["x'0102'", "'garbage'", "9e999", "cast(x'ff' as text)"]) {
         h.db.exec(`savepoint one; update ${table} set ${column} = ${damage} where id = '${id}'`);
         const found = await reads();
         for (const path of table === "monitors" ? ["/monitors", "/quotes"] as const : ["/positions", "/positions/values"] as const) {

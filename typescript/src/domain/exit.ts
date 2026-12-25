@@ -99,13 +99,15 @@ export function onPace(
  *
  *  Null for a debit structure, as its Target is: a long's Entry is negative and its profit
  *  unbounded, so there is no credit to keep a share of — and a zero Entry is no credit either.
- *  Null where either side is unknown, and where a reading is not a number. Never rounded: a share
- *  is drawn at whatever precision the surface shows it.
+ *  Null where either side is unknown, and where the share is no finite number: a reading that is none,
+ *  or an Entry so small, 5e-324, that the share is past what a double holds, which no reply can carry
+ *  and one holding failed the whole book with (#574). Never rounded: a share is drawn at whatever
+ *  precision the surface shows it.
  */
 export function captured(entry: number | null, cost: number | null): number | null {
   if (entry === null || cost === null || entry <= 0) return null;
   const share = (entry - cost) / entry;
-  return Number.isNaN(share) ? null : share;
+  return Number.isFinite(share) ? share : null;
 }
 
 /** The whole schedule for one Position, or null if it was never declared Opened.

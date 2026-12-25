@@ -283,10 +283,55 @@ class TestADamagedRule:
         has(mended.json(), enabled=True, threshold=8)
         assert len((await reads(h))["/quotes"]) == 3
 
+    @pytest.mark.parametrize("stored", ["9e999", "-9e999", "'garbage'", "''", "x'0102'", "x''"])
+    async def test_is_switched_off_by_hand_whatever_its_threshold_one_nobody_typed_being_nobody_s_to_refuse(
+        self, start, stored
+    ):
+        h = start(fetch_quotes=priced_fetcher)
+        ids = await book(h)
+        hurt(h, f"update monitors set threshold = {stored} where id = '{ids.on_calls}'")
+        muted = await h.call(f"/monitors/{ids.on_calls}", **{**json_body({"enabled": False}), "method": "PATCH"})
+        assert muted.status_code == 200, muted.text
+        has(muted.json(), enabled=False, disabled_reason="manual", threshold=None)
+
+
+class TestTextThatIsNotUtf8:
+    async def test_is_served_with_the_replacement_character_and_nothing_else_is_written_over(self, start):
+        # `sqlite3` raised while fetching it, so one such value failed all four reads and the sweep
+        h = start(fetch_quotes=priced_fetcher)
+        ids = await book(h)
+        hurt(h, f"update monitors set scope = cast(x'61ff62' as text) where id = '{ids.on_calls}'")
+        hurt(h, f"update positions set strategy = cast(x'63e28264' as text) where id = '{ids.calls}'")
+        found = await reads(h)
+        has(by_id(found["/monitors"], ids.on_calls), scope="a\ufffdb")
+        has(by_id(found["/positions"], ids.calls), strategy="c\ufffdd", unreadable=None)
+
+        # a change to another column leaves what is stored in this one exactly as it is
+        rule = await h.call(f"/monitors/{ids.on_calls}", **{**json_body({"threshold": 8}), "method": "PATCH"})
+        held = await h.call(f"/positions/{ids.calls}", **{**json_body({"entry": 5}), "method": "PATCH"})
+        assert (rule.status_code, held.status_code) == (200, 200)
+        kept = [
+            h.db.execute(f"select hex({c}) from {t} where id = ?", (i,)).fetchone()[0]
+            for t, c, i in (("monitors", "scope", ids.on_calls), ("positions", "strategy", ids.calls))
+        ]
+        assert kept == ["61FF62", "63E28264"]
+
+
+class TestAnEntryTooSmallForAShare:
+    async def test_leaves_the_book_answering_with_no_share_captured(self, start):
+        # 5e-324 is the smallest number there is, and no limit refuses one: the share of it is infinite
+        h = start(fetch_quotes=priced_fetcher)
+        ids = await book(h)
+        leg = {"side": "short", "option_type": "CALL", "strike": 8050}
+        tiny = await made(h, "/positions", {"name": "tiny", "strike_date": EXPIRY, "entry": 5e-324, "legs": [leg]})
+        found = await reads(h)
+        has(by_id(found["/positions/values"], tiny), entry=5e-324, cost_to_close=5, captured=None)
+        has(by_id(found["/positions/values"], ids.puts), captured=0.625)
+
 
 class TestAnyColumnOfEitherTable:
     @pytest.mark.parametrize("table", ["monitors", "positions"])
-    async def test_may_hold_bytes_text_or_an_infinity_and_the_four_still_answer(self, start, table):
+    async def test_may_hold_bytes_text_of_any_kind_or_an_infinity_and_the_four_still_answer(self, start, table):
         h = start(fetch_quotes=priced_fetcher)
         ids = await book(h)
         columns = [column[1] for column in h.db.execute(f"pragma table_info({table})").fetchall()]
@@ -294,7 +339,7 @@ class TestAnyColumnOfEitherTable:
         listed = ("/monitors", "/quotes") if table == "monitors" else ("/positions", "/positions/values")
         # the id names the row; nothing else is left out, so a column added later is asked about too
         for column in (c for c in columns if c != "id"):
-            for damage in ("x'0102'", "'garbage'", "9e999"):
+            for damage in ("x'0102'", "'garbage'", "9e999", "cast(x'ff' as text)"):
                 h.db.execute("savepoint one")
                 h.db.execute(f"update {table} set {column} = {damage} where id = ?", (id_,))
                 found = await reads(h)

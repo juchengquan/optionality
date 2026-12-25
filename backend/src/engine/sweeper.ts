@@ -59,7 +59,7 @@ import { toSqliteBool, } from "../db/values.ts";
 import type { Settings } from "../env.ts";
 import type { DisabledReason } from "../schemas/monitor.ts";
 import { atInterval, refusalWords, sweepInterval } from "../sweep-interval.ts";
-import { toMonitor, toPosition } from "../hydrate.ts";
+import { readsAsADate, storedShape, toMonitor, toPosition } from "../hydrate.ts";
 import type { QuoteFetcher, QuoteRecord } from "optionality/quotes";
 
 export interface SweeperDeps {
@@ -325,28 +325,23 @@ export class MonitorSweeper {
 
     await atomic(db, () => {
       for (const monitor of listMonitors(db)) {
-        // the decision is `domain/lifecycle.expiryVerdict` (ADR 0017); this applies it
-        let verdict: ReturnType<typeof expiryVerdict>;
-        try {
-          verdict = expiryVerdict(
-            {
-              code: monitor.code, strike_date: monitor.strike_date, enabled: Boolean(monitor.enabled),
-              // the row is not hydrated here, and need not be: the short rule needs only whether it is
-              // a combo, and an unreadable one still expires (#388)
-              rule: {
-                field: monitor.field, combo: monitor.legs !== null, compare: monitor.compare,
-                direction: monitor.direction, threshold: monitor.threshold,
-              },
-            },
-            today, retention,
-          );
-        } catch {
-          // a threshold that is no number has no short form, and the throw took the whole sweep with it
-          // (#574). One still on goes to the read after this, which refuses it, logs why and switches it
-          // off; one already off is left as it is, with no line about it at every sweep.
+        // a strike date that is no date still sorts, and `''` and `'12/18/2026'` sort before any cutoff:
+        // the rule was DELETED as long expired, a holding's as well (#574). So it is not asked whether it
+        // expired. One still on goes to the read after this, which refuses it, logs why and switches it
+        // off; one already off is left as it is, with no line about it at every sweep.
+        if (!readsAsADate(monitor.strike_date)) {
           if (monitor.enabled) active.push(monitor);
           continue;
         }
+        // the decision is `domain/lifecycle.expiryVerdict` (ADR 0017); this applies it. The row is not
+        // hydrated here, and need not be: an unreadable one still expires (#388), said by what it does say
+        const verdict = expiryVerdict(
+          {
+            code: monitor.code, strike_date: monitor.strike_date, enabled: Boolean(monitor.enabled),
+            rule: storedShape(monitor),
+          },
+          today, retention,
+        );
         if (verdict.notice !== null) notices.push(verdict.notice);
         if (verdict.action === "remove") {
           // the links go FIRST. monitor_positions is not managed for us, and deleting a linked

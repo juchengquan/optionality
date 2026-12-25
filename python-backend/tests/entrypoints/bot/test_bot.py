@@ -321,6 +321,68 @@ class TestARuleWhoseRecordIsDamaged:
         await b.handle_update(update("/combo bear-cs"))
         assert chat.last() == "Combo failed: monitor bear-cs cannot be read: created_at must be a time"
 
+    #: What a column can hold that is no finite number.
+    NO_FIGURE = ("'high'", "x'0102'", "9e999", "-9e999")
+
+    @pytest.mark.parametrize("stored", NO_FIGURE)
+    async def test_has_a_dash_in_monitors_for_a_threshold_or_a_last_figure_that_is_none_on_or_off(self, chat, stored):
+        b = chat.bot()
+        await b.handle_update(update(f"/watchcombo bear-cs {FUTURE} -C8100 +C8150 4.05"))
+        await b.handle_update(update(f"/watch {FUTURE} CALL 8100 0.6"))
+        chat.db.execute("update monitors set last_value = 3.05")
+        for enabled, now in ((1, "on"), (0, "off")):
+            chat.db.execute(f"update monitors set enabled = {enabled}, threshold = {stored} where code = 'bear-cs'")
+            await b.handle_update(update("/monitors"))
+            assert chat.last() == (
+                "<pre>contract        rule         last   now\n"
+                f"bear-cs         |value| ≥ —  3.05   {now}\n"
+                "20261101 C8100  |Δ| ≥ 0.60   3.050  on</pre>"
+            )
+            chat.db.execute(f"update monitors set threshold = 4.05, last_value = {stored} where code = 'bear-cs'")
+            await b.handle_update(update("/monitors"))
+            assert chat.last() == (
+                "<pre>contract        rule            last   now\n"
+                f"bear-cs         |value| ≥ 4.05  —      {now}\n"
+                "20261101 C8100  |Δ| ≥ 0.60      3.050  on</pre>"
+            )
+            chat.db.execute("update monitors set last_value = 3.05")
+
+    async def test_has_its_line_in_monitors_where_its_contract_is_stored_as_bytes(self, chat):
+        b = chat.bot()
+        await b.handle_update(update(f"/watch {FUTURE} CALL 8100 0.6"))
+        chat.db.execute("update monitors set code = x'0102'")
+        await b.handle_update(update("/monitors"))
+        assert chat.last() == "<pre>contract  rule        last  now\n1,2       |Δ| ≥ 0.60  —     on</pre>"
+
+    async def test_has_a_threshold_too_long_to_write_out_written_short_in_monitors(self, chat):
+        b = chat.bot()
+        await b.handle_update(update(f"/watch {FUTURE} CALL 8100 0.6"))
+        chat.db.execute("update monitors set threshold = 1e300")
+        await b.handle_update(update("/monitors"))
+        assert "|Δ| ≥ 1e+300  —" in chat.last()
+
+    @pytest.mark.parametrize("stored", NO_FIGURE)
+    async def test_is_named_with_a_dash_wherever_a_rule_is_named_by_its_short_form(self, chat, stored):
+        b = chat.bot()
+        await b.handle_update(update(f"/watchcombo bear-cs {FUTURE} -C8100 +C8150 4.05"))
+        await b.handle_update(update(f"/watchcombo bear-cs {FUTURE} -C8100 +C8150 5"))
+        chat.db.execute(f"update monitors set threshold = {stored} where threshold = 5")
+        # made at one instant, so listed by id
+        rows = sorted(chat.monitors(), key=lambda m: m["id"])
+        words = ", ".join(f"{m['id'][:8]} |value| ≥ {'4.05' if m['threshold'] == 4.05 else '—'}" for m in rows)
+        for command in ("/threshold bear-cs 6", "/unwatch bear-cs"):
+            await b.handle_update(update(command))
+            assert chat.last() == f"Ambiguous — matches: {words}", command
+        # each of the rest answers too, and the damaged one is mended by its id
+        await b.handle_update(update("/rename bear-cs bear"))
+        assert chat.last() == "Renamed bear-cs → bear (alarm state and history kept)."
+        damaged = next(m["id"] for m in rows if m["threshold"] != 4.05)[:8]
+        await b.handle_update(update(f"/threshold {damaged} 6"))
+        assert chat.last() == "bear: alarm when |value| ≥ 6.00"
+        chat.db.execute(f"update monitors set threshold = {stored} where threshold = 6")
+        await b.handle_update(update(f"/unwatch {damaged}"))
+        assert chat.last() == "Removed monitor for bear."
+
     async def test_is_still_listed_by_monitors_beside_the_others(self, chat):
         b = chat.bot()
         await b.handle_update(update(f"/watchcombo bear-cs {FUTURE} -C8100 +C8150 4.05"))

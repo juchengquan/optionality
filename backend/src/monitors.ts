@@ -14,7 +14,7 @@ import {
   openHoldingsUsing, openPositions, orphanMonitors, positionsForMonitor, positionsForMonitors, setMonitorScope,
   setPositionEntry, solelyWatchedPositions, updateMonitorFields,
 } from "./db/queries/index.ts";
-import { canBeRead, toMonitor, toPosition } from "./hydrate.ts";
+import { canBeRead, storedShape, toMonitor, toPosition } from "./hydrate.ts";
 import { MAX_FIGURE } from "./limits.ts";
 import type { MonitorRow } from "./db/rows.ts";
 import { displayRecords, type QuoteFetcher } from "optionality/quotes";
@@ -43,10 +43,7 @@ export function editedMonitor(row: MonitorRow, changes: Partial<MonitorRow>): Pa
 
 /** A stored rule in its short form (#388): `|Δ| ≥ 0.20`, `close ≥ 3.81`, as every surface says one. */
 export const rowShort = (row: Pick<MonitorRow, "field" | "compare" | "direction" | "threshold" | "legs">) =>
-  ruleShort({
-    field: row.field, combo: row.legs !== null, compare: row.compare, direction: row.direction,
-    threshold: row.threshold,
-  });
+  ruleShort(storedShape(row));
 
 /** The refusal of an exact copy of a rule (#501): one already there with the same code, field,
  *  direction, compare and threshold, which would send every alarm twice. It names the rule, and

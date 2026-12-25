@@ -11,11 +11,11 @@ import { round4 } from "optionality/domain/quote";
 import { shortSpxCode } from "optionality/domain/contract";
 import { exitPolicy } from "optionality/domain/exit";
 import { combosNamed, listMonitors } from "../../../db/queries/index.ts";
-import { fromSqliteBool } from "../../../db/values.ts";
-import { toMonitor } from "../../../hydrate.ts";
+import { finiteOrNull, fromSqliteBool } from "../../../db/values.ts";
+import { storedShape, toMonitor } from "../../../hydrate.ts";
 import { watchlistQuotes } from "../../../monitors.ts";
 import type { QuoteRecord } from "optionality/quotes";
-import { figureShort, ruleShort, type RuleShape } from "optionality/domain/alarm";
+import { figureShort, ruleShort } from "optionality/domain/alarm";
 import { FIELD_SHORT, fmtValue, pyNumber, table } from "../format.ts";
 
 /** A figure that may not have arrived, rendered the way its own field wants. */
@@ -35,11 +35,10 @@ export const monitors: Command = (ctx) => {
     // `on`, where it was `armed`: three characters a contract written whole needs (2026-11-17)
     let state = fromSqliteBool(m.triggered) ? "🔔" : "on";
     if (!fromSqliteBool(m.enabled)) state = "off";
-    const rule: RuleShape = {
-      field: m.field, combo: m.legs !== null, compare: m.compare, direction: m.direction,
-      threshold: m.threshold,
-    };
-    const last = m.last_value === null ? "—" : figureShort(rule, m.last_value);
+    // a dash for a figure never swept, and for one stored as no number: a rule that is off is rewritten
+    // by no sweep, so the whole list went unanswered until somebody mended it (#574)
+    const rule = storedShape(m);
+    const last = figureShort(rule, finiteOrNull(m.last_value) ?? NaN);
     return [shortSpxCode(m.code), ruleShort(rule), last, state];
   }));
 };
