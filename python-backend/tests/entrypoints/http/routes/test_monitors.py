@@ -1321,6 +1321,28 @@ class TestTotalEntry:
         assert (resp.status_code, resp.json()) == (422, {"detail": "set the other wings' credits first"})
         assert self.entries(h) == [("calls", None), ("puts", 1.5)]
 
+    async def test_names_the_damaged_wing_before_asking_for_an_empty_ones_credit(self, start):
+        # #572: the empty one's credit alone would not be enough
+        h = start()
+        span = await self.spanning(h)
+        h.db.execute("update positions set legs = 'not json' where name = 'calls'")
+        h.db.execute(
+            "insert into positions (id, name, strategy, strike_date, contracts, entry, legs, created_at)"
+            " select 'a-empty', 'a-empty', strategy, strike_date, contracts, null, '[]', created_at"
+            " from positions where name = 'puts'"
+        )
+        # under the spanning rule, and under a rule of its own as the calls are
+        own = (await post(h, single(strike=6000))).json()["id"]
+        h.db.execute("update monitors set scope = 'all' where id = ?", (own,))
+        for id_ in (span, own):
+            h.db.execute("insert into monitor_positions (monitor_id, position_id) values (?, 'a-empty')", (id_,))
+        resp = await h.call(f"/monitors/{span}/total-entry", **json_body({"entry": 5}))
+        assert (resp.status_code, resp.json()) == (
+            422,
+            {"detail": "cannot split a total: 'calls' is under this rule too, and its record cannot be read"},
+        )
+        assert self.entries(h) == [("a-empty", None), ("calls", 2.87), ("puts", 1.5)]
+
     async def test_rejects_a_payload_with_no_entry_at_all(self, start):
         h = start()
         id_ = (await post(h, single())).json()["id"]

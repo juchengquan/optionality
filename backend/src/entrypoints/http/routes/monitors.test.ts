@@ -1071,6 +1071,22 @@ describe("/monitors/:id/total-entry", () => {
       expect([resp.status, await body(resp)]).toEqual([422, { detail: "set the other wings' credits first" }]);
       expect(entries()).toEqual([["calls", null], ["puts", 1.5]]);
     });
+
+    it("names the damaged wing before asking for an empty one's credit, which would not be enough (#572)", async () => {
+      const span = await spanning();
+      h.db.exec("update positions set legs = 'not json' where name = 'calls'");
+      h.db.exec(`insert into positions (id, name, strategy, strike_date, contracts, entry, legs, created_at)
+        select 'a-empty', 'a-empty', strategy, strike_date, contracts, null, '[]', created_at from positions where name = 'puts'`);
+      // under the spanning rule, and under a rule of its own as the calls are
+      const own = (await body(await post(single({ strike: 6000 })))).id as string;
+      h.db.prepare("update monitors set scope = 'all' where id = ?").run(own);
+      for (const id of [span, own]) h.db.prepare("insert into monitor_positions (monitor_id, position_id) values (?, 'a-empty')").run(id);
+      const resp = await h.call(`/monitors/${span}/total-entry`, json({ entry: 5 }));
+      expect([resp.status, await body(resp)]).toEqual([422, {
+        detail: "cannot split a total: 'calls' is under this rule too, and its record cannot be read",
+      }]);
+      expect(entries()).toEqual([["a-empty", null], ["calls", 2.87], ["puts", 1.5]]);
+    });
   });
 
   it("rejects a payload with no entry at all", async () => {
