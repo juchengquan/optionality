@@ -590,6 +590,32 @@ class TestTheLinksToPositions:
         listed = (await h.call("/monitors")).json()
         assert listed[0]["positions"] == created["positions"]
 
+    @pytest.mark.parametrize(
+        ("damage", "linked"),
+        [
+            pytest.param(
+                "update positions set name = ?", [{"id": "p" * 32, "name": "b'\\x01\\x02'"}], id="the name is bytes"
+            ),
+            pytest.param(
+                "update positions set id = ?", [{"id": "b'\\x01\\x02'", "name": "del-target"}], id="the id is bytes"
+            ),
+        ],
+    )
+    async def test_serves_a_linked_holding_as_text_in_the_list_and_after_a_write(self, start, damage, linked):
+        # #572: whatever is stored, as `/quotes` serves it
+        h = start()
+        seed_position(h, "p" * 32, "del-target", "2026-12-18", 6500)
+        created = (await post(h, single(strike_date="2026-12-18", strike=6500, threshold=0.2))).json()
+        h.db.execute("pragma foreign_keys = off")
+        h.db.execute(damage, (bytes([1, 2]),))
+        h.db.execute("update monitor_positions set position_id = (select id from positions)")
+        listed = await h.call("/monitors")
+        assert listed.status_code == 200
+        assert listed.json()[0]["positions"] == linked
+        patched = await patch(h, created["id"], {"threshold": 0.3})
+        assert patched.status_code == 200
+        assert patched.json()["positions"] == linked
+
     async def test_carries_the_links_on_a_combo_it_has_just_linked_by_its_legs(self, start):
         # a combo links by its LEGS and never by its own name, so its reply is the one place the linkage
         # is least guessable from the request
@@ -897,6 +923,15 @@ class TestQuotes:
         detail = (await h.call("/quotes")).json()["detail"]
         assert detail.startswith("ibkr call failed")
         assert "OpenD" not in detail, "never the vendor it is not"
+
+    async def test_says_a_fault_of_its_own_is_its_own_logged_never_the_providers(self, start, caplog):
+        # #572: the Provider answered; it is this service's reply that its own schema refuses
+        code = "US.SPXW" + future()[2:].replace("-", "") + "C6500000"
+        h = start(fetch_quotes=quoting({code: {"option_delta": "0.33"}}))
+        await post(h, single())
+        resp = await h.call("/quotes")
+        assert (resp.status_code, resp.json()) == (500, {"detail": "internal error"})
+        assert "unhandled error:" in caplog.messages
 
     async def test_excludes_a_disabled_monitor(self, start):
         h = start()
@@ -1226,6 +1261,88 @@ class TestTotalEntry:
         puts = h.db.execute("select entry from positions where name = 'puts'").fetchone()[0]
         assert abs(puts - 0.34) < 1e-10
 
+    @staticmethod
+    async def spanning(h):
+        """Two spreads held, a rule of its own on the calls, and one spanning both: the puts' credit is the
+        one a total sets."""
+
+        def seed(id_, name, entry, option_type, short, long):
+            legs = [
+                {"side": "short", "option_type": option_type, "strike": short},
+                {"side": "long", "option_type": option_type, "strike": long},
+            ]
+            h.db.execute(
+                """insert into positions (id, name, strategy, strike_date, contracts, entry, legs, created_at)
+                 values (?, ?, 'credit_spread', '2026-12-18', 1, ?, ?, '2026-08-01 00:00:00.000000')""",
+                (id_, name, entry, json.dumps(legs, separators=(",", ":"))),
+            )
+
+        seed("c" * 32, "calls", 2.87, "CALL", 8050, 8075)
+        seed("p" * 32, "puts", 1.5, "PUT", 7100, 7075)
+        calls = [
+            {"sign": 1, "option_type": "CALL", "strike": 8050},
+            {"sign": -1, "option_type": "CALL", "strike": 8075},
+        ]
+        await post(h, combo(name="calls_rule", strike_date="2026-12-18", legs=calls))
+        both = [*calls, {"sign": 1, "option_type": "PUT", "strike": 7100}]
+        return (await post(h, combo(name="span_rule", strike_date="2026-12-18", legs=both))).json()["id"]
+
+    @staticmethod
+    def entries(h):
+        return h.db.execute("select name, entry from positions order by name").fetchall()
+
+    @pytest.mark.parametrize(
+        ("column", "value", "entry"),
+        [
+            pytest.param("entry", "abc", "abc", id="its entry is text"),
+            pytest.param("entry", math.inf, math.inf, id="its entry is infinite"),
+            pytest.param("legs", "not json", 2.87, id="its legs cannot be read"),
+        ],
+    )
+    async def test_refuses_the_total_and_writes_nothing_where_another_wing_cannot_be_read_naming_it(
+        self, start, column, value, entry
+    ):
+        # #572
+        h = start()
+        span = await self.spanning(h)
+        h.db.execute(f"update positions set {column} = ? where name = 'calls'", (value,))
+        resp = await h.call(f"/monitors/{span}/total-entry", **json_body({"entry": 5}))
+        assert (resp.status_code, resp.json()) == (
+            422,
+            {"detail": "cannot split a total: 'calls' is under this rule too, and its record cannot be read"},
+        )
+        assert self.entries(h) == [("calls", entry), ("puts", 1.5)]
+
+    async def test_asks_for_the_other_wings_credit_where_it_is_only_empty_as_before(self, start):
+        h = start()
+        span = await self.spanning(h)
+        h.db.execute("update positions set entry = null where name = 'calls'")
+        resp = await h.call(f"/monitors/{span}/total-entry", **json_body({"entry": 5}))
+        assert (resp.status_code, resp.json()) == (422, {"detail": "set the other wings' credits first"})
+        assert self.entries(h) == [("calls", None), ("puts", 1.5)]
+
+    async def test_names_the_damaged_wing_before_asking_for_an_empty_ones_credit(self, start):
+        # #572: the empty one's credit alone would not be enough
+        h = start()
+        span = await self.spanning(h)
+        h.db.execute("update positions set legs = 'not json' where name = 'calls'")
+        h.db.execute(
+            "insert into positions (id, name, strategy, strike_date, contracts, entry, legs, created_at)"
+            " select 'a-empty', 'a-empty', strategy, strike_date, contracts, null, '[]', created_at"
+            " from positions where name = 'puts'"
+        )
+        # under the spanning rule, and under a rule of its own as the calls are
+        own = (await post(h, single(strike=6000))).json()["id"]
+        h.db.execute("update monitors set scope = 'all' where id = ?", (own,))
+        for id_ in (span, own):
+            h.db.execute("insert into monitor_positions (monitor_id, position_id) values (?, 'a-empty')", (id_,))
+        resp = await h.call(f"/monitors/{span}/total-entry", **json_body({"entry": 5}))
+        assert (resp.status_code, resp.json()) == (
+            422,
+            {"detail": "cannot split a total: 'calls' is under this rule too, and its record cannot be read"},
+        )
+        assert self.entries(h) == [("a-empty", None), ("calls", 2.87), ("puts", 1.5)]
+
     async def test_rejects_a_payload_with_no_entry_at_all(self, start):
         h = start()
         id_ = (await post(h, single())).json()["id"]
@@ -1255,16 +1372,6 @@ class TestWhatOnlyThePythonCanGetWrong:
         quote = (await h.call("/quotes")).json()[0]["quote"]
         assert quote["volume"] == 12
         assert "mid_price" not in quote
-
-    async def test_answers_502_for_a_quote_its_schema_refuses_as_the_typescript_s_try_does(self, start):
-        # the reply is parsed INSIDE the route's try, so a figure zod refuses is the Provider's 502 there,
-        # not the 500 a refused answer is anywhere else
-        code = "US.SPXW" + future()[2:].replace("-", "") + "C6500000"
-        h = start(fetch_quotes=quoting({code: {"option_delta": "0.33"}}))
-        await post(h, single())
-        resp = await h.call("/quotes")
-        assert resp.status_code == 502
-        assert resp.json()["detail"].startswith("moomoo call failed: ")
 
     async def test_refuses_to_serve_a_stored_rule_its_schema_refuses(self, start):
         # a 500 in the dashboard's shape, as zod's parse failing inside `reply` is. Text a REAL column

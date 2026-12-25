@@ -616,6 +616,24 @@ describe("the links to positions", () => {
     expect((await body(await patch(created.id, { threshold: 0.3 }))).positions).toEqual(linked);
   });
 
+  it.each([
+    ["name", "update positions set name = ?", [{ id: "p".repeat(32), name: "1,2" }]],
+    ["id", "update positions set id = ?", [{ id: "1,2", name: "del-target" }]],
+  ])("serves a linked holding's %s as text where bytes are stored, in the list and after a write (#572)", async (_, damage, linked) => {
+    h = harness();
+    seedPosition("p".repeat(32), "del-target", "2026-12-18", 6500);
+    const created = await body(await post(single({ strike_date: "2026-12-18", strike: 6500, threshold: 0.2 })));
+    h.db.exec("pragma foreign_keys = off");
+    h.db.prepare(damage).run(new Uint8Array([1, 2]));
+    h.db.exec("update monitor_positions set position_id = (select id from positions)");
+    const listed = await h.call("/monitors");
+    expect(listed.status).toBe(200);
+    expect((await body(listed))[0].positions).toEqual(linked);
+    const patched = await patch(created.id, { threshold: 0.3 });
+    expect(patched.status).toBe(200);
+    expect((await body(patched)).positions).toEqual(linked);
+  });
+
   it("takes the links with it when a holding's rule is deleted as one, and leaves the position", async () => {
     // deleting the monitor first raised FOREIGN KEY constraint failed for every row in the live
     // database, because every one of them is linked (#70). A Position is a holding: it exists
@@ -915,6 +933,20 @@ describe("/quotes", () => {
     expect(detail, "never the vendor it is not").not.toMatch(/OpenD/);
   });
 
+  it("says a fault of its own is its own, logged, never the Provider's (#572)", async () => {
+    // the Provider answered; it is this service's reply that its own schema refuses
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      h = harness({ fetchQuotes: (codes) => Promise.resolve(codes.map((code) => ({ code, option_delta: "0.33" }))) });
+      await post(single());
+      const resp = await h.call("/quotes");
+      expect([resp.status, await body(resp)]).toEqual([500, { detail: "internal error" }]);
+      expect(logged.mock.calls.map((c) => c[0])).toContain("unhandled error:");
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
   it("excludes a disabled monitor", async () => {
     h = harness();
     const id = (await body(await post(single()))).id;
@@ -991,6 +1023,70 @@ describe("/monitors/:id/total-entry", () => {
     expect(await body(resp)).toEqual({ ok: true });
     const puts = h.db.prepare("select entry from positions where name = 'puts'").get() as { entry: number };
     expect(puts.entry).toBeCloseTo(0.34, 10);
+  });
+
+  describe("where the other wing's credit is not there to take off", () => {
+    /** Two spreads held, a rule of its own on the calls, and one spanning both: the puts' credit is the
+     *  one a total sets. */
+    const spanning = async () => {
+      h = harness();
+      const seed = (id: string, name: string, entry: number, legs: unknown[]) =>
+        h.db.prepare(
+          `insert into positions (id, name, strategy, strike_date, contracts, entry, legs, created_at)
+           values (?, ?, 'credit_spread', '2026-12-18', 1, ?, ?, '2026-08-01 00:00:00.000000')`,
+        ).run(id, name, entry, JSON.stringify(legs));
+      seed("c".repeat(32), "calls", 2.87, [
+        { side: "short", option_type: "CALL", strike: 8050 }, { side: "long", option_type: "CALL", strike: 8075 },
+      ]);
+      seed("p".repeat(32), "puts", 1.5, [
+        { side: "short", option_type: "PUT", strike: 7100 }, { side: "long", option_type: "PUT", strike: 7075 },
+      ]);
+      const calls = [{ sign: 1, option_type: "CALL", strike: 8050 }, { sign: -1, option_type: "CALL", strike: 8075 }];
+      await post(combo({ name: "calls_rule", strike_date: "2026-12-18", legs: calls }));
+      return (await body(await post(combo({
+        name: "span_rule", strike_date: "2026-12-18", legs: [...calls, { sign: 1, option_type: "PUT", strike: 7100 }],
+      })))).id as string;
+    };
+    const entries = () => h.db.prepare("select name, entry from positions order by name").all()
+      .map((r) => [r.name, r.entry]);
+
+    it.each([
+      ["its Entry is text", "entry", "abc", "abc"],
+      ["its Entry is infinite", "entry", Infinity, Infinity],
+      ["its legs cannot be read", "legs", "not json", 2.87],
+    ])("refuses the total and writes nothing where %s, naming it (#572)", async (_, column, value, entry) => {
+      const span = await spanning();
+      h.db.prepare(`update positions set ${column} = ? where name = 'calls'`).run(value);
+      const resp = await h.call(`/monitors/${span}/total-entry`, json({ entry: 5 }));
+      expect([resp.status, await body(resp)]).toEqual([422, {
+        detail: "cannot split a total: 'calls' is under this rule too, and its record cannot be read",
+      }]);
+      expect(entries()).toEqual([["calls", entry], ["puts", 1.5]]);
+    });
+
+    it("asks for the credit where it is only empty, as before", async () => {
+      const span = await spanning();
+      h.db.exec("update positions set entry = null where name = 'calls'");
+      const resp = await h.call(`/monitors/${span}/total-entry`, json({ entry: 5 }));
+      expect([resp.status, await body(resp)]).toEqual([422, { detail: "set the other wings' credits first" }]);
+      expect(entries()).toEqual([["calls", null], ["puts", 1.5]]);
+    });
+
+    it("names the damaged wing before asking for an empty one's credit, which would not be enough (#572)", async () => {
+      const span = await spanning();
+      h.db.exec("update positions set legs = 'not json' where name = 'calls'");
+      h.db.exec(`insert into positions (id, name, strategy, strike_date, contracts, entry, legs, created_at)
+        select 'a-empty', 'a-empty', strategy, strike_date, contracts, null, '[]', created_at from positions where name = 'puts'`);
+      // under the spanning rule, and under a rule of its own as the calls are
+      const own = (await body(await post(single({ strike: 6000 })))).id as string;
+      h.db.prepare("update monitors set scope = 'all' where id = ?").run(own);
+      for (const id of [span, own]) h.db.prepare("insert into monitor_positions (monitor_id, position_id) values (?, 'a-empty')").run(id);
+      const resp = await h.call(`/monitors/${span}/total-entry`, json({ entry: 5 }));
+      expect([resp.status, await body(resp)]).toEqual([422, {
+        detail: "cannot split a total: 'calls' is under this rule too, and its record cannot be read",
+      }]);
+      expect(entries()).toEqual([["a-empty", null], ["calls", 2.87], ["puts", 1.5]]);
+    });
   });
 
   it("rejects a payload with no entry at all", async () => {

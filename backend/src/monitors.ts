@@ -14,7 +14,7 @@ import {
   openHoldingsUsing, openPositions, orphanMonitors, positionsForMonitor, positionsForMonitors, setMonitorScope,
   setPositionEntry, solelyWatchedPositions, updateMonitorFields,
 } from "./db/queries/index.ts";
-import { toMonitor, toPosition } from "./hydrate.ts";
+import { canBeRead, toMonitor, toPosition } from "./hydrate.ts";
 import type { MonitorRow } from "./db/rows.ts";
 import { displayRecords, type QuoteFetcher } from "optionality/quotes";
 import type { ExitPolicy } from "optionality/domain/exit";
@@ -138,6 +138,10 @@ export function linkToPositions(db: DatabaseSync, monitorId: string, contracts: 
  *  Returns an error message, or null on success. The per-wing credits stay the single source of
  *  truth: the total is a way of REACHING them, not a second place to keep them, so the two can
  *  never disagree.
+ *
+ *  Another wing whose record cannot be read refuses the total, by name (#572): what would be left
+ *  after a credit nobody can read is not a credit, and it was written over the one wing's own. An
+ *  Entry only empty is not damage, and is asked for as it always was.
  */
 export async function applyTotalEntry(
   db: DatabaseSync, monitorId: string, total: number,
@@ -152,7 +156,12 @@ export async function applyTotalEntry(
       : `cannot split a total across ${targets.length} wings that have no rule of their own`;
   }
   const target = targets[0]!;
-  const others = positions.filter((p) => p.id !== target.id).map((p) => p.entry);
+  const wings = positions.filter((p) => p.id !== target.id);
+  const damaged = wings.find((p) => !canBeRead(p));
+  if (damaged) {
+    return `cannot split a total: '${String(damaged.name)}' is under this rule too, and its record cannot be read`;
+  }
+  const others = wings.map((p) => p.entry);
   if (others.some((e) => e === null)) return "set the other wings' credits first";
   const rest = (others as number[]).reduce((a, b) => a + b, 0);
   await atomic(db, () => setPositionEntry(db, target.id, round4(total - rest)));

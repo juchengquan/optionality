@@ -9,7 +9,12 @@ dashboard shows. A route RAISES one of these; `app.py` answers it.
 the TypeScript rebuilt by hand on top of Hono's, which renders a bare string.
 """
 
+from collections.abc import Awaitable, Callable
+
 from fastapi import HTTPException
+from optionality.quote import Batch
+
+from ...ports import ProviderClient, QuoteFetcher
 
 
 def http_error(status: int, detail: str) -> HTTPException:
@@ -30,6 +35,30 @@ def provider_failed(name: str, err: BaseException) -> HTTPException:
     sentence is how it survived in a third place.
     """
     return http_error(502, provider_failed_words(name, err))
+
+
+class _ProviderCallFailed(Exception):
+    """The call to the Provider failed, as distinct from anything of this service's own that failed around it.
+    It says what the call's own error said, which is what `holding_values` keeps of it (#387)."""
+
+
+async def asking_provider[T](provider: ProviderClient, work: Callable[[QuoteFetcher], Awaitable[T]]) -> T:
+    """Work that makes the Provider's one bounded call, through the fetcher it is handed: 502 naming the
+    Provider where that CALL failed, and any other failure left to be what it is, our own fault, which
+    `app.py` logs and answers with 500 (#572). Both market-data routes caught everything here, so a stored
+    row or a reply of ours that would not read was said as "moomoo call failed", and the owner looked at the
+    wrong machine. Mirrors `errors.ts`."""
+
+    async def fetch_quotes(codes: list[str]) -> Batch:
+        try:
+            return await provider.fetch_quotes(codes)
+        except Exception as err:
+            raise _ProviderCallFailed(str(err)) from err
+
+    try:
+        return await work(fetch_quotes)
+    except _ProviderCallFailed as err:
+        raise provider_failed(provider.name, err) from err
 
 
 def provider_failed_words(name: str, err: BaseException | str) -> str:

@@ -6,8 +6,9 @@ two has to be converted, and doing it here means no row type ever claims to be s
 no domain function ever parses JSON.
 
 **A row is CHECKED on its way in** (#266), by the TypeScript's own rules in the TypeScript's own words:
-what the domain's types say and — for a holding — that its expiry reads as a date (#422's review), the
-first fault in field order named, as a `ValueError`.
+what the domain's types say and — for a holding — what one value of it could otherwise do to the rest of
+the book: its expiry and its Opened read as dates, its Entry is finite, and a leg's quantity can be counted
+(#422's review, #572). The first fault in field order is named, as a `ValueError`.
 The library's models validate too, but by pydantic's rules — which coerce a strike of "8100" and a sign
 of "1" that the TypeScript refuses — and in pydantic's words, which `/positions/values` would answer
 with. So the check comes first, and a row it passes is one the models accept as they stand. Until #266
@@ -23,6 +24,8 @@ sign should be, while this refused it.
   column's affinity is NUMERIC, so legs of `'5'` are stored as 5) is read as itself, anything else is
   no JSON. `from_sqlite_json` refuses the `NaN` Python's `json` would read, as JSON.parse does, and
   the parser's error is the cause, in both.
+- A quantity stored as an integer past what a double holds (about 1.8e308) is refused by both, in
+  different words: Infinity to JSON.parse, so no whole number, and an int past the limit here (#572).
 """
 
 import math
@@ -57,9 +60,15 @@ QTY: Rule = (
     lambda v: _is_number(v) and (isinstance(v, int) or v.is_integer()) and v >= 1,
     "a whole number, 1 or more",
 )
+#: ...and one a double still counts by ones (`Number.MAX_SAFE_INTEGER`): a quantity past it multiplied the
+#: figures into ones no reply can carry (#572). A second rule, after `QTY`, so 1.5 is still told it must be
+#: whole.
+_MAX_SAFE_INTEGER = 2**53 - 1
+COUNTABLE: Rule = (lambda v: v <= _MAX_SAFE_INTEGER, f"at most {_MAX_SAFE_INTEGER}")
 
 
 def _reads_as_a_date(value: Any) -> bool:
+    """Text the domain reads as a date, `2026-12-18` or `20261218`."""
     if not isinstance(value, str):
         return False
     try:
@@ -69,10 +78,14 @@ def _reads_as_a_date(value: Any) -> bool:
     return True
 
 
-#: a holding's expiry: text the domain reads as a date. Checked here, for a POSITION, because a holding
-#: whose expiry is no date cannot be valued, priced or counted down — and refused anywhere later it
-#: failed the whole book with "invalid strike_date" (#422's review). Mirrors `hydrate.ts`.
+#: a holding's expiry. Checked here, for a POSITION, because a holding whose expiry is no date cannot be
+#: valued, priced or counted down — and refused anywhere later it failed the whole book with "invalid
+#: strike_date" (#422's review). Mirrors `hydrate.ts`.
 EXPIRY: Rule = (_reads_as_a_date, "a date")
+#: a holding's Opened and its Entry, held to the same for the same reason (#572): each asked after its type,
+#: so a value of the wrong type is still told which it must be
+DATE_OR_NULL: Rule = (lambda v: v is None or _reads_as_a_date(v), "a date or null")
+FINITE_OR_NULL: Rule = (lambda v: v is None or math.isfinite(v), "a finite number or null")
 
 
 class _Reader:
@@ -84,9 +97,12 @@ class _Reader:
     def refuse(self, path: str, must: str) -> NoReturn:
         raise ValueError(f"{self._label} cannot be read: {path} must be {must}")
 
-    def take(self, path: str, value: Any, rule: Rule) -> Any:
-        test, must = rule
-        return value if test(value) else self.refuse(path, must)
+    def take(self, path: str, value: Any, *rules: Rule) -> Any:
+        """The value, or its refusal by the first of the rules, asked in order, that it breaks."""
+        for test, must in rules:
+            if not test(value):
+                self.refuse(path, must)
+        return value
 
     def list(self, path: str, value: Any) -> list[Any]:
         return value if isinstance(value, list) else self.refuse(path, "a list")
@@ -130,7 +146,7 @@ def _monitor_leg(read: _Reader, i: int, value: Any) -> dict[str, Any]:
         "option_type": read.take(f"legs[{i}].option_type", leg.get("option_type"), OPTION_TYPE),
         "strike": read.take(f"legs[{i}].strike", leg.get("strike"), NUMBER),
         # absent is 1, every leg written before #351; present, it multiplies the maths and must be one
-        **({} if "qty" not in leg else {"qty": read.take(f"legs[{i}].qty", leg["qty"], QTY)}),
+        **({} if "qty" not in leg else {"qty": read.take(f"legs[{i}].qty", leg["qty"], QTY, COUNTABLE)}),
     }
 
 
@@ -140,14 +156,23 @@ def to_position(row: PositionRow) -> Position:
         "id": read.take("id", row["id"], TEXT),
         "name": read.take("name", row["name"], TEXT),
         "strategy": read.take("strategy", row["strategy"], TEXT_OR_NULL),
-        "opened_at": read.take("opened_at", row["opened_at"], TEXT_OR_NULL),
+        "opened_at": read.take("opened_at", row["opened_at"], TEXT_OR_NULL, DATE_OR_NULL),
         "strike_date": read.take("strike_date", row["strike_date"], EXPIRY),
         "contracts": read.take("contracts", row["contracts"], WHOLE),
-        "entry": read.take("entry", row["entry"], NUMBER_OR_NULL),
+        "entry": read.take("entry", row["entry"], NUMBER_OR_NULL, FINITE_OR_NULL),
     }
     stored = read.json("legs", row["legs"])
     legs = read.list("legs", stored if stored is not None else [])
     return Position(**position, legs=[_leg(read, i, v) for i, v in enumerate(legs)])
+
+
+def can_be_read(row: PositionRow) -> bool:
+    """Whether a stored holding reads as one (`to_position`), for a caller that refuses rather than lists."""
+    try:
+        to_position(row)
+    except Exception:  # noqa: BLE001 — the TypeScript's bare `catch`: whatever the reader refuses with
+        return False
+    return True
 
 
 def _leg(read: _Reader, i: int, value: Any) -> dict[str, Any]:
@@ -156,5 +181,5 @@ def _leg(read: _Reader, i: int, value: Any) -> dict[str, Any]:
         "side": read.take(f"legs[{i}].side", leg.get("side"), SIDE),
         "option_type": read.take(f"legs[{i}].option_type", leg.get("option_type"), OPTION_TYPE),
         "strike": read.take(f"legs[{i}].strike", leg.get("strike"), NUMBER),
-        **({} if "qty" not in leg else {"qty": read.take(f"legs[{i}].qty", leg["qty"], QTY)}),
+        **({} if "qty" not in leg else {"qty": read.take(f"legs[{i}].qty", leg["qty"], QTY, COUNTABLE)}),
     }

@@ -274,10 +274,39 @@ class TestAPosition:
             pytest.param(
                 {"strike_date": "2026-02-30"}, "strike_date must be a date", id="a strike date that never was"
             ),
+            # #572: each of these passed here and failed the whole book afterwards, as another's fault
+            pytest.param({"opened_at": "garbage"}, "opened_at must be a date or null", id="an opened that is no date"),
+            pytest.param({"opened_at": ""}, "opened_at must be a date or null", id="an opened that is empty text"),
+            pytest.param(
+                {"opened_at": "2026-02-30"}, "opened_at must be a date or null", id="an opened that never was"
+            ),
+            pytest.param({"entry": float("inf")}, "entry must be a finite number or null", id="an infinite entry"),
+            pytest.param({"entry": float("-inf")}, "entry must be a finite number or null", id="an infinite debit"),
+            pytest.param(
+                {"legs": '[{"side":"short","option_type":"CALL","strike":8100,"qty":1e300}]'},
+                "legs[0].qty must be at most 9007199254740991",
+                id="a quantity past counting",
+            ),
+            pytest.param(
+                {"legs": '[{"side":"short","option_type":"CALL","strike":8100,"qty":9007199254740992}]'},
+                "legs[0].qty must be at most 9007199254740991",
+                id="a quantity one past the last safe integer",
+            ),
         ],
     )
     def test_refuses_naming_the_holding_and_the_field(self, over, why):
         refusal(lambda: to_position(stored_position(**over)), f"position dec-condor cannot be read: {why}")
+
+    def test_reads_an_opened_written_either_way_the_domain_reads_a_date_as_it_is_stored(self):
+        assert to_position(stored_position(opened_at="20261012")).opened_at == "20261012"
+
+    def test_reads_the_largest_quantity_there_is_and_refuses_a_rules_leg_past_it_in_the_same_words(self):
+        most = '[{"side":"short","option_type":"CALL","strike":8100,"qty":9007199254740991}]'
+        assert to_position(stored_position(legs=most)).legs[0].qty == 9007199254740991
+        refusal(
+            lambda: to_monitor(stored_monitor(legs='[{"sign":1,"option_type":"CALL","strike":8100,"qty":1e300}]')),
+            "monitor dec-wing cannot be read: legs[0].qty must be at most 9007199254740991",
+        )
 
     def test_refuses_a_name_that_is_not_text_without_naming_the_holding_by_it(self):
         refusal(lambda: to_position(stored_position(name=BLOB)), "a position cannot be read: name must be text")

@@ -18,6 +18,9 @@ export interface BookProps {
    *  nobody can vouch for, as the old page did (#301) */
   holdings: Holding[] | null;
   holdingsError: string | null;
+  /** the open holdings the service could not read (#422), by id: none is in `holdings`, and their rules
+   *  are listed under words of their own (`placement.ts`, #572) */
+  unreadable?: ReadonlySet<string>;
   /** whether the last read of `/quotes` answered: until it has, and while it fails, the book drawn
    *  is missing the watchlist's groups, and the folds (`folds.ts`) drop none of theirs. Absent, the
    *  quotes given are taken as read */

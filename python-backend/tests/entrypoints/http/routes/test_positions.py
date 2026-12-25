@@ -1052,8 +1052,15 @@ class TestPositionsValues:
         assert detail == "moomoo call failed: quota exceeded"
         assert "OpenD" not in detail
 
-    async def test_out_of_the_session_still_answers_502_for_a_fault_past_the_call(self, start):
-        # #387 review: the Provider answers; reading its answer then fails here, in the service
+    @pytest.mark.parametrize(
+        "now",
+        [
+            pytest.param(datetime(2026, 10, 2, 5, 26, 6, 299000, tzinfo=UTC), id="out of the session"),
+            pytest.param(datetime(2026, 10, 1, 15, 0, tzinfo=UTC), id="in it"),
+        ],
+    )
+    async def test_answers_500_for_a_fault_past_the_call_never_saying_it_is_the_providers(self, start, caplog, now):
+        # #387 review, #572: the Provider answers; reading its answer then fails here, in the service
         # (`display_records` copying a record), which is no Provider outage to serve the closes around
         first = True
 
@@ -1066,8 +1073,62 @@ class TestPositionsValues:
 
         h = start_with(start, fetch)
         await post(h, condor())
+        h.now = now
         resp = await h.call("/positions/values")
-        assert resp.status_code == 502
+        assert (resp.status_code, resp.json()) == (500, {"detail": "internal error"})
+        assert "unhandled error:" in caplog.messages
+
+    @pytest.mark.parametrize(
+        ("column", "value", "why"),
+        [
+            pytest.param("opened_at", "garbage", "opened_at must be a date or null", id="an opened that is no date"),
+            pytest.param("entry", math.inf, "entry must be a finite number or null", id="an infinite entry"),
+            pytest.param(
+                "legs",
+                '[{"side":"short","option_type":"CALL","strike":8100,"qty":1e300}]',
+                "legs[0].qty must be at most 9007199254740991",
+                id="a quantity past counting",
+            ),
+        ],
+    )
+    async def test_lists_a_damaged_holding_by_its_reason_and_values_and_prices_the_rest(
+        self, start, column, value, why
+    ):
+        # #572
+        h = start_with(start)
+        good = created201(await post(h, condor()))
+        rule = await make_monitor(h, strike_date=EXPIRY, option_type="CALL", strike=8050)
+        bad = await make_position(h, "damaged", EXPIRY, [{"side": "short", "option_type": "CALL", "strike": 8100}])
+        await make_monitor(h, strike_date=EXPIRY, option_type="CALL", strike=8100)
+        h.db.execute(f"update positions set {column} = ? where id = ?", (value, bad))
+        reason = f"position damaged cannot be read: {why}"
+
+        # in the session and out of it, where a holding is valued by another path
+        for now in (datetime(2026, 10, 1, 15, 0, tzinfo=UTC), datetime(2026, 10, 2, 5, 26, 6, 299000, tzinfo=UTC)):
+            h.now = now
+            values = await h.call("/positions/values")
+            assert values.status_code == 200
+            valued = {v["id"]: v for v in values.json()}
+            assert valued.keys() == {good, bad}
+            # 5.00 − 2.00 + 3.00 − 1.50
+            assert (valued[good]["cost_to_close"], valued[good]["unreadable"]) == (4.5, None)
+            damaged = valued[bad]
+            assert [damaged[k] for k in ("name", "cost_to_close", "legs", "unreadable", "valued_reason")] == [
+                "damaged",
+                None,
+                [],
+                reason,
+                reason,
+            ]
+
+        listed = await h.call("/positions")
+        assert listed.status_code == 200
+        assert {p["name"]: p["unreadable"] for p in listed.json()} == {"1016_IC": None, "damaged": reason}
+
+        quotes = await h.call("/quotes")
+        assert quotes.status_code == 200
+        priced = {q["id"]: q["quote"]["mid_price"] for q in quotes.json()}
+        assert (len(priced), priced[rule]) == (2, 5)
 
     async def test_out_of_the_session_dashes_a_holding_the_failed_call_would_have_priced(self, start):
         # #387: with the 502's words
@@ -1929,9 +1990,11 @@ class TestWhatOnlyThePythonCanGetWrong:
         assert (row["legs"], row["unreadable"] is not None) == ([], True), why
 
     async def test_refuses_a_number_that_is_not_finite_rather_than_writing_infinity(self, start):
-        # SQLite's REAL holds an infinity, which zod refuses and json.dumps would write as `Infinity`
+        # SQLite's REAL holds an infinity, which zod refuses and json.dumps would write as `Infinity`. In
+        # an Exit, which the reader does not check: an infinite Entry is listed as unreadable since #572
         h = start()
-        insert_holding(h, "inf", "2026-12-18", CONDOR_LEGS, entry=float("inf"))
+        insert_holding(h, "inf", "2026-12-18", CONDOR_LEGS)
+        h.db.execute("update positions set closed_on = '2026-10-01', exit = ?", (math.inf,))
         resp = await h.call("/positions")
         assert (resp.status_code, resp.json()) == (500, {"detail": "internal error"})
 
@@ -2288,6 +2351,48 @@ class TestCorrectingAHeldLegsQuantity:
         assert resp.status_code == 200, resp.text
         assert [leg.get("qty", 1) for leg in json.loads(self.rule(h, "ic")["legs"])] == [1, 1, 2, 1]
         assert links(h, condor_rule) == (sorted([calls, puts]), "all")
+
+    async def test_refuses_a_correction_under_a_rule_that_also_covers_a_holding_that_cannot_be_read(self, start):
+        # #572: writing nothing
+        h = start_with(start)
+        await make_position(h, "calls", EXPIRY, CONDOR_LEGS[:2])
+        puts = await make_position(h, "puts", EXPIRY, CONDOR_LEGS[2:])
+
+        def signed(legs):
+            return [
+                {
+                    "sign": -1 if leg["side"] == "short" else 1,
+                    "option_type": leg["option_type"],
+                    "strike": leg["strike"],
+                }
+                for leg in legs
+            ]
+
+        # the holding's own value rule, which alone would follow the correction, beside the one over both
+        rule = {"strike_date": EXPIRY, "field": "mid_price", "threshold": 9}
+        await make_monitor(h, name="own", legs=signed(CONDOR_LEGS[2:]), **rule)
+        await make_monitor(h, name="ic", legs=signed(CONDOR_LEGS), **rule)
+        h.db.execute("update positions set legs = 'not json' where name = 'calls'")
+
+        def everything():
+            return [
+                h.db.execute(f"select * from {table}").fetchall()
+                for table in ("positions", "monitors", "monitor_positions")
+            ]
+
+        before = everything()
+        correction = {"legs": [{**CONDOR_LEGS[2], "qty": 2}, CONDOR_LEGS[3]]}
+        assert (
+            await self.refused(h, puts, {**correction, "entry": 9.9})
+            == "cannot correct a quantity: rule 'ic' also covers 'calls', whose record cannot be read"
+        )
+        assert everything() == before
+
+        # the damaged one gone, the same correction is made
+        h.db.execute(
+            "delete from monitor_positions where position_id = (select id from positions where name = 'calls')"
+        )
+        assert (await patch(h, puts, correction)).status_code == 200
 
     async def test_leaves_the_legs_of_a_rule_that_names_a_contract_twice_and_gives_it_the_scope_it_now_has(self, start):
         # a 1×3 written before #351 as three legs on one contract: no one leg can carry the quantity

@@ -68,7 +68,8 @@ The full text of these invariants — user-ratified in design sessions; do not "
   for, so a book wholly valued from its closes makes NO market-data call — and out of the session a
   FAILED call costs only the holdings it would have priced: each a dash with `valued_reason` (the
   502's words), the rest served from their closes, where it was a 502 for the whole book (#387). In
-  the session a failed call is still the whole answer's 502. A close's Levels, schedule
+  the session a failed call is still the whole answer's 502. "… call failed" is said of the CALL alone,
+  here and on `/quotes` (`askingProvider`): a fault of our own is a logged 500 at any hour (#572). A close's Levels, schedule
   and pace are at ITS OWN DTE, while the holding's `dte` and `manage_by_due` are today's; its greeks
   are its legs' stored delta and vega (no gamma or theta stored: dashes), its strike distances its
   stored SPX and IVs. The answer says `valued_from`, `valued_on` and `valued_timing`, and its

@@ -1229,6 +1229,18 @@ export const HTTP: readonly HttpInput[] = [
     request: request("POST", "/monitors/mon-condor/total-entry", { entry: 6.4 }),
   },
   {
+    // #572: the call wing's credit cannot be read, so there is nothing to take off the total — the put
+    // wing's stored 2 is left as it was
+    name: "POST /monitors/{id}/total-entry refuses while another wing's record cannot be read, naming it",
+    world: world({
+      tables: {
+        ...wings,
+        positions: [{ ...wings.positions[0]!, entry: "abc" }, { ...wings.positions[1]!, entry: 2 }],
+      },
+    }),
+    request: request("POST", "/monitors/mon-condor/total-entry", { entry: 6.4 }),
+  },
+  {
     name: "POST /monitors/{id}/total-entry refuses a rule that covers no holding",
     world: world({ tables: { monitors: [monitor({ id: "mon-1" })] } }),
     request: request("POST", "/monitors/mon-1/total-entry", { entry: 6.4 }),
@@ -1430,6 +1442,26 @@ export const HTTP: readonly HttpInput[] = [
     name: "GET /positions/values lists a holding whose expiry is no date",
     world: world({
       tables: { positions: [position({ id: "pos-1" }), position({ id: "pos-2", name: "dec-no-date", strike_date: "garbage" })] },
+      provider: { quotes: BOOK },
+    }),
+    request: request("GET", "/positions/values"),
+  },
+  {
+    // #572: each priced once, and then refused by the one thing that could not take it — the whole book,
+    // as "moomoo call failed" for the quantity. Each is its holding's own fault now
+    name: "GET /positions/values lists a holding whose Opened is no date, and one whose quantity cannot be counted",
+    world: world({
+      tables: {
+        positions: [
+          position({ id: "pos-1" }), position({ id: "pos-2", name: "dec-bad-opened", opened_at: "garbage" }),
+          position({
+            id: "pos-3", name: "dec-huge-qty",
+            legs: [
+              { side: "short", option_type: "CALL", strike: 7300, qty: 1e300 }, { side: "long", option_type: "CALL", strike: 7350 },
+            ],
+          }),
+        ],
+      },
       provider: { quotes: BOOK },
     }),
     request: request("GET", "/positions/values"),
@@ -2225,6 +2257,26 @@ export const HTTP: readonly HttpInput[] = [
     // contract's whatever the quantity, and keeps everything
     name: "PATCH /positions/{id} corrects a held 1×3 to a 1×2, keeping its samples, and its rules follow",
     world: world({ tables: typed13 }),
+    request: request("PATCH", "/positions/pos-ratio", {
+      legs: [
+        { side: "short", option_type: "PUT", strike: 6350, qty: 2 }, { side: "long", option_type: "PUT", strike: 6400 },
+      ],
+    }),
+  },
+  {
+    // #572: what a rule over both should watch cannot be worked out while one cannot be read, so the
+    // correction is refused whole: the holding, its rules and their links stay as they were
+    name: "PATCH /positions/{id} refuses to correct a quantity while a rule on it also covers a holding that cannot be read",
+    world: world({
+      tables: {
+        ...typed13,
+        positions: [...typed13.positions, {
+          ...BROKEN,
+          legs: [{ side: "sold", option_type: "PUT", strike: 6350 }, { side: "long", option_type: "PUT", strike: 6300 }],
+        }],
+        monitor_positions: [...typed13.monitor_positions, link("mon-ratio-d", "pos-9")],
+      },
+    }),
     request: request("PATCH", "/positions/pos-ratio", {
       legs: [
         { side: "short", option_type: "PUT", strike: 6350, qty: 2 }, { side: "long", option_type: "PUT", strike: 6400 },

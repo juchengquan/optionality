@@ -31,11 +31,11 @@ import { beforeEntry, entryClose } from "../../../watch-history.ts";
 import type { MonitorRow, PositionRow } from "../../../db/rows.ts";
 import { newId, toSqliteBool, toSqliteJson } from "../../../db/values.ts";
 import { toSqlDatetime } from "../../../db/time.ts";
-import { httpError, notFound, providerFailed, providerFailedWords } from "../errors.ts";
+import { askingProvider, httpError, notFound, providerFailedWords } from "../errors.ts";
 import { paceExplained, type PacedSample } from "optionality/domain/vol";
 import { toMonitor, toPosition } from "../../../hydrate.ts";
 import { adoptOrphanMonitors, readableOpenPositions } from "../../../monitors.ts";
-import { beforeCorrection, correctQuantities, correctedLegs } from "../../../correct-legs.ts";
+import { beforeCorrection, correctQuantities, correctedLegs, UnreadableBeside } from "../../../correct-legs.ts";
 import { verifyContracts } from "optionality/quotes";
 import type { DisabledReason } from "../../../schemas/monitor.ts";
 import {
@@ -453,15 +453,12 @@ export function positionRoutes(deps: Deps) {
      *  route then makes no call at all. A close states its day and timing, and its observed time
      *  is the stamp; its greeks are its legs' stored delta and vega (no gamma, no theta). Out of
      *  the session a failed call is no 502: the holdings it would have priced are dashes with
-     *  `valued_reason`, and the closes are served (#387). */
+     *  `valued_reason`, and the closes are served (#387). A fault of our own is a 500 in both, and
+     *  is never said to be the Provider's (#572). */
     .get("/values", values, async (c) => {
       const now = deps.now();
-      let valued;
-      try {
-        valued = await holdingValues(db, deps.provider.fetchQuotes, now, deps.settings, tz);
-      } catch (err) {
-        throw providerFailed(deps.provider.name, err);
-      }
+      const valued = await askingProvider(deps.provider, (fetchQuotes) =>
+        holdingValues(db, fetchQuotes, now, deps.settings, tz));
       // `values` is the route descriptor; the holdings are `held`
       const { values: held, unreadable } = valued;
       if (held.length === 0 && unreadable.length === 0) return values.reply(c, 200, []);
@@ -714,10 +711,18 @@ export function positionRoutes(deps: Deps) {
       if (given.closed_on !== undefined) changes.closed_on = given.closed_on;
       const at = deps.now();
       // one transaction: the legs, the rules that follow them, and the rest of the patch
-      const { saved, done } = await atomic(db, () => {
+      const write = () => {
         const done = correction?.changed ? correctQuantities(db, row, correction.legs, at) : null;
         return { saved: updatePositionFields(db, id, changes), done };
-      });
+      };
+      let written;
+      try {
+        written = atomic(db, write);
+      } catch (err) {
+        if (err instanceof UnreadableBeside) throw httpError(422, err.message);
+        throw err;
+      }
+      const { saved, done } = written;
       return update.reply(c, 200, {
         ...out(saved), followed_monitors: done?.followed ?? [], rescoped_monitors: done?.rescoped ?? [],
       });

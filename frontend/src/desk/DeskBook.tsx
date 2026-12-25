@@ -57,8 +57,9 @@ export function DeskBook({ selection, ...props }: BookProps & {
   /** the selection, when the page owns it (#299): the palette reads it and lands on a row */
   selection?: [DeskSelection, (s: DeskSelection) => void];
 }) {
-  const { quotes, monitors, holdings, session, privacy } = props;
-  const placed = useMemo(() => placeBook(quotes, holdings, monitors), [quotes, holdings, monitors]);
+  const { quotes, monitors, holdings, unreadable, session, privacy } = props;
+  const placed = useMemo(
+    () => placeBook(quotes, holdings, monitors, unreadable), [quotes, holdings, monitors, unreadable]);
   const rows = useMemo(() => tableRows(placed), [placed]);
   const partners = useMemo(() => new Map(placed.book.flatMap((g) => g.held)
     .filter((b) => b.length === 2)
