@@ -1294,6 +1294,21 @@ class TestARowTheEngineCannotRead:
         assert len(t.sent) == after, "nothing more is said of it"
         assert s.health.last_sweep_ok() is True
 
+    async def test_one_whose_code_is_bytes_is_named_as_the_typescript_names_it(self, t: Sweeps) -> None:
+        good = t.monitor()
+        bad = t.combo(code="cmb-bad")
+        t.db.execute("update monitors set code = x'0102' where id = ?", (bad,))
+        s = t.sweeper(quoting("option_delta", {CODE: 0.9}))
+
+        await s.sweep()
+
+        assert t.row(good)["triggered"] == 1
+        refused = t.row(bad)
+        assert (refused["enabled"], refused["disabled_reason"]) == (0, "unreadable")
+        notices = [m for m in t.sent if "disabled" in m]
+        assert len(notices) == 1
+        assert "monitor 1,2 disabled: " in notices[0]
+
     async def test_one_already_off_is_left_as_it_is_with_no_line_about_it(
         self, t: Sweeps, caplog: pytest.LogCaptureFixture
     ) -> None:

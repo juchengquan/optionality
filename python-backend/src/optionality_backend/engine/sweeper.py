@@ -429,7 +429,7 @@ class MonitorSweeper:
                 reason: DisabledReason = "unreadable"
                 update_monitor_fields(db, monitor["id"], {"enabled": to_sqlite_bool(False), "disabled_reason": reason})
                 # the words are `optionality.lifecycle.unreadable_notice`'s (ADR 0017); this applies it
-                notices.append(unreadable_notice(monitor["code"]))
+                notices.append(unreadable_notice(as_string(monitor["code"])))
 
         await atomic(db, apply)
         for text in notices:

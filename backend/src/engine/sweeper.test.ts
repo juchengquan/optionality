@@ -1294,6 +1294,19 @@ describe("a row the engine cannot read", () => {
     expect(s.health.lastSweepOk()).toBe(true);
   });
 
+  it("names a rule whose code is bytes in words the owner can read (#574)", async () => {
+    const good = monitor();
+    const bad = combo({ code: "cmb-bad" });
+    db.exec(`update monitors set code = x'0102' where id = '${bad}'`);
+    const s = sweeper(quoting("option_delta", { [CODE]: 0.9 }));
+
+    await s.sweep();
+
+    expect(row(good)!.triggered).toBe(1);
+    expect(row(bad)).toMatchObject({ enabled: 0, disabled_reason: "unreadable" });
+    expect(sent.filter((t) => t.includes("disabled"))).toEqual([expect.stringContaining("monitor 1,2 disabled: ")]);
+  });
+
   it("leaves one already off as it is, whatever its threshold holds, with no line about it (#574)", async () => {
     const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
     const good = monitor();
