@@ -555,7 +555,7 @@ describe("a delete of several rules, something changing between them", () => {
     const { writes, detail } = await open("desk", "1218_P7150", { remove: (id) => {
       if (id !== "w-third") return null;
       reads.rules = (served) => served.map((m) => (m.id === "w-third" ? { ...m, positions: HELD } : m));
-      return [409, "this rule watches the holding '1218_P7150 held': nothing was deleted"];
+      return [409, "this rule watches the holding '1218_P7150 held': it was not deleted"];
     } }, [SECOND, third], reads);
     press(detail, "delete…");
     await asked(detail);
@@ -563,7 +563,7 @@ describe("a delete of several rules, something changing between them", () => {
     // the service's words, then what to do about it, from the rules read once more
     const after = await within(detail).findByText("1218_P7150 held has it now. Its rules are changed on the holding.");
     expect(after.closest('[role="alert"]')!.textContent).toContain(
-      "1 of 3 rules deleted, then: this rule watches the holding '1218_P7150 held': nothing was deleted");
+      "1 of 3 rules deleted, then: this rule watches the holding '1218_P7150 held': it was not deleted");
     expect(within(detail).queryByRole("button", { name: "delete it" })).toBeNull();
     // the third is never asked for, and no delete says that a rule is a holding's
     expect(writes.map((w) => w.what)).toEqual(["DELETE /monitors/w-second", "DELETE /monitors/w-third"]);

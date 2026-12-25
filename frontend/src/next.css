@@ -210,6 +210,14 @@ html[data-nx-arrangement="desk"] { scroll-padding-top: calc(var(--nx-head-h, 0px
 }
 [data-slot="sheet-content"][data-side="right"] { padding-right: env(safe-area-inset-right); }
 [data-slot="sheet-content"][data-side="right"] > [data-slot="sheet-close"] { margin-right: env(safe-area-inset-right); }
+/* a toast is drawn over an open sheet's foot, and one that says a refused delete stays (#565): while there
+   is one the sheet ends with as much room as it takes, 1rem from the screen's edge and 0.5rem over it, so
+   that its last buttons scroll clear. The add form's foot is stuck there: it takes the room itself */
+html:has([data-slot="toast"]) {
+  --nx-toast-room: calc(var(--nx-toast-h, 0px) + 1.5rem);
+  [data-slot="sheet-content"]:not(:has(.nx-add-actions)) { scroll-padding-bottom: var(--nx-toast-room); }
+  :is(.nxp-sheet-body, .nxd-sheet-body):not(:has(.nx-add-actions)), .nx-add-actions { padding-bottom: var(--nx-toast-room); }
+}
 .nx-meta { color: var(--muted-foreground); font-size: 0.875rem; }
 .nx-banner {
   margin-bottom: 0.75rem; padding: 0.5rem 0.75rem; border-radius: var(--radius-md);

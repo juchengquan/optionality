@@ -40,6 +40,11 @@ export function mayHaveBeenMade(e: unknown): boolean {
   return !(e instanceof AnswerError && e.status < 500);
 }
 
+/** Whether the service refused a write about something it still has: a 4xx, and not the 404 of one gone. */
+export function refusedAsItStands(e: unknown): boolean {
+  return e instanceof AnswerError && !mayHaveBeenMade(e) && e.status !== 404;
+}
+
 /** The raw text of an error, as thrown. */
 export function rawError(e: unknown): string {
   return e instanceof Error ? e.message : String(e);

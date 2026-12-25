@@ -57,31 +57,33 @@ export const sameRuleWords = (there: Pick<MonitorRow, "code" | "field" | "compar
 /** The refusal of a combo name already meaning another structure (#501). */
 export const nameTakenWords = (name: string) => `'${name}' already names a combo with other legs`;
 
-/** A rule an open holding is using, which a delete that did not say so leaves alone (#553): thrown
- *  from inside `deleteRule`'s transaction, so nothing has changed when a door says its words. */
+/** A rule an open holding is using, which a delete that did not name that holding leaves alone (#553,
+ *  #565): thrown from inside `deleteRule`'s transaction, so nothing has changed when a door says its
+ *  words. They are about this one rule, since other rules may have gone before it. */
 export class RuleInUse extends Error {
   constructor(holdings: string[]) {
     super(`this rule watches the holding${holdings.length > 1 ? "s" : ""} `
-      + `${holdings.map((name) => `'${name}'`).join(", ")}: nothing was deleted`);
+      + `${holdings.map((name) => `'${name}'`).join(", ")}: it was not deleted`);
   }
 }
 
 /** Delete a rule for the owner, from either door that takes one: `DELETE /monitors/{id}` and
- *  `/unwatch`. Refused with `RuleInUse` where an open holding is linked to it, unless `held` says the
- *  owner meant a holding's rule (#553, ADR 0033).
+ *  `/unwatch`. Refused with `RuleInUse`, which says every open holding linked to it, unless `held` has
+ *  the id of each: the holdings the owner was asked about (#553, #565, ADR 0033). An id in `held` that
+ *  is not one of them, a holding closed since, refuses nothing.
  *
  *  Who is using it is read INSIDE the transaction that deletes it. Read before, a rule that became a
- *  holding's stop in between would go.
+ *  holding's stop in between, or another holding's, would go.
  *
  *  The links go first or the foreign key refuses the delete (#70). The Position itself stays: it is a
  *  holding, and nothing in this service deletes one as a side effect (ADR 0001).
  *
  *  Not the sweep's: expiry clean-up calls `deleteMonitorRow` itself, linked rules included, because a
  *  refusal there would throw inside every sweep, which is how the alarm engine once stopped (#81). */
-export function deleteRule(db: DatabaseSync, id: string, { held = false }: { held?: boolean } = {}): void {
+export function deleteRule(db: DatabaseSync, id: string, { held = [] }: { held?: readonly string[] } = {}): void {
   atomic(db, () => {
     const using = openHoldingsUsing(db, id);
-    if (using.length > 0 && !held) throw new RuleInUse(using);
+    if (using.some((p) => !held.includes(p.id))) throw new RuleInUse(using.map((p) => p.name));
     clearMonitorLinks(db, id);
     deleteMonitorRow(db, id);
   });

@@ -76,6 +76,13 @@ export interface Stored { id: string; asked: number; change: PatchBody | "delete
  *  to one figure would leave another stored under a form that said the old one. */
 export interface Undrawn { deleted: boolean; newest: Rule }
 
+/** The rule as the page has read it last: `/monitors`' row where that was read after `/quotes`, which it is
+ *  drawn from, and otherwise the rule as drawn. Its holdings are what a delete asks about (#565). */
+export function latestOf(rule: Rule, read: { quotes: number; monitors: number }, monitors: readonly Monitor[]): Rule {
+  const row = rule.from !== null && read.monitors > read[rule.from] ? monitors.find((m) => m.id === rule.id) : undefined;
+  return row ? ruleOfMonitor(row) : rule;
+}
+
 /** @param read the read that last brought each list, numbered in the order they were asked: either can fail
  *  alone, so a rule is judged by the one it is drawn from. Never by what is drawn: a read asked after a
  *  write may well draw the same (a rule quarantined again by the next sweep), and one asked before it
@@ -91,9 +98,9 @@ export function undrawnOf(
   const since = (list: "quotes" | "monitors") => stored.filter((s) => s.id === id && read[list] <= s.asked);
   const unread = since(from);
   if (unread.length === 0) return null;
-  const row = read.monitors > read[from] ? monitors.find((m) => m.id === id) : undefined;
-  const newest = (row ? since("monitors") : unread).reduce((r, s) => (s.change === "deleted" ? r : changed(r, s.change)),
-    row ? ruleOfMonitor(row) : rule);
+  const latest = latestOf(rule, read, monitors);
+  const newest = (latest === rule ? unread : since("monitors"))
+    .reduce((r, s) => (s.change === "deleted" ? r : changed(r, s.change)), latest);
   return { deleted: unread.some((s) => s.change === "deleted"), newest };
 }
 

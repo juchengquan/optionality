@@ -1,5 +1,5 @@
 {
-  "name": "DELETE /monitors/{id} told the rule is a holding's removes it and its links and keeps the holding",
+  "name": "DELETE /monitors/{id} told whose rule it is removes it and its links and keeps the holding",
   "world": {
     "clock": "2026-11-09T15:00:00.000Z",
     "settings": {
@@ -136,7 +136,7 @@
   },
   "request": {
     "method": "DELETE",
-    "path": "/monitors/mon-1?held=true",
+    "path": "/monitors/mon-1?held=pos-1",
     "headers": {
       "Authorization": "Bearer tok"
     },

@@ -23,6 +23,12 @@
  *    after the write, whatever that shows (#558). The PAGE knows it (`undrawn`), not these controls, so it
  *    outlasts a form cancelled and a sheet closed; and until then the editor opens on the newest the page
  *    has, and its save sends what was typed, back to what is still drawn included, and nothing untouched.
+ *  - A delete the service refused closes its question, the page read again first, so that "delete…" pressed
+ *    again asks about the holding the rule watches now (#565, the owner, 2026-12-25). The PAGE says the
+ *    refusal (`Next.tsx`'s `remove`), in a toast and never here: this rule, or its whole detail, may go with
+ *    what was read, then or later. It stays until it is dismissed or "delete…" is pressed on that rule
+ *    again, wherever it is drawn by then. A delete that failed otherwise may have been made: its question
+ *    stays, with what failed under the rule, as any other write's refusal does.
  *  - Deleting asks first; switching a quarantined rule back on says its whole reason first; an
  *    expired one says the day the service will delete it, from the retention `/health` serves.
  *
@@ -37,6 +43,7 @@ import { Bell, BellOff, Pencil, Trash2 } from "lucide-react";
 import type { SpreadsBody } from "./add";
 import type { Entry, Holding, Monitor, Recorded } from "./shared/api";
 import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/toast";
 import { DASH } from "./shared/format";
 import {
   deletesOn, draftOf, draftSentence, draftWords, fieldsFor, patchOf, QUARANTINE_WHY, quarantineFound, renameNote,
@@ -56,9 +63,13 @@ export interface MonitorActions {
   /** a change, then the page as the service now tells it, waited for 8 seconds at most, as after every
    *  write here (`shared/answered.ts`); throws the service's refusal */
   patch: (id: string, body: PatchBody) => Promise<void>;
-  /** the rule deleted, then the page as the service now tells it; throws the service's refusal, which
-   *  is what a holding's rule gets unless `held` says the owner was asked about it as one (#553) */
-  remove: (id: string, held: boolean) => Promise<void>;
+  /** the rule deleted, then the page as the service now tells it. Refused as it stands, which is what a rule
+   *  gets where an open holding it watches is not in `held`, the ids of those the question named (#553,
+   *  #565), the page is read again and says so itself, the rule called `label`, and this resolves: the
+   *  question is over. Throws what failed any other way */
+  remove: (id: string, held: string[], label: string) => Promise<void>;
+  /** the rule as the page has read it last (`edit.ts`'s `latestOf`), which a delete asks about */
+  latest?: (rule: Rule) => Rule;
   /** what these two stored of a rule and the page has not read since, or null (`edit.ts`'s `undrawnOf`) */
   undrawn?: (rule: Rule) => Undrawn | null;
   /** every rule of a watched spread (`watched.ts`), in this order, then the page as the service now tells
@@ -109,10 +120,9 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
   const [opened, setOpened] = useState<Rule>(rule);
   // the fields changed in this form, come back to what it opened on or not (`patchOf`)
   const [touched, setTouched] = useState<ReadonlySet<keyof Draft>>(new Set());
-  // the holdings the rule was watching when "delete…" asked, which the question names. None, and the
-  // delete goes without the flag, so a holding that takes the rule meanwhile has the service refuse it.
-  // Any, and the flag says only "a holding's", not whose: one that changed meanwhile is not refused (#553)
-  const [askedOf, setAskedOf] = useState<string[]>([]);
+  // the holdings the rule was watching when "delete…" asked, which the question names and the delete sends:
+  // one that takes the rule meanwhile was not named, and the service refuses it (#553, #565)
+  const [askedOf, setAskedOf] = useState<Rule["holdings"]>([]);
   const [error, setError] = useState<{ text: string; at: Spot } | null>(null);
   const [busy, setBusy] = useState(false);
   const [saidSplit, setSaidSplit] = useState(false);
@@ -231,7 +241,11 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
         ) : null}
         <button type="button" className="nx-mon-icon" data-destructive="" aria-label={`delete ${label}`} title="delete…"
                 disabled={busy} aria-expanded={doing === "deleting"}
-                onClick={() => { setAskedOf(rule.holdings.map((h) => h.name)); to("deleting"); }}>
+                onClick={() => {
+                  toast.close(refusedDelete(rule.id));
+                  setAskedOf((actions.latest?.(rule) ?? rule).holdings);
+                  to("deleting");
+                }}>
           <Trash2 aria-hidden="true" />
         </button>
       </div>
@@ -245,10 +259,10 @@ function Controls({ actions, rule, expiredSaid }: { actions: MonitorActions; rul
 
       {doing === "deleting" ? (
         <Ask label={`delete ${label}?`} yes="delete it" no="keep it" busy={busy} destructive
-             onYes={() => void run(() => actions.remove(rule.id, askedOf.length > 0), () => to("idle"), true)} onNo={close}>
+             onYes={() => void run(() => actions.remove(rule.id, askedOf.map((h) => h.id), label), () => to("idle"), true)} onNo={close}>
           {`Delete the rule ${storedRuleWords(rule.field, rule.combo, rule.compare, rule.direction, rule.threshold)} for good? `
-            + (askedOf.length === 0 ? "The service forgets it; a holding it watched is kept."
-              : `It is watching your holding${askedOf.length > 1 ? "s" : ""} ${askedOf.join(" and ")}, `
+            + (askedOf.length === 0 ? "The service forgets it."
+              : `It is watching your holding${askedOf.length > 1 ? "s" : ""} ${askedOf.map((h) => h.name).join(" and ")}, `
                 + `which ${askedOf.length > 1 ? "are" : "is"} kept.`)}
         </Ask>
       ) : null}
@@ -285,20 +299,23 @@ export function homeOf(el: HTMLElement | null): HTMLElement | null {
   return el?.closest<HTMLElement>('[role="dialog"], aside, details, section') ?? null;
 }
 
+/** The toast that says a rule's delete was refused, one a rule: by the rule's id, so that whichever controls
+ *  draw the rule by then can close it, and a second refusal takes the first's place. */
+export const refusedDelete = (id: string) => `refused-delete-${id}`;
+
 /** Where the focus goes after a write that may have moved the rule: its own edit button while it is
  *  still drawn here, and enabled — a disabled one takes no focus, and the focus would stay on a dead
  *  button; else the heading of the surface it was in (or a folded list's summary); else the page's
  *  first heading. Never left on the body, where the next Tab starts from the top.
  *
- *  And never taken back: the surface itself gone while the focus is somewhere live means the owner
- *  closed it during the write and went on, and where they went is theirs. (A sheet that is still
- *  open may have moved the focus itself when the rule's button left, so only a CLOSED surface
- *  says the focus is the owner's.) */
+ *  And never taken back: the focus somewhere live outside that surface, or in a box being typed in,
+ *  means the owner went on during the write, and where they went is theirs (#565). Not anywhere else in
+ *  it: a sheet that is still open may have moved the focus itself when the rule's button left. */
 export function settleFocus(root: HTMLElement | null, edit: HTMLButtonElement | null, home: HTMLElement | null) {
-  if (root?.isConnected && edit && !edit.disabled) { edit.focus(); return; }
   const active = document.activeElement;
-  const closed = home !== null && !home.isConnected;
-  if (closed && active instanceof HTMLElement && active !== document.body && active.isConnected) return;
+  if (active && active !== document.body && !root?.contains(active)
+    && (!home?.contains(active) || active.matches("input, select, textarea"))) return;
+  if (root?.isConnected && edit && !edit.disabled) { edit.focus(); return; }
   const place = home?.isConnected ? home : document.querySelector<HTMLElement>(".nx-main");
   const target = place instanceof HTMLDetailsElement ? place.querySelector<HTMLElement>("summary")
     : place?.querySelector<HTMLElement>("h2, h3, h4") ?? null;

@@ -31,11 +31,12 @@ function distance(e: Entry): number | null {
 }
 
 /** @param refuse the service's refusal for a patch, in its words, or null to take it
- *  @param taken rules a holding has taken that the page has not been told of, with the holdings' names:
- *  recorded as held on another screen since the page's last read (#553) */
+ *  @param taken rules a holding has taken that the page has not been told of, with every holding each is
+ *  linked to now: recorded as held, or passed to another holding, on another screen since the page's last
+ *  read (#553, #565) */
 export function serveEditing(
   refuse: (id: string, body: Record<string, unknown>) => string | null = () => null,
-  taken: ReadonlyMap<string, string[]> = new Map(),
+  taken: ReadonlyMap<string, { id: string; name: string }[]> = new Map(),
 ): Write[] {
   const writes: Write[] = [];
   let quotes: Entry[] = structuredClone(QUOTES);
@@ -96,11 +97,13 @@ export function serveEditing(
       writes.push({ what: `DELETE ${path}`, body: null });
       const m = monitors.find((r) => r.id === id);
       if (!m) return reply(404, { detail: "monitor not found" });
-      // a holding's rule goes only where the request says it is one, as `deleteRule` has it (#553)
-      const using = taken.get(id) ?? m.positions.map((p) => p.name).sort();
-      if (using.length > 0 && !path.endsWith("?held=true")) {
+      // a holding's rule goes only where the request names every holding it is linked to, as `deleteRule`
+      // has it (#553, #565)
+      const using = taken.get(id) ?? m.positions;
+      const named = new URL(path, "http://service").searchParams.get("held")?.split(",") ?? [];
+      if (using.some((p) => !named.includes(p.id))) {
         return reply(409, { detail: `this rule watches the holding${using.length > 1 ? "s" : ""} `
-          + `${using.map((name) => `'${name}'`).join(", ")}: nothing was deleted` });
+          + `${using.map((p) => `'${p.name}'`).sort().join(", ")}: it was not deleted` });
       }
       monitors = monitors.filter((r) => r.id !== id);
       quotes = quotes.filter((r) => r.id !== id);

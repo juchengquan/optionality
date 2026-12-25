@@ -29,7 +29,7 @@ import { AddSpread, type AddInitial } from "./AddSpread";
 import { heldFromWatch } from "./add";
 import { draftKeeper } from "./addKeep";
 import { contractFromWatch } from "./contract";
-import { keptBesideBy, takenOverBy, undrawnOf, type Rule, type Stored } from "./edit";
+import { keptBesideBy, latestOf, takenOverBy, undrawnOf, type Rule, type Stored } from "./edit";
 import { ClosedResult } from "./ClosedResult";
 import type { ClosedOutcome, HoldingWrites } from "./HoldingActions";
 import { arrangementFor, useViewportWidth } from "./arrangement";
@@ -41,7 +41,7 @@ import { useJournal } from "./journal";
 import { JournalFold } from "./JournalFold";
 import { rowId, tableRows } from "./desk/columns";
 import { holdOnDesk, NOTHING_SELECTED, type DeskSelection } from "./desk/keys";
-import { MonitorActionsContext, type MonitorActions } from "./MonitorEdit";
+import { MonitorActionsContext, refusedDelete, type MonitorActions } from "./MonitorEdit";
 import { alreadyGone } from "./watched";
 import { PhoneBook } from "./phone/PhoneBook";
 import { PhoneJournal } from "./phone/PhoneJournal";
@@ -58,7 +58,7 @@ import { Settings } from "./Settings";
 import { Still, type StillProps } from "./snapshot/Still";
 import { useSaveImage } from "./snapshot/useSaveImage";
 import { copyView } from "./snapshot/copyText";
-import { plainError, rawError } from "./shared/errors";
+import { plainError, rawError, refusedAsItStands } from "./shared/errors";
 import { ErrorWords } from "./shared/ErrorWords";
 import { keepHeight } from "./shared/keepHeight";
 import { useScrolled } from "./shared/useScrolled";
@@ -227,7 +227,8 @@ export function Next({ base = import.meta.env.BASE_URL }: {
     }, () => toast.add({ title, type: "success" }));
   }, [reload, setAdding]);
   // editing a Monitor in place (#292): each write then the page as the service now tells it, its
-  // refusal thrown back to the form that sent it rather than toasted underneath it
+  // refusal thrown back to the form that sent it rather than toasted underneath it, but for a refused
+  // delete's, which the page says itself (#565)
   const retentionDays = book.health?.settings.expired_retention_days ?? null;
   // a total entry split across a rule's holdings (#336), by the route the old page used; and a watch
   // rule recorded as held (#408), by the add form, prefilled from it, over the inspector or the sheet
@@ -275,16 +276,41 @@ export function Next({ base = import.meta.env.BASE_URL }: {
     const asked = lastAsked();
     setStored((was) => [...was, { id, asked, change }]);
   }, [lastAsked]);
+  // the rules deleted from here: a refusal of one, still waiting for the page to be read, is not said once
+  // another delete of it has gone through, and one said already goes (#565)
+  const deleted = useRef(new Set<string>());
+  const went = useCallback((id: string) => { deleted.current.add(id); toast.close(refusedDelete(id)); }, []);
   const monitorActions = useMemo<MonitorActions>(() => ({
     patch: async (id, body) => { await patchMonitor(id, body as Record<string, unknown>); note(id, body); await readAfter(); },
-    remove: async (id, held) => { await deleteMonitor(id, held); note(id, "deleted"); await readAfter(); },
+    remove: async (id, held, label) => {
+      try { await deleteMonitor(id, held); } catch (e: unknown) {
+        if (!refusedAsItStands(e)) throw e;
+        // refused, the rule is not as the question had it: read again before it is said, so that the next
+        // question is about the rule as it is now (#565)
+        await readAfter();
+        if (!deleted.current.has(id)) {
+          const [raw, words] = [rawError(e), plainError(e)];
+          // the raw text as the toast's detail, where it says more than the words, as `act` keeps it
+          toast.add({
+            id: refusedDelete(id), title: `${label}: ${words}`, description: raw.trim() !== words ? raw : undefined,
+            type: "error", timeout: 0,
+          });
+        }
+        return;
+      }
+      went(id);
+      note(id, "deleted");
+      await readAfter();
+    },
     undrawn: (rule) => undrawnOf(stored, rule, lastRead, ruleMonitors),
+    latest: (rule) => latestOf(rule, lastRead, ruleMonitors),
     // one at a time, and the page read once after, a refusal part way included: what went has gone
     removeAll: async (ids, gone, still) => {
       try {
         for (const id of ids) {
           await still();
           try { await deleteMonitor(id); } catch (e: unknown) { if (!alreadyGone(rawError(e))) throw e; }
+          went(id);
           gone(id);
         }
       } finally {
@@ -300,7 +326,7 @@ export function Next({ base = import.meta.env.BASE_URL }: {
     recordAsHeld,
     book: { monitors: ruleMonitors, holdings, privacy },
     retentionDays,
-  }), [reload, readAfter, note, stored, lastRead, retentionDays, ruleMonitors, holdings, privacy, recordAsHeld]);
+  }), [reload, readAfter, note, went, stored, lastRead, retentionDays, ruleMonitors, holdings, privacy, recordAsHeld]);
   // the preview's SPX marker: the book's last batch's derived price, never a Reference's (ADR 0024)
   const priced = book.quotes.find((q) => q.spx !== null) ?? book.holdings?.find((h) => h.spx !== null);
   const spx = priced?.spx ?? null;
@@ -674,7 +700,7 @@ function DeskSheet({ id, open, onClose, finalFocus, up, entryStyle, title, untit
             {description !== undefined ? <SheetDescription>{description}</SheetDescription> : null}
           </SheetHeader>
         )}
-        <div className={untitled ? "px-4 pt-5 pb-4" : "px-4 pb-4"}>{children}</div>
+        <div className={untitled ? "nxd-sheet-body px-4 pt-5 pb-4" : "nxd-sheet-body px-4 pb-4"}>{children}</div>
       </SheetContent>
     </Sheet>
   );

@@ -625,7 +625,7 @@ describe("the links to positions", () => {
     const created = await body(await post(single({ strike_date: "2026-12-18", strike: 6500, threshold: 0.2 })));
     expect(linkCount(created.id)).toBe(1);
 
-    expect((await remove(created.id, "?held=true")).status).toBe(204);
+    expect((await remove(created.id, `?held=${"p".repeat(32)}`)).status).toBe(204);
     expect(linkCount(created.id)).toBe(0);
     expect(h.db.prepare("select name from positions").get()).toMatchObject({ name: "del-target" });
   });
@@ -639,7 +639,7 @@ describe("the links to positions", () => {
       const resp = await remove(created.id);
       expect(resp.status).toBe(409);
       expect(await body(resp)).toEqual(
-        { detail: "this rule watches the holding 'dec-condor': nothing was deleted" });
+        { detail: "this rule watches the holding 'dec-condor': it was not deleted" });
       expect(stored()).toEqual(before);
       expect(before.links).toHaveLength(1);
     };
@@ -667,7 +667,7 @@ describe("the links to positions", () => {
     const resp = await remove(id);
     expect(resp.status).toBe(409);
     expect((await body(resp)).detail)
-      .toBe("this rule watches the holdings 'wing-calls', 'wing-puts': nothing was deleted");
+      .toBe("this rule watches the holdings 'wing-calls', 'wing-puts': it was not deleted");
     expect(stored()).toEqual(before);
 
     // a link to a closed holding alone — which the close leaves none of — holds nothing back
@@ -688,7 +688,8 @@ describe("the links to positions", () => {
       if (sql === "BEGIN" && taken++ === 0) link(id, "p".repeat(32));
       exec(sql);
     });
-    const resp = await remove(id);
+    // another holding was named, so naming one is no way round the check either (#565)
+    const resp = await remove(id, `?held=${"q".repeat(32)}`);
     spy.mockRestore();
 
     expect(taken).toBe(1);
@@ -698,17 +699,61 @@ describe("the links to positions", () => {
     expect(linkCount(id)).toBe(1);
   });
 
-  it("reads held only as true, and refuses any other word for it (#553)", async () => {
+  it("deletes a rule only where every open holding it watches now was named (#565)", async () => {
     h = harness();
     const { id } = await body(await post(single()));
-    for (const query of ["?held=false", "?held=", "?held=TRUE", "?held=true&held=true"]) {
+    const [a, b, closed] = ["a", "b", "c"].map((p) => p.repeat(32)) as [string, string, string];
+    seedPosition(a, "wing-puts", "2026-12-18", 6400);
+    seedPosition(b, "wing-calls", "2026-12-18", 6500);
+    seedPosition(closed, "a-closed-one", "2026-12-18", 6600);
+    h.db.prepare("update positions set closed_on = '2026-09-30' where id = ?").run(closed);
+    link(id, b);
+
+    const refused = async (query: string, words: string) => {
+      const before = stored();
       const resp = await remove(id, query);
-      expect([query, resp.status, (await body(resp)).detail])
-        .toEqual([query, 422, '✖ Invalid input: expected "true"\n  → at held']);
+      expect([query, resp.status, (await body(resp)).detail]).toEqual([query, 409, words]);
+      expect(stored()).toEqual(before);
+    };
+    // the question named wing-puts, and the rule has passed to wing-calls since
+    await refused(`?held=${a}`, "this rule watches the holding 'wing-calls': it was not deleted");
+    // `true`, from a page loaded before the ids were sent, names no holding: whose rule it is was not said
+    await refused("?held=true", "this rule watches the holding 'wing-calls': it was not deleted");
+    // one of two named is not both, and the refusal says every holding the rule watches now
+    link(id, a);
+    await refused(`?held=${a}`, "this rule watches the holdings 'wing-calls', 'wing-puts': it was not deleted");
+    await refused(`?held=${closed},${b}`, "this rule watches the holdings 'wing-calls', 'wing-puts': it was not deleted");
+
+    // both named, in any order, and one that has closed since beside them, which refuses nothing
+    expect((await remove(id, `?held=${b},${closed},${a}`)).status).toBe(204);
+    expect(linkCount(id)).toBe(0);
+    expect(h.db.prepare("select count(*) n from positions").get()).toMatchObject({ n: 3 });
+  });
+
+  it("deletes a rule whose named holding has closed since, with nothing open on it (#565)", async () => {
+    h = harness();
+    const p = "p".repeat(32);
+    seedPosition(p, "dec-condor", "2026-12-18", 6500);
+    const { id } = await body(await post(single({ strike_date: "2026-12-18", strike: 6500, threshold: 0.2 })));
+    expect((await h.call(`/positions/${p}/close`, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ exit: 0.5 }) })).status).toBe(200);
+    expect(linkCount(id)).toBe(0);
+    expect((await remove(id, `?held=${p}`)).status).toBe(204);
+    expect(stored().rules).toEqual([]);
+  });
+
+  it("refuses a held that is empty or given twice, and an unknown rule is unknown with it too (#565)", async () => {
+    h = harness();
+    const { id } = await body(await post(single()));
+    for (const [query, words] of [
+      ["?held=", "✖ Too small: expected string to have >=1 characters\n  → at held"],
+      ["?held=a&held=b", "✖ Invalid input: expected string, received array\n  → at held"],
+    ] as const) {
+      const resp = await remove(id, query);
+      expect([query, resp.status, (await body(resp)).detail]).toEqual([query, 422, words]);
     }
-    // on a rule no holding uses the flag changes nothing, and an unknown id is unknown with it too
-    expect((await remove("nope", "?held=true")).status).toBe(404);
-    expect((await remove(id, "?held=true")).status).toBe(204);
+    expect(stored().rules).toMatchObject([{ id }]);
+    expect((await remove("nope", "?held=a")).status).toBe(404);
   });
 
   it("leaves the monitor and its links alone when the delete cannot finish", async () => {
@@ -731,7 +776,7 @@ describe("the links to positions", () => {
 
     h.db.exec(`create trigger no_delete before delete on monitors
                begin select raise(abort, 'delete refused'); end`);
-    expect((await remove(created.id, "?held=true")).status).toBe(500);
+    expect((await remove(created.id, `?held=${"p".repeat(32)}`)).status).toBe(500);
 
     // the row is still there AND still linked: the clear that ran first was rolled back with it
     expect(h.db.prepare("select id from monitors where id = ?").get(created.id)).toBeDefined();
@@ -740,7 +785,7 @@ describe("the links to positions", () => {
     // and with the trigger gone the same delete goes through, which says the 500 was the
     // trigger's doing and not a monitor left in a state that refuses every further write
     h.db.exec("drop trigger no_delete");
-    expect((await remove(created.id, "?held=true")).status).toBe(204);
+    expect((await remove(created.id, `?held=${"p".repeat(32)}`)).status).toBe(204);
     expect(linkCount(created.id)).toBe(0);
   });
 

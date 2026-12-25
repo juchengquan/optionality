@@ -367,7 +367,7 @@ export function monitorRoutes(deps: Deps) {
       if (!findMonitor(db, id)) throw notFound("monitor");
       // 409 as for a holding already closed: the request is well formed, what is stored refuses it
       try {
-        deleteRule(db, id, { held: c.req.valid("query").held === "true" });
+        deleteRule(db, id, { held: c.req.valid("query").held?.split(",") });
       } catch (err) {
         if (err instanceof RuleInUse) throw httpError(409, err.message);
         throw err;

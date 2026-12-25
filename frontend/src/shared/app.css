@@ -40,6 +40,9 @@
    from the same ramp the components already use. */
 h2 { font-size: 1.5rem; font-weight: 600; margin-bottom: 0.2rem; }
 h3 { font-size: 1.125rem; font-weight: 600; margin-bottom: 0.3rem; }
+/* a toast's title is a heading to a reader and a line of text to the eye: the component's own size, 13.5px,
+   which the rule for h2 beat (#565) */
+[data-slot="toast-title"] { font-size: 0.84375rem; font-weight: 500; margin-bottom: 0; }
 
 /* The base the page builds on (ADR 0007): shadcn's tokens for everything generic -- surfaces,
    borders, focus rings -- and the grid a table of figures needs. The page's own colours, the

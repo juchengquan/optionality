@@ -124,12 +124,14 @@ export const ComboMonitorIn = z.object({
   enabled: z.boolean().optional(),
 });
 
-/** What `DELETE /monitors/{id}` may be told in its query (#553): that the rule is a holding's, and the
- *  owner means it. The one word `true` and no other, so a flag written wrong deletes nothing. */
+/** What `DELETE /monitors/{id}` may be told in its query (#553, #565): whose rule the owner was asked
+ *  about, by id. Any text is taken, and what names no holding of the rule's lets nothing through: so
+ *  `true`, which a page loaded before #565 sends, is refused as if nothing had been said. */
 export const MonitorDeleteQuery = z.object({
-  held: z.literal("true").optional().meta({
-    description: "say the rule is an open holding's and is to go anyway; without it such a rule is "
-      + "refused with 409, naming the holding",
+  held: z.string().min(1).optional().meta({
+    description: "the ids of the holdings whose rule this is known to be, joined by commas: a rule goes "
+      + "only if every open holding it watches now is among them, and is otherwise refused with 409, "
+      + "naming the holdings",
   }),
 });
 

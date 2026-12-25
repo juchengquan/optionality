@@ -485,7 +485,7 @@ def monitor_routes(deps: Deps) -> APIRouter:
             raise not_found("monitor")
         # 409 as for a holding already closed: the request is well formed, what is stored refuses it
         try:
-            await delete_rule(db, id_, held=told.held == "true")
+            await delete_rule(db, id_, held=told.held.split(",") if told.held else ())
         except RuleInUse as err:
             raise http_error(409, str(err)) from None
         return Response(status_code=204)

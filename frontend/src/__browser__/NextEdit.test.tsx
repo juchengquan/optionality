@@ -10,6 +10,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Next } from "../Next";
 import { serveEditing } from "../testing/editBook";
+import { B, LEG, LEG_RULE, refusalOf } from "../testing/passedOn";
+import { serveRuleEdits } from "../testing/ruleEdits";
 import { settle } from "./nextBook";
 import { flipMovesNothing } from "../testing/flips";
 
@@ -161,5 +163,26 @@ describe("mute, unmute and delete from the desk", () => {
     // beside its reason's label "expired", the note says the day without the word again (2026-11-17)
     const note = screen.getByText("20261106 — the service deletes it on 20261112");
     expect(note.closest("li")!.textContent!.match(/expired/g)).toHaveLength(1);
+  });
+});
+
+describe("a rule's delete the service refused (#565)", () => {
+  it("is said on top, and dismissed by its button or Escape with the inspector left open", async () => {
+    await page.viewport(1440, 900);
+    serveRuleEdits({ remove: () => [409, refusalOf(B.name)] }, [LEG]);
+    render(<Next />);
+    await settle();
+    await userEvent.click(screen.getByRole("button", { name: "20261218 C7300" }));
+    for (const way of ["button", "Escape"]) {
+      await userEvent.click(within(inspector()).getByRole("button", { name: `delete ${LEG_RULE}` }));
+      await userEvent.click(within(inspector()).getByRole("button", { name: "delete it" }));
+      const said = await screen.findByText(`${LEG_RULE}: ${refusalOf(B.name)}`);
+      await waitFor(() => expect(visible(said)).toBe(true));
+      const close = said.closest('[data-slot="toast"]')!.querySelector<HTMLElement>('[data-slot="toast-close"]')!;
+      if (way === "button") await userEvent.click(close);
+      else { close.focus(); await userEvent.keyboard("{Escape}"); }
+      await waitFor(() => expect(said.isConnected).toBe(false));
+      expect(inspector()).toBeTruthy();
+    }
   });
 });

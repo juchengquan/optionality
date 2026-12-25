@@ -101,7 +101,7 @@
     "response": {
       "status": 409,
       "body": {
-        "detail": "this rule watches the holding 'dec-broken': nothing was deleted"
+        "detail": "this rule watches the holding 'dec-broken': it was not deleted"
       }
     },
     "rows": {},

@@ -1954,9 +1954,9 @@
                   "name": "held",
                   "schema": {
                     "type": "string",
-                    "const": "true"
+                    "minLength": 1
                   },
-                  "description": "say the rule is an open holding's and is to go anyway; without it such a rule is refused with 409, naming the holding"
+                  "description": "the ids of the holdings whose rule this is known to be, joined by commas: a rule goes only if every open holding it watches now is among them, and is otherwise refused with 409, naming the holdings"
                 },
                 {
                   "schema": {

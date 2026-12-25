@@ -124,7 +124,15 @@ paths:
   place. Until then the rule's editor opens on the newest the page has, not on what is drawn: what was
   stored here, or `/monitors`' row where that was read since. A save sends each field typed in that form,
   come back to where it opened or not, and never one untouched, which may have been changed elsewhere
-  (`patchOf`).
+  (`patchOf`). A rule's delete the service refused, a 4xx other than a 404 (`refusedAsItStands`), stored
+  nothing: the page is read again and the question closes, so "delete…" pressed again asks about the holding
+  the rule watches now, `/monitors`' where that was read last (`edit.ts`'s `latestOf`). The page says the
+  refusal (`Next.tsx`'s `remove`) in a toast and nowhere else, one a rule by its id (`refusedDelete`), until
+  it is dismissed, "delete…" is pressed on that rule again or the page deletes the rule (#565). Toasts are
+  drawn over the sheets and dialogs (z-60 to their z-50), and an Escape on one goes no further. While there is
+  one, an open sheet ends with as much room as it takes (`--nx-toast-h`, next.css), so that no button stays
+  under it, and the add form's foot stands above it. A toast is a
+  `role="dialog"` too: what asks whether a dialog is open leaves it out (`desk/keys.ts`'s `dialogOpen`).
   What scrolls under a phone sheet's title or over the add form's foot stops clear of its measured height
   (`shared/keepHeight.ts`).
   A rule linked to a holding that cannot be read has no cost to close, and its figures say that is why

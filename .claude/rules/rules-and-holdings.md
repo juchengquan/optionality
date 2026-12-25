@@ -45,9 +45,10 @@ The full text of these invariants — user-ratified in design sessions; do not "
   replacement and #336's carried bell): a rule is deleted by the owner's DELETE or `/unwatch` and by
   expiry retention alone. The first two refuse a rule an OPEN holding is using — linked in
   `monitor_positions` to a position with no `closed_on`, the rule on, muted or expired — and name the
-  holding (ADR 0033, #553): 409, unless the request says it is a holding's (`?held=true`, which the page
-  sends only from a rule's own "delete…", drawn as a holding's when it asked); `/unwatch` always, pointing
-  to the page. Both go through `deleteRule`, which reads the links inside the transaction that deletes.
+  holding (ADR 0033, #553): 409, unless the request names every open holding linked to it by then, by id
+  (`?held=<id>,<id>`, #565, which the page sends only from a rule's own "delete…": the holdings its question
+  named; one closed since refuses nothing); `/unwatch` always, pointing to the page. Both go through
+  `deleteRule`, which reads the links inside the transaction that deletes.
   The sweep's expiry clean-up does not, and must not: a refusal there would throw in every sweep (#81).
   A contract or spread may carry SEVERAL rules on one field — an entry signal
   and a stop — and only an EXACT copy (code, field, direction, compare and threshold) is refused, at

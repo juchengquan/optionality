@@ -146,7 +146,7 @@
     "response": {
       "status": 409,
       "body": {
-        "detail": "this rule watches the holding 'dec-condor': nothing was deleted"
+        "detail": "this rule watches the holding 'dec-condor': it was not deleted"
       }
     },
     "rows": {},
