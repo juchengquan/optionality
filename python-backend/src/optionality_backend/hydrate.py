@@ -24,6 +24,8 @@ sign should be, while this refused it.
   column's affinity is NUMERIC, so legs of `'5'` are stored as 5) is read as itself, anything else is
   no JSON. `from_sqlite_json` refuses the `NaN` Python's `json` would read, as JSON.parse does, and
   the parser's error is the cause, in both.
+- A quantity stored as an integer of more than 308 digits is refused by both, in different words: it is
+  Infinity to JSON.parse, so no whole number, and an int past the limit here (#572's review).
 """
 
 import math

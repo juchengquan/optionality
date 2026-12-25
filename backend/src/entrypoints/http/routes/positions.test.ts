@@ -955,10 +955,13 @@ describe("/positions/values", () => {
     });
     await post(condor());
     h.now = new Date(now);
-    const resp = await h.call("/positions/values");
-    expect([resp.status, await body(resp)]).toEqual([500, { detail: "internal error" }]);
-    expect(logged.mock.calls.map((c) => c[0])).toContain("unhandled error:");
-    logged.mockRestore();
+    try {
+      const resp = await h.call("/positions/values");
+      expect([resp.status, await body(resp)]).toEqual([500, { detail: "internal error" }]);
+      expect(logged.mock.calls.map((c) => c[0])).toContain("unhandled error:");
+    } finally {
+      logged.mockRestore();
+    }
   });
 
   it.each([
