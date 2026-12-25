@@ -27,6 +27,10 @@ What follows a correction, in the one transaction the route opens:
   or no longer. No link is added or taken away: a correction changes no contract, so nothing is held or
   let go.
 
+A linked rule that also covers a holding whose record cannot be read refuses the correction whole
+(`UnreadableBeside`, #572): what that rule should watch now cannot be worked out from half of what it covers,
+and corrected without it the rule would go on valuing the quantity that was wrong.
+
 The samples are KEPT AS THEY ARE. Each one's IV, vega and delta are one contract's readings and stay
 true; its Cost to close was summed under the old quantities, and no sample stores a leg's price, so
 nothing can re-sum it. `qty_corrected_at` is what says which samples those are.
@@ -55,7 +59,7 @@ from .db.queries import (
 from .db.rows import PositionRow
 from .db.time import to_sql_datetime
 from .db.values import to_sqlite_json
-from .hydrate import to_monitor, to_position
+from .hydrate import can_be_read, to_monitor, to_position
 from .schemas.position import LegIn, stored_qty
 
 
@@ -128,9 +132,20 @@ class Followed:
     rescoped: list[dict[str, str | None]]
 
 
+class UnreadableBeside(Exception):
+    """A rule on the corrected holding also covers one that cannot be read (#572): raised from inside the
+    caller's transaction, so nothing has changed when the route says its words."""
+
+    def __init__(self, rule: str, holding: object) -> None:
+        super().__init__(
+            f"cannot correct a quantity: rule '{rule}' also covers '{holding}', whose record cannot be read"
+        )
+
+
 def correct_quantities(db: sqlite3.Connection, row: PositionRow, legs: list[Leg], at: datetime) -> Followed:
     """Write a correction and what follows it (see the module's docstring). The caller holds the
-    transaction, and has already checked the holding is open and the legs are a correction."""
+    transaction, and has already checked the holding is open and the legs are a correction. Raises
+    `UnreadableBeside`, which the transaction must roll back."""
     done = Followed(followed=[], rescoped=[])
     before = to_position(row)
     update_position_fields(db, row["id"], {"legs": _stored_legs(legs), "qty_corrected_at": to_sql_datetime(at)})
@@ -145,7 +160,11 @@ def correct_quantities(db: sqlite3.Connection, row: PositionRow, legs: list[Leg]
             monitor = to_monitor(watcher)
         except Exception:  # noqa: BLE001, S112 — the TypeScript's bare `catch`: the sweep's to quarantine
             continue
-        linked = [to_position(p) for p in positions_for_monitor(db, watcher["id"])]
+        covered = positions_for_monitor(db, watcher["id"])
+        damaged = next((p for p in covered if not can_be_read(p)), None)
+        if damaged is not None:
+            raise UnreadableBeside(watcher["code"], damaged["name"])
+        linked = [to_position(p) for p in covered]
         linked_before = [before if p.id == row["id"] else p for p in linked]
         changes: dict[str, Any] = {}
 

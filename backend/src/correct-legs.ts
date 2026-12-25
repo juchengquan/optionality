@@ -26,6 +26,10 @@
  *    may now be all of it, or no longer. No link is added or taken away: a correction changes no
  *    contract, so nothing is held or let go.
  *
+ *  A linked rule that also covers a holding whose record cannot be read refuses the correction whole
+ *  (`UnreadableBeside`, #572): what that rule should watch now cannot be worked out from half of what it
+ *  covers, and corrected without it the rule would go on valuing the quantity that was wrong.
+ *
  *  The samples are KEPT AS THEY ARE. Each one's IV, vega and delta are one contract's readings and
  *  stay true; its Cost to close was summed under the old quantities, and no sample stores a leg's
  *  price, so nothing can re-sum it. `qty_corrected_at` is what says which samples those are.
@@ -40,7 +44,7 @@ import {
 import type { MonitorRow, PositionRow } from "./db/rows.ts";
 import { toSqlDatetime } from "./db/time.ts";
 import { toSqliteJson } from "./db/values.ts";
-import { toMonitor, toPosition } from "./hydrate.ts";
+import { canBeRead, toMonitor, toPosition } from "./hydrate.ts";
 import { storedQty } from "./schemas/position.ts";
 
 /** A leg as the request gives it. */
@@ -89,8 +93,17 @@ export interface Followed {
   rescoped: { id: string; code: string; scope: "all" | "leg" | null }[];
 }
 
+/** A rule on the corrected holding also covers one that cannot be read (#572): thrown from inside the
+ *  caller's transaction, so nothing has changed when the route says its words. */
+export class UnreadableBeside extends Error {
+  constructor(rule: string, holding: string) {
+    super(`cannot correct a quantity: rule '${rule}' also covers '${holding}', whose record cannot be read`);
+  }
+}
+
 /** Write a correction and what follows it (see the module's comment). The caller holds the
- *  transaction, and has already checked the holding is open and the legs are a correction. */
+ *  transaction, and has already checked the holding is open and the legs are a correction. Throws
+ *  `UnreadableBeside`, which the transaction must roll back. */
 export function correctQuantities(db: DatabaseSync, row: PositionRow, legs: Leg[], at: Date): Followed {
   const done: Followed = { followed: [], rescoped: [] };
   const before = toPosition(row);
@@ -112,7 +125,10 @@ export function correctQuantities(db: DatabaseSync, row: PositionRow, legs: Leg[
       // a rule that cannot be read is the sweep's to quarantine; a correction does not touch it
       continue;
     }
-    const linked = positionsForMonitor(db, watcher.id).map(toPosition);
+    const covered = positionsForMonitor(db, watcher.id);
+    const damaged = covered.find((p) => !canBeRead(p));
+    if (damaged) throw new UnreadableBeside(watcher.code, String(damaged.name));
+    const linked = covered.map(toPosition);
     const linkedBefore = linked.map((p) => (p.id === row.id ? before : p));
     const changes: Partial<MonitorRow> = {};
 

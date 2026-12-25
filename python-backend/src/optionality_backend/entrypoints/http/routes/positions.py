@@ -62,7 +62,7 @@ from optionality.timefmt import display_date, display_time
 from optionality.vol import PacedSample, pace_explained
 from pydantic import BaseModel, ConfigDict, Field
 
-from ....correct_legs import Fault, before_correction, correct_quantities, corrected_legs
+from ....correct_legs import Fault, UnreadableBeside, before_correction, correct_quantities, corrected_legs
 from ....db.open import atomic
 from ....db.queries import (
     clear_position_links,
@@ -96,7 +96,7 @@ from ....schemas.position import (
 )
 from ....watch_history import before_entry, entry_close
 from ..deps import Deps
-from ..errors import http_error, not_found, provider_failed, provider_failed_words
+from ..errors import asking_provider, http_error, not_found, provider_failed_words
 from ..validate import valid
 from .monitors import StrikeDistanceOut
 
@@ -570,12 +570,12 @@ def position_routes(deps: Deps) -> APIRouter:
         it.
 
         Outside New York's session a holding is valued from its latest close instead (#380, `holdings.py`),
-        and only the holdings with no close are asked for."""
+        and only the holdings with no close are asked for. A fault of our own is a 500, in the session and
+        out of it, and is never said to be the Provider's (#572)."""
         now = deps.now()
-        try:
-            valued = await holding_values(db, deps.provider.fetch_quotes, now, deps.settings, tz)
-        except Exception as err:
-            raise provider_failed(deps.provider.name, err) from err
+        valued = await asking_provider(
+            deps.provider, lambda fetch_quotes: holding_values(db, fetch_quotes, now, deps.settings, tz)
+        )
         held = valued.values
         if not held and not valued.unreadable:
             return []
@@ -901,7 +901,10 @@ def position_routes(deps: Deps) -> APIRouter:
                 "rescoped_monitors": done.rescoped if done else [],
             }
 
-        return await atomic(db, save)
+        try:
+            return await atomic(db, save)
+        except UnreadableBeside as err:
+            raise http_error(422, str(err)) from err
 
     @router.post("/{id}/close", summary="Close a position, keeping it and its history", response_model=ClosedOut)
     async def close(

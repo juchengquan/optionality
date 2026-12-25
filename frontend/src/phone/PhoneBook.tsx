@@ -22,11 +22,12 @@ import { bookSpxReasons } from "../strip";
  *  was opened, and closes itself if what it shows is gone.
  */
 export function PhoneBook({
-  quotes, monitors, holdings, holdingsKept, holdingsError, quotesRead = true, session, privacy,
+  quotes, monitors, holdings, holdingsKept, holdingsError, unreadable, quotesRead = true, session, privacy,
   entryStyle, writes,
   journal,
 }: BookProps) {
-  const placed = useMemo(() => placeBook(quotes, holdings, monitors), [quotes, holdings, monitors]);
+  const placed = useMemo(
+    () => placeBook(quotes, holdings, monitors, unreadable), [quotes, holdings, monitors, unreadable]);
   // which expiry groups the viewer folded (the owner, 2026-11-21), the desk's cookie
   const folds = useFolds(placed, holdings !== null && quotesRead);
   const [openId, setOpenId] = useState<string | null>(null);

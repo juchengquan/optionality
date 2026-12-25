@@ -3,7 +3,7 @@
  *  The total-entry group landed with `applyTotalEntry` in 5b; what is here is the holding itself,
  *  its live figures, and the linkage in both directions.
  */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { buildSpxCode, parseSpxCode } from "optionality/domain/contract";
 import {
@@ -942,17 +942,62 @@ describe("/positions/values", () => {
     expect(detail).not.toMatch(/OpenD/);
   });
 
-  it("out of the session still answers 502 for a fault past the call, never dashing it as the Provider's (#387 review)", async () => {
+  it.each([
+    ["out of the session", "2026-10-02T05:26:06.299Z"], ["in it", "2026-10-01T15:00:00Z"],
+  ])("%s answers 500 for a fault past the call, never dashing it or saying it is the Provider's (#387 review, #572)", async (_, now) => {
     // the Provider answers; reading its answer then fails here, in the service (`displayRecords`
     // copying a record), which is no Provider outage to serve the closes around
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     let first = true;
     start(async (codes) => {
       if (first) { first = false; return pricedFetcher(codes); }
       return codes.map((code) => ({ code, get update_time(): string { throw new Error("a bug of our own"); } }));
     });
     await post(condor());
+    h.now = new Date(now);
     const resp = await h.call("/positions/values");
-    expect(resp.status).toBe(502);
+    expect([resp.status, await body(resp)]).toEqual([500, { detail: "internal error" }]);
+    expect(logged.mock.calls.map((c) => c[0])).toContain("unhandled error:");
+    logged.mockRestore();
+  });
+
+  it.each([
+    ["an Opened that is no date", "opened_at", "garbage", "opened_at must be a date or null"],
+    ["an infinite Entry", "entry", Infinity, "entry must be a finite number or null"],
+    ["a quantity past counting", "legs", '[{"side":"short","option_type":"CALL","strike":8100,"qty":1e300}]',
+      "legs[0].qty must be at most 9007199254740991"],
+  ])("lists a holding with %s by its reason, and values and prices the rest (#572)", async (_, column, value, why) => {
+    start();
+    const good = await created201(await post(condor()));
+    const rule = await makeMonitor({ strike_date: EXPIRY, option_type: "CALL", strike: 8050 });
+    const bad = await makePosition("damaged", EXPIRY, [{ side: "short", option_type: "CALL", strike: 8100 }]);
+    await makeMonitor({ strike_date: EXPIRY, option_type: "CALL", strike: 8100 });
+    h.db.prepare(`update positions set ${column} = ? where id = ?`).run(value, bad);
+    const reason = `position damaged cannot be read: ${why}`;
+
+    // in the session and out of it, where a holding is valued by another path
+    for (const now of ["2026-10-01T15:00:00Z", "2026-10-02T05:26:06.299Z"]) {
+      h.now = new Date(now);
+      const values = await h.call("/positions/values");
+      expect(values.status).toBe(200);
+      const valued = (await body(values)) as { id: string }[];
+      expect(valued).toHaveLength(2);
+      // 5.00 − 2.00 + 3.00 − 1.50
+      expect(valued.find((v) => v.id === good)).toMatchObject({ cost_to_close: 4.5, unreadable: null });
+      expect(valued.find((v) => v.id === bad))
+        .toMatchObject({ name: "damaged", cost_to_close: null, legs: [], unreadable: reason, valued_reason: reason });
+    }
+
+    const listed = await h.call("/positions");
+    expect(listed.status).toBe(200);
+    expect(((await body(listed)) as { name: string; unreadable: string | null }[]).map((p) => [p.name, p.unreadable]).sort())
+      .toEqual([["1016_IC", null], ["damaged", reason]]);
+
+    const quotes = await h.call("/quotes");
+    expect(quotes.status).toBe(200);
+    const priced = (await body(quotes)) as { id: string; quote: { mid_price: number } }[];
+    expect(priced).toHaveLength(2);
+    expect(priced.find((q) => q.id === rule)!.quote.mid_price).toBe(5);
   });
 
   it("out of the session dashes a holding the failed call would have priced, with the 502's words (#387)", async () => {
@@ -1948,6 +1993,28 @@ describe("correcting a held leg's quantity (#359)", () => {
     expect(resp.status, JSON.stringify(await body(resp.clone()))).toBe(200);
     expect(JSON.parse(rule("ic").legs!).map((l: { qty?: number }) => l.qty ?? 1)).toEqual([1, 1, 2, 1]);
     expect(links(condorRule)).toEqual([[calls, puts].sort(), "all"]);
+  });
+
+  it("refuses a correction under a rule that also covers a holding that cannot be read, writing nothing (#572)", async () => {
+    start();
+    await makePosition("calls", EXPIRY, CONDOR_LEGS.slice(0, 2));
+    const puts = await makePosition("puts", EXPIRY, CONDOR_LEGS.slice(2));
+    const signed = (legs: typeof CONDOR_LEGS) =>
+      legs.map((l) => ({ sign: l.side === "short" ? -1 : 1, option_type: l.option_type, strike: l.strike }));
+    // the holding's own value rule, which alone would follow the correction, beside the one over both
+    await makeMonitor({ name: "own", strike_date: EXPIRY, field: "mid_price", threshold: 9, legs: signed(CONDOR_LEGS.slice(2)) });
+    await makeMonitor({ name: "ic", strike_date: EXPIRY, field: "mid_price", threshold: 9, legs: signed(CONDOR_LEGS) });
+    h.db.exec("update positions set legs = 'not json' where name = 'calls'");
+    const all = () => ["positions", "monitors", "monitor_positions"].map((t) => h.db.prepare(`select * from ${t}`).all());
+    const before = all();
+    const correction = { legs: [{ ...CONDOR_LEGS[2], qty: 2 }, CONDOR_LEGS[3]] };
+    expect(await refused(puts, { ...correction, entry: 9.9 }))
+      .toBe("cannot correct a quantity: rule 'ic' also covers 'calls', whose record cannot be read");
+    expect(all()).toEqual(before);
+
+    // the damaged one gone, the same correction is made
+    h.db.exec("delete from monitor_positions where position_id = (select id from positions where name = 'calls')");
+    expect((await patch(puts, correction)).status).toBe(200);
   });
 
   it("leaves the legs of a rule that names a contract twice, and gives it the scope it now has", async () => {

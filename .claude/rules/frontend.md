@@ -137,7 +137,9 @@ paths:
   (`shared/keepHeight.ts`).
   A rule linked to a holding that cannot be read has no cost to close, and its figures say that is why
   (#566): `/quotes` does not say which holding that is, so `UnreadableHoldings` hands the ids it lists to
-  `unreadable.ts`, which `RuleFigures` reads, and keeps them through a valuation that fails.
+  `unreadable.ts`, which `RuleFigures` reads, and keeps them through a valuation that fails. Where every
+  holding a rule is linked to is one of those, the book lists it under a line of its own, which leads to
+  the notice and not to a refresh (`placeBook`'s `unreadable`, #572); every surface passes the same ids.
   An explanation goes behind an icon (`shared/InfoLabel.tsx`); a refusal, a warning, a state and a
   delete's question stay in sight.
   **The strike strip** draws the spread's band and its strikes' marks in its type's colour

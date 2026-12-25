@@ -367,7 +367,9 @@ export function Next({ base = import.meta.env.BASE_URL }: {
       valueCell(phase, book.quotesFailed), gap),
     [book.quotes, book.closes, book.monitors, phase, book.quotesFailed, gap],
   );
-  const placed = useMemo(() => placeBook(quotes, holdings, book.monitors), [quotes, holdings, book.monitors]);
+  const damaged = useMemo(() => new Set(unreadable.map((h) => h.id)), [unreadable]);
+  const placed = useMemo(
+    () => placeBook(quotes, holdings, book.monitors, damaged), [quotes, holdings, book.monitors, damaged]);
   const found = useMemo(() => findables(placed), [placed]);
   const selectedRow = useMemo(
     () => (desk.id === null ? null : tableRows(placed).find((r) => rowId(r) === desk.id) ?? null), [placed, desk.id],
@@ -432,7 +434,8 @@ export function Next({ base = import.meta.env.BASE_URL }: {
   // one set of props for either arrangement's book: each draws `placeBook` of these (placement.ts)
   const bookProps: BookProps = {
     quotes, monitors: book.monitors, holdings, holdingsKept,
-    holdingsError: book.holdingsError, holdingsAt: book.holdingsAt, holdingsServed: book.holdingsServed,
+    holdingsError: book.holdingsError, unreadable: damaged,
+    holdingsAt: book.holdingsAt, holdingsServed: book.holdingsServed,
     quotesRead: book.quotesRead, session, phase, privacy, entryStyle, writes,
     journal: (
       <JournalFold open={journalOpen} onToggle={toggleJournal}
@@ -468,7 +471,8 @@ export function Next({ base = import.meta.env.BASE_URL }: {
   // the book — with every column the viewer ticked and the moment it was taken
   const viewNow = (): StillProps => ({
     quotes: bookProps.quotes, monitors: bookProps.monitors, holdings: bookProps.holdings,
-    holdingsError: bookProps.holdingsError, holdingsAt: bookProps.holdingsAt, holdingsServed: bookProps.holdingsServed,
+    holdingsError: bookProps.holdingsError, unreadable: bookProps.unreadable,
+    holdingsAt: bookProps.holdingsAt, holdingsServed: bookProps.holdingsServed,
     session: bookProps.session, phase: bookProps.phase, privacy: bookProps.privacy, needs: items, health: book.health, polledAt: book.polledAt,
     error: book.error, references: book.references, hidden: readHidden(), takenAt: new Date(),
   });

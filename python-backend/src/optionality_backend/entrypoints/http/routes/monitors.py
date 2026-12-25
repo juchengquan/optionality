@@ -7,11 +7,8 @@ deleting one leaves the Position alone.
 **Where the Python differs, and why.**
 
 - **An answer goes through the route's `response_model`**, strict as zod is (`routes/positions.py`
-  says why), and a refused one is the 500 a zod parse failing inside `reply` is — except on `/quotes`,
-  whose TypeScript parses its reply INSIDE the `try` that turns a failure into the Provider's 502.
-  So that route validates its answer itself, inside its own `try`, and a quote figure zod would refuse
-  is a 502 here too — whose `detail` after "<provider> call failed: " is pydantic's account of the
-  refusal rather than zod's.
+  says why), and a refused one is the 500 a zod parse failing inside `reply` is — on `/quotes` too, whose
+  502 is the Provider's call failing and nothing else (#572).
 - **zod's `.optional()` leaves an absent key absent**, and a model sets every field it declares: a
   watchlist row answered `"legs": null` on every single-leg rule. `/quotes` answers with
   `response_model_exclude_unset`, so what the entry did not carry stays out — and the quote is a
@@ -32,7 +29,7 @@ from fastapi import APIRouter, Depends, Path, Response
 from optionality.exit import ExitPolicy
 from optionality.monitor import Monitor, combo_field_error, monitor_leg_codes, watch_field_error
 from optionality.position import Position, position_leg_codes
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field
 
 from ....create_monitor import (
     ComboInput,
@@ -84,7 +81,7 @@ from ....schemas.monitor import (
 from ....watch_history import contract_set_key, last_closes, rule_history, structure_key
 from ....watchlist import WatchlistEntry
 from ..deps import Deps
-from ..errors import http_error, not_found, provider_failed
+from ..errors import asking_provider, http_error, not_found
 from ..validate import valid
 
 #: zod's refusals: no coercion between types, and no number that is not finite
@@ -244,7 +241,9 @@ def monitor_routes(deps: Deps) -> APIRouter:
             "legs": None if row["legs"] is None else from_sqlite_json(row["legs"]),
             "enabled": from_sqlite_bool(row["enabled"]),
             "scope": row["scope"],
-            "positions": [{"id": p["id"], "name": p["name"]} for p in (owned or {}).get(row["id"], [])],
+            # as text whatever is stored there, as `/quotes` serves them: one holding's damaged name failed
+            # the response model, and the whole list with it (#572)
+            "positions": [{"id": str(p["id"]), "name": str(p["name"])} for p in (owned or {}).get(row["id"], [])],
             "disabled_reason": row["disabled_reason"],
             "triggered": from_sqlite_bool(row["triggered"]),
             "last_value": row["last_value"],
@@ -623,9 +622,6 @@ class EntryOut(BaseModel):
     short_strikes: list[StrikeDistanceOut]
 
 
-_ENTRIES = TypeAdapter(list[EntryOut])
-
-
 def _as_json(entry: WatchlistEntry) -> dict[str, Any]:
     """An entry as the JSON the schema reads: its legs and its short strikes are the library's models."""
     out: dict[str, Any] = {**entry, "short_strikes": [s.model_dump() for s in entry["short_strikes"]]}
@@ -647,19 +643,18 @@ def quote_routes(deps: Deps) -> APIRouter:
         response_model=list[EntryOut],
         response_model_exclude_unset=True,
     )
-    async def quotes() -> list[EntryOut]:
-        try:
-            entries = await watchlist_quotes(
+    async def quotes() -> list[dict[str, Any]]:
+        entries = await asking_provider(
+            deps.provider,
+            lambda fetch_quotes: watchlist_quotes(
                 deps.db,
                 deps.settings.display_tz,
-                deps.provider.fetch_quotes,
+                fetch_quotes,
                 include_combos=True,
                 now=deps.now(),
                 policy=_exit_policy(deps.settings),
-            )
-            # the reply's parse, inside the try as the TypeScript's is (see the module's doc)
-            return _ENTRIES.validate_python([_as_json(e) for e in entries])
-        except Exception as err:
-            raise provider_failed(deps.provider.name, err) from err
+            ),
+        )
+        return [_as_json(e) for e in entries]
 
     return router

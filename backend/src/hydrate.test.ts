@@ -3,7 +3,8 @@
  *  Refused rather than cast (#266): a cast handed a leg with no sign to the maths, which swept it
  *  with a NaN where the sign should be, while the Python port's models refused the same row and
  *  quarantined it — two backends acting differently on one database file, with every gate green.
- *  What is refused is what the domain's TYPES say and nothing more; each refusal names the row and
+ *  What is refused is what the domain's TYPES say, and a holding's value that would fail the rest of
+ *  the book (its dates, its Entry, a quantity past counting: #422, #572); each refusal names the row and
  *  the field, in words the Python's `hydrate.py` repeats exactly. The callers' guards turn a refusal
  *  into the quarantine of one rule, or the gap of one holding (`engine/sweeper.ts`).
  */
@@ -191,9 +192,32 @@ describe("a position", () => {
     // #422's review: an expiry that is no date cannot be valued, and failed the whole book later
     ["a strike date that is no date", { strike_date: "garbage" }, "strike_date must be a date"],
     ["a strike date that never was", { strike_date: "2026-02-30" }, "strike_date must be a date"],
+    // #572: each of these passed here and failed the whole book afterwards, as another's fault
+    ["an Opened that is no date", { opened_at: "garbage" }, "opened_at must be a date or null"],
+    ["an Opened that is empty text", { opened_at: "" }, "opened_at must be a date or null"],
+    ["an Opened that never was", { opened_at: "2026-02-30" }, "opened_at must be a date or null"],
+    ["an infinite entry", { entry: Infinity }, "entry must be a finite number or null"],
+    ["an infinite debit", { entry: -Infinity }, "entry must be a finite number or null"],
+    ["a quantity past counting", { legs: '[{"side":"short","option_type":"CALL","strike":8100,"qty":1e300}]' },
+      "legs[0].qty must be at most 9007199254740991"],
+    ["a quantity one past the last safe integer",
+      { legs: '[{"side":"short","option_type":"CALL","strike":8100,"qty":9007199254740992}]' },
+      "legs[0].qty must be at most 9007199254740991"],
   ])("refuses %s, naming the holding and the field", (_, over, why) => {
     expect(() => toPosition(storedPosition(over))).toThrow(
       new Error(`position dec-condor cannot be read: ${why}`),
+    );
+  });
+
+  it("reads an Opened written either way the domain reads a date, as it is stored", () => {
+    expect(toPosition(storedPosition({ opened_at: "20261012" })).opened_at).toBe("20261012");
+  });
+
+  it("reads the largest quantity there is, and refuses a rule's leg past it in the same words", () => {
+    const most = '[{"side":"short","option_type":"CALL","strike":8100,"qty":9007199254740991}]';
+    expect(toPosition(storedPosition({ legs: most })).legs[0]!.qty).toBe(9007199254740991);
+    expect(() => toMonitor(storedMonitor({ legs: '[{"sign":1,"option_type":"CALL","strike":8100,"qty":1e300}]' }))).toThrow(
+      new Error("monitor dec-wing cannot be read: legs[0].qty must be at most 9007199254740991"),
     );
   });
 

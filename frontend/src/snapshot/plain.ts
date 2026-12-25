@@ -38,6 +38,8 @@ export interface PlainInput {
   monitors: Monitor[];
   holdings: Holding[] | null;
   holdingsError: string | null;
+  /** the open holdings the service could not read, by id, as the page places its book with */
+  unreadable?: ReadonlySet<string>;
   holdingsAt: string | null;
   holdingsServed?: string | null;
   session: boolean;
@@ -146,7 +148,7 @@ function byReason(muted: readonly Monitor[]): [string | null, Monitor[]][] {
 export function plainView(input: PlainInput): PlainView {
   const { privacy } = input;
   const columns = shownColumns(input.hidden);
-  const placed = placeBook(input.quotes, input.holdings, input.monitors);
+  const placed = placeBook(input.quotes, input.holdings, input.monitors, input.unreadable);
 
   // a name with no note beside it (#400), as on the page since 2026-11-17. A
   // holding's name carries its "held" tag, as on the screen (2026-11-17)

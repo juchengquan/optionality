@@ -14,8 +14,9 @@
  *    watched spread has nothing under it;
  *  - a rule on something held whose holding is not drawn — the valuation failed or has not arrived,
  *    two holdings share its contract, as on a roll day, it is a watch rule kept beside the
- *    holding's own (#501), or the page is not showing the holding it is linked to — is still shown,
- *    unplaced, under words that say which (`unplacedLists`, #559);
+ *    holding's own (#501), or the page is not showing the holding it is linked to, for want of a
+ *    refresh or because its record cannot be read — is still shown, unplaced, under words that say
+ *    which (`unplacedLists`, #559, #572);
  *  - a condor held as two spreads on one expiry is BRACKETED: one call vertical and one put
  *    vertical, the calls first. A 4-leg holding is already one row and is never split;
  *  - a COMBO that names a contract its linked holdings do not hold (`namesUnheldContract`) is only
@@ -131,25 +132,34 @@ export interface UnplacedList {
  *  - linked to NO holding: a watch rule kept beside the holding's own (#501), or a contract two
  *    holdings share. One line true of both, since a rule does not say which it is;
  *  - linked to a holding the page is NOT SHOWING: one recorded elsewhere that the page has not read
- *    yet; one closed or deleted here; or one whose stored record cannot be read (#422), which the
- *    banner over the book names, and which a refresh does not bring back. One line for all three.
+ *    yet, or one closed or deleted here. One line for both;
+ *  - linked ONLY to holdings whose stored records cannot be read (#422, `unreadable`): a refresh
+ *    brings none of them back, so the line leads to the notice over the book, which names them
+ *    (#572). One linked to a holding merely not shown as well keeps the line above.
  *
- *  Both say "last seen" (the owner, 2026-12-25): a holding closed or deleted here leaves at once,
+ *  All three say "last seen" (the owner, 2026-12-25): a holding closed or deleted here leaves at once,
  *  while a rule's link, and whether its contract is held, are as old as the last `/quotes` that
  *  answered.
  *
  *  A list with no rule is left out. */
-function unplacedLists(rules: Entry[], valued: boolean): UnplacedList[] {
+function unplacedLists(rules: Entry[], valued: boolean, unreadable: ReadonlySet<string>): UnplacedList[] {
+  const damaged = (e: Entry) => e.positions.length > 0 && e.positions.every((p) => unreadable.has(p.id));
   const lists = valued ? [
     { words: "rules on contracts last seen held, linked to no holding: kept as watch rules, or on a contract two holdings share",
       rules: rules.filter((e) => e.positions.length === 0) },
     { words: "rules last seen linked to a holding this page is not showing: refresh to update",
-      rules: rules.filter((e) => e.positions.length > 0) },
+      rules: rules.filter((e) => e.positions.length > 0 && !damaged(e)) },
+    { words: "rules last seen linked to a holding whose record cannot be read: see the notice above the book",
+      rules: rules.filter(damaged) },
   ] : [{ words: "the holdings are not valued, so the rules about them are listed on their own", rules }];
   return lists.filter((l) => l.rules.length > 0);
 }
 
-export function placeBook(quotes: Entry[], holdings: Holding[] | null, monitors: Monitor[]): BookModel {
+/** @param unreadable the open holdings the service could not read, by id: no row of the book, and what
+ *    tells their rules from those of a holding the page is merely not showing */
+export function placeBook(
+  quotes: Entry[], holdings: Holding[] | null, monitors: Monitor[], unreadable: ReadonlySet<string> = new Set(),
+): BookModel {
   const overlaps = new Map(quotes.map((e) => [e.id, overlapOf(e, holdings ?? [])]));
   const overlap = (e: Entry) => overlaps.get(e.id) ?? null;
   const drawn = new Set((holdings ?? []).map((h) => h.id));
@@ -159,7 +169,7 @@ export function placeBook(quotes: Entry[], holdings: Holding[] | null, monitors:
     !e.legs && e.positions.some((p) => drawn.has(p.id) && !ones.has(p.id)) && !e.positions.some((p) => ones.has(p.id));
   const watched = quotes.filter((e) => isEntrySignal(e) || overlap(e) !== null || heldLeg(e));
   const lists = unplacedLists(
-    quotes.filter((e) => !isEntrySignal(e) && !e.positions.some((p) => drawn.has(p.id))), holdings !== null);
+    quotes.filter((e) => !isEntrySignal(e) && !e.positions.some((p) => drawn.has(p.id))), holdings !== null, unreadable);
 
   const off = monitors.filter((m) => !m.enabled);
   const quarantine = (m: Monitor) => m.disabled_reason !== null && m.disabled_reason in QUARANTINED;

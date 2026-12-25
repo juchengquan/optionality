@@ -15,11 +15,12 @@
  *  with this reader's words, rather than failing on it (#422). Legs that are not JSON at all are refused the same way, with JSON.parse's
  *  error as the cause.
  *
- *  What is checked is what the domain's TYPES say, and one thing more: a HOLDING's strike date must
- *  read as a date, because one that does not cannot be valued at all and, refused later, failed the
- *  whole book (#422's review). Any other value of the right kind that is still wrong — a rule's
- *  strike date that is no date, a threshold of 0 — is the domain's to refuse, and already is. The
- *  first fault in field order is the one named, in words the Python's `hydrate.py` repeats exactly,
+ *  What is checked is what the domain's TYPES say, and what one HOLDING's value could otherwise do to
+ *  the rest of the book: its strike date and its Opened must read as dates, its Entry must be finite,
+ *  and a leg's quantity must be one that can be counted, because each of them, refused later, failed
+ *  the whole book (#422's review, #572). Any other value of the right kind that is still wrong — a
+ *  rule's strike date that is no date, a threshold of 0 — is the domain's to refuse, and already is.
+ *  The first fault in field order is the one named, in words the Python's `hydrate.py` repeats exactly,
  *  because `/positions/values`, `GET /positions` and the bot list an unreadable holding with them, and
  *  the routes that need its legs answer 422 with them (#422). Only a hand edit, a bad import or a
  *  damaged restore writes such a row; the write paths validate.
@@ -42,10 +43,11 @@ const SIGN: Rule = [(v) => v === 1 || v === -1, "1 or -1"];
 const OPTION_TYPE: Rule = [(v) => v === "CALL" || v === "PUT", '"CALL" or "PUT"'];
 const SIDE: Rule = [(v) => v === "short" || v === "long", '"short" or "long"'];
 const QTY: Rule = [(v) => Number.isInteger(v) && (v as number) >= 1, "a whole number, 1 or more"];
-/** A holding's expiry: text the domain reads as a date. Checked here, for a POSITION, because a
- *  holding whose expiry is no date cannot be valued, priced or counted down — and refused anywhere
- *  later it failed the whole book with "invalid strike_date" (#422's review). */
-const EXPIRY: Rule = [(v) => {
+/** ...and one a double still counts by ones: a quantity past it multiplied the figures into ones no
+ *  reply can carry (#572). A second rule, after `QTY`, so 1.5 is still told it must be whole. */
+const COUNTABLE: Rule = [(v) => (v as number) <= Number.MAX_SAFE_INTEGER, `at most ${Number.MAX_SAFE_INTEGER}`];
+/** Text the domain reads as a date, `2026-12-18` or `20261218`. */
+function readsAsADate(v: unknown): boolean {
   if (typeof v !== "string") return false;
   try {
     normalizeStrikeDate(v);
@@ -53,7 +55,15 @@ const EXPIRY: Rule = [(v) => {
   } catch {
     return false;
   }
-}, "a date"];
+}
+/** A holding's expiry. Checked here, for a POSITION, because a holding whose expiry is no date cannot
+ *  be valued, priced or counted down — and refused anywhere later it failed the whole book with
+ *  "invalid strike_date" (#422's review). */
+const EXPIRY: Rule = [readsAsADate, "a date"];
+/** A holding's Opened and its Entry, held to the same for the same reason (#572): each asked after its
+ *  type, so a value of the wrong type is still told which it must be. */
+const DATE_OR_NULL: Rule = [(v) => v === null || readsAsADate(v), "a date or null"];
+const FINITE_OR_NULL: Rule = [(v) => v === null || Number.isFinite(v), "a finite number or null"];
 
 /** Reads one row's values, refusing the first that is not what its rule says. */
 function reader(kind: string, name: unknown) {
@@ -61,8 +71,11 @@ function reader(kind: string, name: unknown) {
   const refuse = (path: string, must: string): never => {
     throw new Error(`${label} cannot be read: ${path} must be ${must}`);
   };
-  const take = <T>(path: string, value: unknown, [test, must]: Rule): T =>
-    test(value) ? (value as T) : refuse(path, must);
+  // more than one rule is asked in order, and the first that the value breaks is the one named
+  const take = <T>(path: string, value: unknown, ...rules: Rule[]): T => {
+    for (const [test, must] of rules) if (!test(value)) refuse(path, must);
+    return value as T;
+  };
   const list = (path: string, value: unknown): unknown[] =>
     Array.isArray(value) ? value : refuse(path, "a list");
   const fields = (path: string, value: unknown): Record<string, unknown> =>
@@ -106,7 +119,7 @@ export function toMonitor(row: MonitorRow): Monitor & { id: string } {
       option_type: take<"CALL" | "PUT">(`legs[${i}].option_type`, leg.option_type, OPTION_TYPE),
       strike: take<number>(`legs[${i}].strike`, leg.strike, NUMBER),
       // absent is 1, every leg written before #351; present, it multiplies the maths and must be one
-      ...(leg.qty === undefined ? {} : { qty: take<number>(`legs[${i}].qty`, leg.qty, QTY) }),
+      ...(leg.qty === undefined ? {} : { qty: take<number>(`legs[${i}].qty`, leg.qty, QTY, COUNTABLE) }),
     };
   });
   return { ...monitor, legs };
@@ -118,10 +131,10 @@ export function toPosition(row: PositionRow): Position & { id: string } {
     id: take<string>("id", row.id, TEXT),
     name: take<string>("name", row.name, TEXT),
     strategy: take<string | null>("strategy", row.strategy, TEXT_OR_NULL),
-    opened_at: take<string | null>("opened_at", row.opened_at, TEXT_OR_NULL),
+    opened_at: take<string | null>("opened_at", row.opened_at, TEXT_OR_NULL, DATE_OR_NULL),
     strike_date: take<string>("strike_date", row.strike_date, EXPIRY),
     contracts: take<number>("contracts", row.contracts, WHOLE),
-    entry: take<number | null>("entry", row.entry, NUMBER_OR_NULL),
+    entry: take<number | null>("entry", row.entry, NUMBER_OR_NULL, FINITE_OR_NULL),
   };
   const legs = list("legs", json("legs", row.legs) ?? []).map((value, i): Leg => {
     const leg = fields(`legs[${i}]`, value);
@@ -129,8 +142,18 @@ export function toPosition(row: PositionRow): Position & { id: string } {
       side: take<Side>(`legs[${i}].side`, leg.side, SIDE),
       option_type: take<"CALL" | "PUT">(`legs[${i}].option_type`, leg.option_type, OPTION_TYPE),
       strike: take<number>(`legs[${i}].strike`, leg.strike, NUMBER),
-      ...(leg.qty === undefined ? {} : { qty: take<number>(`legs[${i}].qty`, leg.qty, QTY) }),
+      ...(leg.qty === undefined ? {} : { qty: take<number>(`legs[${i}].qty`, leg.qty, QTY, COUNTABLE) }),
     };
   });
   return { ...position, legs };
+}
+
+/** Whether a stored holding reads as one (`toPosition`), for a caller that refuses rather than lists. */
+export function canBeRead(row: PositionRow): boolean {
+  try {
+    toPosition(row);
+    return true;
+  } catch {
+    return false;
+  }
 }

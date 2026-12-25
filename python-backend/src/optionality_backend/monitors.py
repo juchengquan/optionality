@@ -44,7 +44,7 @@ from .db.queries import (
     update_monitor_fields,
 )
 from .db.rows import MonitorRow
-from .hydrate import to_monitor, to_position
+from .hydrate import can_be_read, to_monitor, to_position
 from .ports import QuoteFetcher
 from .watchlist import LinkedHolding, MonitorForEntry, WatchlistEntry, build_entries, codes_for
 
@@ -193,6 +193,10 @@ async def apply_total_entry(db: sqlite3.Connection, monitor_id: str, total: floa
     Returns an error message, or None on success. The per-wing credits stay the single source of truth:
     the total is a way of REACHING them, not a second place to keep them, so the two can never
     disagree.
+
+    Another wing whose record cannot be read refuses the total, by name (#572): what would be left after a
+    credit nobody can read is not a credit, and it was written over the one wing's own. An Entry only empty
+    is not damage, and is asked for as it always was.
     """
     positions = positions_for_monitor(db, monitor_id)
     if not positions:
@@ -206,9 +210,12 @@ async def apply_total_entry(db: sqlite3.Connection, monitor_id: str, total: floa
             else f"cannot split a total across {len(targets)} wings that have no rule of their own"
         )
     target = targets[0]
-    others = [p["entry"] for p in positions if p["id"] != target["id"]]
+    wings = [p for p in positions if p["id"] != target["id"]]
+    damaged = next((p for p in wings if not can_be_read(p)), None)
+    if damaged is not None:
+        return f"cannot split a total: '{damaged['name']}' is under this rule too, and its record cannot be read"
     rest = 0.0
-    for credit in others:
+    for credit in (p["entry"] for p in wings):
         if credit is None:
             return "set the other wings' credits first"
         rest += credit

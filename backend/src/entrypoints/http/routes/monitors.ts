@@ -39,7 +39,7 @@ function readMonitor(row: MonitorRow): (Monitor & { id: string }) | { unreadable
     return { unreadable: err.message };
   }
 }
-import { httpError, notFound, providerFailed } from "../errors.ts";
+import { askingProvider, httpError, notFound } from "../errors.ts";
 import {
   applyTotalEntry, deleteRule, editedMonitor, nameTakenWords, otherStructureNamed, RuleInUse, sameRuleWords,
   watchlistQuotes,
@@ -172,7 +172,9 @@ export function monitorRoutes(deps: Deps) {
     legs: row.legs === null ? null : (JSON.parse(row.legs) as unknown),
     enabled: fromSqliteBool(row.enabled),
     scope: row.scope,
-    positions: (owned[row.id] ?? []).map((p) => ({ id: p.id, name: p.name })),
+    // as text whatever is stored there, as `/quotes` serves them: one holding's damaged name failed
+    // the reply's own schema, and the whole list with it (#572)
+    positions: (owned[row.id] ?? []).map((p) => ({ id: String(p.id), name: String(p.name) })),
     disabled_reason: row.disabled_reason,
     triggered: fromSqliteBool(row.triggered),
     last_value: row.last_value,
@@ -486,16 +488,13 @@ const quotes = documented("Live quotes for the whole watchlist", { 200: z.array(
  *  `watchlistQuotes` rather than through this route. */
 export function quoteRoutes(deps: Deps) {
   return new Hono().get("/quotes", quotes, async (c) => {
-    try {
-      return quotes.reply(c, 200,
-        await watchlistQuotes(deps.db, deps.settings.displayTz, deps.provider.fetchQuotes, {
-          includeCombos: true,
-          now: deps.now(),
-          policy: exitPolicy(deps.settings),
-        }),
-      );
-    } catch (err) {
-      throw providerFailed(deps.provider.name, err);
-    }
+    const entries = await askingProvider(deps.provider, (fetchQuotes) =>
+      watchlistQuotes(deps.db, deps.settings.displayTz, fetchQuotes, {
+        includeCombos: true,
+        now: deps.now(),
+        policy: exitPolicy(deps.settings),
+      }));
+    // the reply's own parse is ours, whatever it refuses: never the Provider's 502 (#572)
+    return quotes.reply(c, 200, entries);
   });
 }

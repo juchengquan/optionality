@@ -28,13 +28,16 @@ The full text of these invariants — user-ratified in design sessions; do not "
   fault: an unknown contract, or a watched figure that has not arrived for `QUARANTINE_AFTER_SILENT_SWEEPS`
   consecutive sweeps (observed, never declared — what a provider serves depends on the account, not on its
   code; 0 only logs). A HOLDING whose stored row cannot be read (`toPosition` refuses it — legs that are
-  not legs, an Entry of text, an expiry that is no date) never fails the book (#422, the owner's
+  not legs or a `qty` past what a double counts, an Entry of text or not finite, an expiry or an
+  Opened that is no date, #572) never fails the book (#422, the owner's
   decision): `/positions/values`, `GET /positions` and the bot's `/holdings` value every other holding
   and list it with its id and the reader's reason (`unreadable`), so it can be deleted; the routes that
   need its legs answer 422 saying why, and linking, adoption and a close read only readable holdings
   (`readableOpenPositions`). On `/quotes` a rule linked to one keeps its own quote and bell, still names it
   and is still `held`, and gives no Entry, P&L, cost to close or schedule, not even over the readable
-  holdings beside it (#566). An UNQUOTED book is HELD, not counted (#380): a price rule (`mid_price`) whose legs
+  holdings beside it (#566). Nothing is worked out around such a holding either (#572): a Total Entry
+  on a rule that also covers one, and a quantity correction of a holding that shares a rule with one,
+  are refused with 422 naming it, and nothing is written. An UNQUOTED book is HELD, not counted (#380): a price rule (`mid_price`) whose legs
   all came back but not all with a two-sided quote — moomoo's 0/0 out of hours, IB Gateway's empty sides,
   the open quoting one leg first — is neither evaluated nor counted toward quarantine, at any hour, by
   the batch and never the clock (`holdsWithoutQuote`): its bell, figure and last check stay as the last

@@ -1,7 +1,8 @@
 /** What the book says over the rules on held contracts that sit under no holding (#559), on the desk,
  *  the phone and the saved view: one line for those linked to none, true of both reasons — a watch rule
- *  kept beside the holding's own (#501) and a contract two holdings share — and another for those last
- *  seen linked to a holding the page is not showing. That the words fit a 320px phone is the browser
+ *  kept beside the holding's own (#501) and a contract two holdings share — another for those last seen
+ *  linked to a holding the page is not showing, and a third for those whose holding's record cannot be
+ *  read, which no refresh brings back (#572). That the words fit a 320px phone is the browser
  *  suite's (`__browser__/NextUnlinkedRules.iphone.test.tsx`).
  */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -16,12 +17,15 @@ import { placeBook } from "../placement";
 import { plainView, toMarkdown } from "../snapshot/plain";
 import { holdingService } from "../testing/holdingService";
 import { HOLDINGS, MONITORS, QUOTES } from "../testing/ownerBook";
-import { BOTH, KEPT, NOT_SHOWN, SHARED, type UnlinkedBook } from "../testing/unlinkedBook";
+import {
+  ALL_THREE, BOTH, DAMAGED, HALF_DAMAGED, KEPT, NOT_SHOWN, SHARED, type UnlinkedBook,
+} from "../testing/unlinkedBook";
 
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  Reflect.deleteProperty(navigator, "clipboard");
   document.cookie = "ui_arrangement=;path=/;max-age=0";
 });
 
@@ -29,6 +33,7 @@ const HEADING = "Rules on held contracts";
 const UNLINKED = "rules on contracts last seen held, linked to no holding: "
   + "kept as watch rules, or on a contract two holdings share";
 const DROPPED = "rules last seen linked to a holding this page is not showing: refresh to update";
+const UNREAD = "rules last seen linked to a holding whose record cannot be read: see the notice above the book";
 const NOT_VALUED = "the holdings are not valued, so the rules about them are listed on their own";
 
 /** The owner's book as it is, every rule under its holding. */
@@ -36,6 +41,7 @@ const OWNED: UnlinkedBook = { holdings: HOLDINGS, quotes: QUOTES };
 
 const props = (book: UnlinkedBook, valued: boolean): BookProps => ({
   quotes: book.quotes, monitors: MONITORS, holdings: valued ? book.holdings : null, holdingsError: null,
+  ...(book.unreadable ? { unreadable: book.unreadable } : {}),
   holdingsAt: null, session: true, privacy: false, entryStyle: "opportunity",
 });
 
@@ -67,6 +73,10 @@ describe.each([
   ["a rule linked to a holding the page is not showing", NOT_SHOWN, [[DROPPED, "r-calls", "1218_C7300"]]],
   ["one linked to none beside one whose holding is not shown", BOTH,
     [[UNLINKED, "w-kept", "1218_P6400"], [DROPPED, "r-calls", "1218_C7300"]]],
+  ["a rule linked to a holding whose record cannot be read", DAMAGED, [[UNREAD, "r-calls", "1218_C7300"]]],
+  ["one linked to a damaged holding and to one only not shown", HALF_DAMAGED, [[DROPPED, "r-calls", "1218_C7300"]]],
+  ["one of each of the three", ALL_THREE,
+    [[UNLINKED, "w-kept", "1218_P6400"], [DROPPED, "r-puts", "1218_P6400"], [UNREAD, "r-calls", "1218_C7300"]]],
 ] as const)("%s", (_, book, lists) => {
   it.each([["desk", DeskBook], ["phone", PhoneBook]] as const)("is listed on the %s under words true of it", (_where, Book) => {
     render(<Book {...props(book, true)} />);
@@ -91,8 +101,39 @@ describe.each([
 
 it("j and k walk the lists in the order they are drawn, whatever order the rules arrived in", () => {
   expect(BOTH.quotes.findIndex((q) => q.id === "r-calls")).toBeLessThan(BOTH.quotes.findIndex((q) => q.id === "w-kept"));
-  const rows = tableRows(placeBook(BOTH.quotes, BOTH.holdings, []));
-  expect(rows.slice(-2).map((r) => r.kind === "rule" && r.entry.id)).toEqual(["w-kept", "r-calls"]);
+  const walked = (b: UnlinkedBook, n: number) => tableRows(placeBook(b.quotes, b.holdings, [], b.unreadable)).slice(-n)
+    .map((r) => r.kind === "rule" && r.entry.id);
+  expect(walked(BOTH, 2)).toEqual(["w-kept", "r-calls"]);
+  expect(walked(ALL_THREE, 3)).toEqual(["w-kept", "r-puts", "r-calls"]);
+});
+
+// what the service lists as unreadable reaches the lists, on the page and in what it saves; and once the
+// damaged holding is deleted here nothing is above the book to see, so its rule goes back to the other line
+it.each(["desk", "phone"] as const)("on the %s, a rule on a holding served as unreadable is under the damaged line until it is deleted", async (arrangement) => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-15T17:00:00Z") });
+  document.cookie = `ui_arrangement=${arrangement};path=/`;
+  const s = holdingService({
+    holdings: HOLDINGS.map((h) => (h.id === "h-calls" ? { ...h, legs: [], unreadable: "legs must be JSON" } : h)),
+    quotes: QUOTES,
+  });
+  vi.stubGlobal("fetch", s.fetch);
+  render(<Next />);
+  await waitFor(() => expect(drawn()).toEqual([{ words: UNREAD, rules: ["r-calls"] }]));
+  const notice = screen.getByRole("status", { name: "holdings that cannot be read" });
+  expect(notice.textContent).toContain("1218_C7300");
+  expect(notice.compareDocumentPosition(screen.getByTestId("unplaced"))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+
+  const written: string[] = [];
+  Object.defineProperty(navigator, "clipboard", {
+    value: { writeText: (t: string) => { written.push(t); return Promise.resolve(); } }, configurable: true,
+  });
+  fireEvent.click(screen.getByRole("button", { name: "copy as text" }));
+  expect(written.map((t) => t.includes(`| ${HEADING} — ${UNREAD} |`))).toEqual([true]);
+
+  s.refuse.set("GET /quotes", { status: 502, detail: "moomoo call failed" });
+  fireEvent.click(within(notice).getByRole("button", { name: "delete…" }));
+  fireEvent.click(within(notice).getByRole("button", { name: /^delete it/ }));
+  await waitFor(() => expect(drawn()).toEqual([{ words: DROPPED, rules: ["r-calls"] }]));
 });
 
 // A holding closed or deleted here leaves the page at once, while a rule's link, and whether its
