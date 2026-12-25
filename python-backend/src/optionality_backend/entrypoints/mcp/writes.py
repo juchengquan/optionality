@@ -383,7 +383,8 @@ def _agent_holding(row: dict[str, Any]) -> AgentHolding:
         contracts=contracts if _is_number(contracts) else None,
         opened_at=opened if isinstance(opened, str) else None,
         exit=exit_ if _is_number(exit_) else None,
-        closed_on=closed if isinstance(closed, str) else None,
+        # text that is no day is a dash too: the notice raises on one, after the write has stood (#574)
+        closed_on=_day_of(closed) if isinstance(closed, str) else None,
     )
 
 

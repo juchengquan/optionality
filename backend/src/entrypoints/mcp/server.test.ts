@@ -1492,6 +1492,33 @@ describe("an agent's writes: add_monitor and edit_monitor, behind MCP_WRITES (#4
         expect(h.sent).toEqual(["🤖 agent corrected the close of 1016_IC: exit 0.40 → 0.35, closed 20261001 → 20261002"]);
       });
 
+      it.each(["'garbage'", "''", "'10/01/2026'"])("mends a stored close day of %s, and says it was a dash: the write stands, so the owner is told (#574)", async (stored) => {
+        booking();
+        const id = await closedCondor();
+        h.db.exec(`update positions set closed_on = ${stored} where id = '${id}'`);
+        const said = await logged(async () => {
+          const answer = await call("correct_close", { id: "1016_IC", closed_on: "2026-09-30" });
+          expect(answer.isError, answer.text).toBe(false);
+          expect(answer.data).toMatchObject({ id, closed_on: "2026-09-30" });
+        });
+        expect((await holdings())[0]).toMatchObject({ exit: 0.4, closed_on: "2026-09-30" });
+        expect(h.sent).toEqual(["🤖 agent corrected the close of 1016_IC: closed — → 20260930"]);
+        expect(said.filter((line) => line.startsWith("mcp "))).toEqual([
+          `mcp correct_close {"closed_on":"2026-09-30","id":"1016_IC"}: PATCH /positions/${id} answered 200: holding ${id}, notice sent`,
+        ]);
+      });
+
+      it("corrects an exit alone beside a stored close day that is no day, saying only the exit (#574)", async () => {
+        booking();
+        const id = await closedCondor();
+        // with a day it was opened on, the route refuses the stored close day before anything is written
+        h.db.exec(`update positions set closed_on = '10/01/2026', opened_at = null where id = '${id}'`);
+        const answer = await call("correct_close", { id, exit: 0.35 });
+        expect(answer.isError, answer.text).toBe(false);
+        expect((await holdings())[0]).toMatchObject({ exit: 0.35, closed_on: "10/01/2026" });
+        expect(h.sent).toEqual(["🤖 agent corrected the close of 1016_IC: exit 0.40 → 0.35"]);
+      });
+
       it("on an OPEN holding is the route's refusal, which closes nothing, and counts", async () => {
         booking({ mcpWritesPer10Min: 1 });
         await created(await h.call("/positions", json(CONDOR)));

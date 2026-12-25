@@ -281,7 +281,8 @@ const agentHolding = (row: Record<string, unknown>): AgentHolding => ({
   contracts: typeof row.contracts === "number" ? row.contracts : null,
   opened_at: typeof row.opened_at === "string" ? row.opened_at : null,
   exit: typeof row.exit === "number" ? row.exit : null,
-  closed_on: typeof row.closed_on === "string" ? row.closed_on : null,
+  // text that is no day is a dash too: the notice throws on one, after the write has stood (#574)
+  closed_on: typeof row.closed_on === "string" ? dayOf(row.closed_on) : null,
 });
 
 /** A rule as the route serves it, as `agentNotice` reads it. */

@@ -1714,6 +1714,37 @@ class TestCorrectClose:
         assert answer["isError"] is False, answer["text"]
         assert w.h.sent == ["🤖 agent corrected the close of 1016_IC: exit 0.40 → 0.35, closed 20261001 → 20261002"]
 
+    @pytest.mark.parametrize("stored", ["'garbage'", "''", "'10/01/2026'"])
+    async def test_mends_a_stored_close_day_that_is_no_day_and_says_so_with_a_dash(self, booking, caplog, stored):
+        # #574: this was a 500 after the write stood, so the owner was never told of it
+        w = booking()
+        id_ = await _closed_condor(w)
+        w.h.db.execute(f"update positions set closed_on = {stored} where id = ?", (id_,))
+        with caplog.at_level(logging.INFO, logger=WRITES_LOG):
+            answer = await w.call("correct_close", {"id": "1016_IC", "closed_on": "2026-09-30"})
+        assert answer["isError"] is False, answer["text"]
+        assert (answer["data"]["id"], answer["data"]["closed_on"]) == (id_, "2026-09-30")
+        [held] = await _holdings(w)
+        assert (held["exit"], held["closed_on"]) == (0.4, "2026-09-30")
+        assert w.h.sent == ["🤖 agent corrected the close of 1016_IC: closed — → 20260930"]
+        assert [r.getMessage() for r in caplog.records if r.name == WRITES_LOG] == [
+            (
+                'mcp correct_close {"closed_on":"2026-09-30","id":"1016_IC"}: '
+                f"PATCH /positions/{id_} answered 200: holding {id_}, notice sent"
+            )
+        ]
+
+    async def test_corrects_an_exit_alone_beside_a_stored_close_day_that_is_no_day_saying_only_the_exit(self, booking):
+        # #574. With a day it was opened on, the route refuses the stored close day before anything is written
+        w = booking()
+        id_ = await _closed_condor(w)
+        w.h.db.execute("update positions set closed_on = '10/01/2026', opened_at = null where id = ?", (id_,))
+        answer = await w.call("correct_close", {"id": id_, "exit": 0.35})
+        assert answer["isError"] is False, answer["text"]
+        [held] = await _holdings(w)
+        assert (held["exit"], held["closed_on"]) == (0.35, "10/01/2026")
+        assert w.h.sent == ["🤖 agent corrected the close of 1016_IC: exit 0.40 → 0.35"]
+
     async def test_on_an_open_holding_is_the_route_s_refusal_which_closes_nothing_and_counts(self, booking):
         w = booking({"mcp_writes_per_10_min": 1})
         await w.created(await w.h.call("/positions", **json_body(CONDOR)))
