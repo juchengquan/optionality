@@ -18,6 +18,7 @@ from optionality_backend.hydrate import to_monitor, to_position
 COMBO_LEGS = '[{"sign":1,"option_type":"CALL","strike":8100},{"sign":-1,"option_type":"CALL","strike":8150}]'
 HELD_LEGS = '[{"side":"short","option_type":"CALL","strike":8100},{"side":"long","option_type":"CALL","strike":8150}]'
 BLOB = bytes([1, 2])
+LIMITED = "between -1000000 and 1000000"
 
 
 def stored_monitor(**over):
@@ -163,6 +164,32 @@ class TestAMonitor:
             pytest.param({"strike": "abc"}, "strike must be a number", id="a strike that is text"),
             pytest.param({"threshold": None}, "threshold must be a number", id="a threshold that is missing"),
             pytest.param({"direction": BLOB}, "direction must be text", id="a direction that is bytes"),
+            # #574: each of these passed here, and failed every rule's price or the whole list afterwards
+            pytest.param({"strike_date": "garbage"}, "strike_date must be a date", id="a strike date that is no date"),
+            pytest.param(
+                {"strike_date": "2026-02-30"}, "strike_date must be a date", id="a strike date that never was"
+            ),
+            pytest.param({"strike": 1000000.5}, f"strike must be {LIMITED}", id="a strike past the limit"),
+            pytest.param({"threshold": float("inf")}, f"threshold must be {LIMITED}", id="an infinite threshold"),
+            pytest.param({"threshold": 1000000.5}, f"threshold must be {LIMITED}", id="a threshold past the limit"),
+            pytest.param({"threshold": -1000000.5}, f"threshold must be {LIMITED}", id="one past it below zero"),
+            pytest.param(
+                {"legs": '[{"sign":1,"option_type":"CALL","strike":1e999}]'},
+                f"legs[0].strike must be {LIMITED}",
+                id="a leg's infinite strike",
+            ),
+            pytest.param(
+                {"legs": '[{"sign":1,"option_type":"CALL","strike":1000000.5}]'},
+                f"legs[0].strike must be {LIMITED}",
+                id="a leg's strike past the limit",
+            ),
+            pytest.param({"scope": BLOB}, "scope must be text or null", id="a scope that is bytes"),
+            pytest.param({"created_at": "garbage"}, "created_at must be a time", id="a created time that is no time"),
+            pytest.param({"created_at": None}, "created_at must be a time", id="a created time that is missing"),
+            pytest.param({"created_at": 20261108}, "created_at must be a time", id="a created time that is a number"),
+            pytest.param(
+                {"last_alarm_at": "garbage"}, "last_alarm_at must be a time or null", id="a last alarm that is no time"
+            ),
         ],
     )
     def test_refuses_naming_the_rule_and_the_field(self, over, why):
@@ -174,6 +201,17 @@ class TestAMonitor:
             lambda: to_monitor(stored_monitor(strike="abc", legs=legs)),
             "monitor dec-wing cannot be read: strike must be a number",
         )
+
+    @pytest.mark.parametrize("most", [1000000, -1000000])
+    def test_reads_a_strike_and_a_threshold_of_exactly_the_most_there_may_be(self, most):
+        legs = f'[{{"sign":1,"option_type":"CALL","strike":{most}}}]'
+        read = to_monitor(stored_monitor(strike=most, threshold=most, legs=legs))
+        assert (read.strike, read.threshold) == (most, most)
+        assert read.legs == (MonitorLeg(sign=1, option_type="CALL", strike=most),)
+
+    def test_reads_one_whose_last_figure_and_last_check_could_not_be_sent(self):
+        # every sweep writes both again (#574)
+        assert to_monitor(stored_monitor(last_value=float("inf"), last_checked_at="garbage")).code == "dec-wing"
 
     def test_refuses_a_code_that_is_not_text_without_naming_the_rule_by_it(self):
         refusal(lambda: to_monitor(stored_monitor(code=BLOB)), "a monitor cannot be read: code must be text")
@@ -200,10 +238,12 @@ class TestAPosition:
         p = to_position(stored_position(entry=None, strategy=None, opened_at=None))
         assert (p.entry, p.strategy, p.opened_at) == (None, None, None)
 
-    def test_with_null_legs_holds_nothing_rather_than_failing(self):
-        # `?? []`: the column is NOT NULL, so only a hand edit gets here
-        assert to_position(stored_position(legs=None)).legs == ()
-        assert to_position(stored_position(legs="null")).legs == ()
+    def test_with_an_empty_list_of_legs_holds_nothing_rather_than_failing(self):
+        assert to_position(stored_position(legs="[]")).legs == ()
+
+    def test_reads_no_contracts_and_a_closed_or_a_corrected_time_that_is_no_date(self):
+        p = to_position(stored_position(contracts=0, closed_on="garbage", qty_corrected_at="garbage"))
+        assert p.contracts == 0
 
     def test_reads_a_legs_quantity_where_one_is_stored_and_none_where_none_is(self):
         legs = '[{"side":"short","option_type":"CALL","strike":8100,"qty":2},{"side":"long","option_type":"CALL","strike":8150}]'
@@ -292,6 +332,42 @@ class TestAPosition:
                 "legs[0].qty must be at most 9007199254740991",
                 id="a quantity one past the last safe integer",
             ),
+            # #574: null legs held nothing here, and failed the reply that lists them; the column is NOT
+            # NULL, so the SQL null is a hand edit's alone
+            pytest.param({"legs": None}, "legs must be a list", id="legs that are null"),
+            pytest.param({"legs": "null"}, "legs must be a list", id="legs that are JSON's null"),
+            pytest.param({"contracts": 1000001}, f"contracts must be {LIMITED}", id="contracts past the limit"),
+            pytest.param({"contracts": -1000001}, f"contracts must be {LIMITED}", id="contracts past it below zero"),
+            pytest.param({"contracts": 10**18}, f"contracts must be {LIMITED}", id="contracts no double counts"),
+            pytest.param({"entry": 1000000.5}, f"entry must be {LIMITED}", id="an entry past the limit"),
+            pytest.param({"entry": -1000000.5}, f"entry must be {LIMITED}", id="a debit past the limit"),
+            pytest.param(
+                {"legs": '[{"side":"short","option_type":"CALL","strike":1e999}]'},
+                f"legs[0].strike must be {LIMITED}",
+                id="a leg's infinite strike",
+            ),
+            pytest.param(
+                {"legs": '[{"side":"short","option_type":"CALL","strike":-1000000.5}]'},
+                f"legs[0].strike must be {LIMITED}",
+                id="a leg's strike past the limit",
+            ),
+            *(
+                pytest.param({"created_at": at}, "created_at must be a time", id=f"a created time of {at}")
+                for at in (
+                    "garbage",
+                    "2026-11-08",
+                    "2026-02-30 00:00:00.000000",
+                    "2026-11-08 24:00:00.000000",
+                    "2026-11-08 10:60:00.000000",
+                    "9999-12-31 23:00:00.000000",
+                    "0001-01-01 00:00:00.000000",
+                    "0000-06-01 00:00:00.000000",
+                )
+            ),
+            pytest.param({"exit": "abc"}, "exit must be a number or null", id="an exit as text"),
+            pytest.param({"exit": float("inf")}, "exit must be a finite number or null", id="an infinite exit"),
+            pytest.param({"exit": 1000000.5}, f"exit must be {LIMITED}", id="an exit past the limit"),
+            pytest.param({"closed_on": 20261108}, "closed_on must be text or null", id="a closed that is a number"),
         ],
     )
     def test_refuses_naming_the_holding_and_the_field(self, over, why):
@@ -299,6 +375,19 @@ class TestAPosition:
 
     def test_reads_an_opened_written_either_way_the_domain_reads_a_date_as_it_is_stored(self):
         assert to_position(stored_position(opened_at="20261012")).opened_at == "20261012"
+
+    @pytest.mark.parametrize("most", [1000000, -1000000])
+    def test_reads_an_entry_an_exit_contracts_and_a_strike_of_exactly_the_most_there_may_be(self, most):
+        legs = f'[{{"side":"short","option_type":"CALL","strike":{most}}}]'
+        p = to_position(stored_position(contracts=most, entry=most, exit=most, closed_on="2026-11-08", legs=legs))
+        assert (p.contracts, p.entry, p.legs[0].strike) == (most, most, most)
+
+    @pytest.mark.parametrize(
+        "at",
+        ["2026-11-08T10:00:00", "2026-11-08 10:00:00.5", "0001-01-02 00:00:00", "9999-12-30 23:59:59.999999"],
+    )
+    def test_reads_a_created_time_the_stored_format_allows(self, at):
+        assert to_position(stored_position(created_at=at)).name == "dec-condor"
 
     def test_reads_the_largest_quantity_there_is_and_refuses_a_rules_leg_past_it_in_the_same_words(self):
         most = '[{"side":"short","option_type":"CALL","strike":8100,"qty":9007199254740991}]'

@@ -29,7 +29,7 @@ from fastapi import APIRouter, Depends, Path, Response
 from optionality.exit import ExitPolicy
 from optionality.monitor import Monitor, combo_field_error, monitor_leg_codes, watch_field_error
 from optionality.position import Position, position_leg_codes
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 from ....create_monitor import (
     ComboInput,
@@ -52,8 +52,15 @@ from ....db.queries import (
     update_monitor_fields,
 )
 from ....db.rows import MonitorRow, PositionRow
-from ....db.time import display_stored
-from ....db.values import from_sqlite_bool, from_sqlite_json, to_sqlite_bool
+from ....db.time import display_where_readable
+from ....db.values import (
+    as_string,
+    finite_or_none,
+    from_sqlite_bool,
+    from_sqlite_json,
+    text_or_none,
+    to_sqlite_bool,
+)
 from ....env import Settings
 from ....hydrate import to_monitor, to_position
 from ....monitors import (
@@ -113,11 +120,14 @@ class MonitorOut(BaseModel):
     code: str
     strike_date: str
     option_type: str
-    strike: float
+    #: None only on a rule that cannot be read, whose stored strike no reply can hold (#574)
+    strike: float | None
     field: str
-    threshold: float
+    #: None only on a rule that cannot be read, whose stored threshold no reply can hold (#574)
+    threshold: float | None
     direction: str
     compare: str
+    #: None for a rule on one contract; empty for a combo whose stored legs no reply can hold (#574)
     legs: list[LegOut] | None
     enabled: bool
     scope: str | None
@@ -223,32 +233,51 @@ def _read_monitor(row: MonitorRow) -> Monitor | str:
         return str(err)
 
 
+_LEGS_OUT = TypeAdapter(list[LegOut])
+
+
+def _legs_out(stored: Any) -> list[LegOut] | None:
+    """A rule's stored legs where the reply can hold them, a leg the domain refuses included, as they were
+    always served: None for a rule on one contract, and empty for legs that are no such list."""
+    if stored is None:
+        return None
+    try:
+        parsed = from_sqlite_json(as_string(stored))
+        return None if parsed is None else _LEGS_OUT.validate_python(parsed)
+    except ValueError:
+        return []
+
+
 def monitor_routes(deps: Deps) -> APIRouter:
     db, settings = deps.db, deps.settings
     tz = settings.display_tz
 
     def out(row: MonitorRow, owned: dict[str, list[PositionRow]] | None = None) -> dict[str, Any]:
+        """A rule as it can be served, WHATEVER is stored in it (#574): what the reply's shape holds, as it
+        is stored, and anything else left empty. Asked of every rule rather than only of one `to_monitor`
+        refuses, because two of these are not its to refuse — the last figure and the last check, which the
+        sweep writes again — and because what a damaged rule can still say is what it is found by."""
         return {
-            "id": row["id"],
-            "code": row["code"],
-            "strike_date": row["strike_date"],
-            "option_type": row["option_type"],
-            "strike": row["strike"],
-            "field": row["field"],
-            "threshold": row["threshold"],
-            "direction": row["direction"],
-            "compare": row["compare"],
-            "legs": None if row["legs"] is None else from_sqlite_json(row["legs"]),
+            "id": as_string(row["id"]),
+            "code": as_string(row["code"]),
+            "strike_date": as_string(row["strike_date"]),
+            "option_type": as_string(row["option_type"]),
+            "strike": finite_or_none(row["strike"]),
+            "field": as_string(row["field"]),
+            "threshold": finite_or_none(row["threshold"]),
+            "direction": as_string(row["direction"]),
+            "compare": as_string(row["compare"]),
+            "legs": _legs_out(row["legs"]),
             "enabled": from_sqlite_bool(row["enabled"]),
-            "scope": row["scope"],
+            "scope": text_or_none(row["scope"]),
             # as text whatever is stored there, as `/quotes` serves them: one holding's damaged name failed
             # the response model, and the whole list with it (#572)
             "positions": [{"id": str(p["id"]), "name": str(p["name"])} for p in (owned or {}).get(row["id"], [])],
-            "disabled_reason": row["disabled_reason"],
+            "disabled_reason": text_or_none(row["disabled_reason"]),
             "triggered": from_sqlite_bool(row["triggered"]),
-            "last_value": row["last_value"],
-            "last_checked_at": display_stored(row["last_checked_at"], tz),
-            "created_at": display_stored(row["created_at"], tz),
+            "last_value": finite_or_none(row["last_value"]),
+            "last_checked_at": display_where_readable(row["last_checked_at"], tz),
+            "created_at": display_where_readable(row["created_at"], tz),
         }
 
     def one(row: MonitorRow) -> dict[str, Any]:

@@ -608,6 +608,15 @@ class Writer:
                 f'the rule "{row["id"]}" is already off as "{reason}", not muted by hand: '
                 'edit_monitor does not mute it again, which would make it a rule muted by hand (disabled_reason "manual")',
             )
+        # GET /monitors leaves empty a stored threshold no reply can hold (#574). The notice says a change
+        # against the figure before it, and there is none to say, so the door refuses before any write
+        if not _is_number(row.get("threshold")):
+            return self._refuse(
+                name,
+                args,
+                f'the rule "{row["id"]}" has a stored threshold that cannot be read: '
+                "a damaged rule is changed on the page",
+            )
         # only the RESOLVED id is put in the path, as a history tool's is
         path = tool["path"].replace("{id}", _encode_uri_component(row["id"]))
 

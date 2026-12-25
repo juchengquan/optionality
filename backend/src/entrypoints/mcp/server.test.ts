@@ -1052,6 +1052,39 @@ describe("an agent's writes: add_monitor and edit_monitor, behind MCP_WRITES (#4
       expect(moved.data).toMatchObject({ enabled: false, disabled_reason: "holding-closed", threshold: 0.3 });
     });
 
+    it("refuses a threshold past the limit in the route's words, writing and saying nothing (#574)", async () => {
+      const { combo } = await setUp();
+      const past = /^(POST \/monitors|PATCH \/monitors\/\w+) answered 422: .*expected number to be [<>]=-?1000000/s;
+      for (const [name, args] of [
+        ["edit_monitor", { id: "1218-6800", threshold: 1_000_001 }],
+        ["edit_monitor", { id: "1218-6800", threshold: -1_000_001, compare: "signed" }],
+        ["add_monitor", { ...PUT_SPREAD, name: "new", threshold: 1_000_001 }],
+        ["add_monitor", { ...PUT_SPREAD, name: "new", legs: [{ ...PUT_SPREAD.legs[0], strike: 1_000_001 }, PUT_SPREAD.legs[1]] }],
+      ] as const) {
+        const refused = await call(name, args);
+        expect(refused.isError, JSON.stringify(args)).toBe(true);
+        expect(refused.text).toMatch(past);
+      }
+      expect((await rules()).find((r) => r.id === combo)).toMatchObject({ threshold: 4.51 });
+      expect(await rules()).toHaveLength(2);
+      expect(h.sent).toEqual([]);
+      expect((await call("edit_monitor", { id: "1218-6800", threshold: 1_000_000 })).isError).toBe(false);
+    });
+
+    it("refuses to change a rule whose stored threshold cannot be read, counting nothing (#574)", async () => {
+      // the notice says a change against the figure before it, and there is none to say: it wrote 0.00
+      const { combo } = await setUp({ mcpWritesPer10Min: 1 });
+      h.db.prepare("update monitors set threshold = 9e999 where id = ?").run(combo);
+      for (const change of [{ threshold: 4.8 }, { direction: "below" }, { enabled: false }]) {
+        expect(await call("edit_monitor", { id: combo, ...change })).toMatchObject({
+          isError: true,
+          text: `the rule "${combo}" has a stored threshold that cannot be read: a damaged rule is changed on the page`,
+        });
+      }
+      expect(h.sent).toEqual([]);
+      expect((await call("edit_monitor", { id: "20261218 P7100", threshold: 0.3 })).isError).toBe(false);
+    });
+
     it("changes only a watch rule: a holding's rule is refused before any write, counting nothing (the owner, #456)", async () => {
       writing({ mcpWritesPer10Min: 1 });
       await created(await h.call("/positions", json(CONDOR)));
@@ -1375,6 +1408,27 @@ describe("an agent's writes: add_monitor and edit_monitor, behind MCP_WRITES (#4
         });
         expect(h.sent).toHaveLength(1);
       });
+    });
+
+    it("refuses a figure past the limit in the route's words, recording and saying nothing (#574)", async () => {
+      booking();
+      await closedCondor();
+      const held = await created(await h.call("/positions", json({ ...CONDOR, name: "held" })));
+      const before = await holdings();
+      const past = /^(POST \/positions|PATCH \/positions\/\w+) answered 422: .*expected number to be [<>]=-?1000000/s;
+      for (const [name, args] of [
+        ["record_holding", { ...PUT_HOLDING, entry: 1_000_001 }],
+        ["record_holding", { ...PUT_HOLDING, contracts: 1_000_001 }],
+        ["record_holding", { ...PUT_HOLDING, legs: [{ ...PUT_HOLDING.legs[0], strike: 1_000_001 }, PUT_HOLDING.legs[1]] }],
+        ["correct_close", { id: "1016_IC", exit: -1_000_001 }],
+        ["correct_quantity", { id: held, contracts: 1_000_001 }],
+      ] as const) {
+        const refused = await call(name, args);
+        expect(refused.isError, JSON.stringify(args)).toBe(true);
+        expect(refused.text).toMatch(past);
+      }
+      expect(await holdings()).toEqual(before);
+      expect(h.sent).toEqual([]);
     });
 
     describe("correct_close", () => {

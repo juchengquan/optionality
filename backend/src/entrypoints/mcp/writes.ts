@@ -15,8 +15,9 @@
  *  **What the door refuses itself**, before any route is asked and without counting against the cap:
  *  every write while the switch is off; arguments that are not the tool's shape; a `qty` other than 1
  *  (a rule on a structure with quantities is made on the page); a combo with no name, or a name on
- *  one contract; an edit of nothing; and unmuting a rule the service switched off — only a rule muted
- *  by hand (`manual`) may be unmuted here. Of the book's: a holding with no entry, contracts or open day,
+ *  one contract; an edit of nothing; a rule whose stored threshold cannot be read (#574); and unmuting
+ *  a rule the service switched off — only a rule muted by hand (`manual`) may be unmuted here. Of the
+ *  book's: a holding with no entry, contracts or open day,
  *  or one opened after today's New York market day or more than `OPENED_WITHIN_DAYS` before it; and a
  *  correction of anything but a close's exit and day or a held holding's quantities, a quantity on a
  *  closed holding, or a correction of nothing. Everything else is the route's to refuse, and is said in its
@@ -487,6 +488,11 @@ export function writer(options: WriterOptions) {
       if (change.enabled === false && offByService) {
         return refuse(`the rule "${row.id}" is already off as "${String(row.disabled_reason)}", not muted by hand: `
           + 'edit_monitor does not mute it again, which would make it a rule muted by hand (disabled_reason "manual")');
+      }
+      // GET /monitors leaves empty a stored threshold no reply can hold (#574). The notice says a change
+      // against the figure before it, and there is none to say, so the door refuses before any write
+      if (typeof row.threshold !== "number") {
+        return refuse(`the rule "${row.id}" has a stored threshold that cannot be read: a damaged rule is changed on the page`);
       }
       // only the RESOLVED id is put in the path, as a history tool's is
       return send(tool, args, tool.path.replace("{id}", encodeURIComponent(row.id)), change, authorization,

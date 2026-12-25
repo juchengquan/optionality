@@ -1162,6 +1162,67 @@ class TestARowTheEngineCannotRead:
         # quarantined on the first pass, so the second does not see it among the active rows
         assert len(t.sent) == after, "a quarantined row is not re-announced"
 
+    #: Damage to one column each, as SQL: every rule the reader refuses since #574 beside those it always
+    #: did. A threshold that is text or bytes also broke the expiry step, which writes the rule's short
+    #: form before anything has read the row.
+    @pytest.mark.parametrize(
+        "damage",
+        [
+            "threshold = 9e999",
+            "threshold = -9e999",
+            "threshold = 1000001",
+            "threshold = 'high'",
+            "threshold = x'0102'",
+            "created_at = 'garbage'",
+            "created_at = x'0102'",
+            "last_alarm_at = 'garbage'",
+            "scope = x'0102'",
+            "strike = 9e999",
+            "strike_date = '2027-02-30'",
+            "legs = '{}'",
+            """legs = '[{"sign":2,"option_type":"CALL","strike":8100}]'""",
+            """legs = '[{"sign":1,"option_type":"CALL","strike":1e999}]'""",
+        ],
+    )
+    async def test_is_quarantined_once_and_the_rest_evaluated_in_that_same_sweep(self, t: Sweeps, damage: str) -> None:
+        good = t.monitor()
+        bad = t.combo(code="cmb-bad")
+        t.db.execute(f"update monitors set {damage} where id = ?", (bad,))
+        s = t.sweeper(quoting("option_delta", {CODE: 0.9}))
+
+        await s.sweep()
+
+        assert s.health.last_sweep_ok() is True
+        swept = t.row(good)
+        assert (swept["triggered"], swept["last_value"], swept["enabled"]) == (1, 0.9, 1)
+        refused = t.row(bad)
+        assert (refused["enabled"], refused["disabled_reason"], refused["triggered"]) == (0, "unreadable", 0)
+        notices = t.said("cmb-bad")
+        assert len(notices) == 1
+        assert "disabled: its row could not be read" in notices[0]
+
+        after = len(t.sent)
+        await t.tick(s)
+        assert len(t.sent) == after, "nothing more is said of it"
+        assert s.health.last_sweep_ok() is True
+
+    async def test_one_already_off_is_left_as_it_is_with_no_line_about_it(
+        self, t: Sweeps, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        good = t.monitor()
+        off = t.combo(code="cmb-off", enabled=0, disabled_reason="manual")
+        t.db.execute("update monitors set threshold = 'high' where id = ?", (off,))
+        s = t.sweeper(quoting("option_delta", {CODE: 0.9}))
+
+        with caplog.at_level(logging.WARNING, logger=LOG):
+            await s.sweep()
+
+        lines = [r.getMessage() for r in caplog.records if r.name == LOG]
+        assert lines == [], "or there would be one at every sweep"
+        assert t.row(good)["triggered"] == 1
+        assert (t.row(off)["enabled"], t.row(off)["disabled_reason"]) == (0, "manual")
+        assert t.said("cmb-off") == []
+
     async def test_keeps_sweeping_when_a_position_is_the_unreadable_one(self, t: Sweeps) -> None:
         good = t.monitor()
         t.db.execute(

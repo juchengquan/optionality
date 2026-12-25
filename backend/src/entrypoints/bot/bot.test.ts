@@ -255,6 +255,68 @@ describe("/watch", () => {
   });
 });
 
+describe("a figure past the limit (#574)", () => {
+  /** Every word of a chat that types a figure, with one past the limit, and what is said of it. */
+  const PAST: [string, string][] = [
+    [`/watch ${FUTURE} CALL 1000001 0.6`, "Strike must be between -1000000 and 1000000."],
+    [`/watch ${FUTURE} CALL 6500 1000001`, "Threshold must be between -1000000 and 1000000."],
+    [`/watch ${FUTURE} CALL 6500 -1000001 signed`, "Threshold must be between -1000000 and 1000000."],
+    [`/watchcombo big ${FUTURE} -C8100 +C1000001 2`, "Strike must be between -1000000 and 1000000."],
+    [`/watchcombo big ${FUTURE} -C8100 +C8150 1e300`, "Threshold must be between -1000000 and 1000000."],
+  ];
+
+  it.each(PAST)("refuses %s in words, adding nothing and asking nothing", async (text, words) => {
+    const asked: string[][] = [];
+    await bot((codes) => { asked.push(codes); return echo(codes); }).handleUpdate(update(text));
+    expect(last()).toBe(words);
+    expect(monitors()).toEqual([]);
+    expect(asked).toEqual([]);
+  });
+
+  it("refuses one by /threshold, and leaves the rule as it was", async () => {
+    const b = bot();
+    await b.handleUpdate(update(`/watchcombo bear-cs ${FUTURE} -C8100 +C8150 -4.05 signed below`));
+    for (const value of ["1000001", "-1000001", "1e300"]) {
+      await b.handleUpdate(update(`/threshold bear-cs ${value}`));
+      expect(last(), value).toBe("Threshold must be between -1000000 and 1000000.");
+      expect(monitors()[0]!.threshold, value).toBe(-4.05);
+    }
+  });
+
+  it("takes one exactly at the limit, either way", async () => {
+    const b = bot();
+    await b.handleUpdate(update(`/watchcombo bear-cs ${FUTURE} -C8100 +C8150 -1000000 signed below`));
+    expect(monitors()[0]!.threshold).toBe(-1_000_000);
+    await b.handleUpdate(update("/threshold bear-cs 1000000"));
+    expect(monitors()[0]!.threshold).toBe(1_000_000);
+    await b.handleUpdate(update(`/watch ${FUTURE} CALL 6500 1000000`));
+    expect(monitors().map((m) => m.threshold)).toEqual([1_000_000, 1_000_000]);
+  });
+});
+
+describe("a rule whose record is damaged (#574)", () => {
+  it("is said by /combo, rather than the message being left unanswered", async () => {
+    const b = bot();
+    await b.handleUpdate(update(`/watchcombo bear-cs ${FUTURE} -C8100 +C8150 4.05`));
+    db.prepare("update monitors set created_at = 'garbage'").run();
+    await b.handleUpdate(update("/combo bear-cs"));
+    expect(last()).toBe("Combo failed: monitor bear-cs cannot be read: created_at must be a time");
+  });
+
+  it("is still listed by /monitors, beside the others", async () => {
+    const b = bot();
+    await b.handleUpdate(update(`/watchcombo bear-cs ${FUTURE} -C8100 +C8150 4.05`));
+    await b.handleUpdate(update(`/watch ${FUTURE} CALL 8100 0.6`));
+    for (const damage of ["created_at = 'garbage'", "threshold = 9e999", "legs = 'null'", "strike_date = 'soon'"]) {
+      db.exec(`update monitors set ${damage} where code = 'bear-cs'`);
+      sent = [];
+      await b.handleUpdate(update("/monitors"));
+      expect(last(), damage).toContain("bear-cs");
+      expect(last(), damage).toContain("20261101 C8100  |Δ| ≥ 0.60");
+    }
+  });
+});
+
 describe("/watchcombo", () => {
   const prices = (values: Record<string, number>): FakeProvider =>
     (codes) => Promise.resolve(

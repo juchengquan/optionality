@@ -1,6 +1,6 @@
 """Converting between what SQLite stores and what Python works in.
 
-backend/src/db/values.ts has no test of its own: its callers' tests rely on it — `db/open.test.ts`
+backend/src/db/values.ts tests only the readers of a damaged row (#574), matched at the end here: for the rest its callers' tests rely on it — `db/open.test.ts`
 binds its booleans, the watchlist, monitor, bot and sweep suites write their legs with it, and
 `create-monitor.ts` mints ids with it. So this holds what those rely on, and — because both
 backends write one file — that the JSON it stores is JSON.stringify's to the byte, wherever Python's
@@ -15,9 +15,12 @@ import sqlite3
 import pytest
 
 from optionality_backend.db.values import (
+    as_string,
+    finite_or_none,
     from_sqlite_bool,
     from_sqlite_json,
     new_id,
+    text_or_none,
     to_sqlite_bool,
     to_sqlite_json,
 )
@@ -135,3 +138,22 @@ def test_refuses_what_json_cannot_hold():
     for bad in [{"at": object()}, {1: "a key that is not a string"}]:
         with pytest.raises(TypeError):
             to_sqlite_json(bad)
+
+
+class TestAStoredValueForAReplyThatMustAnswerWhateverIsStored574:
+    def test_gives_the_text_it_is_and_none_for_anything_else(self):
+        assert text_or_none("calls") == "calls"
+        assert text_or_none("") == ""
+        for bad in (None, 0, 5, math.inf, b"\x01"):
+            assert text_or_none(bad) is None, bad
+
+    def test_gives_the_figure_it_is_and_none_for_an_infinity_text_or_nothing(self):
+        for ok in (0, -4.05, 1e308):
+            assert finite_or_none(ok) == ok
+        for bad in (math.inf, -math.inf, math.nan, "5", None, b"\x01", True):
+            assert finite_or_none(bad) is None, bad
+
+    def test_writes_a_stored_value_as_javascript_s_string_does_and_a_null_as_nothing(self):
+        assert [as_string(v) for v in ("calls", 5, 5.0, -4.05, math.inf, None)] == [
+            "calls", "5", "5", "-4.05", "Infinity", "",
+        ]  # fmt: skip

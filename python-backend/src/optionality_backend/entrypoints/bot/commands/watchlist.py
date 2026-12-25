@@ -141,7 +141,11 @@ async def combo(ctx: BotContext, args: list[str]) -> str:
     found = next(iter(combos_named(ctx.db, args[0])), None)
     if not found:
         return f"No combo named '{args[0]}'."
-    monitor = to_monitor(found)
+    # a rule the reader refuses is said in its words (#574): raised, it left the message unanswered
+    try:
+        monitor = to_monitor(found)
+    except Exception as err:  # noqa: BLE001 — as the live tables say it
+        return failed("Combo", err)
     codes = monitor_leg_codes(monitor)
     try:
         records = (await ctx.fetch_quotes(sorted(set(codes)))).records

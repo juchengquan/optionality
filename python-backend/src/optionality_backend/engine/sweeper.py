@@ -367,24 +367,33 @@ class MonitorSweeper:
         def apply() -> None:
             for monitor in list_monitors(db):
                 # the decision is `optionality.lifecycle.expiry_verdict` (ADR 0017); this applies it
-                verdict = expiry_verdict(
-                    ExpiringMonitor(
-                        code=monitor["code"],
-                        strike_date=monitor["strike_date"],
-                        enabled=bool(monitor["enabled"]),
-                        # the row is not hydrated here, and need not be: the short rule needs only
-                        # whether it is a combo, and an unreadable one still expires (#388)
-                        rule=RuleShape(
-                            field=monitor["field"],
-                            combo=monitor["legs"] is not None,
-                            compare=monitor["compare"],
-                            direction=monitor["direction"],
-                            threshold=monitor["threshold"],
+                try:
+                    verdict = expiry_verdict(
+                        ExpiringMonitor(
+                            code=monitor["code"],
+                            strike_date=monitor["strike_date"],
+                            enabled=bool(monitor["enabled"]),
+                            # the row is not hydrated here, and need not be: the short rule needs only
+                            # whether it is a combo, and an unreadable one still expires (#388)
+                            rule=RuleShape(
+                                field=monitor["field"],
+                                combo=monitor["legs"] is not None,
+                                compare=monitor["compare"],
+                                direction=monitor["direction"],
+                                threshold=monitor["threshold"],
+                            ),
                         ),
-                    ),
-                    today,
-                    retention,
-                )
+                        today,
+                        retention,
+                    )
+                except Exception:  # noqa: BLE001 — whatever a damaged row does, it costs its own rule
+                    # a threshold that is no number has no short form, and the raise took the whole sweep
+                    # with it (#574). One still on goes to the read after this, which refuses it, logs why
+                    # and switches it off; one already off is left as it is, with no line about it at
+                    # every sweep.
+                    if monitor["enabled"]:
+                        active.append(monitor)
+                    continue
                 if verdict.notice is not None:
                     notices.append(verdict.notice)
                 if verdict.action == "remove":

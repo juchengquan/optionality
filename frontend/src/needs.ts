@@ -64,10 +64,11 @@ export function entryName(entry: Entry): string {
 }
 
 /** A rule as `/monitors` gives it, which carries no quote: a combo by its name, a single leg as
- *  the contract names it everywhere else on the page (`20261211 P6800`). */
+ *  the contract names it everywhere else on the page (`20261211 P6800`). A damaged one's strike comes
+ *  empty, and is a dash (#574). */
 export function monitorName(monitor: Monitor): string {
   if (monitor.legs) return monitor.code;
-  return `${writtenDate(monitor.strike_date)} ${monitor.option_type[0]}${monitor.strike}`;
+  return `${writtenDate(monitor.strike_date)} ${monitor.option_type[0]}${monitor.strike ?? "—"}`;
 }
 
 /** @param holdings the holdings whose Levels the line says, or null where it says none: in
@@ -194,9 +195,10 @@ const PLACES: Record<string, number> = { option_delta: 3, option_gamma: 4 };
  *  add form posts a held credit's stop (review of #343), and it is said that way rather than as a
  *  negative value. */
 function isCostToClose(
-  field: string, combo: boolean, compare: string, direction: string, threshold: number,
-): boolean {
-  return combo && field === "mid_price" && compare === "signed" && direction === "below" && threshold < 0;
+  field: string, combo: boolean, compare: string, direction: string, threshold: number | null,
+): threshold is number {
+  return combo && field === "mid_price" && compare === "signed" && direction === "below"
+    && threshold !== null && threshold < 0;
 }
 
 /** Whether a rule is said of a PRICE (the owner, 2026-12-24): a spread's size, a held credit's stop — the
@@ -215,7 +217,7 @@ const subjectOf = (field: string, combo: boolean, compare: string, cost: boolean
  *  threshold is printed as typed; a stored number as the short form writes it (#404): two places at
  *  least, every place it carries, and a real minus. */
 export function ruleWords(
-  field: string, combo: boolean, compare: string, direction: string, threshold: number | string,
+  field: string, combo: boolean, compare: string, direction: string, threshold: number | string | null,
 ): string {
   const sign = direction === "below" ? "≤" : "≥";
   const t = typeof threshold === "string" ? threshold : thresholdText(threshold);
@@ -223,15 +225,15 @@ export function ruleWords(
 }
 
 /** A stored threshold as the short form writes it: to two places at least and every place it
- *  carries, with the real minus. */
-const thresholdText = (t: number) => minus(t.toFixed(typedPlaces(t)));
+ *  carries, with the real minus. A damaged rule's comes empty (#574), and is a dash. */
+const thresholdText = (t: number | null) => (t === null ? "—" : minus(t.toFixed(typedPlaces(t))));
 
 /** A stored rule in words, as `sentence` begins it: a held credit's signed stop said as the price it is
  *  bought back at (`isCostToClose`), anything else as `ruleWords` says it. What the page says to a
  *  pointer and a reader wherever it DRAWS the rule short, so the two never word a stop apart:
  *  "price ≥ 4.05", never "value ≤ −4.05". */
 export function storedRuleWords(
-  field: string, combo: boolean, compare: string, direction: string, threshold: number,
+  field: string, combo: boolean, compare: string, direction: string, threshold: number | null,
 ): string {
   return isCostToClose(field, combo, compare, direction, threshold) ? `price ≥ ${thresholdText(-threshold)}`
     : ruleWords(field, combo, compare, direction, threshold);
@@ -279,11 +281,12 @@ export interface RuleShape {
   combo: boolean;
   compare: string;
   direction: string;
-  threshold: number;
+  /** null on a rule whose stored threshold no reply can hold (#574): drawn as a dash */
+  threshold: number | null;
 }
 
 /** A served rule's shape: a combo is one that carries legs, as the rest of the page reads it. */
-export function shapeOf(r: { field: string; legs?: unknown[] | null; compare: string; direction: string; threshold: number }): RuleShape {
+export function shapeOf(r: { field: string; legs?: unknown[] | null; compare: string; direction: string; threshold: number | null }): RuleShape {
   return {
     field: r.field, combo: Boolean(r.legs), compare: r.compare, direction: r.direction, threshold: r.threshold,
   };
@@ -298,13 +301,13 @@ const minus = trueMinus;
 /** "|Δ| ≥ 0.20", "price ≥ 9.44": a rule in symbols (#388). A threshold given as a number is written
  *  to two places at least and to every place it carries; one given as TEXT — a draft being typed —
  *  is written as typed, so the editor's draft is this with the owner's own keystrokes. */
-export function shortRule(r: Omit<RuleShape, "threshold"> & { threshold: number | string }): string {
+export function shortRule(r: Omit<RuleShape, "threshold"> & { threshold: number | string | null }): string {
   const typed = typeof r.threshold === "string";
   const cost = !typed && shapeIsCost(r as RuleShape);
   const subject = subjectOf(r.field, r.combo, r.compare, cost);
   const sign = cost || r.direction !== "below" ? "≥" : "≤";
   if (typeof r.threshold === "string") return `${subject} ${sign} ${r.threshold}`;
-  const t = cost ? -r.threshold : r.threshold;
+  const t = cost && r.threshold !== null ? -r.threshold : r.threshold;
   return `${subject} ${sign} ${thresholdText(t)}`;
 }
 
@@ -316,7 +319,7 @@ function typedPlaces(threshold: number): number {
 }
 
 /** A figure's and its distance's places: the field's, or the threshold's where it was typed finer. */
-const shownPlaces = (r: RuleShape) => Math.max(PLACES[r.field] ?? 2, typedPlaces(r.threshold));
+const shownPlaces = (r: RuleShape) => Math.max(PLACES[r.field] ?? 2, r.threshold === null ? 2 : typedPlaces(r.threshold));
 
 /** A distance never written as zero when it is not: "<0.001" where it rounds away at these places. */
 const sizeText = (size: number, places: number) =>

@@ -8,6 +8,7 @@ import { z } from "zod";
 
 import { normalizeStrikeDate } from "optionality/domain/contract";
 import { thresholdFault } from "optionality/domain/monitor";
+import { Figure } from "./figure.ts";
 
 export const DEFAULT_SINGLE_FIELD = "option_delta";
 export const DEFAULT_COMBO_FIELD = "mid_price";
@@ -81,9 +82,9 @@ export function patchThresholdError(compare: string, threshold: number): string 
 export const MonitorIn = z.object({
   strike_date: StrikeDate,
   option_type: z.enum(["CALL", "PUT"]),
-  strike: z.number(),
+  strike: Figure,
   field: z.string().optional(),
-  threshold: z.number(),
+  threshold: Figure,
   direction: Direction.optional(),
   compare: Compare.optional(),
   enabled: z.boolean().optional(),
@@ -105,7 +106,7 @@ export const ComboLegIn = z.object({
   // "Invalid input" and nothing about what it would have taken
   sign: z.literal([1, -1]),
   option_type: z.enum(["CALL", "PUT"]),
-  strike: z.number(),
+  strike: Figure,
   /** REFUSED, in words (#351): a plain object drops a key it does not declare, so a `qty: 2` was
    *  answered 201 with a 1×1 rule. A quantity is POST /spreads' to take, which also records a ratio
    *  as one leg per contract. */
@@ -118,7 +119,7 @@ export const ComboMonitorIn = z.object({
   strike_date: StrikeDate,
   legs: z.array(ComboLegIn).min(2),
   field: z.string().optional(),
-  threshold: z.number(),
+  threshold: Figure,
   direction: Direction.optional(),
   compare: Compare.optional(),
   enabled: z.boolean().optional(),
@@ -156,14 +157,14 @@ export function monitorCreateMember(body: unknown): typeof ComboMonitorIn | type
 export const MonitorPatch = z.object({
   /** combos only: the name IS the code; single-leg codes are contract-derived */
   name: z.string().optional(),
-  threshold: z.number().optional(),
+  threshold: Figure.optional(),
   direction: Direction.optional(),
   field: z.string().optional(),
   compare: Compare.optional(),
   enabled: z.boolean().optional(),
 });
 
-export const TotalEntryIn = z.object({ entry: z.number() });
+export const TotalEntryIn = z.object({ entry: Figure });
 
 type ComboMonitorInput = z.output<typeof ComboMonitorIn>;
 

@@ -143,7 +143,8 @@ class TestWhatZodDoesByBeingZod:
             == "✖ Invalid input: expected int, received number\n  → at contracts"
         )
         assert refusal(PositionIn, held(contracts=2**60)) == (
-            "✖ Too big: expected int to be <=9007199254740991\n  → at contracts"
+            "✖ Too big: expected int to be <=9007199254740991\n  → at contracts\n"
+            "✖ Too big: expected number to be <=1000000\n  → at contracts"
         )
         assert refusal(PositionIn, held(contracts=-(2**60))) == (
             "✖ Too small: expected int to be >=-9007199254740991\n  → at contracts\n"
@@ -160,6 +161,19 @@ class TestWhatZodDoesByBeingZod:
             "✖ Invalid input: expected number, received string\n  → at legs[0].strike"
         )
         assert parse(PayoffIn, {"legs": [{**leg, "strike": 0.5}], "entry": 1}).legs[0].strike == 0.5
+
+    def test_a_bounded_number_is_a_number_then_inside_its_bounds(self):
+        # `z.number().min(n).max(n)`, which every figure typed in is (#574): zod 4.6's words
+        assert refusal(PositionIn, held(entry=1000000.01)) == (
+            "✖ Too big: expected number to be <=1000000\n  → at entry"
+        )
+        assert refusal(PositionIn, held(entry=-1000000.01)) == (
+            "✖ Too small: expected number to be >=-1000000\n  → at entry"
+        )
+        assert refusal(PositionIn, held(entry="5")) == (
+            "✖ Invalid input: expected number, received string\n  → at entry"
+        )
+        assert [parse(PositionIn, held(entry=n)).entry for n in (1000000, -1000000)] == [1000000, -1000000]
 
     def test_an_optional_key_may_be_absent_but_not_null_and_a_nullish_one_may_be_either(self):
         assert (

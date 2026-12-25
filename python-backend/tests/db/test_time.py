@@ -11,7 +11,13 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
-from optionality_backend.db.time import display_stored, from_sql_datetime, to_sql_datetime
+from optionality_backend.db.time import (
+    display_stored,
+    display_where_readable,
+    from_sql_datetime,
+    reads_as_a_time,
+    to_sql_datetime,
+)
 
 
 def iso(when: datetime) -> str:
@@ -134,3 +140,47 @@ class TestWhatOnlyPythonCanGetWrong:
         for bad in ["2026-02-30 00:00:00", "2026-09-01 24:00:00", "2026-13-01 00:00:00", "2026-09-01 23:60:00"]:
             with pytest.raises(ValueError, match="not a stored datetime"):
                 from_sql_datetime(bad)
+
+
+class TestWhetherAStoredValueIsATimeAtAll574:
+    TIMES = (
+        "2026-09-01 15:39:11.940183",
+        "2026-09-01 15:39:11",
+        "2028-02-29 00:00:00.000000",
+        "0001-01-02 00:00:00",
+        "9999-12-30 23:59:59.999999",
+    )
+    NOT_TIMES = (
+        "garbage",
+        "",
+        "2026-09-01",
+        "2026-09-01T15:39:11Z",
+        "2026-02-30 12:00:00",
+        "2026-02-29 12:00:00",
+        "2026-13-01 12:00:00",
+        "2026-09-01 24:00:00",
+        "2026-09-01 12:60:00",
+        "0000-06-01 12:00:00",
+        "0001-01-01 23:59:59",
+        "9999-12-31 00:00:00",
+        None,
+        5,
+        float("inf"),
+        b"\x01",
+    )
+
+    def test_takes_one_written_as_the_service_writes_it_up_to_a_day_inside_each_end_of_the_calendar(self):
+        for when in self.TIMES:
+            assert reads_as_a_time(when) is True, when
+
+    def test_refuses_other_text_a_day_or_an_hour_that_never_was_and_anything_that_is_no_text(self):
+        for bad in self.NOT_TIMES:
+            assert reads_as_a_time(bad) is False, bad
+
+    def test_is_displayed_where_it_is_one_in_any_zone_and_is_empty_where_it_is_not(self):
+        assert display_where_readable("2026-09-01 15:39:11.940183", "Asia/Singapore") == "2026-09-01 23:39:11+08:00"
+        for zone_name in ("Pacific/Kiritimati", "Etc/GMT+12"):
+            for when in self.TIMES:
+                assert display_where_readable(when, zone_name) is not None, (when, zone_name)
+        for bad in self.NOT_TIMES:
+            assert display_where_readable(bad) is None, bad

@@ -29,7 +29,7 @@ import { atomic } from "../../../db/open.ts";
 import { holdingValues } from "../../../holdings.ts";
 import { beforeEntry, entryClose } from "../../../watch-history.ts";
 import type { MonitorRow, PositionRow } from "../../../db/rows.ts";
-import { newId, toSqliteBool, toSqliteJson } from "../../../db/values.ts";
+import { finiteOrNull, newId, textOrNull, toSqliteBool, toSqliteJson } from "../../../db/values.ts";
 import { toSqlDatetime } from "../../../db/time.ts";
 import { askingProvider, httpError, notFound, providerFailedWords } from "../errors.ts";
 import { paceExplained, type PacedSample } from "optionality/domain/vol";
@@ -41,7 +41,7 @@ import type { DisabledReason } from "../../../schemas/monitor.ts";
 import {
   ClosePositionIn, DEFAULT_CONTRACTS, PayoffIn, PositionIn, PositionPatch, storedQty,
 } from "../../../schemas/position.ts";
-import { displayStored } from "../../../db/time.ts";
+import { displayStored, displayWhereReadable } from "../../../db/time.ts";
 import { displayDate, displayTime } from "optionality/domain/timefmt";
 import { documented } from "../openapi.ts";
 import { valid } from "../validate.ts";
@@ -60,7 +60,7 @@ const PositionOut = z.object({
   name: z.string(),
   strategy: z.string().nullable(),
   strike_date: z.string(),
-  /** null only on a holding that cannot be read (`unreadable`), whose stored count is not a number */
+  /** null only on a holding that cannot be read (`unreadable`), whose stored count is no number a reply holds */
   contracts: z.number().nullable(),
   entry: z.number().nullable(),
   legs: z.array(LegOut),
@@ -273,7 +273,8 @@ const SamplesOut = z.object({
    *  On-pace. What the burndown draws as the entry day's point, saying whose close it is; null
    *  otherwise. Never stored as the holding's: its own row stays as it is. */
   entry_close: SampleOut.nullable(),
-  /** when a held leg's quantity was last corrected, in DISPLAY_TZ, or null if never (#359) */
+  /** when a held leg's quantity was last corrected, in DISPLAY_TZ, or null if never (#359) or where the
+   *  stored stamp cannot be read (#574) */
   qty_corrected_at: z.string().nullable(),
 });
 
@@ -375,25 +376,20 @@ export function positionRoutes(deps: Deps) {
    *  none, and nothing computed from them. Served at all, so it can be deleted (#422's review: these
    *  failed the response's own schema, and took the whole listing with them). */
   const outUnreadable = (row: PositionRow, unreadable: string) => {
-    const text = (v: unknown) => (typeof v === "string" ? v : null);
-    const finite = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
-    let created: string | null = null;
-    try {
-      created = typeof row.created_at === "string" ? displayStored(row.created_at, tz) : null;
-    } catch { /* an instant that will not read is none */ }
     return {
       id: String(row.id),
       name: String(row.name),
-      strategy: text(row.strategy),
+      strategy: textOrNull(row.strategy),
       // always text: the schema's, and the one column a person reads to find the row
       strike_date: String(row.strike_date ?? ""),
-      contracts: Number.isInteger(row.contracts) ? row.contracts as number : null,
-      entry: finite(row.entry),
+      // a count past the last safe integer is not the one stored, only the nearest a double has (#574)
+      contracts: Number.isSafeInteger(row.contracts) ? row.contracts as number : null,
+      entry: finiteOrNull(row.entry),
       legs: [] as unknown,
-      created_at: created,
-      opened_at: text(row.opened_at),
-      closed_on: text(row.closed_on),
-      exit: finite(row.exit),
+      created_at: displayWhereReadable(row.created_at, tz),
+      opened_at: textOrNull(row.opened_at),
+      closed_on: textOrNull(row.closed_on),
+      exit: finiteOrNull(row.exit),
       realized_points: null,
       unreadable,
     };
@@ -598,7 +594,8 @@ export function positionRoutes(deps: Deps) {
             before_correction: beforeCorrection(s.observed_at, row.qty_corrected_at),
           };
         }),
-        qty_corrected_at: displayStored(row.qty_corrected_at, tz),
+        // one that is no time still marks the days before it (`beforeCorrection`), and is not said (#574)
+        qty_corrected_at: displayWhereReadable(row.qty_corrected_at, tz),
         before_entry: beforeEntry(db, row, position, tz).map(({ value, ...day }) => ({
           ...day, cost_to_close: value, on_pace: null, before_correction: false,
         })),

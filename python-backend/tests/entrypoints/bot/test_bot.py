@@ -273,6 +273,66 @@ def prices(values: dict[str, float]) -> FakeProvider:
     return lambda codes: [{"code": c, "mid_price": values[c]} for c in codes if c in values]
 
 
+class TestAFigurePastTheLimit:
+    """#574: a figure no door takes, said in words, with nothing written and nobody asked."""
+
+    @pytest.mark.parametrize(
+        ("text", "words"),
+        [
+            (f"/watch {FUTURE} CALL 1000001 0.6", "Strike must be between -1000000 and 1000000."),
+            (f"/watch {FUTURE} CALL 6500 1000001", "Threshold must be between -1000000 and 1000000."),
+            (f"/watch {FUTURE} CALL 6500 -1000001 signed", "Threshold must be between -1000000 and 1000000."),
+            (f"/watchcombo big {FUTURE} -C8100 +C1000001 2", "Strike must be between -1000000 and 1000000."),
+            (f"/watchcombo big {FUTURE} -C8100 +C8150 1e300", "Threshold must be between -1000000 and 1000000."),
+        ],
+    )
+    async def test_is_refused_in_words_adding_nothing_and_asking_nothing(self, chat, text, words):
+        asked: list[list[str]] = []
+        await chat.bot(counting(asked)).handle_update(update(text))
+        assert chat.last() == words
+        assert chat.monitors() == []
+        assert asked == []
+
+    async def test_is_refused_by_threshold_which_leaves_the_rule_as_it_was(self, chat):
+        b = chat.bot()
+        await b.handle_update(update(f"/watchcombo bear-cs {FUTURE} -C8100 +C8150 -4.05 signed below"))
+        for value in ("1000001", "-1000001", "1e300"):
+            await b.handle_update(update(f"/threshold bear-cs {value}"))
+            assert chat.last() == "Threshold must be between -1000000 and 1000000.", value
+            assert chat.monitors()[0]["threshold"] == -4.05, value
+
+    async def test_is_taken_exactly_at_the_limit_either_way(self, chat):
+        b = chat.bot()
+        await b.handle_update(update(f"/watchcombo bear-cs {FUTURE} -C8100 +C8150 -1000000 signed below"))
+        assert chat.monitors()[0]["threshold"] == -1_000_000
+        await b.handle_update(update("/threshold bear-cs 1000000"))
+        assert chat.monitors()[0]["threshold"] == 1_000_000
+        await b.handle_update(update(f"/watch {FUTURE} CALL 6500 1000000"))
+        assert [m["threshold"] for m in chat.monitors()] == [1_000_000, 1_000_000]
+
+
+class TestARuleWhoseRecordIsDamaged:
+    """#574."""
+
+    async def test_is_said_by_combo_rather_than_the_message_being_left_unanswered(self, chat):
+        b = chat.bot()
+        await b.handle_update(update(f"/watchcombo bear-cs {FUTURE} -C8100 +C8150 4.05"))
+        chat.db.execute("update monitors set created_at = 'garbage'")
+        await b.handle_update(update("/combo bear-cs"))
+        assert chat.last() == "Combo failed: monitor bear-cs cannot be read: created_at must be a time"
+
+    async def test_is_still_listed_by_monitors_beside_the_others(self, chat):
+        b = chat.bot()
+        await b.handle_update(update(f"/watchcombo bear-cs {FUTURE} -C8100 +C8150 4.05"))
+        await b.handle_update(update(f"/watch {FUTURE} CALL 8100 0.6"))
+        for damage in ("created_at = 'garbage'", "threshold = 9e999", "legs = 'null'", "strike_date = 'soon'"):
+            chat.db.execute(f"update monitors set {damage} where code = 'bear-cs'")
+            chat.sent.clear()
+            await b.handle_update(update("/monitors"))
+            assert "bear-cs" in chat.last(), damage
+            assert "20261101 C8100  |Δ| ≥ 0.60" in chat.last(), damage
+
+
 class TestWatchcombo:
     async def test_creates_a_combo_and_shows_its_per_leg_breakdown(self, chat):
         a = build_spx_code(FUTURE, "CALL", 8100)

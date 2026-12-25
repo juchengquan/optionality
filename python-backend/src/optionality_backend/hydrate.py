@@ -6,9 +6,9 @@ two has to be converted, and doing it here means no row type ever claims to be s
 no domain function ever parses JSON.
 
 **A row is CHECKED on its way in** (#266), by the TypeScript's own rules in the TypeScript's own words:
-what the domain's types say and — for a holding — what one value of it could otherwise do to the rest of
-the book: its expiry and its Opened read as dates, its Entry is finite, and a leg's quantity can be counted
-(#422's review, #572). The first fault in field order is named, as a `ValueError`.
+what the domain's types say, and every stored value a reply, a figure or the sweep could not use, so that
+**no reader finds a fault in a row this passed** (#574; `hydrate.ts` says which, and which two of a rule's
+are left to the reply). The first fault in field order is named, as a `ValueError`.
 The library's models validate too, but by pydantic's rules — which coerce a strike of "8100" and a sign
 of "1" that the TypeScript refuses — and in pydantic's words, which `/positions/values` would answer
 with. So the check comes first, and a row it passes is one the models accept as they stand. Until #266
@@ -37,7 +37,9 @@ from optionality.monitor import Monitor
 from optionality.position import Position
 
 from .db.rows import MonitorRow, PositionRow
+from .db.time import reads_as_a_time
 from .db.values import from_sqlite_json
+from .limits import MAX_CONTRACTS, MAX_FIGURE
 
 #: A test of one stored value, and the words for what it must be (`hydrate.ts`' `Rule`).
 type Rule = tuple[Callable[[Any], bool], str]
@@ -78,14 +80,27 @@ def _reads_as_a_date(value: Any) -> bool:
     return True
 
 
-#: a holding's expiry. Checked here, for a POSITION, because a holding whose expiry is no date cannot be
-#: valued, priced or counted down — and refused anywhere later it failed the whole book with "invalid
-#: strike_date" (#422's review). Mirrors `hydrate.ts`.
+#: an expiry. Checked here because a holding or a rule whose expiry is no date cannot be valued, priced or
+#: counted down — and refused anywhere later it failed the whole book (#422's review) or every rule's price
+#: (#574) with "invalid strike_date". Mirrors `hydrate.ts`.
 EXPIRY: Rule = (_reads_as_a_date, "a date")
 #: a holding's Opened and its Entry, held to the same for the same reason (#572): each asked after its type,
 #: so a value of the wrong type is still told which it must be
 DATE_OR_NULL: Rule = (lambda v: v is None or _reads_as_a_date(v), "a date or null")
 FINITE_OR_NULL: Rule = (lambda v: v is None or math.isfinite(v), "a finite number or null")
+
+
+def _within(most: int) -> Rule:
+    """A figure no larger, either side of zero, than `limits.py` lets one be typed (#574). The comparison
+    refuses an infinity by itself; asked after the type, so text is still told it must be a number."""
+    return (lambda v: v is None or -most <= v <= most, f"between -{most} and {most}")
+
+
+FIGURE = _within(MAX_FIGURE)
+COUNT = _within(MAX_CONTRACTS)
+#: a stored time, for the replies that say it and the sweep that reckons from it (#574)
+TIME: Rule = (reads_as_a_time, "a time")
+TIME_OR_NULL: Rule = (lambda v: v is None or reads_as_a_time(v), "a time or null")
 
 
 class _Reader:
@@ -126,16 +141,20 @@ def to_monitor(row: MonitorRow) -> Monitor:
     monitor = {
         "id": read.take("id", row["id"], TEXT),
         "code": read.take("code", row["code"], TEXT),
-        "strike_date": read.take("strike_date", row["strike_date"], TEXT),
+        "strike_date": read.take("strike_date", row["strike_date"], TEXT, EXPIRY),
         "option_type": read.take("option_type", row["option_type"], TEXT),
-        "strike": read.take("strike", row["strike"], NUMBER),
+        "strike": read.take("strike", row["strike"], NUMBER, FIGURE),
         "field": read.take("field", row["field"], TEXT),
-        "threshold": read.take("threshold", row["threshold"], NUMBER),
+        "threshold": read.take("threshold", row["threshold"], NUMBER, FIGURE),
         "direction": read.take("direction", row["direction"], TEXT),
         "compare": read.take("compare", row["compare"], TEXT),
     }
     stored = read.json("legs", row["legs"])
     legs = None if stored is None else [_monitor_leg(read, i, v) for i, v in enumerate(read.list("legs", stored))]
+    # the columns the domain does not hold, last, so a row with two faults is still told the one it always was
+    read.take("created_at", row["created_at"], TIME)
+    read.take("last_alarm_at", row["last_alarm_at"], TIME_OR_NULL)
+    read.take("scope", row["scope"], TEXT_OR_NULL)
     return Monitor(**monitor, legs=legs)
 
 
@@ -144,7 +163,7 @@ def _monitor_leg(read: _Reader, i: int, value: Any) -> dict[str, Any]:
     return {
         "sign": read.take(f"legs[{i}].sign", leg.get("sign"), SIGN),
         "option_type": read.take(f"legs[{i}].option_type", leg.get("option_type"), OPTION_TYPE),
-        "strike": read.take(f"legs[{i}].strike", leg.get("strike"), NUMBER),
+        "strike": read.take(f"legs[{i}].strike", leg.get("strike"), NUMBER, FIGURE),
         # absent is 1, every leg written before #351; present, it multiplies the maths and must be one
         **({} if "qty" not in leg else {"qty": read.take(f"legs[{i}].qty", leg["qty"], QTY, COUNTABLE)}),
     }
@@ -158,12 +177,15 @@ def to_position(row: PositionRow) -> Position:
         "strategy": read.take("strategy", row["strategy"], TEXT_OR_NULL),
         "opened_at": read.take("opened_at", row["opened_at"], TEXT_OR_NULL, DATE_OR_NULL),
         "strike_date": read.take("strike_date", row["strike_date"], EXPIRY),
-        "contracts": read.take("contracts", row["contracts"], WHOLE),
-        "entry": read.take("entry", row["entry"], NUMBER_OR_NULL, FINITE_OR_NULL),
+        "contracts": read.take("contracts", row["contracts"], WHOLE, COUNT),
+        "entry": read.take("entry", row["entry"], NUMBER_OR_NULL, FINITE_OR_NULL, FIGURE),
     }
-    stored = read.json("legs", row["legs"])
-    legs = read.list("legs", stored if stored is not None else [])
-    return Position(**position, legs=[_leg(read, i, v) for i, v in enumerate(legs)])
+    legs = [_leg(read, i, v) for i, v in enumerate(read.list("legs", read.json("legs", row["legs"])))]
+    # ...as in `to_monitor`
+    read.take("created_at", row["created_at"], TIME)
+    read.take("exit", row["exit"], NUMBER_OR_NULL, FINITE_OR_NULL, FIGURE)
+    read.take("closed_on", row["closed_on"], TEXT_OR_NULL)
+    return Position(**position, legs=legs)
 
 
 def can_be_read(row: PositionRow) -> bool:
@@ -180,6 +202,6 @@ def _leg(read: _Reader, i: int, value: Any) -> dict[str, Any]:
     return {
         "side": read.take(f"legs[{i}].side", leg.get("side"), SIDE),
         "option_type": read.take(f"legs[{i}].option_type", leg.get("option_type"), OPTION_TYPE),
-        "strike": read.take(f"legs[{i}].strike", leg.get("strike"), NUMBER),
+        "strike": read.take(f"legs[{i}].strike", leg.get("strike"), NUMBER, FIGURE),
         **({} if "qty" not in leg else {"qty": read.take(f"legs[{i}].qty", leg["qty"], QTY, COUNTABLE)}),
     }

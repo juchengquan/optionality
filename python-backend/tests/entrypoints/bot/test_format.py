@@ -33,6 +33,7 @@ from optionality_backend.entrypoints.bot.format import (
     fmt_value,
     is_contract,
     js_text,
+    limit_error,
     minus_sign,
     py_number,
     rule_text,
@@ -222,6 +223,15 @@ class TestThresholdError:
         assert threshold_error("abs", 0.6) is None
         assert threshold_error("signed", -4.05) is None
         assert threshold_error("signed", 0.01) is None
+
+
+class TestLimitError574:
+    def test_names_the_figure_and_the_range_and_takes_one_exactly_at_the_limit(self):
+        assert limit_error("Threshold", 1_000_000.01) == "Threshold must be between -1000000 and 1000000."
+        assert limit_error("Strike", -1_000_000.01) == "Strike must be between -1000000 and 1000000."
+        assert limit_error("Threshold", 1_000_000) is None
+        assert limit_error("Threshold", -1_000_000) is None
+        assert limit_error("Strike", 6500) is None
 
 
 class TestOneMinusInEveryTable388:

@@ -9,6 +9,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import type { MonitorRow, PositionRow } from "../rows.ts";
+import { rows } from "./sql.ts";
 
 export function clearMonitorLinks(db: DatabaseSync, monitorId: string): void {
   db.prepare("delete from monitor_positions where monitor_id = ?").run(monitorId);
@@ -38,12 +39,14 @@ export function positionsForMonitors(
 ): Record<string, PositionRow[]> {
   if (monitorIds.length === 0) return {};
   const holes = monitorIds.map(() => "?").join(", ");
-  const found = db.prepare(
+  const found = rows<PositionRow & { monitor_id: string }>(
+    db,
     `select mp.monitor_id as monitor_id, p.* from monitor_positions mp
      join positions p on p.id = mp.position_id
      where mp.monitor_id in (${holes})
      order by p.name`,
-  ).all(...(monitorIds as never[])) as unknown as (PositionRow & { monitor_id: string })[];
+    ...monitorIds,
+  );
   const owned: Record<string, PositionRow[]> = {};
   for (const { monitor_id, ...position } of found) {
     (owned[monitor_id] ??= []).push(position as PositionRow);
@@ -55,23 +58,27 @@ export function positionsForMonitors(
  *  reports them reads them as the page lists them, and the oldest first where it has two on one
  *  field (#501): that one is its own. */
 export function monitorsWatching(db: DatabaseSync, positionId: string): MonitorRow[] {
-  return db.prepare(
+  return rows<MonitorRow>(
+    db,
     `select m.* from monitor_positions mp
      join monitors m on m.id = mp.monitor_id
      where mp.position_id = ?
      order by m.code, m.field, m.created_at, m.id`,
-  ).all(positionId) as unknown as MonitorRow[];
+    positionId,
+  );
 }
 
 /** The OPEN holdings a rule is linked to, in name order: who is using it (#553). From the row alone, its
  *  legs never read, so a holding that cannot be read (#422) is named like any other. */
 export function openHoldingsUsing(db: DatabaseSync, monitorId: string): Pick<PositionRow, "id" | "name">[] {
-  return db.prepare(
+  return rows<{ id: string; name: string }>(
+    db,
     `select p.id as id, p.name as name from monitor_positions mp
      join positions p on p.id = mp.position_id
      where mp.monitor_id = ? and p.closed_on is null
      order by p.name`,
-  ).all(monitorId) as { id: string; name: string }[];
+    monitorId,
+  );
 }
 
 /** Each (code, field) a rule linked to an OPEN holding watches, as `code NUL field`. A rule linked
@@ -79,12 +86,13 @@ export function openHoldingsUsing(db: DatabaseSync, monitorId: string): Pick<Pos
  *  watched was recorded as held, which adoption leaves a watch rule. Derived each time, from the
  *  links, so once that holding closes — its rules unlinked — the watch rule is adoptable again. */
 export function heldRuleFields(db: DatabaseSync): Set<string> {
-  const found = db.prepare(
+  const found = rows<{ code: string; field: string }>(
+    db,
     `select distinct m.code as code, m.field as field from monitors m
      join monitor_positions mp on mp.monitor_id = m.id
      join positions p on p.id = mp.position_id
      where p.closed_on is null`,
-  ).all() as { code: string; field: string }[];
+  );
   return new Set(found.map((r) => `${r.code}\u0000${r.field}`));
 }
 
@@ -99,7 +107,8 @@ export function positionsForMonitor(db: DatabaseSync, monitorId: string): Positi
  *  that Position reachable — which is the difference between "set this wing's credit directly"
  *  and "it can only be reached by splitting a total". */
 export function solelyWatchedPositions(db: DatabaseSync): Set<string> {
-  const found = db.prepare(
+  const found = rows<{ position_id: string }>(
+    db,
     `select mp.position_id as position_id
      from monitor_positions mp
      join monitors m on m.id = mp.monitor_id
@@ -107,6 +116,6 @@ export function solelyWatchedPositions(db: DatabaseSync): Set<string> {
        and mp.monitor_id in (
          select monitor_id from monitor_positions group by monitor_id having count(position_id) = 1
        )`,
-  ).all() as { position_id: string }[];
+  );
   return new Set(found.map((r) => r.position_id));
 }

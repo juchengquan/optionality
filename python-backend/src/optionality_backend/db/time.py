@@ -14,6 +14,7 @@ and written back by either backend is the same row.
 
 import re
 from datetime import UTC, datetime
+from typing import Any
 
 from optionality.timefmt import display_time
 
@@ -57,6 +58,28 @@ def from_sql_datetime(value: str) -> datetime:
         raise ValueError(f"not a stored datetime: {value}") from None
 
 
+#: the first and last days a stored time may be on: a day inside each end of the calendar, so that no zone
+#: it is displayed in carries it past the end, which a datetime refuses
+_FIRST_DAY = "0001-01-02"
+_LAST_DAY = "9999-12-30"
+
+
+def reads_as_a_time(value: Any) -> bool:
+    """Whether a stored value is a time every reader here can use (#574): written in the stored format, and
+    naming an instant there was. The TypeScript asks this apart from `fromSqlDatetime`, whose Date rolls a
+    day that never was where `from_sql_datetime` refuses it, so the two agree on which rows are damaged."""
+    if not isinstance(value, str):
+        return False
+    m = SQL_DATETIME.fullmatch(value)
+    if not m or not _FIRST_DAY <= m[1] <= _LAST_DAY:
+        return False
+    try:
+        from_sql_datetime(value)
+    except ValueError:
+        return False
+    return True
+
+
 def display_stored(stored: str | None, tz_name: str = "") -> str | None:
     """A stored timestamp as the API reports it. Stored text in, display string out — the two
     conversions always travel together, and splitting them is how a naive parse creeps in.
@@ -66,3 +89,8 @@ def display_stored(stored: str | None, tz_name: str = "") -> str | None:
     if stored is None:
         return None
     return display_time(from_sql_datetime(stored), tz_name)
+
+
+def display_where_readable(stored: Any, tz_name: str = "") -> str | None:
+    """...and for a reply that must answer whatever is stored: None for a value that is no time (#574)."""
+    return display_stored(stored, tz_name) if reads_as_a_time(stored) else None

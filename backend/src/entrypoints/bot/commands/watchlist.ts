@@ -97,7 +97,13 @@ export const combo: Command = async (ctx, args) => {
   // the structure's, valued on that rule's field
   const found = combosNamed(ctx.db, args[0]!)[0];
   if (!found) return `No combo named '${args[0]}'.`;
-  const monitor = toMonitor(found);
+  // a rule the reader refuses is said in its words (#574): thrown, it left the message unanswered
+  let monitor: ReturnType<typeof toMonitor>;
+  try {
+    monitor = toMonitor(found);
+  } catch (err) {
+    return failed("Combo", err);
+  }
   const codes = monitorLegCodes(monitor);
   let records: QuoteRecord[];
   try {

@@ -86,6 +86,15 @@ class TestReading:
         assert row(db, "select * from positions where id = ?", "nobody") is None
 
 
+class TestReadingAnIntegerNoJavascriptNumberHolds:
+    def test_answers_it_from_a_list_and_a_single_read(self, db):
+        # node:sqlite throws for one, which the TypeScript gets past; `sqlite3` answers it as it is (#574)
+        insert_row(db, "positions", holding())
+        db.execute("update positions set contracts = 1000000000000000000")
+        assert rows(db, "select * from positions")[0]["contracts"] == 10**18
+        assert row(db, "select * from positions where id = ?", ID)["contracts"] == 10**18
+
+
 class TestWhetherTheDatabaseAnswers:
     def test_is_true_while_it_is_open_and_false_once_it_is_gone(self, db):
         # /health reports this rather than raising: an endpoint that 500s when the database is gone

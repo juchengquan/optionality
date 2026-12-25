@@ -18,18 +18,19 @@ order a refusal lists its issues in.
 
 from typing import Annotated
 
+from .figure import Contracts, Figure
 from .monitor import Compare, Direction, OptionType, StrikeDate
 from .position import LegIn
-from .zod import Array, Boolean, Enum, Int, Number, Shape, String
+from .zod import Array, Boolean, Enum, Shape, String
 
 
 class SpreadMonitorIn(Shape):
     #: the leg watched, by type and strike — both, or neither for the spread's value
     option_type: Annotated[OptionType | None, Enum()] = None
-    strike: Annotated[float | None, Number()] = None
+    strike: Annotated[float | None, Figure] = None
     #: `mid_price` for the value, `option_delta` for a leg, when not given
     field: Annotated[str | None, String()] = None
-    threshold: Annotated[float, Number()]
+    threshold: Annotated[float, Figure]
     direction: Annotated[Direction | None, Enum()] = None
     compare: Annotated[Compare | None, Enum()] = None
 
@@ -43,8 +44,8 @@ class SpreadIn(Shape):
     #: True records a Position; False records only the Monitors
     held: Annotated[bool, Boolean()]
     #: a holding's, as POST /positions takes them; refused on a spread that is only watched
-    entry: Annotated[float | None, Number().nullish()] = None
-    contracts: Annotated[int | None, Int(min=1)] = None
+    entry: Annotated[float | None, Figure.nullish()] = None
+    contracts: Annotated[int | None, Contracts] = None
     opened_at: Annotated[str | None, StrikeDate.nullish()] = None
     #: the Monitors it starts with: a default switched off is simply not sent
     monitors: Annotated[list[SpreadMonitorIn], Array()]

@@ -1,0 +1,85 @@
+{
+  "name": "POST /positions refuses an Entry past the limit",
+  "world": {
+    "clock": "2026-11-09T15:00:00.000Z",
+    "settings": {
+      "API_TOKEN": "tok",
+      "DISPLAY_TZ": "Asia/Singapore",
+      "MONITOR_INTERVAL_SECONDS": "15",
+      "TELEGRAM_BOT_TOKEN": "t",
+      "TELEGRAM_CHAT_ID": "42"
+    },
+    "provider": {
+      "name": "moomoo",
+      "reachable": true,
+      "quote_grade": {
+        "us_option": null,
+        "realtime": null,
+        "read_at": null,
+        "failure": null
+      },
+      "down": null,
+      "rejects": {},
+      "unknown": [],
+      "quotes": {}
+    },
+    "sources": {},
+    "telegram": "up",
+    "sweeps": [],
+    "tables": {
+      "positions": [],
+      "monitors": [],
+      "monitor_positions": [],
+      "position_samples": [],
+      "watch_samples": [],
+      "reference_securities": [],
+      "sweep_interval": []
+    }
+  },
+  "request": {
+    "method": "POST",
+    "path": "/positions",
+    "headers": {
+      "Authorization": "Bearer tok"
+    },
+    "body": {
+      "name": "dec-condor",
+      "strike_date": "2026-12-18",
+      "entry": 1000000.01,
+      "strategy": "iron condor",
+      "opened_at": "2026-10-12",
+      "legs": [
+        {
+          "side": "short",
+          "option_type": "CALL",
+          "strike": 7300
+        },
+        {
+          "side": "long",
+          "option_type": "CALL",
+          "strike": 7350
+        },
+        {
+          "side": "short",
+          "option_type": "PUT",
+          "strike": 6400
+        },
+        {
+          "side": "long",
+          "option_type": "PUT",
+          "strike": 6350
+        }
+      ]
+    }
+  },
+  "expect": {
+    "response": {
+      "status": 422,
+      "body": {
+        "detail": "✖ Too big: expected number to be <=1000000\n  → at entry"
+      }
+    },
+    "rows": {},
+    "calls": {}
+  }
+}

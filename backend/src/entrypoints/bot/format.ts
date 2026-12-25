@@ -15,6 +15,7 @@ import { expandSpxShort } from "optionality/domain/contract";
 import { thresholdFault } from "optionality/domain/monitor";
 import { displayDate } from "optionality/domain/timefmt";
 import type { HoldingValue } from "../../holdings.ts";
+import { MAX_FIGURE } from "../../limits.ts";
 
 export const HELP_TEXT = `Commands:
 /holdings — where each Position stands: cost, P&L, pace
@@ -288,6 +289,13 @@ export function thresholdError(compare: string, threshold: number): string | nul
     default:
       return null;
   }
+}
+
+/** The bot's wording for a figure past the limit every door holds one to (`limits.ts`, #574), or null:
+ *  `what` is the figure as the usage line calls it. Asked before a rule is made or changed, because a
+ *  stored rule past it is one the sweep would switch off as unreadable. */
+export function limitError(what: "Strike" | "Threshold", figure: number): string | null {
+  return Math.abs(figure) <= MAX_FIGURE ? null : `${what} must be between -${MAX_FIGURE} and ${MAX_FIGURE}.`;
 }
 
 /** What a rule means, said back to the owner so a mistyped direction is visible at once — in the

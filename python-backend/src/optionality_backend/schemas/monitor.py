@@ -15,7 +15,8 @@ from typing import Annotated, Any, Literal
 from optionality.contract import normalize_strike_date
 from optionality.monitor import threshold_fault
 
-from .zod import Array, Boolean, CustomIssue, Enum, Never, Number, Shape, String
+from .figure import Figure
+from .zod import Array, Boolean, CustomIssue, Enum, Never, Shape, String
 
 DEFAULT_SINGLE_FIELD = "option_delta"
 DEFAULT_COMBO_FIELD = "mid_price"
@@ -95,9 +96,9 @@ def patch_threshold_error(compare: str, threshold: float) -> str | None:
 class MonitorIn(Shape):
     strike_date: Annotated[str, _StrikeDate]
     option_type: Annotated[OptionType, Enum()]
-    strike: Annotated[float, Number()]
+    strike: Annotated[float, Figure]
     field: Annotated[str | None, String()] = None
-    threshold: Annotated[float, Number()]
+    threshold: Annotated[float, Figure]
     direction: Annotated[Direction | None, Enum()] = None
     compare: Annotated[Compare | None, Enum()] = None
     enabled: Annotated[bool | None, Boolean()] = None
@@ -119,7 +120,7 @@ class ComboLegIn(Shape):
     #: "Invalid input" and nothing about what it would have taken.
     sign: Annotated[Literal[1, -1], Enum()]
     option_type: Annotated[OptionType, Enum()]
-    strike: Annotated[float, Number()]
+    strike: Annotated[float, Figure]
     #: REFUSED, in words (#351): a Shape drops a key it does not declare, so a `qty: 2` was answered 201
     #: with a 1×1 rule. A quantity is POST /spreads' to take.
     qty: Annotated[
@@ -134,7 +135,7 @@ class ComboMonitorIn(Shape):
     strike_date: Annotated[str, _StrikeDate]
     legs: Annotated[list[ComboLegIn], Array(min=2)]
     field: Annotated[str | None, String()] = None
-    threshold: Annotated[float, Number()]
+    threshold: Annotated[float, Figure]
     direction: Annotated[Direction | None, Enum()] = None
     compare: Annotated[Compare | None, Enum()] = None
     enabled: Annotated[bool | None, Boolean()] = None
@@ -169,7 +170,7 @@ def monitor_create_member(body: Any) -> type[ComboMonitorIn] | type[MonitorIn]:
 class MonitorPatch(Shape):
     #: combos only: the name IS the code; single-leg codes are contract-derived
     name: Annotated[str | None, String()] = None
-    threshold: Annotated[float | None, Number()] = None
+    threshold: Annotated[float | None, Figure] = None
     direction: Annotated[Direction | None, Enum()] = None
     field: Annotated[str | None, String()] = None
     compare: Annotated[Compare | None, Enum()] = None
@@ -177,7 +178,7 @@ class MonitorPatch(Shape):
 
 
 class TotalEntryIn(Shape):
-    entry: Annotated[float, Number()]
+    entry: Annotated[float, Figure]
 
 
 def is_combo(payload: ComboMonitorIn | MonitorIn) -> bool:

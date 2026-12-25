@@ -1199,6 +1199,52 @@ describe("a row the engine cannot read", () => {
     expect(sent.length, "a quarantined row is not re-announced").toBe(after);
   });
 
+  /** Damage to one column each, as SQL: every rule the reader refuses since #574 beside those it always
+   *  did. A threshold that is text or bytes also broke the expiry step, which writes the rule's short form
+   *  before anything has read the row. */
+  it.each([
+    "threshold = 9e999", "threshold = -9e999", "threshold = 1000001", "threshold = 'high'", "threshold = x'0102'",
+    "created_at = 'garbage'", "created_at = x'0102'", "last_alarm_at = 'garbage'", "scope = x'0102'",
+    "strike = 9e999", "strike_date = '2027-02-30'", "legs = '{}'",
+    `legs = '[{"sign":2,"option_type":"CALL","strike":8100}]'`,
+    `legs = '[{"sign":1,"option_type":"CALL","strike":1e999}]'`,
+  ])("quarantines a rule with %s once, and evaluates the rest in that same sweep (#574)", async (damage) => {
+    const good = monitor();
+    const bad = combo({ code: "cmb-bad" });
+    db.exec(`update monitors set ${damage} where id = '${bad}'`);
+    const s = sweeper(quoting("option_delta", { [CODE]: 0.9 }));
+
+    await s.sweep();
+
+    expect(s.health.lastSweepOk()).toBe(true);
+    expect(row(good)).toMatchObject({ triggered: 1, last_value: 0.9, enabled: 1 });
+    expect(row(bad)).toMatchObject({ enabled: 0, disabled_reason: "unreadable", triggered: 0 });
+    const notices = sent.filter((t) => t.includes("cmb-bad"));
+    expect(notices).toEqual([expect.stringContaining("disabled: its row could not be read")]);
+
+    const after = sent.length;
+    await tick(s);
+    expect(sent.length, "nothing more is said of it").toBe(after);
+    expect(s.health.lastSweepOk()).toBe(true);
+  });
+
+  it("leaves one already off as it is, whatever its threshold holds, with no line about it (#574)", async () => {
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const good = monitor();
+    const off = combo({ code: "cmb-off", enabled: 0, disabled_reason: "manual" });
+    db.exec(`update monitors set threshold = 'high' where id = '${off}'`);
+    const s = sweeper(quoting("option_delta", { [CODE]: 0.9 }));
+
+    await s.sweep();
+
+    expect(row(good)!.triggered).toBe(1);
+    expect(row(off)).toMatchObject({ enabled: 0, disabled_reason: "manual" });
+    expect(sent.filter((t) => t.includes("cmb-off"))).toEqual([]);
+    const lines = warned.mock.calls.map((c) => String(c[0]));
+    warned.mockRestore();
+    expect(lines, "or there would be one at every sweep").toEqual([]);
+  });
+
   it("keeps sweeping when a POSITION is the unreadable one", async () => {
     const good = monitor();
     db.prepare(`insert into positions (id, name, strategy, strike_date, contracts, entry, legs,

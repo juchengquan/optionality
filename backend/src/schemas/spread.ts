@@ -12,16 +12,17 @@
  */
 import { z } from "zod";
 
+import { Contracts, Figure } from "./figure.ts";
 import { Compare, Direction, StrikeDate } from "./monitor.ts";
 import { LegIn } from "./position.ts";
 
 export const SpreadMonitorIn = z.object({
   /** the leg watched, by type and strike — both, or neither for the spread's value */
   option_type: z.enum(["CALL", "PUT"]).optional(),
-  strike: z.number().optional(),
+  strike: Figure.optional(),
   /** `mid_price` for the value, `option_delta` for a leg, when not given */
   field: z.string().optional(),
-  threshold: z.number(),
+  threshold: Figure,
   direction: Direction.optional(),
   compare: Compare.optional(),
 });
@@ -35,8 +36,8 @@ export const SpreadIn = z.object({
   /** true records a Position; false records only the Monitors */
   held: z.boolean(),
   /** a holding's, as POST /positions takes them; refused on a spread that is only watched */
-  entry: z.number().nullish(),
-  contracts: z.int().min(1).optional(),
+  entry: Figure.nullish(),
+  contracts: Contracts.optional(),
   opened_at: StrikeDate.nullish(),
   /** the Monitors it starts with: a default switched off is simply not sent */
   monitors: z.array(SpreadMonitorIn),

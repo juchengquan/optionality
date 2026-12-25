@@ -1373,14 +1373,15 @@ class TestWhatOnlyThePythonCanGetWrong:
         assert quote["volume"] == 12
         assert "mid_price" not in quote
 
-    async def test_refuses_to_serve_a_stored_rule_its_schema_refuses(self, start):
-        # a 500 in the dashboard's shape, as zod's parse failing inside `reply` is. Text a REAL column
-        # cannot read as a number stays text, and pydantic's default would serve it where zod refuses
+    async def test_leaves_empty_a_stored_figure_its_schema_refuses(self, start):
+        # Text a REAL column cannot read as a number stays text, and pydantic's default would serve it where
+        # zod refuses. A 500 for every rule until #574: the list always answers, with what it can send
         h = start()
         id_ = (await post(h, single())).json()["id"]
         h.db.execute("update monitors set strike = 'n/a' where id = ?", (id_,))
         resp = await h.call("/monitors")
-        assert (resp.status_code, resp.json()) == (500, {"detail": "internal error"})
+        [row] = resp.json()
+        assert (resp.status_code, row["id"], row["strike"], row["threshold"]) == (200, id_, None, 0.6)
 
     async def test_reads_an_absent_key_as_leave_it_and_refuses_an_explicit_null(self, start):
         # zod omits an absent key from what it parsed and refuses a null; the model must not read either

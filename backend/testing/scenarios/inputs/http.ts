@@ -1467,6 +1467,50 @@ export const HTTP: readonly HttpInput[] = [
     request: request("GET", "/positions/values"),
   },
   {
+    // #574: each a stored value that no reply, figure or sweep could use, and failed every other
+    // holding's or rule's answer with it. Each is its own row's fault now
+    name: "GET /positions lists a holding whose recorded time is no time, and one whose Entry is past the limit",
+    world: world({
+      tables: {
+        positions: [
+          position({ id: "pos-1" }), position({ id: "pos-2", name: "dec-bad-created", created_at: "garbage" }),
+          position({ id: "pos-3", name: "dec-huge-entry", entry: 1e308 }),
+        ],
+      },
+    }),
+    request: request("GET", "/positions"),
+  },
+  {
+    name: "GET /quotes leaves out a rule that cannot be read and prices the rest",
+    world: world({
+      tables: {
+        monitors: [
+          monitor({ id: "mon-1" }), combo({ id: "mon-2", code: "dec-huge", threshold: 1e300 }),
+          combo({ id: "mon-3", code: "dec-bad-created", created_at: "garbage" }),
+        ],
+      },
+      provider: { quotes: BOOK },
+    }),
+    request: request("GET", "/quotes"),
+  },
+  {
+    name: "GET /monitors lists a rule that cannot be read, with what it cannot send left empty",
+    world: world({
+      tables: {
+        monitors: [
+          monitor({ id: "mon-1" }), combo({ id: "mon-2", code: "dec-text-threshold", threshold: "four" }),
+          combo({ id: "mon-3", code: "dec-bad-created", created_at: "garbage" }),
+        ],
+      },
+    }),
+    request: request("GET", "/monitors"),
+  },
+  {
+    name: "POST /positions refuses an Entry past the limit",
+    world: world({}),
+    request: request("POST", "/positions", { ...condorBody, entry: 1_000_000.01 }),
+  },
+  {
     name: "POST /monitors links a new rule beside a holding that cannot be read",
     world: world({ tables: { positions: [position({ id: "pos-1" }), BROKEN] }, provider: { quotes: BOOK } }),
     request: request("POST", "/monitors", single),

@@ -22,7 +22,8 @@ export interface Rule {
   field: string;
   direction: string;
   compare: string;
-  threshold: number;
+  /** null where the stored one cannot be read (#574): the editor then opens with it to be typed */
+  threshold: number | null;
   combo: boolean;
   enabled: boolean;
   disabled_reason: string | null;
@@ -123,7 +124,7 @@ export interface Draft {
 }
 
 export const draftOf = (r: Rule): Draft =>
-  ({ name: r.code, field: r.field, direction: r.direction, compare: r.compare, threshold: String(r.threshold) });
+  ({ name: r.code, field: r.field, direction: r.direction, compare: r.compare, threshold: String(r.threshold ?? "") });
 
 /** The figures a rule may watch, as the old page's add forms offered them. A combo is a signed sum of its
  *  legs, and IV is intensive — two 20% legs are not a 40% spread — so a combo is never offered it

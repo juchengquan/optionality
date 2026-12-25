@@ -1265,6 +1265,65 @@ class TestEditMonitor:
         )
 
 
+class TestAFigurePastTheLimit:
+    """#574: refused in the route's words, with nothing written and nothing said."""
+
+    PAST = re.compile(
+        r"(POST|PATCH) /(monitors|positions)(/\w+)? answered 422: .*expected number to be [<>]=-?1000000", re.DOTALL
+    )
+
+    async def test_a_rule_s_threshold_or_strike(self, writing):
+        w, combo, _ = await _set_up(writing)
+        far = [{**PUT_SPREAD["legs"][0], "strike": 1_000_001}, PUT_SPREAD["legs"][1]]
+        for name, args in [
+            ("edit_monitor", {"id": "1218-6800", "threshold": 1_000_001}),
+            ("edit_monitor", {"id": "1218-6800", "threshold": -1_000_001, "compare": "signed"}),
+            ("add_monitor", {**PUT_SPREAD, "name": "new", "threshold": 1_000_001}),
+            ("add_monitor", {**PUT_SPREAD, "name": "new", "legs": far}),
+        ]:
+            refused = await w.call(name, args)
+            assert refused["isError"] is True, args
+            assert self.PAST.match(refused["text"]), refused["text"]
+        rules = await w.rules()
+        assert len(rules) == 2
+        assert next(r for r in rules if r["id"] == combo)["threshold"] == 4.51
+        assert w.h.sent == []
+        assert (await w.call("edit_monitor", {"id": "1218-6800", "threshold": 1_000_000}))["isError"] is False
+
+    async def test_a_holding_s_entry_exit_count_or_strike(self, booking):
+        w = booking()
+        await _closed_condor(w)
+        held = await w.created(await w.h.call("/positions", **json_body({**CONDOR, "name": "held"})))
+        before = await _holdings(w)
+        far = [{**PUT_HOLDING["legs"][0], "strike": 1_000_001}, PUT_HOLDING["legs"][1]]
+        for name, args in [
+            ("record_holding", {**PUT_HOLDING, "entry": 1_000_001}),
+            ("record_holding", {**PUT_HOLDING, "contracts": 1_000_001}),
+            ("record_holding", {**PUT_HOLDING, "legs": far}),
+            ("correct_close", {"id": "1016_IC", "exit": -1_000_001}),
+            ("correct_quantity", {"id": held, "contracts": 1_000_001}),
+        ]:
+            refused = await w.call(name, args)
+            assert refused["isError"] is True, args
+            assert self.PAST.match(refused["text"]), refused["text"]
+        assert await _holdings(w) == before
+        assert w.h.sent == []
+
+    async def test_a_rule_whose_stored_threshold_cannot_be_read_is_not_changed_and_counts_nothing(self, writing):
+        # the notice says a change against the figure before it, and there is none to say
+        w, combo, _ = await _set_up(writing, {"mcp_writes_per_10_min": 1})
+        w.h.db.execute("update monitors set threshold = 9e999 where id = ?", (combo,))
+        w.h.db.commit()
+        for change in ({"threshold": 4.8}, {"direction": "below"}, {"enabled": False}):
+            assert await w.call("edit_monitor", {"id": combo, **change}) == {
+                "isError": True,
+                "text": f'the rule "{combo}" has a stored threshold that cannot be read: '
+                "a damaged rule is changed on the page",
+            }
+        assert w.h.sent == []
+        assert (await w.call("edit_monitor", {"id": "20261218 P7100", "threshold": 0.3}))["isError"] is False
+
+
 class TestTheNoticeAndTheLog:
     async def test_logs_one_line_for_every_write_attempted_the_door_s_refusals_included_and_none_for_a_read(
         self, writing, caplog

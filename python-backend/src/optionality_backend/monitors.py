@@ -8,7 +8,7 @@ The non-sweeper half of the old Python's monitor.py; the sweeper itself is the e
   `+` from 0; Python's `sum` of floats has compensated for rounding since 3.12, and would write a
   different last digit into a credit the owner reads back.
 - **Hydrating validates** (`hydrate.py`, issue #266): a row the TypeScript would cast and carry is
-  refused here, where it is read. The watchlist's and the links' callers meet it as a raise.
+  refused here, where it is read, and both leave it out and say so in the log (#574).
 - `watchlist_quotes`' options are keyword arguments, and `now` defaults to None, which means now.
 """
 
@@ -45,6 +45,7 @@ from .db.queries import (
 )
 from .db.rows import MonitorRow
 from .hydrate import can_be_read, to_monitor, to_position
+from .limits import MAX_FIGURE
 from .ports import QuoteFetcher
 from .watchlist import LinkedHolding, MonitorForEntry, WatchlistEntry, build_entries, codes_for
 
@@ -220,6 +221,9 @@ async def apply_total_entry(db: sqlite3.Connection, monitor_id: str, total: floa
             return "set the other wings' credits first"
         rest += credit
     entry = round4(total - rest)
+    # each credit is inside the limit and what is left may still not be, which nobody could read back (#574)
+    if abs(entry) > MAX_FIGURE:
+        return f"cannot split a total: '{target['name']}' would be left with an Entry past {MAX_FIGURE} either way"
     await atomic(db, lambda: set_position_entry(db, target["id"], entry))
     return None
 
@@ -250,11 +254,13 @@ async def watchlist_quotes(
 
     `policy` has no default, so a caller that would silently produce entries with no schedule fails
     instead (ADR 0011).
+
+    A rule that cannot be read is left out, not shown as a blank row, and costs no other rule its price
+    (#574): the next sweep switches it off, and the page then lists it with its reason.
     """
-    rows = enabled_monitors(db, include_combos)
-    if not rows:
+    monitors = _readable_monitors(enabled_monitors(db, include_combos))
+    if not monitors:
         return []
-    monitors = [_for_entry(r) for r in rows]
     # A linked holding is an open one (ADR 0022), so it is looked up among those already read rather than
     # read again: one that cannot be read is warned of once, and costs its own figures and not every
     # rule's price (#566). Its id and name are served from the row, as text whatever is stored there, as
@@ -276,6 +282,18 @@ async def watchlist_quotes(
         now=at,
         policy=policy,
     )
+
+
+def _readable_monitors(rows: list[MonitorRow]) -> list[MonitorForEntry]:
+    """The rules of these that can be read, each as an entry is built from it. One that cannot is said in
+    the log, in the sweep's words, and left out (#574)."""
+    readable: list[MonitorForEntry] = []
+    for row in rows:
+        try:
+            readable.append(_for_entry(row))
+        except Exception:
+            log.warning("cannot read monitor %s:", row["code"], exc_info=True)
+    return readable
 
 
 def readable_open_positions(db: sqlite3.Connection) -> list[Position]:
@@ -322,8 +340,14 @@ def adopt_orphan_monitors(db: sqlite3.Connection) -> None:
     # failed every close and delete beside it (#422's review)
     positions = readable_open_positions(db)
     for row in orphans:
-        monitor = to_monitor(row)
-        holding = positions_holding(positions, monitor_contracts(monitor))
+        try:
+            contracts = monitor_contracts(to_monitor(row))
+        except Exception:
+            # a rule that cannot be read watches nothing anyone can name, and failed the recording, closing
+            # and deleting of every holding (#574)
+            log.warning("cannot read monitor %s:", row["code"], exc_info=True)
+            continue
+        holding = positions_holding(positions, contracts)
         if not holding.found:
             continue
         set_monitor_scope(db, row["id"], holding.scope)
