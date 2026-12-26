@@ -45,7 +45,7 @@ describe("a send that failed", () => {
   });
 
   it("is final with any other refusal: a wrong token, an unknown chat, a malformed message", async () => {
-    for (const code of [400, 401, 403, 404, 413]) expect(mayPass(await thrown(refused(code))), String(code)).toBe(false);
+    for (const code of [400, 401, 403, 404, 413, 499]) expect(mayPass(await thrown(refused(code))), String(code)).toBe(false);
   });
 
   it("carries the retry_after a 429 names, and none where there is none to read", async () => {

@@ -131,7 +131,7 @@ class TestASendThatFailed:
             assert may_pass(await self.thrown(answer)) is True, what
 
     async def test_is_final_with_any_other_refusal_a_wrong_token_an_unknown_chat_a_malformed_message(self):
-        for code in [400, 401, 403, 404, 413]:
+        for code in [400, 401, 403, 404, 413, 499]:
             assert may_pass(await self.thrown(self.refused(code))) is False, code
 
     async def test_carries_the_retry_after_a_429_names_and_none_where_there_is_none_to_read(self):

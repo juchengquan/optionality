@@ -16,8 +16,6 @@
  *  What it cannot reach is what Node says before any of our code runs: a file `--env-file` names that is not
  *  there, or a module it cannot find.
  */
-import { inspect } from "node:util";
-
 import { displayTime } from "optionality/domain/timefmt";
 import { knownZone } from "./env.ts";
 
@@ -25,10 +23,8 @@ const zone = knownZone(process.env.DISPLAY_TZ ?? "");
 
 for (const level of ["debug", "info", "log", "warn", "error"] as const) {
   const write = console[level].bind(console);
-  console[level] = (...said: unknown[]) => {
-    const words = said.map((x) => (typeof x === "string" ? x : inspect(x))).join(" ");
-    write(`${displayTime(new Date(), zone)} ${words}`); // one string, which console prints as it is
-  };
+  // the time goes first, so it is what `console` would read as the format, and it holds no `%`
+  console[level] = (...said: unknown[]) => write(displayTime(new Date(), zone), ...said);
 }
 
 /** Node prints a warning straight to stderr, so its printer is replaced by one that says the same through
