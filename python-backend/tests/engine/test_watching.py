@@ -23,6 +23,7 @@ from optionality_backend.db.values import to_sqlite_json
 from optionality_backend.engine import MonitorSweeper, SweeperDeps
 from optionality_backend.engine.watching import record_watch_samples
 from optionality_backend.env import settings_for
+from optionality_backend.notify import Outbox, OutboxDeps
 
 EXPIRY = "2026-10-31"
 SHORT = build_spx_code(EXPIRY, "CALL", 8100)
@@ -59,12 +60,13 @@ class World:
         return [{"code": c, "name": c, **self.book[c]} for c in codes if c in self.book]
 
     async def sweep(self) -> None:
+        settings = settings_for(**SWEEP_SETTINGS)
         await MonitorSweeper(
             SweeperDeps(
                 db=self.db,
-                settings=settings_for(**SWEEP_SETTINGS),
+                settings=settings,
                 fetch_quotes=fake_fetcher(self.provider),
-                send=lambda _text: None,
+                outbox=Outbox(OutboxDeps(settings=settings, send=lambda _text: None, now=lambda: self.now)),
                 now=lambda: self.now,
             )
         ).sweep()

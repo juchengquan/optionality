@@ -33,10 +33,11 @@ from optionality_backend.db.queries import find_monitor, update_monitor_fields, 
 from optionality_backend.db.time import to_sql_datetime
 from optionality_backend.db.values import to_sqlite_json
 from optionality_backend.engine.health import STALE_AFTER_SWEEPS, stale_after_seconds
+from optionality_backend.engine.scheduler import Scheduler, SweepWatchdog
 from optionality_backend.engine.sweeper import MonitorSweeper, SweeperDeps
 from optionality_backend.env import settings_for
 from optionality_backend.monitors import edited_monitor
-from optionality_backend.notify import NotifySender
+from optionality_backend.notify import NotifySender, Outbox, OutboxDeps
 from optionality_backend.ports import AlarmState
 
 LOG = "optionality_backend.engine.sweeper"
@@ -80,12 +81,14 @@ class Sweeps:
     def sweeper(self, fetch: FakeProvider, send: NotifySender | None = None, **over: Any) -> MonitorSweeper:
         """`send` is overridden only where the test is about a send that FAILS, which a collecting
         fake cannot do."""
+        settings = settings_for(**{**BASE, **over})
+        self.outbox = Outbox(OutboxDeps(settings=settings, send=send or self.sent.append, now=lambda: self.now))
         return MonitorSweeper(
             SweeperDeps(
                 db=self.db,
-                settings=settings_for(**{**BASE, **over}),
+                settings=settings,
                 fetch_quotes=fake_fetcher(fetch),
-                send=send or self.sent.append,
+                outbox=self.outbox,
                 now=lambda: self.now,
             )
         )
@@ -331,7 +334,7 @@ class TestHowOftenItSpeaks:
         assert t.row(id_)["triggered"] == 1  # the state is still tracked
 
     async def test_survives_a_sender_that_throws(self, t: Sweeps) -> None:
-        # a broken notifier must not stop the alarm engine recording what it saw
+        # a broken sender must not stop the alarm engine recording what it saw
         def send(text: str) -> None:
             raise RuntimeError("telegram is down")
 
@@ -1673,6 +1676,120 @@ class TestHowLongASweepMayGoUnstarted:
         assert stale_after_seconds(self.at(15), 60) == 240
 
 
+class TestAMessageTelegramDidNotTake:
+    """What the sweep says while Telegram cannot be reached (#576). The line itself — its gaps, its order, its
+    ten minutes — is `tests/test_notify.py`'s; here is what a SWEEP hands it, and that it never waits for it."""
+
+    class Flaky:
+        """A phone that cannot be reached until `down` is False."""
+
+        def __init__(self, t: Sweeps) -> None:
+            self.down = True
+            self._t = t
+
+        def __call__(self, text: str) -> None:
+            if self.down:
+                raise ConnectionError("fetch failed")
+            self._t.sent.append(text)
+
+    @staticmethod
+    async def pass_(t: Sweeps, seconds: float) -> None:
+        """Time passes for the clock the sweep reads and for the retry's timer alike."""
+        t.now += timedelta(seconds=seconds)
+        await asyncio.sleep(seconds)
+
+    async def test_is_still_said_where_the_rule_is_back_under_its_limit_by_the_next_sweep_before_the_word_of_that(
+        self, t: Sweeps
+    ) -> None:
+        phone = self.Flaky(t)
+        id_ = t.monitor()
+        quotes = {CODE: 0.7}
+        s = t.sweeper(quoting("option_delta", quotes), send=phone)
+        await s.sweep()  # 05:00:00 UTC, 13:00 in Singapore
+        await self.pass_(t, 2)
+        quotes[CODE] = 0.1
+        await s.sweep()
+        assert t.row(id_)["triggered"] == 0, "the bell has moved on"
+        assert t.sent == []
+        phone.down = False
+        await self.pass_(t, 60)
+        assert len(t.sent) == 2
+        assert re.match(r"⏱ from 13:00\n⚠️ .* crossed ≥ 0\.60 — 0\.700", t.sent[0])
+        assert re.match(r"⏱ from 13:00\n.*back below", t.sent[1])
+
+    async def test_is_said_once_where_a_rule_was_quarantined_or_expired(self, t: Sweeps) -> None:
+        phone = self.Flaky(t)
+        t.monitor(code=POISON, strike=99999)
+        t.monitor(strike_date=t.past())
+
+        async def fetch(codes: list[str]) -> Batch:
+            return Batch(records=[], unknown=list(codes))
+
+        s = t.sweeper(fetch, send=phone)
+        await s.sweep()
+        await self.pass_(t, 15)
+        await s.sweep()
+        phone.down = False
+        await self.pass_(t, 60)
+        await s.sweep()
+        assert len(t.said("expired")) == 1
+        assert len(t.said(POISON)) == 1
+        assert all(m.startswith("⏱ from 13:00\n") for m in t.sent)
+        assert len(t.sent) == 2
+
+    async def test_leaves_the_reminder_counting_from_the_crossing(self, t: Sweeps) -> None:
+        phone = self.Flaky(t)
+        t.monitor()
+        s = t.sweeper(quoting("option_delta", {CODE: 0.7}), send=phone, alarm_repeat_seconds=60)
+        await s.sweep()
+        phone.down = False
+        await self.pass_(t, 59)
+        await s.sweep()
+        assert [m.split("\n")[0] for m in t.sent] == ["⏱ from 13:00"], "delivered late, and not yet due again"
+        await self.pass_(t, 1)
+        await s.sweep()
+        assert len(t.sent) == 2
+        assert t.sent[1].startswith("⚠️")
+
+    async def test_holds_up_neither_the_sweep_that_finds_it_waiting_nor_the_start_of_the_next_its_retry_hanging(
+        self, t: Sweeps
+    ) -> None:
+        t.monitor()
+        tries = 0
+        quotes = {CODE: 0.7}
+
+        async def send(text: str) -> None:  # refused once, and never answered again
+            nonlocal tries
+            tries += 1
+            if tries == 1:
+                raise ConnectionError("fetch failed")
+            await asyncio.get_running_loop().create_future()
+
+        s = t.sweeper(quoting("option_delta", quotes), send=send)
+        began: list[float] = []
+        ended: list[float] = []
+        clock = asyncio.get_running_loop().time
+
+        async def sweep() -> None:
+            began.append(clock())
+            await s.sweep()
+            ended.append(clock())
+            quotes[CODE] = 0.1 if quotes[CODE] == 0.7 else 0.7  # each sweep crosses or comes back
+
+        def given_up_on(age: float) -> None:
+            raise AssertionError("a sweep was given up on")
+
+        scheduler = Scheduler()
+        scheduler.start_sweep(15, sweep, SweepWatchdog(stall_after_seconds=240, on_stall=given_up_on))
+        for _ in range(46):
+            await self.pass_(t, 1)
+        scheduler.stop_sweep()
+        assert tries == 2, "the retry was made, and hangs"
+        assert began == [0, 15, 30, 45]
+        assert ended == began, "each over in the second it began"
+        t.outbox.stop()
+
+
 class TestWhatOnlyThePythonCanGetWrong:
     async def test_asks_for_the_batch_in_javascripts_sort_order(self, t: Sweeps) -> None:
         # `Array.prototype.sort` compares UTF-16 code units, Python's `sorted` code points, and the two
@@ -1715,12 +1832,13 @@ class TestWhatOnlyThePythonCanGetWrong:
         async def fetch_quotes(codes: list[str]) -> Batch:
             raise asyncio.CancelledError
 
+        settings = settings_for(**BASE)
         s = MonitorSweeper(
             SweeperDeps(
                 db=t.db,
-                settings=settings_for(**BASE),
+                settings=settings,
                 fetch_quotes=fetch_quotes,
-                send=t.sent.append,
+                outbox=Outbox(OutboxDeps(settings=settings, send=t.sent.append, now=lambda: t.now)),
                 now=lambda: t.now,
             )
         )

@@ -262,7 +262,7 @@ type Read = Callable[[str, str | None], Awaitable[tuple[int, str]]]
 #: and path pairs `schema/mcp/server.json` lists for a write tool.
 type Write = Callable[[str, str, Any, str | None], Awaitable[tuple[int, str]]]
 
-#: Telling the owner, as a surface is handed it: `notify.py`'s `delivery`, which says whether the message was
-#: sent, not sent because Telegram is not configured, or refused — and never raises. Here because the MCP
-#: door may import nothing that runs.
-type Notify = Callable[[str], Awaitable[Literal["sent", "unconfigured", "failed"]]]
+#: Telling the owner, as a surface is handed it: the outbox's `deliver` (`notify.py`), which says whether the
+#: message was sent, not sent because Telegram is not configured, failed and waiting to be tried again, or
+#: refused for good — and never raises. Here because the MCP door may import nothing that runs.
+type Notify = Callable[[str], Awaitable[Literal["sent", "unconfigured", "waiting", "failed"]]]

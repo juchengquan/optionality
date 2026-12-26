@@ -49,8 +49,10 @@ paths:
   route counts against `MCP_WRITES_PER_10_MIN` (10 in any ten minutes, the route's refusals
   included, the door's not; the page and the bot uncounted), each success sends ONE Telegram line
   worded by the domain's `agentNotice` (`🤖 agent added 1218-6750 |value| ≥ 3.00`) through the
-  service's `delivery` — Telegram unconfigured or refusing is logged and the write stands — and
-  every write attempted is one log line. **Three writes to the BOOK** (ADR 0029, #458; #523), each
+  service's one `Outbox` — Telegram unconfigured or refusing is logged and the write stands; Telegram
+  out of reach, and the notice waits its turn like any other message and arrives late (#576), the
+  agent's answer the same either way — and every write attempted is one log line, which says when its
+  notice failed and is being retried. **Three writes to the BOOK** (ADR 0029, #458; #523), each
   with `"tier": "positions"` in the table, OFF unless `MCP_WRITES_POSITIONS=1` AND `MCP_WRITES=1`
   (the first alone is said once in the log at boot and treated as off; off, they are unlisted and
   refused as the rule writes are, naming the switch): `record_holding` (`POST /positions`;

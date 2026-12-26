@@ -140,7 +140,8 @@ export type Write = (
   method: string, path: string, body: unknown, authorization: string | null,
 ) => Promise<{ status: number; body: string }>;
 
-/** Telling the owner, as a surface is handed it: `notify.ts`'s `delivery`, which says whether the
- *  message was sent, not sent because Telegram is not configured, or refused — and never throws.
+/** Telling the owner, as a surface is handed it: the outbox's `deliver` (`notify.ts`), which says whether
+ *  the message was sent, not sent because Telegram is not configured, failed and waiting to be tried
+ *  again, or refused for good — and never throws.
  *  Here because the MCP door may import nothing that runs. */
-export type Notify = (text: string) => Promise<"sent" | "unconfigured" | "failed">;
+export type Notify = (text: string) => Promise<"sent" | "unconfigured" | "waiting" | "failed">;

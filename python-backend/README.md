@@ -165,8 +165,8 @@ its CALLERS' tests rely on, and the test module's docstring names them.
 - Fakes are injected where the TypeScript injects them, and nothing reaches Telegram, moomoo or IB
   Gateway — `telegram.py`'s suite runs on `httpx2.MockTransport`.
 - Time in a test about the CLOCK is virtual, never slept: `tests/engine/` runs on
-  `VirtualTimeLoop` (its `conftest.py`, through pytest-asyncio's `pytest_asyncio_loop_factories`
-  hook), a real asyncio loop whose clock jumps to the next timer whenever it would wait. The
+  `VirtualTimeLoop` (`tests/virtual_time.py`, put there by its `conftest.py` through pytest-asyncio's
+  `pytest_asyncio_loop_factories` hook; a test elsewhere asks for it with `@on_virtual_time`), a real asyncio loop whose clock jumps to the next timer whenever it would wait. The
   TypeScript's real-timer intervals and deadlines are kept as written, and the module reads the
   LOOP's clock (`loop.time()`), never `time.monotonic()`, so the test moves both. That loop also
   raises, at close, whatever reached its exception handler — a timer callback that raised, a task

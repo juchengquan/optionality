@@ -24,8 +24,9 @@ probe still asked the Provider.
 
 **The notice** is the library's `agent_notice`, from the rule before (the `GET /monitors` row the lookup
 read) and after (the route's answer), sent through the `Notify` `__main__` hands the door — the service's
-`delivery`, which logs a Telegram that is not configured or refuses; the write stands either way. The log
-line is this module's, one per write attempted.
+outbox, which logs a Telegram that is not configured or refuses and tries again one it could not reach
+(#576); the write stands, and is answered the same, either way. The log line is this module's, one per write
+attempted.
 
 **Where the Python differs, and why.**
 
@@ -405,6 +406,7 @@ def _agent_rule(row: dict[str, Any]) -> AgentRule:
 _NOTICE = {
     "sent": "notice sent",
     "unconfigured": "no notice: Telegram is not configured",
+    "waiting": "its notice failed and is being retried",
     "failed": "its notice not sent",
 }
 

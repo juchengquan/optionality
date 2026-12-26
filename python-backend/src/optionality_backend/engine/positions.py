@@ -25,6 +25,7 @@ in the batch and missing from the record.
 import logging
 import math
 import sqlite3
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
@@ -52,7 +53,6 @@ from ..db.values import to_sqlite_json
 from ..env import Settings
 from ..holdings import close_candidates
 from ..hydrate import to_position
-from ..notify import Notifier
 
 log = logging.getLogger(__name__)
 
@@ -60,12 +60,13 @@ log = logging.getLogger(__name__)
 @dataclass(frozen=True)
 class PositionSweepDeps:
     """What the sweep hands these: the database, the policy, and a way to send that reports whether
-    it got through. `notify.py`'s notifier swallows a failed send — it must, since the sweep's job is
-    the alarm — so a caller that needs to know asks for the answer rather than for a raise."""
+    it got through: the outbox's `once` (notify.py), which is one attempt and no retry, because an
+    unsent notice stays owed and the next sweep says it again. A failed send is the answer False,
+    never a raise, since the sweep's job is the alarm."""
 
     db: sqlite3.Connection
     settings: Settings
-    notify: Notifier
+    notify: Callable[[str], Awaitable[bool]]
 
 
 def _fixed(value: float, digits: int = 2) -> str:

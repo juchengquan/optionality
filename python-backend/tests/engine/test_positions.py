@@ -10,6 +10,7 @@ from the engine's door, as the TypeScript's is from `./index.ts`.
 What only the Python can get wrong is at the end.
 """
 
+import asyncio
 import json
 import logging
 import sqlite3
@@ -30,7 +31,7 @@ from optionality_backend.db.values import to_sqlite_json
 from optionality_backend.engine import MonitorSweeper, SweeperDeps
 from optionality_backend.env import settings_for
 from optionality_backend.hydrate import to_position
-from optionality_backend.notify import NotifySender
+from optionality_backend.notify import NotifySender, Outbox, OutboxDeps
 
 LOG = "optionality_backend.engine.positions"
 
@@ -70,12 +71,14 @@ class Book:
     def sweeper(self, fetch: FakeProvider, send: NotifySender | None = None, **over: Any) -> MonitorSweeper:
         """`send` is overridden only where the test is about a send that FAILS, which a collecting
         fake cannot do."""
+        settings = settings_for(**{**SWEEP_SETTINGS, **over})
+        self.outbox = Outbox(OutboxDeps(settings=settings, send=send or self.sent.append, now=lambda: self.now))
         return MonitorSweeper(
             SweeperDeps(
                 db=self.db,
-                settings=settings_for(**{**SWEEP_SETTINGS, **over}),
+                settings=settings,
                 fetch_quotes=fake_fetcher(fetch),
-                send=send or self.sent.append,
+                outbox=self.outbox,
                 now=lambda: self.now,
             )
         )
@@ -1034,6 +1037,29 @@ class TestTheManageByNotice:
         await b.sweeper(fetch, send=flaky).sweep()
         assert len(self.notices(b)) == 1, "the next sweep delivers it"
         assert self.notified_at(b, id_)
+
+    async def test_is_said_once_in_all_where_its_send_failed_by_the_next_sweep_and_never_by_the_outboxs_retry(
+        self, b: Book
+    ) -> None:  # #576
+        self.held(b, "condor", b.days_from_now(-24), 21)
+        down = True
+
+        def flaky(text: str) -> None:
+            if down:
+                raise ConnectionError("fetch failed")
+            b.sent.append(text)
+
+        s = b.sweeper(quoting("mid_price", {self.leg(b, 21): 4.4}), send=flaky)
+        await s.sweep()
+        down = False
+        await asyncio.sleep(700)
+        assert self.notices(b) == [], "the outbox kept nothing"
+        await s.sweep()
+        await s.sweep()
+        await asyncio.sleep(700)
+        assert b.sent == self.notices(b)
+        assert len(self.notices(b)) == 1
+        assert "⏱" not in self.notices(b)[0]
 
     async def test_stamps_the_deadline_when_telegram_is_not_configured_rather_than_owing_it_for_ever(
         self, b: Book

@@ -26,8 +26,9 @@ paths:
   must not exist until a trading ADR creates it; the forbidden names and the reader that applies
   them are the library's `optionality.no_trading`, imported by name, whose own suite re-derives
   them from `ib_async`'s source and holds the library to the same rule with no door). All three run
-  against fixture trees. `tests/engine/` runs on a VIRTUAL-TIME loop (`tests/engine/conftest.py`,
-  through pytest-asyncio's loop-factory hook): the scheduler's suite keeps the TypeScript's real
+  against fixture trees. `tests/engine/` runs on a VIRTUAL-TIME loop (`tests/virtual_time.py`, which
+  its `conftest.py` puts under it through pytest-asyncio's loop-factory hook; a test elsewhere takes it
+  with `@on_virtual_time`): the scheduler's suite keeps the TypeScript's real
   intervals and deadlines and sleeps for none of them, and an exception a timer callback raised,
   which a real loop only logs, errors the test. Never released:
   it runs from the working tree, as `backend/` does.
@@ -63,9 +64,12 @@ paths:
   then `os._exit`, as `process.exit` leaves — because the interpreter's own exit joins every
   non-daemon thread, and the moomoo SDK's connect retries a dead OpenD for ever on one: a stop
   during an OpenD outage would otherwise wait for launchd's SIGKILL (`tests/test_main.py` boots it
-  against TEST-NET-1 and stops it mid-retry). Its logging sends INFO to stdout and WARNING up to
-  stderr, as `console` splits them, and holds every library at WARNING: httpx2 logs each request at
-  INFO, and Telegram's URL carries the bot token.
+  against TEST-NET-1 and stops it mid-retry). Its logging is `log.py`, the port of `log.ts`, which
+  `__main__` imports first and which works by being loaded: every entry starts with the time in
+  `DISPLAY_TZ` (#576), INFO goes to stdout and WARNING up to stderr, as `console` splits them, and every
+  library is held at WARNING: httpx2 logs each request at INFO, and Telegram's URL carries the bot token.
+  What Python prints beside `logging` goes through it too — a warning, an error in a thread or a
+  finalizer, one at import — and so do the moomoo SDK's own console lines, whose time it replaces.
   `.env` reaches it as `--env-file=.env`, read by `env.load_env_file`: Node's own reader ported
   branch for branch and held to the real `node --env-file`, because `python-dotenv` reads the same
   file differently (a `#` inside a value, `${VAR}`).

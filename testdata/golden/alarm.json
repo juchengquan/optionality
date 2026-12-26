@@ -2589,6 +2589,42 @@
       "expect": "🤖 agent corrected dec-condor: contracts 2 → 4, +P6750 qty 1 → 2"
     },
     {
+      "fn": "lateNotice",
+      "name": "a message tried again says when it was meant for",
+      "args": [
+        "🤖 agent muted 1218-6800 |value| ≥ 4.51",
+        {
+          "$date": "2026-12-26T14:14:59.000Z"
+        },
+        "Asia/Singapore"
+      ],
+      "expect": "⏱ from 22:14\n🤖 agent muted 1218-6800 |value| ≥ 4.51"
+    },
+    {
+      "fn": "lateNotice",
+      "name": "a message of several lines, meant for midnight",
+      "args": [
+        "one\ntwo %s",
+        {
+          "$date": "2026-12-26T16:00:00.000Z"
+        },
+        "Asia/Singapore"
+      ],
+      "expect": "⏱ from 00:00\none\ntwo %s"
+    },
+    {
+      "fn": "lateNotice",
+      "name": "in New York",
+      "args": [
+        "one",
+        {
+          "$date": "2026-12-26T14:14:59.000Z"
+        },
+        "America/New_York"
+      ],
+      "expect": "⏱ from 09:14\none"
+    },
+    {
       "fn": "alarmTransition",
       "name": "a breach past a finely typed threshold says by how much",
       "args": [

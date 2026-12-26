@@ -41,7 +41,7 @@ one instance is the one `MonitorSweeper` builds and hands out as `sweeper.health
 """
 
 import logging
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -51,7 +51,6 @@ from optionality.flapping import FlappingPolicy, FlappingState, flapping_verdict
 from optionality.js import js_string, math_round
 
 from ..env import Settings
-from ..notify import Notifier
 from ..ports import AlarmState
 from ..sweep_interval import at_interval
 
@@ -97,7 +96,8 @@ def _flapping_policy(settings: Settings) -> FlappingPolicy:
 @dataclass(frozen=True)
 class SweepHealthDeps:
     settings: Settings
-    notify: Notifier
+    #: tell the owner; what became of the message is not asked, since the outbox keeps an unsent one
+    notify: Callable[[str], Awaitable[None]]
     now: Callable[[], datetime]
     #: the sweep's interval in force, asked at every reading: the page may change it (#442), and every
     #: count below is a TIME at that interval (`at_interval`, `stale_after_seconds`)

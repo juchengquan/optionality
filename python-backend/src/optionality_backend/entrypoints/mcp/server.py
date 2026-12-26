@@ -54,7 +54,7 @@ class McpOptions:
     #: a write of the API's own (`app.py`), which the door holds to the four `server.json` lists
     #: (`allowed_write`, ADR 0028) — and makes none of while `writes` is off
     write: Write
-    #: telling the owner of each write an agent made (ADR 0028): the service's `delivery`
+    #: telling the owner of each write an agent made (ADR 0028): the service's outbox (`notify.py`)
     notify: Notify
     #: the clock, injected as the routes' is, for the cache and every answer's `read_at`
     now: Callable[[], datetime]

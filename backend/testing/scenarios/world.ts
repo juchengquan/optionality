@@ -16,6 +16,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import { createDatabase } from "../../src/db/open.ts";
 import { type Settings, settingsFromEnv } from "../../src/env.ts";
+import { Outbox } from "../../src/notify.ts";
 import type { QuoteFetcher } from "optionality/quotes";
 import type { AccountSource, AccountWatch, IbkrLiveAccount, QuoteGradeReading } from "../../src/ports.ts";
 import {
@@ -44,8 +45,8 @@ export interface OpenWorld {
   account: AccountSource | null;
   /** whether the Provider is failing right now, and with what: an earlier sweep may say so */
   outage: { down: string | null };
-  /** the Telegram transport: what it delivered, in order */
-  send(text: string): void;
+  /** the service's outbox on the world's Telegram, and what that delivered, in order */
+  outbox: Outbox;
   sent: string[];
   calls: Calls;
   close(): void;
@@ -195,22 +196,31 @@ export function openWorld(world: World): OpenWorld {
 
   let minted = 0;
   const sent: string[] = [];
+  const settings = settingsFromEnv(world.settings);
+  const outbox = new Outbox({
+    settings,
+    send: (text) => {
+      if (world.telegram === "down") throw new Error("telegram is down");
+      sent.push(text);
+    },
+    now: () => clock.now,
+  });
   return {
     db,
-    settings: settingsFromEnv(world.settings),
+    settings,
     clock,
     newId: () => mintedId(++minted),
     provider,
     sources,
     account: world.ibkr_account === undefined ? null : fakeAccount(world.ibkr_account, calls, clock),
     outage,
-    send: (text) => {
-      if (world.telegram === "down") throw new Error("telegram is down");
-      sent.push(text);
-    },
+    outbox,
     sent,
     calls,
-    close,
+    close: () => {
+      outbox.stop(); // what a world's Telegram did not take is never tried again after its scenario
+      close();
+    },
   };
 }
 

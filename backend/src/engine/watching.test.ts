@@ -14,6 +14,7 @@ import { buildSpxCode } from "optionality/domain/contract";
 import { createDatabase } from "../db/open.ts";
 import { toSqliteJson } from "../db/values.ts";
 import { settingsFor } from "../env.ts";
+import { Outbox } from "../notify.ts";
 import type { QuoteRecord } from "optionality/quotes";
 import { type FakeProvider, fakeFetcher } from "../../testing/harness.ts";
 import { SWEEP_SETTINGS, insertCombo, insertMonitor } from "../../testing/sweep.ts";
@@ -58,8 +59,9 @@ beforeEach(() => {
   book = { [SHORT]: quote(5), [LONG]: quote(2, { option_implied_volatility: 11.5, option_delta: 0.125 }) };
 });
 
+const settings = settingsFor(SWEEP_SETTINGS);
 const sweep = () => new MonitorSweeper({
-  db, settings: settingsFor(SWEEP_SETTINGS), fetchQuotes: fakeFetcher(provider), send: () => {},
+  db, settings, fetchQuotes: fakeFetcher(provider), outbox: new Outbox({ settings, send: () => {}, now: () => now }),
   now: () => now,
 }).sweep();
 

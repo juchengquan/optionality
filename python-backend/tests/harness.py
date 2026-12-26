@@ -45,7 +45,7 @@ from optionality_backend.db.open import atomic, create_database
 from optionality_backend.entrypoints.http import Deps, Surfaces, create_app
 from optionality_backend.entrypoints.mcp import McpOptions, mcp_server
 from optionality_backend.env import Settings, settings_for
-from optionality_backend.notify import NotifySender, delivery
+from optionality_backend.notify import NotifySender, Outbox, OutboxDeps
 from optionality_backend.ports import AccountSource, AlarmState, QuoteFetcher, QuoteGradeReading
 
 TOKEN = "tok"
@@ -175,6 +175,8 @@ class Harness:
     settings: Settings
     sweeper: FakeSweeper
     folder: Path
+    #: what the door's writes speak through, which keeps what a failing `send` did not take (#576)
+    outbox: Outbox
     #: what the clock returns. Set it to state the time rather than wait for it.
     clock: dict[str, datetime] = field(default_factory=lambda: {"now": NOW})
     #: every Telegram message the MCP door's writes delivered (ADR 0028), in order: none while Telegram is
@@ -204,6 +206,7 @@ class Harness:
             return await c.request(method, path, headers=sent, content=content)
 
     def close(self) -> None:
+        self.outbox.stop()
         # a test may have closed it on purpose, to see what /health says when the database is gone
         self.db.close()
         shutil.rmtree(self.folder, ignore_errors=True)
@@ -255,6 +258,7 @@ def harness(
     # with the MCP door mounted as `__main__` mounts it (ADR 0026), so the app a test drives is the whole
     # of what the server serves
     sent: list[str] = []
+    outbox = Outbox(OutboxDeps(settings=s, send=send if send is not None else sent.append, now=deps.now))
     app = create_app(
         deps,
         Surfaces(
@@ -262,7 +266,7 @@ def harness(
                 McpOptions(
                     read=read,
                     write=write,
-                    notify=delivery(s, send if send is not None else sent.append),
+                    notify=outbox.deliver,
                     now=deps.now,
                     display_tz=s.display_tz,
                     writes=s.mcp_writes,
@@ -272,7 +276,7 @@ def harness(
             )
         ),
     )
-    return Harness(app=app, db=db, settings=s, sweeper=sweeper, folder=folder, clock=clock, sent=sent)
+    return Harness(app=app, db=db, settings=s, sweeper=sweeper, folder=folder, clock=clock, sent=sent, outbox=outbox)
 
 
 #: the mid each leg of the position tests' condor is priced at, by the end of its code

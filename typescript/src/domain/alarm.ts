@@ -19,6 +19,7 @@
 import { compactStrikeDate, contractName } from "./contract.ts";
 import { isBreached, thresholdDistance, type Monitor } from "./monitor.ts";
 import type { Leg } from "./position.ts";
+import { displayTime } from "./timefmt.ts";
 
 /** What the database says about this rule right now — re-read after the fetch, in the sweep. */
 export interface AlarmState {
@@ -347,4 +348,10 @@ export function agentHoldingNotice(before: AgentHolding | null, after: AgentHold
     return `🤖 agent corrected ${after.name}: ${[...changed, ...quantities].join(", ")}`;
   }
   return `🤖 agent corrected the close of ${after.name}: ${changed.length > 0 ? changed.join(", ") : "unchanged"}`;
+}
+
+/** A message Telegram took only when it was tried again (#576): when it was meant for, on a first line
+ *  of its own — `⏱ from 22:14`, in the zone given — then the message as it was. */
+export function lateNotice(text: string, meantFor: Date, tzName = ""): string {
+  return `⏱ from ${displayTime(meantFor, tzName)!.slice(11, 16)}\n${text}`;
 }

@@ -9,6 +9,7 @@
  *  (CLAUDE.md), and only the launchd plist sets the flag, so `make serve` and every other local run
  *  cannot become a second consumer and take a random half of the owner's commands.
  */
+import "./log.ts"; // first, so that nothing is written, or thrown, before it
 import { type Deps, createApp, takePort } from "./entrypoints/http/index.ts";
 import { migrate } from "./db/migrate.ts";
 import { openDatabase } from "./db/open.ts";
@@ -19,7 +20,7 @@ import { sweepInterval } from "./sweep-interval.ts";
 import { telegramApi, telegramSender } from "./telegram.ts";
 import { TelegramBot } from "./entrypoints/bot/bot.ts";
 import { mcpServer } from "./entrypoints/mcp/index.ts";
-import { delivery } from "./notify.ts";
+import { Outbox } from "./notify.ts";
 
 /** The port, before anything else: it is the lock between the two backends (ADR 0021). Either may
  *  be the live one and they share the database, the bot token and the gateway client id, so a
@@ -41,7 +42,12 @@ const db = openDatabase(settings.dbPath);
  *  start. launchd's KeepAlive will keep trying, and the log will say which migration. */
 const applied = migrate(db);
 if (applied.length > 0) console.info(`applied ${applied.length} migration(s): ${applied.join(", ")}`);
-const send = telegramSender(settings.telegramBotToken, settings.telegramChatId);
+
+/** The one way a message leaves for the owner's phone, for the sweep and the MCP door alike: one, so that
+ *  what waits for Telegram to come back goes out in the order it was said (#576). */
+const outbox = new Outbox({
+  settings, send: telegramSender(settings.telegramBotToken, settings.telegramChatId), now: () => new Date(),
+});
 
 /** Every vendor this build can reach, opened once (ADR 0019): the Provider the alarms read from,
  *  and every vendor a Reference may name — the Provider among them, under its own name, so its
@@ -61,7 +67,7 @@ const interval = sweepInterval(db, settings);
 
 const scheduler = new Scheduler();
 const sweeper = new MonitorSweeper({
-  db, settings, fetchQuotes: provider.fetchQuotes, send,
+  db, settings, fetchQuotes: provider.fetchQuotes, outbox,
 });
 
 const deps: Deps = {
@@ -83,7 +89,7 @@ const deps: Deps = {
 // MCP_WRITES_POSITIONS is on beside it (ADR 0029) — and the owner's Telegram
 held.serve(createApp(deps, {
   mcp: (read, write) => mcpServer({
-    read, write, notify: delivery(settings, send), now: deps.now, displayTz: settings.displayTz,
+    read, write, notify: (text) => outbox.deliver(text), now: deps.now, displayTz: settings.displayTz,
     writes: settings.mcpWrites, writesPositions: settings.mcpWritesPositions, writesPer10Min: settings.mcpWritesPer10Min,
   }),
 }).fetch);
@@ -95,6 +101,31 @@ const bot = new TelegramBot({
   fetchQuotes: provider.fetchQuotes,
   sweeper: sweeper.health,
 });
+
+/** launchd sends SIGTERM on `kickstart -k`, which is how every deploy restarts this. Stopping in order
+ *  matters: the scheduler must not arm another sweep while the database is closing.
+ *
+ *  Installed before the first sweep, which is the first thing here with a message to lose, and not once
+ *  the service is up: starting the bot waits for Telegram, for over a minute where it is out of reach,
+ *  and that is when messages wait (#576). A signal before this line still ends the process as Node does,
+ *  without a word: nothing has been said to the owner yet, and nothing is lost. */
+let shuttingDown = false;
+for (const signal of ["SIGTERM", "SIGINT"] as const) {
+  process.on(signal, () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`${signal}: stopping`);
+    bot.stop();
+    scheduler.stopSweep();
+    outbox.stop(); // says what was still waiting, and tries nothing more
+    held.server.close();
+    // one loop over everything that opened, the Provider included: a vendor cannot be forgotten
+    // here by growing a connection later, which the hand-written pair of calls allowed
+    vendors.close();
+    db.close();
+    process.exit(0);
+  });
+}
 
 // sweep at once as well as on the interval. Without that every restart left the alarm engine quiet
 // and the dashboard's cache empty for a whole MONITOR_INTERVAL_SECONDS — and restarts happen after
@@ -125,61 +156,3 @@ console.log(
   + `references from ${Object.keys(vendors.sources).sort().join(", ")}, `
   + `bot ${botWanted ? "polling" : "not started (set OPTIONALITY_BOT=1)"}`,
 );
-
-/** Every way out of this process says so on the way.
- *
- *  On 2026-10-16 the service restarted at 15:55:45 and nothing in its own log said why: no
- *  `SIGTERM: stopping`, no crash report for it, no launchd record.
- *
- *  Explained on 2026-10-17, and it was not this service: the MACHINE panicked. The report is
- *  /Library/Logs/DiagnosticReports/panic-full-2026-10-16-155443.0002.panic — "userspace watchdog
- *  timeout: no successful checkins from WindowServer in 120 seconds" — after half an hour of memory
- *  pressure (two JetsamEvents at 14:59, with a python3.12 outside this repo at ~38 GB and fseventsd
- *  at ~45 GB). `last` shows a reboot at 15:33 with no shutdown before it, which is what a panic
- *  looks like. A panic signals nothing, so no handler below could have logged it.
- *
- *  It did not heal itself either. LaunchAgents load at GUI login, not at boot, and FileVault is on,
- *  which disables automatic login: nothing ran — no API, no alarms, no bot — until the console
- *  login at 15:55, 22 minutes later. That login also loaded the retired Python agent's plist, which
- *  then crash-looped against this port from 15:56:12 until it was found and retired a day later.
- *  For the next unexplained restart, look first at `last` (a reboot with no shutdown) and at
- *  DiagnosticReports for a `.panic`.
- *
- *  These three turn a restart that IS this process's into something readable. `exit` fires for
- *  every path out — a clean stop, an uncaught throw, a drained event loop, an explicit exit — so
- *  the log always ends with a line saying which. The two before it exist because an unhandled rejection or an uncaught
- *  exception otherwise takes the process down with its reason on stderr and nothing tying it to
- *  this service. Both still exit non-zero: a server that keeps serving after an unhandled rejection
- *  is in a state nobody has reasoned about, which is worse than a restart launchd will perform
- *  anyway.
- */
-process.on("uncaughtException", (err) => {
-  console.error("FATAL uncaughtException — exiting:", err);
-  process.exit(1);
-});
-process.on("unhandledRejection", (reason) => {
-  console.error("FATAL unhandledRejection — exiting:", reason);
-  process.exit(1);
-});
-process.on("exit", (code) => {
-  console.error(`process exiting with code ${code} (pid ${process.pid})`);
-});
-
-/** launchd sends SIGTERM on `kickstart -k`, which is how every deploy restarts this. Stopping in order
- *  matters: the scheduler must not arm another sweep while the database is closing. */
-let shuttingDown = false;
-for (const signal of ["SIGTERM", "SIGINT"] as const) {
-  process.on(signal, () => {
-    if (shuttingDown) return;
-    shuttingDown = true;
-    console.log(`${signal}: stopping`);
-    bot.stop();
-    scheduler.stopSweep();
-    held.server.close();
-    // one loop over everything that opened, the Provider included: a vendor cannot be forgotten
-    // here by growing a connection later, which the hand-written pair of calls allowed
-    vendors.close();
-    db.close();
-    process.exit(0);
-  });
-}

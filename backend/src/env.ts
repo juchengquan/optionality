@@ -6,6 +6,8 @@
  *  reverts a knob the owner has set.
  */
 
+import { displayTime } from "optionality/domain/timefmt";
+
 export interface Settings {
   dbPath: string;
   /** which Provider this deployment reads market data from; one per deployment, chosen before
@@ -254,6 +256,17 @@ export function settingsFromEnv(env: Record<string, string | undefined> = proces
   }
   // the same guard `settingsFor` applies, on the door the SERVICE comes through
   return checkSettings(out);
+}
+
+/** `DISPLAY_TZ`, or the host's own zone where it names none this machine knows. For what must be written
+ *  whatever the setting says: the log's times, and a message that arrives late (#576). */
+export function knownZone(tzName: string): string {
+  try {
+    displayTime(new Date(0), tzName);
+    return tzName;
+  } catch {
+    return "";
+  }
 }
 
 /** Settings for a test, defaults everywhere the test does not care. */

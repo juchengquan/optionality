@@ -23,7 +23,7 @@ import { createApp } from "../src/entrypoints/http/index.ts";
 import { mcpServer } from "../src/entrypoints/mcp/index.ts";
 import { createDatabase } from "../src/db/open.ts";
 import { type Settings, settingsFor } from "../src/env.ts";
-import { type NotifySender, delivery } from "../src/notify.ts";
+import { type NotifySender, Outbox } from "../src/notify.ts";
 import type { AccountSource, QuoteGradeReading } from "../src/ports.ts";
 import type { Deps } from "../src/entrypoints/http/index.ts";
 import type { QuoteBatch, QuoteFetcher, QuoteRecord } from "optionality/quotes";
@@ -68,6 +68,8 @@ export interface Harness {
   /** Every Telegram message the MCP door's writes delivered (ADR 0028), in order: none while
    *  Telegram is not configured, which it is not unless a test sets its two settings. */
   sent: string[];
+  /** the outbox behind it, which keeps what a failing `send` did not take (#576) */
+  outbox: Outbox;
   /** What the clock returns. Set it to state the time rather than wait for it. */
   now: Date;
   close(): void;
@@ -182,17 +184,19 @@ export function harness(options: HarnessOptions = {}): Harness {
   // whole of what the server serves
   const sent: string[] = [];
   const send: NotifySender = options.send ?? ((text) => { sent.push(text); });
+  const outbox = new Outbox({ settings, send, now: deps.now });
   const app = createApp(deps, {
     mcp: (read, write) => mcpServer({
-      read, write, notify: delivery(settings, send), now: deps.now, displayTz: settings.displayTz,
+      read, write, notify: (text) => outbox.deliver(text), now: deps.now, displayTz: settings.displayTz,
       writes: settings.mcpWrites, writesPositions: settings.mcpWritesPositions, writesPer10Min: settings.mcpWritesPer10Min,
     }),
   });
   const h: Harness = {
-    app, db, settings, sweeper, sent,
+    app, db, settings, sweeper, sent, outbox,
     get now() { return state.now; },
     set now(value: Date) { state.now = value; },
     close() {
+      outbox.stop();
       // a test may have closed it on purpose, to see what /health says when the database is gone
       try {
         db.close();
