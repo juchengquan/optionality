@@ -916,7 +916,7 @@
       "args": [
         "1120_IC"
       ],
-      "expect": "⚠️ monitor 1120_IC disabled: its row could not be read (corrupt legs, or a strike date this service refuses)"
+      "expect": "⚠️ monitor 1120_IC disabled: its stored record is damaged and cannot be read"
     },
     {
       "fn": "unknownContractVerdict",

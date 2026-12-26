@@ -587,8 +587,8 @@ describe("the expiry lifecycle", () => {
     for (const id of [held, loose]) expect(row(id)).toMatchObject({ enabled: 0, disabled_reason: "unreadable" });
     expect(db.prepare("select count(*) n from monitor_positions").get(), "its link kept").toMatchObject({ n: 1 });
     expect(after.filter((t) => t.includes("cmb-"))).toEqual([
-      expect.stringContaining("cmb-held disabled: its row could not be read"),
-      expect.stringContaining("cmb-loose disabled: its row could not be read"),
+      expect.stringContaining("cmb-held disabled: its stored record is damaged and cannot be read"),
+      expect.stringContaining("cmb-loose disabled: its stored record is damaged and cannot be read"),
     ]);
     expect(sent, "and nothing more on the next sweep").toEqual(after);
     expect(row(good), "the rest evaluated in that same sweep").toMatchObject({ triggered: 1, last_value: 0.9 });
@@ -1192,7 +1192,7 @@ describe("a sweep that cannot finish", () => {
 
     await s.sweep();
 
-    expect(sent.some((t) => t.includes("could not be read")), "it must not pass in silence").toBe(true);
+    expect(sent.some((t) => t.includes("is damaged and cannot be read")), "it must not pass in silence").toBe(true);
     expect(row(id)!.enabled, "and the rule it cannot read is quarantined").toBe(0);
     expect(row(id)!.disabled_reason).toBe("unreadable");
   });
@@ -1250,7 +1250,7 @@ describe("a row the engine cannot read", () => {
     expect(row(good)!.triggered).toBe(1);
     expect(row(bad)!.enabled, "the unreadable rule is quarantined").toBe(0);
     expect(row(bad)!.disabled_reason).toBe("unreadable");
-    expect(sent.some((t) => t.includes("cmb-bad") && t.includes("could not be read"))).toBe(true);
+    expect(sent.some((t) => t.includes("cmb-bad") && t.includes("is damaged and cannot be read"))).toBe(true);
   });
 
   it("says so once, not every sweep", async () => {
@@ -1286,7 +1286,7 @@ describe("a row the engine cannot read", () => {
     expect(row(good)).toMatchObject({ triggered: 1, last_value: 0.9, enabled: 1 });
     expect(row(bad)).toMatchObject({ enabled: 0, disabled_reason: "unreadable", triggered: 0 });
     const notices = sent.filter((t) => t.includes("cmb-bad"));
-    expect(notices).toEqual([expect.stringContaining("disabled: its row could not be read")]);
+    expect(notices).toEqual([expect.stringContaining("disabled: its stored record is damaged and cannot be read")]);
 
     const after = sent.length;
     await tick(s);
@@ -1419,7 +1419,7 @@ describe("a rule muted while the expiry notices go out", () => {
     };
     await sweeper(quoting("option_delta", {}), {}, muting).sweep();
     expect(row(bad)!.disabled_reason).toBe("manual");
-    expect(sent.filter((t) => t.includes("could not be read"))).toEqual([]);
+    expect(sent.filter((t) => t.includes("is damaged and cannot be read"))).toEqual([]);
   });
 });
 

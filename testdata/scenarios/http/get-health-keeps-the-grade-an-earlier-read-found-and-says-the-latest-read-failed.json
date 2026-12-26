@@ -57,7 +57,7 @@
             "reason": "the latest read failed: OpenD GetUserInfo timed out after 10000ms; the grade served is the one read at 2026-11-09 22:00:00+08:00"
           }
         },
-        "golden_cases": "870e62632736",
+        "golden_cases": "e8c83289425a",
         "monitor": {
           "last_sweep_at": null,
           "last_sweep_ok": true,

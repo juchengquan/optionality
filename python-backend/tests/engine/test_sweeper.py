@@ -614,7 +614,7 @@ class TestTheExpiryLifecycle:
         notices = [x for x in after if "cmb-" in x]
         assert len(notices) == 2
         for code, notice in zip(("cmb-held", "cmb-loose"), notices, strict=True):
-            assert f"{code} disabled: its row could not be read" in notice
+            assert f"{code} disabled: its stored record is damaged and cannot be read" in notice
         assert t.sent == after, "and nothing more on the next sweep"
         assert (t.row(good)["triggered"], t.row(good)["last_value"]) == (1, 0.9), "the rest evaluated in that sweep"
         assert monitor_state(t.db, over) is None, "a rule truly expired still goes"
@@ -1188,7 +1188,7 @@ class TestASweepThatCannotFinish:
 
         await s.sweep()
 
-        assert any("could not be read" in x for x in t.sent), "it must not pass in silence"
+        assert any("is damaged and cannot be read" in x for x in t.sent), "it must not pass in silence"
         assert t.row(id_)["enabled"] == 0, "and the rule it cannot read is quarantined"
         assert t.row(id_)["disabled_reason"] == "unreadable"
 
@@ -1237,7 +1237,7 @@ class TestARowTheEngineCannotRead:
         assert t.row(good)["triggered"] == 1
         assert t.row(bad)["enabled"] == 0, "the unreadable rule is quarantined"
         assert t.row(bad)["disabled_reason"] == "unreadable"
-        assert any("cmb-bad" in x and "could not be read" in x for x in t.sent)
+        assert any("cmb-bad" in x and "is damaged and cannot be read" in x for x in t.sent)
 
     async def test_says_so_once_not_every_sweep(self, t: Sweeps) -> None:
         t.monitor(code="cmb-bad2", option_type="CMB", strike=0, legs="{not json")
@@ -1287,7 +1287,7 @@ class TestARowTheEngineCannotRead:
         assert (refused["enabled"], refused["disabled_reason"], refused["triggered"]) == (0, "unreadable", 0)
         notices = t.said("cmb-bad")
         assert len(notices) == 1
-        assert "disabled: its row could not be read" in notices[0]
+        assert "disabled: its stored record is damaged and cannot be read" in notices[0]
 
         after = len(t.sent)
         await t.tick(s)
@@ -1424,7 +1424,7 @@ class TestARuleMutedWhileTheExpiryNoticesGoOut:
 
         await t.sweeper(quoting("option_delta", {}), send=muting).sweep()
         assert t.row(bad)["disabled_reason"] == "manual"
-        assert [m for m in t.sent if "could not be read" in m] == []
+        assert [m for m in t.sent if "is damaged and cannot be read" in m] == []
 
 
 class TestARuleRedefinedWhileTheSweepIsOut:
