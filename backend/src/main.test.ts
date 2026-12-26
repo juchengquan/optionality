@@ -244,8 +244,9 @@ describe("the log, and a stop while a message waits (#576)", () => {
     return path;
   }
 
+  /** Waits as long as `serve` does, because a test that stops the service while it starts begins with this. */
   async function says(log: () => string, what: RegExp): Promise<void> {
-    for (let i = 0; i < 100 && !what.test(log()); i++) await new Promise((r) => setTimeout(r, 50));
+    for (let i = 0; i < 400 && !what.test(log()); i++) await new Promise((r) => setTimeout(r, 50));
     expect(log()).toMatch(what);
   }
 
