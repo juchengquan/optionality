@@ -35,11 +35,13 @@ imported first so that nothing is written, or raised, before it.
   the TypeScript, and `process.exit` cuts whatever request is in flight. Stopping uvicorn is a flag and
   the task that serves (`listen.py`), so it is awaited, which lets a request answered from the database
   finish; one still waiting on a vendor after that is cut, as Node cuts every one.
-- **The signal handlers are installed first**, where `main.ts` installs them last. Until they are, a
-  SIGTERM ends a Node process without a word and an asyncio one by cancelling it from inside: here it
-  is noted, and the stop runs once the service is up. **An error nobody caught** is Node's
-  `uncaughtException` and `unhandledRejection`; asyncio's one place for both is the loop's exception
-  handler, which by default only logs and carries on, so `on_loop_error` makes it fatal. A task started
+- **The signal handlers are installed first**, where `main.ts` installs them just before its first sweep.
+  Until they are, a SIGTERM ends a Node process without a word and an asyncio one by cancelling it from
+  inside: here it is noted, and the stop runs as soon as the sweep has been started, waiting for no answer
+  to the bot's first calls (`_unless_stopping`): Telegram out of reach would hold it for over a minute,
+  and that is when messages wait (#576). **An error nobody caught** is Node's `uncaughtException` and
+  `unhandledRejection`; asyncio's one place for both is the loop's exception handler, which by default
+  only logs and carries on, so `on_loop_error` makes it fatal. A task started
   and never awaited — `void sweeper.health.recordStall(age)`, `void bot.run()` — is `unawaited`, which
   routes its failure there rather than leaving it to the garbage collector to notice, and begins it at
   once, as JavaScript begins it: the long poll has asked for its first updates by the startup line.
@@ -116,6 +118,20 @@ def unawaited(work: Coroutine[Any, Any, Any]) -> None:
     else:
         _unawaited.add(task)
         task.add_done_callback(settled)
+
+
+async def _unless_stopping(stopping: asyncio.Event, work: Coroutine[Any, Any, None]) -> bool:
+    """Wait for `work`, or until a stop is asked for, which abandons it: whether it finished with no stop
+    asked for. An error it ends with is raised here, as awaiting it would."""
+    task = asyncio.create_task(work)
+    stop = asyncio.create_task(stopping.wait())
+    await asyncio.wait({task, stop}, return_when=asyncio.FIRST_COMPLETED)
+    stop.cancel()
+    if task.done():
+        task.result()
+    else:
+        task.cancel()
+    return not stopping.is_set()
 
 
 def _port(raw: str) -> int:
@@ -262,20 +278,20 @@ async def _run() -> NoReturn:
     bot_wanted = os.environ.get("OPTIONALITY_BOT") == "1" and bool(
         settings.telegram_bot_token and settings.telegram_chat_id
     )
-    if bot_wanted:
-        await bot.start()
+    if bot_wanted and await _unless_stopping(stopping, bot.start()):
         unawaited(bot.run())
 
-    log.info(
-        "optionality backend on 127.0.0.1:%d — reading %s, sweeping every %ss (%s), references from %s, bot %s",
-        held.port,
-        provider.name,
-        interval.seconds,
-        "set from the page" if interval.source == "settings" else "MONITOR_INTERVAL_SECONDS",
-        # every vendor that opened, so the log says which Reference sources this build actually has
-        ", ".join(sorted(vendors.sources)),
-        "polling" if bot_wanted else "not started (set OPTIONALITY_BOT=1)",
-    )
+    if not stopping.is_set():
+        log.info(
+            "optionality backend on 127.0.0.1:%d — reading %s, sweeping every %ss (%s), references from %s, bot %s",
+            held.port,
+            provider.name,
+            interval.seconds,
+            "set from the page" if interval.source == "settings" else "MONITOR_INTERVAL_SECONDS",
+            # every vendor that opened, so the log says which Reference sources this build actually has
+            ", ".join(sorted(vendors.sources)),
+            "polling" if bot_wanted else "not started (set OPTIONALITY_BOT=1)",
+        )
 
     await stopping.wait()
     # in `main.ts`'s order, the outbox apart: the bot, the scheduler, the server, the vendors, the database

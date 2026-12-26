@@ -102,6 +102,31 @@ const bot = new TelegramBot({
   sweeper: sweeper.health,
 });
 
+/** launchd sends SIGTERM on `kickstart -k`, which is how every deploy restarts this. Stopping in order
+ *  matters: the scheduler must not arm another sweep while the database is closing.
+ *
+ *  Installed before the first sweep, which is the first thing here with a message to lose, and not once
+ *  the service is up: starting the bot waits for Telegram, for over a minute where it is out of reach,
+ *  and that is when messages wait (#576). A signal before this line still ends the process as Node does,
+ *  without a word: nothing has been said to the owner yet, and nothing is lost. */
+let shuttingDown = false;
+for (const signal of ["SIGTERM", "SIGINT"] as const) {
+  process.on(signal, () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`${signal}: stopping`);
+    bot.stop();
+    scheduler.stopSweep();
+    outbox.stop(); // says what was still waiting, and tries nothing more
+    held.server.close();
+    // one loop over everything that opened, the Provider included: a vendor cannot be forgotten
+    // here by growing a connection later, which the hand-written pair of calls allowed
+    vendors.close();
+    db.close();
+    process.exit(0);
+  });
+}
+
 // sweep at once as well as on the interval. Without that every restart left the alarm engine quiet
 // and the dashboard's cache empty for a whole MONITOR_INTERVAL_SECONDS — and restarts happen after
 // every merge.
@@ -131,23 +156,3 @@ console.log(
   + `references from ${Object.keys(vendors.sources).sort().join(", ")}, `
   + `bot ${botWanted ? "polling" : "not started (set OPTIONALITY_BOT=1)"}`,
 );
-
-/** launchd sends SIGTERM on `kickstart -k`, which is how every deploy restarts this. Stopping in order
- *  matters: the scheduler must not arm another sweep while the database is closing. */
-let shuttingDown = false;
-for (const signal of ["SIGTERM", "SIGINT"] as const) {
-  process.on(signal, () => {
-    if (shuttingDown) return;
-    shuttingDown = true;
-    console.log(`${signal}: stopping`);
-    bot.stop();
-    scheduler.stopSweep();
-    outbox.stop(); // says what was still waiting, and tries nothing more
-    held.server.close();
-    // one loop over everything that opened, the Provider included: a vendor cannot be forgotten
-    // here by growing a connection later, which the hand-written pair of calls allowed
-    vendors.close();
-    db.close();
-    process.exit(0);
-  });
-}
