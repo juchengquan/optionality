@@ -100,7 +100,7 @@ def unreadable_notice(code: str) -> str:
     A notice rather than a verdict, because there is nothing to decide: a row that cannot be
     hydrated cannot be evaluated, so it is always quarantined. What varies is only the sentence.
     """
-    return f"⚠️ monitor {code} disabled: its row could not be read (corrupt legs, or a strike date this service refuses)"
+    return f"⚠️ monitor {code} disabled: its stored record is damaged and cannot be read"
 
 
 class UnknownContractVerdict(BaseModel):

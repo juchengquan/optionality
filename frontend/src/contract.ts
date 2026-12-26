@@ -216,13 +216,14 @@ export function uniqueName(name: string, taken: string[]): string {
  *  a holding makes no rule the owner did not ask for. Short until changed; the owner types Opened (today's New York trading day until changed), the Entry and the
  *  count. Null for a code that names no contract. */
 export function contractFromWatch(
-  r: { code: string; strike_date: string; field: string; direction: string; compare: string; threshold: number },
+  r: { code: string; strike_date: string; field: string; direction: string; compare: string; threshold: number | null },
   today: string, taken: string[],
 ): ContractDraft | null {
   const c = contractOfCode(r.code);
   if (c === null) return null;
   const direction = r.direction === "below" ? "below" : "above", compare = r.compare === "signed" ? "signed" : "abs";
-  const at = String(r.threshold);
+  // empty where a damaged rule's cannot be read (#574): to be typed
+  const at = String(r.threshold ?? "");
   const line = compare === "signed" ? null : r.field === "mid_price" ? "price" : r.field === "option_delta" ? "delta" : null;
   return {
     ...newContract(today), held: true, expiry: r.strike_date, option_type: c.option_type, strike: String(c.strike),

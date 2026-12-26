@@ -11,6 +11,10 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { createDatabase } from "../open.ts";
 import type { PositionRow } from "../rows.ts";
+import {
+  heldRuleFields, monitorsWatching, openHoldingsUsing, positionsForMonitors, solelyWatchedPositions,
+} from "./links.ts";
+import { insertMonitor } from "./monitors.ts";
 import { databaseResponds, insertRow, row, rows, updateFields } from "./sql.ts";
 
 let db: ReturnType<typeof createDatabase> | null = null;
@@ -110,6 +114,47 @@ describe("reading", () => {
     const d = open();
     expect(rows<PositionRow>(d, "select * from positions")).toEqual([]);
     expect(row<PositionRow>(d, "select * from positions where id = ?", "nobody")).toBeUndefined();
+  });
+});
+
+describe("reading an integer no JavaScript number holds (#574)", () => {
+  // node:sqlite THROWS for one ("too large to be represented as a JavaScript number"), and throws for
+  // the whole read: one holding of 10^18 contracts failed every read that listed it
+  const P = "p".padEnd(32, "1");
+  const M = "m".padEnd(32, "1");
+  function damaged() {
+    const d = open();
+    insertRow(d, "positions", holding());
+    insertMonitor(d, {
+      id: M, code: "condor", strike_date: "2026-12-18", option_type: "CMB", strike: 0, field: "mid_price",
+      threshold: 9.5, direction: "above", compare: "abs", legs: "[]", scope: "all", enabled: 1,
+      disabled_reason: null, triggered: 0, last_value: null, last_checked_at: null, last_alarm_at: null,
+      created_at: "2026-11-08 00:00:00.000000",
+    });
+    d.prepare("insert into monitor_positions (monitor_id, position_id) values (?, ?)").run(M, P);
+    d.exec("update positions set contracts = 1000000000000000000");
+    d.exec("update monitors set legs = 1000000000000000000");
+    return d;
+  }
+
+  it("answers it as the number nearest to it, from a list, a single read and every join", () => {
+    const d = damaged();
+    expect(rows<PositionRow>(d, "select * from positions")[0]!.contracts).toBe(1e18);
+    expect(row<PositionRow>(d, "select * from positions where id = ?", P)!.contracts).toBe(1e18);
+    expect(positionsForMonitors(d, [M])[M]![0]!.contracts).toBe(1e18);
+    expect(monitorsWatching(d, P)[0]!.legs).toBe(1e18);
+    expect(openHoldingsUsing(d, M)).toEqual([{ id: P, name: "condor" }]);
+    expect([...heldRuleFields(d)]).toEqual(["condor\u0000mid_price"]);
+    expect([...solelyWatchedPositions(d)]).toEqual([P]);
+  });
+
+  it("answers every other column as the type it always was", () => {
+    const d = damaged();
+    d.exec("update positions set contracts = 2, manage_notified_at = x'0102'");
+    const stored = row<Record<string, unknown>>(d, "select *, 7 as seven, 2.0 as two from positions")!;
+    expect(stored).toEqual({ ...holding(), manage_notified_at: new Uint8Array([1, 2]), seven: 7, two: 2 });
+    expect(rows<Record<string, unknown>>(d, "select enabled, triggered, strike, threshold from monitors"))
+      .toEqual([{ enabled: 1, triggered: 0, strike: 0, threshold: 9.5 }]);
   });
 });
 

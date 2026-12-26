@@ -157,7 +157,7 @@ export const OUTCOMES: readonly Outcome[] = [
   {
     name: "quarantined-for-an-unreadable-row",
     decision: "unreadableNotice",
-    shows: (s) => moved(s, "disabled_reason", "unreadable") && said(s, /could not be read/),
+    shows: (s) => moved(s, "disabled_reason", "unreadable") && said(s, /is damaged and cannot be read/),
   },
   {
     name: "expired-and-muted",

@@ -10,22 +10,46 @@
  *  from the database rather than from the compiler — but they are now in one place, named, and
  *  held to `schema.sql` by `rows.test.ts` rather than retyped per query.
  */
-import type { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync, StatementSync } from "node:sqlite";
 
 import { COLUMNS, type TableName } from "../rows.ts";
+
+/** A statement whose integers come back whatever their size (#574).
+ *
+ *  node:sqlite THROWS for an integer past the last safe one, and throws for the whole read, so one
+ *  holding of 10^18 contracts failed every read that listed it. Asked for BigInts it never does, and
+ *  `plain` makes each one the Number it always was — the nearest one, past the last safe integer, which
+ *  is then `hydrate.ts`'s to refuse by name. */
+function reading(db: DatabaseSync, sql: string): StatementSync {
+  const statement = db.prepare(sql);
+  statement.setReadBigInts(true);
+  return statement;
+}
+
+/** A row read by `reading`, every column the type it has always been. */
+function plain(found: Record<string, unknown>): Record<string, unknown> {
+  for (const key of Object.keys(found)) {
+    if (typeof found[key] === "bigint") found[key] = Number(found[key]);
+  }
+  return found;
+}
 
 /** Every row a statement answers with, as the row type the caller names.
  *
  *  The cast is the unavoidable one: node:sqlite hands back `unknown`, and what the columns
  *  actually are is `schema.sql`'s business. `rows.test.ts` is what ties the two together.
+ *
+ *  Every read of a row goes through this or `row`, the joins in `links.ts` included: a read of its own
+ *  would fail on the integer these get past (#574).
  */
 export function rows<T>(db: DatabaseSync, sql: string, ...params: unknown[]): T[] {
-  return db.prepare(sql).all(...(params as never[])) as unknown as T[];
+  return reading(db, sql).all(...(params as never[])).map(plain) as unknown as T[];
 }
 
 /** The first row, or undefined. */
 export function row<T>(db: DatabaseSync, sql: string, ...params: unknown[]): T | undefined {
-  return db.prepare(sql).get(...(params as never[])) as unknown as T | undefined;
+  const found = reading(db, sql).get(...(params as never[]));
+  return found === undefined ? undefined : plain(found) as unknown as T;
 }
 
 /** Insert every column the schema declares, in its order.

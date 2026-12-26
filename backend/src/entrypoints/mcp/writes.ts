@@ -15,8 +15,9 @@
  *  **What the door refuses itself**, before any route is asked and without counting against the cap:
  *  every write while the switch is off; arguments that are not the tool's shape; a `qty` other than 1
  *  (a rule on a structure with quantities is made on the page); a combo with no name, or a name on
- *  one contract; an edit of nothing; and unmuting a rule the service switched off — only a rule muted
- *  by hand (`manual`) may be unmuted here. Of the book's: a holding with no entry, contracts or open day,
+ *  one contract; an edit of nothing; a rule whose stored threshold cannot be read (#574); and unmuting
+ *  a rule the service switched off — only a rule muted by hand (`manual`) may be unmuted here. Of the
+ *  book's: a holding with no entry, contracts or open day,
  *  or one opened after today's New York market day or more than `OPENED_WITHIN_DAYS` before it; and a
  *  correction of anything but a close's exit and day or a held holding's quantities, a quantity on a
  *  closed holding, or a correction of nothing. Everything else is the route's to refuse, and is said in its
@@ -35,7 +36,7 @@ import { displayTime } from "optionality/domain/timefmt";
 import type { Notify, Read, Write } from "../../ports.ts";
 import {
   DESCRIBED, EXPIRY_PATTERN, LOOKUPS, type Tool, type ToolResult, argumentFault, canonical,
-  detailOf, failed, isObject, isRow, keysFault, resolveRow, rounded, written,
+  detailOf, failed, isObject, isRow, keysFault, resolveRow, rounded, servedShape, written,
 } from "./tools.ts";
 
 /** The writes `server.json` lists, one per write tool: the whole of what this door may write. */
@@ -275,16 +276,18 @@ function quantityBody(args: Record<string, unknown>): Checked<Record<string, unk
 const agentHolding = (row: Record<string, unknown>): AgentHolding => ({
   name: String(row.name), strike_date: String(row.strike_date),
   legs: (Array.isArray(row.legs) ? row.legs : []) as AgentHolding["legs"],
-  entry: typeof row.entry === "number" ? row.entry : null, contracts: Number(row.contracts),
+  entry: typeof row.entry === "number" ? row.entry : null,
+  // null on a holding whose stored count no reply can hold (#574): said as a dash, never a 0
+  contracts: typeof row.contracts === "number" ? row.contracts : null,
   opened_at: typeof row.opened_at === "string" ? row.opened_at : null,
   exit: typeof row.exit === "number" ? row.exit : null,
-  closed_on: typeof row.closed_on === "string" ? row.closed_on : null,
+  // text that is no day is a dash too: the notice throws on one, after the write has stood (#574)
+  closed_on: typeof row.closed_on === "string" ? dayOf(row.closed_on) : null,
 });
 
 /** A rule as the route serves it, as `agentNotice` reads it. */
 const agentRule = (row: Record<string, unknown>): AgentRule => ({
-  code: String(row.code), field: String(row.field), combo: Array.isArray(row.legs) && row.legs.length > 0,
-  compare: String(row.compare), direction: String(row.direction), threshold: Number(row.threshold),
+  ...servedShape(row), code: String(row.code),
   enabled: row.enabled === true,
   // the holdings the route linked it to, by name: what a rule added on one is said with (review of #457)
   holdings: Array.isArray(row.positions) ? (row.positions as { name?: unknown }[]).map((p) => String(p?.name)) : [],
@@ -487,6 +490,11 @@ export function writer(options: WriterOptions) {
       if (change.enabled === false && offByService) {
         return refuse(`the rule "${row.id}" is already off as "${String(row.disabled_reason)}", not muted by hand: `
           + 'edit_monitor does not mute it again, which would make it a rule muted by hand (disabled_reason "manual")');
+      }
+      // GET /monitors leaves empty a stored threshold no reply can hold (#574). The notice says a change
+      // against the figure before it, and there is none to say, so the door refuses before any write
+      if (typeof row.threshold !== "number") {
+        return refuse(`the rule "${row.id}" has a stored threshold that cannot be read: a damaged rule is changed on the page`);
       }
       // only the RESOLVED id is put in the path, as a history tool's is
       return send(tool, args, tool.path.replace("{id}", encodeURIComponent(row.id)), change, authorization,

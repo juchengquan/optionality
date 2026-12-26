@@ -615,7 +615,7 @@ function planned(d: AddDraft, s: SpreadDraft): { code: string; field: string }[]
  *  sentence words it (`needs.ts`'s `storedRuleWords`, one vocabulary since #404). */
 export function ruleWords(m: Monitor): string {
   const rule = storedRuleWords(m.field, Boolean(m.legs), m.compare, m.direction, m.threshold);
-  return m.legs ? `${m.code} ${rule}` : `${m.strike} ${m.option_type.toLowerCase()} ${rule}`;
+  return m.legs ? `${m.code} ${rule}` : `${m.strike ?? "—"} ${m.option_type.toLowerCase()} ${rule}`;
 }
 
 /** What a HELD save does to the WATCH rules already on what it makes (#501, ADR 0032): it deletes

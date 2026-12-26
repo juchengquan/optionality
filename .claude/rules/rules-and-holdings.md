@@ -27,9 +27,12 @@ The full text of these invariants — user-ratified in design sessions; do not "
   A rule the engine cannot evaluate → quarantine (disable + Telegram notice, NEVER delete), for either
   fault: an unknown contract, or a watched figure that has not arrived for `QUARANTINE_AFTER_SILENT_SWEEPS`
   consecutive sweeps (observed, never declared — what a provider serves depends on the account, not on its
-  code; 0 only logs). A HOLDING whose stored row cannot be read (`toPosition` refuses it — legs that are
-  not legs or a `qty` past what a double counts, an Entry of text or not finite, an expiry or an
-  Opened that is no date, #572) never fails the book (#422, the owner's
+  code; 0 only logs). ONE reader refuses a damaged row, `hydrate.ts` (`toPosition`, `toMonitor`), and it
+  reads the whole row (#574): every stored value a reply, a figure or the sweep could not use — legs that
+  are not legs, a `qty` past what a double counts, an expiry or an Opened that is no date, a stored time
+  that is no time, a figure past the limits below — so no reader finds a fault in a row it passed, and a
+  new column that could fail one is checked there. Two of a rule's are not: `last_value` and
+  `last_checked_at`, which each sweep writes again. A HOLDING it refuses never fails the book (#422, the owner's
   decision): `/positions/values`, `GET /positions` and the bot's `/holdings` value every other holding
   and list it with its id and the reader's reason (`unreadable`), so it can be deleted; the routes that
   need its legs answer 422 saying why, and linking, adoption and a close read only readable holdings
@@ -37,7 +40,18 @@ The full text of these invariants — user-ratified in design sessions; do not "
   and is still `held`, and gives no Entry, P&L, cost to close or schedule, not even over the readable
   holdings beside it (#566). Nothing is worked out around such a holding either (#572): a Total Entry
   on a rule that also covers one, and a quantity correction of a holding that shares a rule with one,
-  are refused with 422 naming it, and nothing is written. An UNQUOTED book is HELD, not counted (#380): a price rule (`mid_price`) whose legs
+  are refused with 422 naming it, and nothing is written. A RULE it refuses costs only itself too (#574):
+  `/quotes` leaves it out with a line in the log, the next sweep quarantines it as `unreadable`, and
+  `GET /monitors` always answers with it in, whatever it cannot send left empty (a null `threshold`,
+  `strike` or `created_at`, no legs), which the page draws as a dash, its editor opening with the
+  figure to be typed; the bot and the MCP door name such a rule with a dash too (`storedShape`,
+  `servedShape`). One whose strike date is no date is never taken for expired, on or off, so no sweep
+  removes it. **The limits** (`limits.ts`, #574,
+  the owner's): an Entry, an Exit, a strike and a threshold at most 1,000,000 either side of zero, and at
+  most 1,000,000 contracts, the same bound where one is typed — every route, the bot and the MCP
+  writes, 422 with nothing written — and where a row is read, so nothing accepted can be a row that
+  cannot be read back; a total Entry whose remainder is past it is refused too. The payoff preview
+  records nothing and has none. An UNQUOTED book is HELD, not counted (#380): a price rule (`mid_price`) whose legs
   all came back but not all with a two-sided quote — moomoo's 0/0 out of hours, IB Gateway's empty sides,
   the open quoting one leg first — is neither evaluated nor counted toward quarantine, at any hour, by
   the batch and never the clock (`holdsWithoutQuote`): its bell, figure and last check stay as the last
@@ -91,7 +105,8 @@ The full text of these invariants — user-ratified in design sessions; do not "
 - Telegram tables: ~40 monospace chars per row, four columns max — a new question gets a new command
   (`/quotes`, `/greeks`, `/vol`), never a fifth column. `<pre>` + `parse_mode: HTML` only for table replies.
   A rule is written in its SHORT form everywhere (#388) — `|Δ| ≥ 0.20`, `close ≥ 9.44`, the figure
-  as served with a real minus, `↑0.113` / `▲ past 0.050` — by the domain's `ruleShort`,
+  as served with a real minus, a dash for one that is no finite number (#574),
+  `↑0.113` / `▲ past 0.050` — by the domain's `ruleShort`,
   `figureShort` and `distanceShort` (`alarm.ts`), in every alarm, reminder, clear, quarantine and
   expiry message and in `/monitors` (contract, rule, last, state), and drawn so on the dashboard,
   whose copy (`needs.ts`) is held to their golden cases. ONE vocabulary (#404): a price is `value`,

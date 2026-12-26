@@ -26,7 +26,7 @@ from ....db.queries import (
 )
 from ....db.rows import MonitorRow
 from ....monitors import RuleInUse, delete_rule, other_structure_named, row_short
-from ..format import rule_text, threshold_error
+from ..format import limit_error, rule_text, threshold_error
 from .context import BotContext, require_number
 from .create import already_watching, name_taken
 
@@ -60,7 +60,7 @@ def threshold(ctx: BotContext, args: list[str]) -> str:
     if len(found) > 1:
         return _ambiguous(found)
     monitor = found[0]
-    bad = threshold_error(monitor["compare"], value)
+    bad = limit_error("Threshold", value) or threshold_error(monitor["compare"], value)
     if bad:
         return bad
     there = find_same_rule(ctx.db, {**monitor, "threshold": value}, monitor["id"])

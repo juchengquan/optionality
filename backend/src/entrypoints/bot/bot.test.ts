@@ -255,6 +255,132 @@ describe("/watch", () => {
   });
 });
 
+describe("a figure past the limit (#574)", () => {
+  /** Every word of a chat that types a figure, with one past the limit, and what is said of it. */
+  const PAST: [string, string][] = [
+    [`/watch ${FUTURE} CALL 1000001 0.6`, "Strike must be between -1000000 and 1000000."],
+    [`/watch ${FUTURE} CALL 6500 1000001`, "Threshold must be between -1000000 and 1000000."],
+    [`/watch ${FUTURE} CALL 6500 -1000001 signed`, "Threshold must be between -1000000 and 1000000."],
+    [`/watchcombo big ${FUTURE} -C8100 +C1000001 2`, "Strike must be between -1000000 and 1000000."],
+    [`/watchcombo big ${FUTURE} -C8100 +C8150 1e300`, "Threshold must be between -1000000 and 1000000."],
+  ];
+
+  it.each(PAST)("refuses %s in words, adding nothing and asking nothing", async (text, words) => {
+    const asked: string[][] = [];
+    await bot((codes) => { asked.push(codes); return echo(codes); }).handleUpdate(update(text));
+    expect(last()).toBe(words);
+    expect(monitors()).toEqual([]);
+    expect(asked).toEqual([]);
+  });
+
+  it("refuses one by /threshold, and leaves the rule as it was", async () => {
+    const b = bot();
+    await b.handleUpdate(update(`/watchcombo bear-cs ${FUTURE} -C8100 +C8150 -4.05 signed below`));
+    for (const value of ["1000001", "-1000001", "1e300"]) {
+      await b.handleUpdate(update(`/threshold bear-cs ${value}`));
+      expect(last(), value).toBe("Threshold must be between -1000000 and 1000000.");
+      expect(monitors()[0]!.threshold, value).toBe(-4.05);
+    }
+  });
+
+  it("takes one exactly at the limit, either way", async () => {
+    const b = bot();
+    await b.handleUpdate(update(`/watchcombo bear-cs ${FUTURE} -C8100 +C8150 -1000000 signed below`));
+    expect(monitors()[0]!.threshold).toBe(-1_000_000);
+    await b.handleUpdate(update("/threshold bear-cs 1000000"));
+    expect(monitors()[0]!.threshold).toBe(1_000_000);
+    await b.handleUpdate(update(`/watch ${FUTURE} CALL 6500 1000000`));
+    expect(monitors().map((m) => m.threshold)).toEqual([1_000_000, 1_000_000]);
+  });
+});
+
+describe("a rule whose record is damaged (#574)", () => {
+  it("is said by /combo, rather than the message being left unanswered", async () => {
+    const b = bot();
+    await b.handleUpdate(update(`/watchcombo bear-cs ${FUTURE} -C8100 +C8150 4.05`));
+    db.prepare("update monitors set created_at = 'garbage'").run();
+    await b.handleUpdate(update("/combo bear-cs"));
+    expect(last()).toBe("Combo failed: monitor bear-cs cannot be read: created_at must be a time");
+  });
+
+  /** What a column can hold that is no finite number. */
+  const NO_FIGURE = ["'high'", "x'0102'", "9e999", "-9e999"];
+
+  it.each(NO_FIGURE)("has a dash in /monitors for a threshold or a last figure of %s, on or off", async (stored) => {
+    const b = bot();
+    await b.handleUpdate(update(`/watchcombo bear-cs ${FUTURE} -C8100 +C8150 4.05`));
+    await b.handleUpdate(update(`/watch ${FUTURE} CALL 8100 0.6`));
+    db.exec("update monitors set last_value = 3.05");
+    for (const enabled of [1, 0]) {
+      const now = enabled === 1 ? "on" : "off";
+      db.exec(`update monitors set enabled = ${enabled}, threshold = ${stored} where code = 'bear-cs'`);
+      await b.handleUpdate(update("/monitors"));
+      expect(last()).toBe("<pre>contract        rule         last   now\n"
+        + `bear-cs         |value| ≥ —  3.05   ${now}\n`
+        + "20261101 C8100  |Δ| ≥ 0.60   3.050  on</pre>");
+      db.exec(`update monitors set threshold = 4.05, last_value = ${stored} where code = 'bear-cs'`);
+      await b.handleUpdate(update("/monitors"));
+      expect(last()).toBe("<pre>contract        rule            last   now\n"
+        + `bear-cs         |value| ≥ 4.05  —      ${now}\n`
+        + "20261101 C8100  |Δ| ≥ 0.60      3.050  on</pre>");
+      db.exec("update monitors set last_value = 3.05");
+    }
+  });
+
+  it("has its line in /monitors where its contract is stored as bytes", async () => {
+    const b = bot();
+    await b.handleUpdate(update(`/watch ${FUTURE} CALL 8100 0.6`));
+    db.exec("update monitors set code = x'0102'");
+    await b.handleUpdate(update("/monitors"));
+    expect(last()).toBe("<pre>contract  rule        last  now\n"
+      + "1,2       |Δ| ≥ 0.60  —     on</pre>");
+  });
+
+  it("has a threshold too long to write out written short, in /monitors", async () => {
+    const b = bot();
+    await b.handleUpdate(update(`/watch ${FUTURE} CALL 8100 0.6`));
+    db.exec("update monitors set threshold = 1e300");
+    await b.handleUpdate(update("/monitors"));
+    expect(last()).toContain("|Δ| ≥ 1e+300  —");
+  });
+
+  it.each(NO_FIGURE)("is named with a dash wherever a rule is named by its short form, its threshold being %s", async (stored) => {
+    const b = bot();
+    await b.handleUpdate(update(`/watchcombo bear-cs ${FUTURE} -C8100 +C8150 4.05`));
+    await b.handleUpdate(update(`/watchcombo bear-cs ${FUTURE} -C8100 +C8150 5`));
+    db.exec(`update monitors set threshold = ${stored} where threshold = 5`);
+    // made at one instant, so listed by id
+    const rows = monitors().sort((x, y) => (x.id < y.id ? -1 : 1));
+    const words = rows.map((m) => `${m.id.slice(0, 8)} |value| ≥ ${m.threshold === 4.05 ? "4.05" : "—"}`).join(", ");
+    for (const command of ["/threshold bear-cs 6", "/unwatch bear-cs"]) {
+      await b.handleUpdate(update(command));
+      expect(last(), command).toBe(`Ambiguous — matches: ${words}`);
+    }
+    // each of the rest answers too, and the damaged one is mended by its id
+    await b.handleUpdate(update("/rename bear-cs bear"));
+    expect(last()).toBe("Renamed bear-cs → bear (alarm state and history kept).");
+    const damaged = rows.find((m) => m.threshold !== 4.05)!.id.slice(0, 8);
+    await b.handleUpdate(update(`/threshold ${damaged} 6`));
+    expect(last()).toBe("bear: alarm when |value| ≥ 6.00");
+    db.exec(`update monitors set threshold = ${stored} where threshold = 6`);
+    await b.handleUpdate(update(`/unwatch ${damaged}`));
+    expect(last()).toBe("Removed monitor for bear.");
+  });
+
+  it("is still listed by /monitors, beside the others", async () => {
+    const b = bot();
+    await b.handleUpdate(update(`/watchcombo bear-cs ${FUTURE} -C8100 +C8150 4.05`));
+    await b.handleUpdate(update(`/watch ${FUTURE} CALL 8100 0.6`));
+    for (const damage of ["created_at = 'garbage'", "threshold = 9e999", "legs = 'null'", "strike_date = 'soon'"]) {
+      db.exec(`update monitors set ${damage} where code = 'bear-cs'`);
+      sent = [];
+      await b.handleUpdate(update("/monitors"));
+      expect(last(), damage).toContain("bear-cs");
+      expect(last(), damage).toContain("20261101 C8100  |Δ| ≥ 0.60");
+    }
+  });
+});
+
 describe("/watchcombo", () => {
   const prices = (values: Record<string, number>): FakeProvider =>
     (codes) => Promise.resolve(

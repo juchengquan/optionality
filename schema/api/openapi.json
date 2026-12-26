@@ -1122,13 +1122,19 @@
                         "type": "string"
                       },
                       "strike": {
-                        "type": "number"
+                        "type": [
+                          "number",
+                          "null"
+                        ]
                       },
                       "field": {
                         "type": "string"
                       },
                       "threshold": {
-                        "type": "number"
+                        "type": [
+                          "number",
+                          "null"
+                        ]
                       },
                       "direction": {
                         "type": "string"
@@ -1277,13 +1283,19 @@
                       "type": "string"
                     },
                     "strike": {
-                      "type": "number"
+                      "type": [
+                        "number",
+                        "null"
+                      ]
                     },
                     "field": {
                       "type": "string"
                     },
                     "threshold": {
-                      "type": "number"
+                      "type": [
+                        "number",
+                        "null"
+                      ]
                     },
                     "direction": {
                       "type": "string"
@@ -1477,7 +1489,9 @@
                               ]
                             },
                             "strike": {
-                              "type": "number"
+                              "type": "number",
+                              "minimum": -1000000,
+                              "maximum": 1000000
                             },
                             "qty": {
                               "not": {}
@@ -1494,7 +1508,9 @@
                         "type": "string"
                       },
                       "threshold": {
-                        "type": "number"
+                        "type": "number",
+                        "minimum": -1000000,
+                        "maximum": 1000000
                       },
                       "direction": {
                         "type": "string",
@@ -1535,13 +1551,17 @@
                         ]
                       },
                       "strike": {
-                        "type": "number"
+                        "type": "number",
+                        "minimum": -1000000,
+                        "maximum": 1000000
                       },
                       "field": {
                         "type": "string"
                       },
                       "threshold": {
-                        "type": "number"
+                        "type": "number",
+                        "minimum": -1000000,
+                        "maximum": 1000000
                       },
                       "direction": {
                         "type": "string",
@@ -1603,13 +1623,19 @@
                       "type": "string"
                     },
                     "strike": {
-                      "type": "number"
+                      "type": [
+                        "number",
+                        "null"
+                      ]
                     },
                     "field": {
                       "type": "string"
                     },
                     "threshold": {
-                      "type": "number"
+                      "type": [
+                        "number",
+                        "null"
+                      ]
                     },
                     "direction": {
                       "type": "string"
@@ -1796,7 +1822,9 @@
                     "type": "string"
                   },
                   "threshold": {
-                    "type": "number"
+                    "type": "number",
+                    "minimum": -1000000,
+                    "maximum": 1000000
                   },
                   "direction": {
                     "type": "string",
@@ -2279,7 +2307,9 @@
                 "type": "object",
                 "properties": {
                   "entry": {
-                    "type": "number"
+                    "type": "number",
+                    "minimum": -1000000,
+                    "maximum": 1000000
                   }
                 },
                 "required": [
@@ -2632,7 +2662,9 @@
                           ]
                         },
                         "strike": {
-                          "type": "number"
+                          "type": "number",
+                          "minimum": -1000000,
+                          "maximum": 1000000
                         },
                         "qty": {
                           "type": "integer",
@@ -2648,15 +2680,21 @@
                     }
                   },
                   "entry": {
-                    "type": [
-                      "number",
-                      "null"
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": -1000000,
+                        "maximum": 1000000
+                      },
+                      {
+                        "type": "null"
+                      }
                     ]
                   },
                   "contracts": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 9007199254740991
+                    "maximum": 1000000
                   },
                   "strategy": {
                     "type": [
@@ -4226,7 +4264,9 @@
                           ]
                         },
                         "strike": {
-                          "type": "number"
+                          "type": "number",
+                          "minimum": -1000000,
+                          "maximum": 1000000
                         },
                         "qty": {
                           "type": "integer",
@@ -4242,12 +4282,14 @@
                     }
                   },
                   "entry": {
-                    "type": "number"
+                    "type": "number",
+                    "minimum": -1000000,
+                    "maximum": 1000000
                   },
                   "contracts": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 9007199254740991
+                    "maximum": 1000000
                   },
                   "strategy": {
                     "type": "string"
@@ -4256,9 +4298,15 @@
                     "type": "string"
                   },
                   "exit": {
-                    "type": [
-                      "number",
-                      "null"
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": -1000000,
+                        "maximum": 1000000
+                      },
+                      {
+                        "type": "null"
+                      }
                     ]
                   },
                   "closed_on": {
@@ -4532,9 +4580,15 @@
                 "type": "object",
                 "properties": {
                   "exit": {
-                    "type": [
-                      "number",
-                      "null"
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": -1000000,
+                        "maximum": 1000000
+                      },
+                      {
+                        "type": "null"
+                      }
                     ]
                   },
                   "closed_on": {
@@ -5075,7 +5129,9 @@
                                 ]
                               },
                               "strike": {
-                                "type": "number"
+                                "type": "number",
+                                "minimum": -1000000,
+                                "maximum": 1000000
                               },
                               "qty": {
                                 "type": "integer",
@@ -5094,15 +5150,21 @@
                           "type": "boolean"
                         },
                         "entry": {
-                          "type": [
-                            "number",
-                            "null"
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "minimum": -1000000,
+                              "maximum": 1000000
+                            },
+                            {
+                              "type": "null"
+                            }
                           ]
                         },
                         "contracts": {
                           "type": "integer",
                           "minimum": 1,
-                          "maximum": 9007199254740991
+                          "maximum": 1000000
                         },
                         "opened_at": {
                           "type": [
@@ -5123,13 +5185,17 @@
                                 ]
                               },
                               "strike": {
-                                "type": "number"
+                                "type": "number",
+                                "minimum": -1000000,
+                                "maximum": 1000000
                               },
                               "field": {
                                 "type": "string"
                               },
                               "threshold": {
-                                "type": "number"
+                                "type": "number",
+                                "minimum": -1000000,
+                                "maximum": 1000000
                               },
                               "direction": {
                                 "type": "string",

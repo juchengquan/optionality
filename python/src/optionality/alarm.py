@@ -103,7 +103,10 @@ def _places(field: str) -> int:
 
 def _fixed(value: float, places: int) -> str:
     """`value.toFixed(places)`, through JavaScript's rounding: 0.0625 is 0.063 here and 0.062 under
-    `round`, and the cases carry that difference inside the sentence."""
+    `round`, and the cases carry that difference inside the sentence. From 1e21 it is `String(value)`,
+    `1e+300`, where the format below writes 301 digits (#574)."""
+    if abs(value) >= 1e21:
+        return js_string(value)
     return f"{to_fixed(value, places):.{places}f}"
 
 
@@ -115,6 +118,7 @@ def _is_cost_to_close(rule: RuleShape) -> bool:
         and rule.field == "mid_price"
         and rule.compare == "signed"
         and rule.direction == "below"
+        and math.isfinite(rule.threshold)
         and rule.threshold < 0
     )
 
@@ -136,9 +140,16 @@ def _minus(text: str) -> str:
     return f"\u2212{text[1:]}" if text.startswith("-") else text
 
 
+#: What stands for a threshold or a figure that is not a finite number: a stored rule can hold one, and is
+#: still named by the rest of what it says, `|value| ≥ —` (#574).
+_NO_FIGURE = "—"
+
+
 def _typed_places(threshold: float) -> int:
     """The places a threshold was typed with: two at least (`0.20`), and as many more as it carries (`0.125`)."""
     places = 2
+    if not math.isfinite(threshold):
+        return places
     while places < 10 and to_fixed(threshold, places) != threshold:
         places += 1
     return places
@@ -151,6 +162,8 @@ def _shown_places(rule: RuleShape) -> int:
 
 
 def _threshold_text(rule: RuleShape) -> str:
+    if not math.isfinite(rule.threshold):
+        return _NO_FIGURE
     t = -rule.threshold if _is_cost_to_close(rule) else rule.threshold
     return _minus(_fixed(t, _typed_places(t)))
 
@@ -163,12 +176,16 @@ def _size_text(size: float, places: int) -> str:
 
 
 def rule_short(rule: RuleShape) -> str:
-    """ "|Δ| ≥ 0.20", "close ≥ 9.44", "value ≤ −1.50": a rule in symbols, with no figure (#388)."""
+    """ "|Δ| ≥ 0.20", "close ≥ 9.44", "value ≤ −1.50": a rule in symbols, with no figure (#388). A
+    threshold that is no finite number is a dash, "|Δ| ≥ —"."""
     return f"{_subject(rule)} {'≥' if _says_above(rule) else '≤'} {_threshold_text(rule)}"
 
 
 def figure_short(rule: RuleShape, value: float) -> str:
-    """The figure as served, to its field's places, with a real minus — or, for a cost to close, that cost."""
+    """The figure as served, to its field's places, with a real minus — or, for a cost to close, that cost.
+    A dash where it is no finite number."""
+    if not math.isfinite(value):
+        return _NO_FIGURE
     return _minus(_fixed(-value if _is_cost_to_close(rule) else value, _shown_places(rule)))
 
 
@@ -284,7 +301,8 @@ class AgentHolding(BaseModel):
     strike_date: str
     legs: list[Leg]
     entry: float | None
-    contracts: int
+    #: None where what is stored is no count a reply can hold (#574)
+    contracts: float | None
     opened_at: str | None
     exit: float | None
     closed_on: str | None
@@ -312,6 +330,11 @@ def _utf16_key(text: str) -> bytes:
     return text.encode("utf-16-be", "surrogatepass")
 
 
+def _count_text(count: float | None) -> str:
+    """A holding's count, or a dash where none can be read."""
+    return _NO_FIGURE if count is None else js_string(count)
+
+
 def agent_holding_notice(before: AgentHolding | None, after: AgentHolding, taken: list[AgentRule] | None = None) -> str:
     """The one line the owner's phone gets for a write an agent made to the BOOK over MCP (#458, ADR 0029;
     #523): `before` None for a holding recorded, else the holding as it was and as the write left it, whose
@@ -320,7 +343,7 @@ def agent_holding_notice(before: AgentHolding | None, after: AgentHolding, taken
         legs = [leg for leg in after.legs if leg.side == "short"] + [leg for leg in after.legs if leg.side != "short"]
         head = (
             f"🤖 agent recorded {after.name} {compact_strike_date(after.strike_date)} "
-            f"{' '.join(_leg_short(leg) for leg in legs)} ×{js_string(after.contracts)}"
+            f"{' '.join(_leg_short(leg) for leg in legs)} ×{_count_text(after.contracts)}"
         )
         if after.entry is not None:
             head += f" @ {_typed_price(after.entry)}"
@@ -360,7 +383,7 @@ def agent_holding_notice(before: AgentHolding | None, after: AgentHolding, taken
 
     quantities: list[str] = []
     if before.contracts != after.contracts:
-        quantities.append(f"contracts {js_string(before.contracts)} → {js_string(after.contracts)}")
+        quantities.append(f"contracts {_count_text(before.contracts)} → {_count_text(after.contracts)}")
     for was in before.legs:
         now = next((leg for leg in after.legs if same_leg(was, leg)), None)
         if now is not None and qty_of(was) != qty_of(now):

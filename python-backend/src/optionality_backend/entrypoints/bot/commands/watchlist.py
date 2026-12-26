@@ -18,7 +18,7 @@ question gets a new command, never a fifth column (CLAUDE.md).
 
 from collections.abc import Callable
 
-from optionality.alarm import RuleShape, figure_short, rule_short
+from optionality.alarm import figure_short, rule_short
 from optionality.contract import short_spx_code
 from optionality.exit import ExitPolicy
 from optionality.js import number
@@ -26,9 +26,9 @@ from optionality.monitor import monitor_leg_codes
 from optionality.quote import Quote, round4
 
 from ....db.queries import combos_named, list_monitors
-from ....db.values import from_sqlite_bool
+from ....db.values import as_string, finite_or_none, from_sqlite_bool
 from ....env import Settings
-from ....hydrate import to_monitor
+from ....hydrate import stored_shape, to_monitor
 from ....monitors import watchlist_quotes
 from ..format import FIELD_SHORT, fixed, fmt_value, js_text, py_number, table
 from .context import EMPTY_WATCHLIST, BotContext, failed
@@ -61,15 +61,12 @@ def monitors(ctx: BotContext, args: list[str]) -> str:
         state = "🔔" if from_sqlite_bool(m["triggered"]) else "on"
         if not from_sqlite_bool(m["enabled"]):
             state = "off"
-        rule = RuleShape(
-            field=m["field"],
-            combo=m["legs"] is not None,
-            compare=m["compare"],
-            direction=m["direction"],
-            threshold=m["threshold"],
-        )
-        last = "—" if m["last_value"] is None else figure_short(rule, m["last_value"])
-        lines.append([short_spx_code(m["code"]), rule_short(rule), last, state])
+        # a dash for a figure never swept, and for one stored as no number: a rule that is off is rewritten
+        # by no sweep, so the whole list went unanswered until somebody mended it (#574)
+        rule = stored_shape(m)
+        swept = finite_or_none(m["last_value"])
+        last = "—" if swept is None else figure_short(rule, swept)
+        lines.append([short_spx_code(as_string(m["code"])), rule_short(rule), last, state])
     # `now`, where it was `state`: the heading is the column's widest cell once its words are `on`, `off`
     # and 🔔, and a contract written whole needs the two characters (2026-11-17)
     return table(["contract", "rule", "last", "now"], lines)
@@ -141,7 +138,11 @@ async def combo(ctx: BotContext, args: list[str]) -> str:
     found = next(iter(combos_named(ctx.db, args[0])), None)
     if not found:
         return f"No combo named '{args[0]}'."
-    monitor = to_monitor(found)
+    # a rule the reader refuses is said in its words (#574): raised, it left the message unanswered
+    try:
+        monitor = to_monitor(found)
+    except Exception as err:  # noqa: BLE001 — as the live tables say it
+        return failed("Combo", err)
     codes = monitor_leg_codes(monitor)
     try:
         records = (await ctx.fetch_quotes(sorted(set(codes)))).records

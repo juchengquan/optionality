@@ -109,8 +109,7 @@ export function silenceVerdict(
  *  hydrated cannot be evaluated, so it is always quarantined. What varies is only the sentence.
  */
 export function unreadableNotice(code: string): string {
-  return `⚠️ monitor ${code} disabled: its row could not be read `
-    + "(corrupt legs, or a strike date this service refuses)";
+  return `⚠️ monitor ${code} disabled: its stored record is damaged and cannot be read`;
 }
 
 export interface UnknownContractVerdict {

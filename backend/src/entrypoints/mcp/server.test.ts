@@ -525,6 +525,31 @@ describe("the history tools take a name as well as an id", () => {
     }
   });
 
+  it("label a rule whose stored threshold cannot be read with a dash, never a 0.00 nobody stored (#574)", async () => {
+    start();
+    const ids = await names();
+    for (const stored of ["9e999", "-9e999", "'high'", "x'0102'"]) {
+      h.db.exec(`update monitors set threshold = ${stored} where id = '${ids.putPrice}'`);
+      expect(await call("monitor_history", { id: "20261218 P7100" }), stored).toEqual({
+        isError: true,
+        text: ['"20261218 P7100" names 2 rules; call again with one of their ids:',
+          ...[`${ids.putDelta} — |Δ| ≥ 0.15`, `${ids.putPrice} — |value| ≥ —`].sort()].join("\n"),
+      });
+      // ...and by its id its history is refused in the route's words, which say what is wrong with it
+      expect((await call("monitor_history", { id: ids.putPrice })).text, stored)
+        .toContain("answered 422: monitor US.SPXW261218P7100000 cannot be read: threshold must be ");
+    }
+  });
+
+  it("label a stop whose stored legs cannot be read as the cost to close it still is (#574)", async () => {
+    // the reply leaves such legs an empty list, where a contract's are null
+    start();
+    const ids = await names();
+    h.db.exec(`update monitors set legs = '{not json', field = 'mid_price', compare = 'signed', direction = 'below',
+      threshold = -3.05, code = 'US.SPXW261218P7100000' where id = '${ids.comboRule}'`);
+    expect((await call("monitor_history", { id: "20261218 P7100" })).text).toContain(`${ids.comboRule} — close ≥ 3.05`);
+  });
+
   it("say what was tried when nothing matches, the contract included", async () => {
     start();
     await names();
@@ -1052,6 +1077,54 @@ describe("an agent's writes: add_monitor and edit_monitor, behind MCP_WRITES (#4
       expect(moved.data).toMatchObject({ enabled: false, disabled_reason: "holding-closed", threshold: 0.3 });
     });
 
+    it("refuses a threshold past the limit in the route's words, writing and saying nothing (#574)", async () => {
+      const { combo } = await setUp();
+      const past = /^(POST \/monitors|PATCH \/monitors\/\w+) answered 422: .*expected number to be [<>]=-?1000000/s;
+      for (const [name, args] of [
+        ["edit_monitor", { id: "1218-6800", threshold: 1_000_001 }],
+        ["edit_monitor", { id: "1218-6800", threshold: -1_000_001, compare: "signed" }],
+        ["add_monitor", { ...PUT_SPREAD, name: "new", threshold: 1_000_001 }],
+        ["add_monitor", { ...PUT_SPREAD, name: "new", legs: [{ ...PUT_SPREAD.legs[0], strike: 1_000_001 }, PUT_SPREAD.legs[1]] }],
+      ] as const) {
+        const refused = await call(name, args);
+        expect(refused.isError, JSON.stringify(args)).toBe(true);
+        expect(refused.text).toMatch(past);
+      }
+      expect((await rules()).find((r) => r.id === combo)).toMatchObject({ threshold: 4.51 });
+      expect(await rules()).toHaveLength(2);
+      expect(h.sent).toEqual([]);
+      expect((await call("edit_monitor", { id: "1218-6800", threshold: 1_000_000 })).isError).toBe(false);
+    });
+
+    it("labels a rule whose stored threshold cannot be read with a dash where a name matches several (#574)", async () => {
+      const { combo } = await setUp();
+      const second = await created(await h.call("/monitors", json({
+        name: "1218-6800", strike_date: "2026-12-18", threshold: 7,
+        legs: JSON.parse((h.db.prepare("select legs from monitors where id = ?").get(combo) as { legs: string }).legs) as unknown,
+      })));
+      h.db.prepare("update monitors set threshold = 9e999 where id = ?").run(combo);
+      expect(await call("edit_monitor", { id: "1218-6800", threshold: 4.8 })).toMatchObject({
+        isError: true,
+        text: ['"1218-6800" names 2 rules; call again with one of their ids:',
+          ...[`${combo} — |value| ≥ —`, `${second} — |value| ≥ 7.00`].sort()].join("\n"),
+      });
+      expect(h.sent).toEqual([]);
+    });
+
+    it("refuses to change a rule whose stored threshold cannot be read, counting nothing (#574)", async () => {
+      // the notice says a change against the figure before it, and there is none to say: it wrote 0.00
+      const { combo } = await setUp({ mcpWritesPer10Min: 1 });
+      h.db.prepare("update monitors set threshold = 9e999 where id = ?").run(combo);
+      for (const change of [{ threshold: 4.8 }, { direction: "below" }, { enabled: false }]) {
+        expect(await call("edit_monitor", { id: combo, ...change })).toMatchObject({
+          isError: true,
+          text: `the rule "${combo}" has a stored threshold that cannot be read: a damaged rule is changed on the page`,
+        });
+      }
+      expect(h.sent).toEqual([]);
+      expect((await call("edit_monitor", { id: "20261218 P7100", threshold: 0.3 })).isError).toBe(false);
+    });
+
     it("changes only a watch rule: a holding's rule is refused before any write, counting nothing (the owner, #456)", async () => {
       writing({ mcpWritesPer10Min: 1 });
       await created(await h.call("/positions", json(CONDOR)));
@@ -1377,6 +1450,27 @@ describe("an agent's writes: add_monitor and edit_monitor, behind MCP_WRITES (#4
       });
     });
 
+    it("refuses a figure past the limit in the route's words, recording and saying nothing (#574)", async () => {
+      booking();
+      await closedCondor();
+      const held = await created(await h.call("/positions", json({ ...CONDOR, name: "held" })));
+      const before = await holdings();
+      const past = /^(POST \/positions|PATCH \/positions\/\w+) answered 422: .*expected number to be [<>]=-?1000000/s;
+      for (const [name, args] of [
+        ["record_holding", { ...PUT_HOLDING, entry: 1_000_001 }],
+        ["record_holding", { ...PUT_HOLDING, contracts: 1_000_001 }],
+        ["record_holding", { ...PUT_HOLDING, legs: [{ ...PUT_HOLDING.legs[0], strike: 1_000_001 }, PUT_HOLDING.legs[1]] }],
+        ["correct_close", { id: "1016_IC", exit: -1_000_001 }],
+        ["correct_quantity", { id: held, contracts: 1_000_001 }],
+      ] as const) {
+        const refused = await call(name, args);
+        expect(refused.isError, JSON.stringify(args)).toBe(true);
+        expect(refused.text).toMatch(past);
+      }
+      expect(await holdings()).toEqual(before);
+      expect(h.sent).toEqual([]);
+    });
+
     describe("correct_close", () => {
       it("corrects a closed holding's exit by its name, and tells the owner only what changed", async () => {
         booking();
@@ -1396,6 +1490,33 @@ describe("an agent's writes: add_monitor and edit_monitor, behind MCP_WRITES (#4
         const answer = await call("correct_close", { id, exit: 0.35, closed_on: "20261002" });
         expect(answer.isError, answer.text).toBe(false);
         expect(h.sent).toEqual(["🤖 agent corrected the close of 1016_IC: exit 0.40 → 0.35, closed 20261001 → 20261002"]);
+      });
+
+      it.each(["'garbage'", "''", "'10/01/2026'"])("mends a stored close day of %s, and says it was a dash: the write stands, so the owner is told (#574)", async (stored) => {
+        booking();
+        const id = await closedCondor();
+        h.db.exec(`update positions set closed_on = ${stored} where id = '${id}'`);
+        const said = await logged(async () => {
+          const answer = await call("correct_close", { id: "1016_IC", closed_on: "2026-09-30" });
+          expect(answer.isError, answer.text).toBe(false);
+          expect(answer.data).toMatchObject({ id, closed_on: "2026-09-30" });
+        });
+        expect((await holdings())[0]).toMatchObject({ exit: 0.4, closed_on: "2026-09-30" });
+        expect(h.sent).toEqual(["🤖 agent corrected the close of 1016_IC: closed — → 20260930"]);
+        expect(said.filter((line) => line.startsWith("mcp "))).toEqual([
+          `mcp correct_close {"closed_on":"2026-09-30","id":"1016_IC"}: PATCH /positions/${id} answered 200: holding ${id}, notice sent`,
+        ]);
+      });
+
+      it("corrects an exit alone beside a stored close day that is no day, saying only the exit (#574)", async () => {
+        booking();
+        const id = await closedCondor();
+        // with a day it was opened on, the route refuses the stored close day before anything is written
+        h.db.exec(`update positions set closed_on = '10/01/2026', opened_at = null where id = '${id}'`);
+        const answer = await call("correct_close", { id, exit: 0.35 });
+        expect(answer.isError, answer.text).toBe(false);
+        expect((await holdings())[0]).toMatchObject({ exit: 0.35, closed_on: "10/01/2026" });
+        expect(h.sent).toEqual(["🤖 agent corrected the close of 1016_IC: exit 0.40 → 0.35"]);
       });
 
       it("on an OPEN holding is the route's refusal, which closes nothing, and counts", async () => {
@@ -1472,6 +1593,16 @@ describe("an agent's writes: add_monitor and edit_monitor, behind MCP_WRITES (#4
         expect((await holdings())[0]).toMatchObject({ contracts: 2 });
         expect(h.sent).toEqual(["🤖 agent corrected 1016_IC: contracts 1 → 2"]);
         expect(asked).toEqual([]);
+      });
+
+      it.each(["9e999", "'two'", "x'0102'", "9223372036854775807", "1e300"])("mends a stored count of %s, and says it was a dash, never a 0 nobody stored (#574)", async (stored) => {
+        booking();
+        const id = await created(await h.call("/positions", json(CONDOR)));
+        h.db.exec(`update positions set contracts = ${stored} where id = '${id}'`);
+        const answer = await call("correct_quantity", { id: "1016_IC", contracts: 2 });
+        expect(answer.isError, answer.text).toBe(false);
+        expect((await holdings())[0]).toMatchObject({ contracts: 2 });
+        expect(h.sent).toEqual(["🤖 agent corrected 1016_IC: contracts — → 2"]);
       });
 
       it("corrects a leg's quantity, naming the leg, and answers what it did to the rules", async () => {

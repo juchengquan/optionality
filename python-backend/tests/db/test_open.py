@@ -304,3 +304,27 @@ class TestWhatOnlyThePythonCanGetWrong:
         assert db.execute("pragma foreign_keys").fetchone() == (1,)
         assert db.execute("pragma journal_mode").fetchone() == ("wal",)
         db.close()
+
+
+class TestTextAsNodeSqliteReadsIt:
+    """`sqlite3` raises while fetching text that is not UTF-8, so one value failed every read of its table
+    (#574). What each is here is what node:sqlite answers for the same bytes."""
+
+    @pytest.mark.parametrize(
+        ("stored", "read"),
+        [
+            ("61ff62", "a\ufffdb"),
+            # one character for each longest piece that began well: a cut-off sequence is one...
+            ("61e28262", "a\ufffdb"),
+            ("61f09f9862", "a\ufffdb"),
+            # ...an overlong or a surrogate one for each byte
+            ("61c08062", "a\ufffd\ufffdb"),
+            ("61eda08062", "a\ufffd\ufffd\ufffdb"),
+            # and nothing past a NUL, where a C string ends
+            ("610062", "a"),
+            ("61c3a962", "a\u00e9b"),
+            ("", ""),
+        ],
+    )
+    def test_replaces_what_is_no_utf_8_and_stops_at_a_nul(self, db, stored, read):
+        assert db.execute(f"select cast(x'{stored}' as text)").fetchone() == (read,)

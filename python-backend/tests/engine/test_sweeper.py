@@ -573,6 +573,94 @@ class TestTheExpiryLifecycle:
         # the retention=0 path never gets the muted notice, so it says "removed" instead
         assert any("expired" in x and "removed" in x for x in t.sent)
 
+    #: A strike date that is no date sorts somewhere all the same, and most of these sort before any cutoff:
+    #: each took its rule with it, "expired — removed", a held rule as well (review of #574).
+    NO_DATE = (
+        "''",
+        "'0'",
+        "'2026'",
+        "'12/18/2026'",
+        "'18-12-2026'",
+        "'2020-13-45'",
+        "x'0102'",
+        "cast(x'ff' as text)",
+    )
+
+    @pytest.mark.parametrize("stored", NO_DATE)
+    async def test_never_deletes_a_rule_whose_strike_date_is_no_date_linked_or_not(
+        self, t: Sweeps, stored: str
+    ) -> None:
+        pid = "p" * 32
+        t.db.execute(
+            """insert into positions (id, name, strategy, strike_date, contracts, entry, legs, created_at)
+       values (?, 'held', 'credit_spread', ?, 1, 2.0, ?, '2026-08-01 00:00:00.000000')""",
+            (pid, t.days_from_now(30), to_sqlite_json([{"side": "short", "option_type": "CALL", "strike": 8050}])),
+        )
+        held = t.combo(code="cmb-held", scope="all")
+        loose = t.combo(code="cmb-loose")
+        good = t.monitor()
+        over = t.monitor(code="US.SPXW250101C5000000", strike_date=t.days_from_now(-10))
+        t.db.execute("insert into monitor_positions values (?, ?)", (held, pid))
+        t.db.execute(f"update monitors set strike_date = {stored} where id in (?, ?)", (held, loose))
+        s = t.sweeper(quoting("option_delta", {CODE: 0.9}))
+
+        await s.sweep()
+        after = list(t.sent)
+        await t.tick(s)
+
+        for id_ in (held, loose):
+            assert (t.row(id_)["enabled"], t.row(id_)["disabled_reason"]) == (0, "unreadable")
+        assert t.db.execute("select count(*) from monitor_positions").fetchone()[0] == 1, "its link kept"
+        notices = [x for x in after if "cmb-" in x]
+        assert len(notices) == 2
+        for code, notice in zip(("cmb-held", "cmb-loose"), notices, strict=True):
+            assert f"{code} disabled: its stored record is damaged and cannot be read" in notice
+        assert t.sent == after, "and nothing more on the next sweep"
+        assert (t.row(good)["triggered"], t.row(good)["last_value"]) == (1, 0.9), "the rest evaluated in that sweep"
+        assert monitor_state(t.db, over) is None, "a rule truly expired still goes"
+
+    @pytest.mark.parametrize("stored", NO_DATE)
+    async def test_leaves_one_already_off_with_a_strike_date_that_is_no_date_as_it_is_silently(
+        self, t: Sweeps, caplog: pytest.LogCaptureFixture, stored: str
+    ) -> None:
+        t.monitor()
+        off = t.combo(code="cmb-off", enabled=0, disabled_reason="manual")
+        t.db.execute(f"update monitors set strike_date = {stored} where id = ?", (off,))
+
+        with caplog.at_level(logging.WARNING, logger=LOG):
+            await t.sweeper(quoting("option_delta", {CODE: 0.1})).sweep()
+
+        assert (t.row(off)["enabled"], t.row(off)["disabled_reason"]) == (0, "manual")
+        assert t.sent == []
+        assert [r.getMessage() for r in caplog.records if r.name == LOG] == []
+
+    async def test_mutes_an_expired_rule_whose_threshold_is_no_figure_with_a_dash_for_it(self, t: Sweeps) -> None:
+        id_ = t.combo(code="cmb-old", strike_date=t.past())
+        t.db.execute("update monitors set threshold = 'high' where id = ?", (id_,))
+        await t.sweeper(nothing).sweep()
+        assert (t.row(id_)["enabled"], t.row(id_)["disabled_reason"]) == (0, "expired")
+        assert len(t.sent) == 1
+        assert t.sent[0].startswith("ℹ️ monitor cmb-old |value| ≤ — expired ")
+
+    @pytest.mark.parametrize(
+        ("column", "words"),
+        [
+            ("code", "255 |value| ≤"),
+            ("field", "cmb-old |255| ≤"),
+            ("compare", "cmb-old value ≤"),
+            ("direction", "cmb-old |value| ≥"),
+        ],
+    )
+    async def test_mutes_an_expired_rule_with_a_column_stored_as_bytes_like_any_other(
+        self, t: Sweeps, column: str, words: str
+    ) -> None:
+        id_ = t.combo(code="cmb-old", strike_date=t.past())
+        t.db.execute(f"update monitors set {column} = x'ff' where id = ?", (id_,))
+        await t.sweeper(nothing).sweep()
+        assert (t.row(id_)["enabled"], t.row(id_)["disabled_reason"]) == (0, "expired")
+        assert len(t.sent) == 1
+        assert f"ℹ️ monitor {words} " in t.sent[0]
+
     async def test_takes_the_position_links_with_it_and_leaves_the_position(self, t: Sweeps) -> None:
         # deleting a linked monitor raises FOREIGN KEY constraint failed — inside the sweep, every
         # minute, so the alarm engine stops altogether. The Python had this fault until writing the
@@ -1100,7 +1188,7 @@ class TestASweepThatCannotFinish:
 
         await s.sweep()
 
-        assert any("could not be read" in x for x in t.sent), "it must not pass in silence"
+        assert any("is damaged and cannot be read" in x for x in t.sent), "it must not pass in silence"
         assert t.row(id_)["enabled"] == 0, "and the rule it cannot read is quarantined"
         assert t.row(id_)["disabled_reason"] == "unreadable"
 
@@ -1149,7 +1237,7 @@ class TestARowTheEngineCannotRead:
         assert t.row(good)["triggered"] == 1
         assert t.row(bad)["enabled"] == 0, "the unreadable rule is quarantined"
         assert t.row(bad)["disabled_reason"] == "unreadable"
-        assert any("cmb-bad" in x and "could not be read" in x for x in t.sent)
+        assert any("cmb-bad" in x and "is damaged and cannot be read" in x for x in t.sent)
 
     async def test_says_so_once_not_every_sweep(self, t: Sweeps) -> None:
         t.monitor(code="cmb-bad2", option_type="CMB", strike=0, legs="{not json")
@@ -1161,6 +1249,82 @@ class TestARowTheEngineCannotRead:
 
         # quarantined on the first pass, so the second does not see it among the active rows
         assert len(t.sent) == after, "a quarantined row is not re-announced"
+
+    #: Damage to one column each, as SQL: every rule the reader refuses since #574 beside those it always
+    #: did. A threshold that is text or bytes also broke the expiry step, which writes the rule's short
+    #: form before anything has read the row.
+    @pytest.mark.parametrize(
+        "damage",
+        [
+            "threshold = 9e999",
+            "threshold = -9e999",
+            "threshold = 1000001",
+            "threshold = 'high'",
+            "threshold = x'0102'",
+            "created_at = 'garbage'",
+            "created_at = x'0102'",
+            "last_alarm_at = 'garbage'",
+            "scope = x'0102'",
+            "strike = 9e999",
+            "strike_date = '2027-02-30'",
+            "legs = '{}'",
+            """legs = '[{"sign":2,"option_type":"CALL","strike":8100}]'""",
+            """legs = '[{"sign":1,"option_type":"CALL","strike":1e999}]'""",
+        ],
+    )
+    async def test_is_quarantined_once_and_the_rest_evaluated_in_that_same_sweep(self, t: Sweeps, damage: str) -> None:
+        good = t.monitor()
+        bad = t.combo(code="cmb-bad")
+        t.db.execute(f"update monitors set {damage} where id = ?", (bad,))
+        s = t.sweeper(quoting("option_delta", {CODE: 0.9}))
+
+        await s.sweep()
+
+        assert s.health.last_sweep_ok() is True
+        swept = t.row(good)
+        assert (swept["triggered"], swept["last_value"], swept["enabled"]) == (1, 0.9, 1)
+        refused = t.row(bad)
+        assert (refused["enabled"], refused["disabled_reason"], refused["triggered"]) == (0, "unreadable", 0)
+        notices = t.said("cmb-bad")
+        assert len(notices) == 1
+        assert "disabled: its stored record is damaged and cannot be read" in notices[0]
+
+        after = len(t.sent)
+        await t.tick(s)
+        assert len(t.sent) == after, "nothing more is said of it"
+        assert s.health.last_sweep_ok() is True
+
+    async def test_one_whose_code_is_bytes_is_named_as_the_typescript_names_it(self, t: Sweeps) -> None:
+        good = t.monitor()
+        bad = t.combo(code="cmb-bad")
+        t.db.execute("update monitors set code = x'0102' where id = ?", (bad,))
+        s = t.sweeper(quoting("option_delta", {CODE: 0.9}))
+
+        await s.sweep()
+
+        assert t.row(good)["triggered"] == 1
+        refused = t.row(bad)
+        assert (refused["enabled"], refused["disabled_reason"]) == (0, "unreadable")
+        notices = [m for m in t.sent if "disabled" in m]
+        assert len(notices) == 1
+        assert "monitor 1,2 disabled: " in notices[0]
+
+    async def test_one_already_off_is_left_as_it_is_with_no_line_about_it(
+        self, t: Sweeps, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        good = t.monitor()
+        off = t.combo(code="cmb-off", enabled=0, disabled_reason="manual")
+        t.db.execute("update monitors set threshold = 'high' where id = ?", (off,))
+        s = t.sweeper(quoting("option_delta", {CODE: 0.9}))
+
+        with caplog.at_level(logging.WARNING, logger=LOG):
+            await s.sweep()
+
+        lines = [r.getMessage() for r in caplog.records if r.name == LOG]
+        assert lines == [], "or there would be one at every sweep"
+        assert t.row(good)["triggered"] == 1
+        assert (t.row(off)["enabled"], t.row(off)["disabled_reason"]) == (0, "manual")
+        assert t.said("cmb-off") == []
 
     async def test_keeps_sweeping_when_a_position_is_the_unreadable_one(self, t: Sweeps) -> None:
         good = t.monitor()
@@ -1260,7 +1424,7 @@ class TestARuleMutedWhileTheExpiryNoticesGoOut:
 
         await t.sweeper(quoting("option_delta", {}), send=muting).sweep()
         assert t.row(bad)["disabled_reason"] == "manual"
-        assert [m for m in t.sent if "could not be read" in m] == []
+        assert [m for m in t.sent if "is damaged and cannot be read" in m] == []
 
 
 class TestARuleRedefinedWhileTheSweepIsOut:

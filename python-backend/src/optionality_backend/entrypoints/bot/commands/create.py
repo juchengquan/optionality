@@ -35,7 +35,7 @@ from ....create_monitor import (
 )
 from ....db.rows import MonitorRow
 from ....monitors import row_short
-from ..format import rule_text, threshold_error
+from ..format import limit_error, rule_text, threshold_error
 from .context import BotContext, creating, require_number
 
 _LEG_TOKEN = re.compile(r"([+-])([CP])(\d+(?:\.\d+)?)", re.ASCII)
@@ -103,6 +103,9 @@ async def watch(ctx: BotContext, args: list[str]) -> str:
         code = build_spx_code(strike_date, option_type, strike)
     except Exception:  # noqa: BLE001 — the TypeScript's bare `catch`: a word it cannot read is a usage error
         return usage
+    past = limit_error("Strike", strike) or limit_error("Threshold", threshold)
+    if past:
+        return past
     m = _modifiers(args[4:7], "option_delta")
 
     made = await create_single_monitor(
@@ -149,6 +152,10 @@ async def watchcombo(ctx: BotContext, args: list[str]) -> str:
         threshold = require_number(args[i])
     except Exception:  # noqa: BLE001 — the TypeScript's bare `catch`, as above
         return usage
+    strikes = next((said for leg in legs if (said := limit_error("Strike", leg.strike))), None)
+    past = strikes or limit_error("Threshold", threshold)
+    if past:
+        return past
     m = _modifiers(args[i + 1 : i + 4], "mid_price")
 
     made = await create_combo_monitor(

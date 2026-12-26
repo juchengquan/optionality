@@ -562,6 +562,72 @@ describe("the expiry lifecycle", () => {
     expect(sent.some((t) => t.includes("expired") && t.includes("removed"))).toBe(true);
   });
 
+  /** A strike date that is no date sorts somewhere all the same, and most of these sort before any cutoff:
+   *  each took its rule with it, "expired — removed", a held rule as well (review of #574). */
+  const NO_DATE = ["''", "'0'", "'2026'", "'12/18/2026'", "'18-12-2026'", "'2020-13-45'", "x'0102'", "cast(x'ff' as text)"];
+
+  it.each(NO_DATE)("never deletes a rule whose strike date is %s, linked to a holding or not: it is quarantined", async (stored) => {
+    const pid = "p".repeat(32);
+    db.prepare(
+      `insert into positions (id, name, strategy, strike_date, contracts, entry, legs, created_at)
+       values (?, 'held', 'credit_spread', ?, 1, 2.0, ?, '2026-08-01 00:00:00.000000')`,
+    ).run(pid, daysFromNow(30), toSqliteJson([{ side: "short", option_type: "CALL", strike: 8050 }]));
+    const held = combo({ code: "cmb-held", scope: "all" });
+    const loose = combo({ code: "cmb-loose" });
+    const good = monitor();
+    const over = monitor({ code: "US.SPXW250101C5000000", strike_date: daysFromNow(-10) });
+    db.prepare("insert into monitor_positions values (?, ?)").run(held, pid);
+    db.exec(`update monitors set strike_date = ${stored} where id in ('${held}', '${loose}')`);
+    const s = sweeper(quoting("option_delta", { [CODE]: 0.9 }));
+
+    await s.sweep();
+    const after = [...sent];
+    await tick(s);
+
+    for (const id of [held, loose]) expect(row(id)).toMatchObject({ enabled: 0, disabled_reason: "unreadable" });
+    expect(db.prepare("select count(*) n from monitor_positions").get(), "its link kept").toMatchObject({ n: 1 });
+    expect(after.filter((t) => t.includes("cmb-"))).toEqual([
+      expect.stringContaining("cmb-held disabled: its stored record is damaged and cannot be read"),
+      expect.stringContaining("cmb-loose disabled: its stored record is damaged and cannot be read"),
+    ]);
+    expect(sent, "and nothing more on the next sweep").toEqual(after);
+    expect(row(good), "the rest evaluated in that same sweep").toMatchObject({ triggered: 1, last_value: 0.9 });
+    expect(row(over), "a rule truly expired still goes").toBeUndefined();
+  });
+
+  it.each(NO_DATE)("leaves one already off with a strike date of %s as it is, silently", async (stored) => {
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    monitor();
+    const off = combo({ code: "cmb-off", enabled: 0, disabled_reason: "manual" });
+    db.exec(`update monitors set strike_date = ${stored} where id = '${off}'`);
+
+    await sweeper(quoting("option_delta", { [CODE]: 0.1 })).sweep();
+
+    const lines = warned.mock.calls.map((c) => String(c[0]));
+    warned.mockRestore();
+    expect(row(off)).toMatchObject({ enabled: 0, disabled_reason: "manual" });
+    expect([sent, lines]).toEqual([[], []]);
+  });
+
+  it("mutes an expired rule whose threshold is no figure like any other, with a dash for it (#574)", async () => {
+    const id = combo({ code: "cmb-old", strike_date: past() });
+    db.exec(`update monitors set threshold = 'high' where id = '${id}'`);
+    await sweeper(() => Promise.resolve([])).sweep();
+    expect(row(id)).toMatchObject({ enabled: 0, disabled_reason: "expired" });
+    expect(sent).toEqual([expect.stringMatching(/^ℹ️ monitor cmb-old \|value\| ≤ — expired /)]);
+  });
+
+  it.each([
+    ["code", "255 |value| ≤"], ["field", "cmb-old |255| ≤"], ["compare", "cmb-old value ≤"],
+    ["direction", "cmb-old |value| ≥"],
+  ])("mutes an expired rule whose %s is stored as bytes like any other (#574)", async (column, words) => {
+    const id = combo({ code: "cmb-old", strike_date: past() });
+    db.exec(`update monitors set ${column} = x'ff' where id = '${id}'`);
+    await sweeper(() => Promise.resolve([])).sweep();
+    expect(row(id)).toMatchObject({ enabled: 0, disabled_reason: "expired" });
+    expect(sent).toEqual([expect.stringContaining(`ℹ️ monitor ${words} `)]);
+  });
+
   it("takes the position links with it, and leaves the position", async () => {
     // deleting a linked monitor raises FOREIGN KEY constraint failed — inside the sweep, every
     // minute, so the alarm engine stops altogether. The Python had this fault until writing this
@@ -1126,7 +1192,7 @@ describe("a sweep that cannot finish", () => {
 
     await s.sweep();
 
-    expect(sent.some((t) => t.includes("could not be read")), "it must not pass in silence").toBe(true);
+    expect(sent.some((t) => t.includes("is damaged and cannot be read")), "it must not pass in silence").toBe(true);
     expect(row(id)!.enabled, "and the rule it cannot read is quarantined").toBe(0);
     expect(row(id)!.disabled_reason).toBe("unreadable");
   });
@@ -1184,7 +1250,7 @@ describe("a row the engine cannot read", () => {
     expect(row(good)!.triggered).toBe(1);
     expect(row(bad)!.enabled, "the unreadable rule is quarantined").toBe(0);
     expect(row(bad)!.disabled_reason).toBe("unreadable");
-    expect(sent.some((t) => t.includes("cmb-bad") && t.includes("could not be read"))).toBe(true);
+    expect(sent.some((t) => t.includes("cmb-bad") && t.includes("is damaged and cannot be read"))).toBe(true);
   });
 
   it("says so once, not every sweep", async () => {
@@ -1197,6 +1263,65 @@ describe("a row the engine cannot read", () => {
 
     // quarantined on the first pass, so the second does not see it among the active rows
     expect(sent.length, "a quarantined row is not re-announced").toBe(after);
+  });
+
+  /** Damage to one column each, as SQL: every rule the reader refuses since #574 beside those it always
+   *  did. A threshold that is text or bytes also broke the expiry step, which writes the rule's short form
+   *  before anything has read the row. */
+  it.each([
+    "threshold = 9e999", "threshold = -9e999", "threshold = 1000001", "threshold = 'high'", "threshold = x'0102'",
+    "created_at = 'garbage'", "created_at = x'0102'", "last_alarm_at = 'garbage'", "scope = x'0102'",
+    "strike = 9e999", "strike_date = '2027-02-30'", "legs = '{}'",
+    `legs = '[{"sign":2,"option_type":"CALL","strike":8100}]'`,
+    `legs = '[{"sign":1,"option_type":"CALL","strike":1e999}]'`,
+  ])("quarantines a rule with %s once, and evaluates the rest in that same sweep (#574)", async (damage) => {
+    const good = monitor();
+    const bad = combo({ code: "cmb-bad" });
+    db.exec(`update monitors set ${damage} where id = '${bad}'`);
+    const s = sweeper(quoting("option_delta", { [CODE]: 0.9 }));
+
+    await s.sweep();
+
+    expect(s.health.lastSweepOk()).toBe(true);
+    expect(row(good)).toMatchObject({ triggered: 1, last_value: 0.9, enabled: 1 });
+    expect(row(bad)).toMatchObject({ enabled: 0, disabled_reason: "unreadable", triggered: 0 });
+    const notices = sent.filter((t) => t.includes("cmb-bad"));
+    expect(notices).toEqual([expect.stringContaining("disabled: its stored record is damaged and cannot be read")]);
+
+    const after = sent.length;
+    await tick(s);
+    expect(sent.length, "nothing more is said of it").toBe(after);
+    expect(s.health.lastSweepOk()).toBe(true);
+  });
+
+  it("names a rule whose code is bytes in words the owner can read (#574)", async () => {
+    const good = monitor();
+    const bad = combo({ code: "cmb-bad" });
+    db.exec(`update monitors set code = x'0102' where id = '${bad}'`);
+    const s = sweeper(quoting("option_delta", { [CODE]: 0.9 }));
+
+    await s.sweep();
+
+    expect(row(good)!.triggered).toBe(1);
+    expect(row(bad)).toMatchObject({ enabled: 0, disabled_reason: "unreadable" });
+    expect(sent.filter((t) => t.includes("disabled"))).toEqual([expect.stringContaining("monitor 1,2 disabled: ")]);
+  });
+
+  it("leaves one already off as it is, whatever its threshold holds, with no line about it (#574)", async () => {
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const good = monitor();
+    const off = combo({ code: "cmb-off", enabled: 0, disabled_reason: "manual" });
+    db.exec(`update monitors set threshold = 'high' where id = '${off}'`);
+    const s = sweeper(quoting("option_delta", { [CODE]: 0.9 }));
+
+    await s.sweep();
+
+    expect(row(good)!.triggered).toBe(1);
+    expect(row(off)).toMatchObject({ enabled: 0, disabled_reason: "manual" });
+    expect(sent.filter((t) => t.includes("cmb-off"))).toEqual([]);
+    const lines = warned.mock.calls.map((c) => String(c[0]));
+    warned.mockRestore();
+    expect(lines, "or there would be one at every sweep").toEqual([]);
   });
 
   it("keeps sweeping when a POSITION is the unreadable one", async () => {
@@ -1294,7 +1419,7 @@ describe("a rule muted while the expiry notices go out", () => {
     };
     await sweeper(quoting("option_delta", {}), {}, muting).sweep();
     expect(row(bad)!.disabled_reason).toBe("manual");
-    expect(sent.filter((t) => t.includes("could not be read"))).toEqual([]);
+    expect(sent.filter((t) => t.includes("is damaged and cannot be read"))).toEqual([]);
   });
 });
 

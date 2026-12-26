@@ -1989,14 +1989,19 @@ class TestWhatOnlyThePythonCanGetWrong:
         [row] = resp.json()
         assert (row["legs"], row["unreadable"] is not None) == ([], True), why
 
-    async def test_refuses_a_number_that_is_not_finite_rather_than_writing_infinity(self, start):
-        # SQLite's REAL holds an infinity, which zod refuses and json.dumps would write as `Infinity`. In
-        # an Exit, which the reader does not check: an infinite Entry is listed as unreadable since #572
+    async def test_lists_a_holding_whose_exit_is_not_finite_and_never_writes_infinity(self, start):
+        # SQLite's REAL holds an infinity, which zod refuses and json.dumps would write as `Infinity`. A 500
+        # for the whole list until the reader checked the Exit too (#574), as it had the Entry since #572
         h = start()
         insert_holding(h, "inf", "2026-12-18", CONDOR_LEGS)
         h.db.execute("update positions set closed_on = '2026-10-01', exit = ?", (math.inf,))
         resp = await h.call("/positions")
-        assert (resp.status_code, resp.json()) == (500, {"detail": "internal error"})
+        [row] = resp.json()
+        assert (resp.status_code, row["exit"], row["unreadable"]) == (
+            200,
+            None,
+            "position inf cannot be read: exit must be a finite number or null",
+        )
 
     async def test_drops_a_key_a_stored_leg_carries_that_the_schema_does_not_name(self, start):
         # zod's object strips unknown keys, and so does the model

@@ -648,6 +648,32 @@ class TestTheHistoryToolsTakeANameAsWellAsAnId:
                 ),
             )
 
+    async def test_label_a_rule_whose_stored_threshold_cannot_be_read_with_a_dash(self, mcp):
+        # #574: never a 0.00 nobody stored, which was the TypeScript's, nor the 500 it was here
+        m = mcp()
+        ids = await self.names(m)
+        for stored in ("9e999", "-9e999", "'high'", "x'0102'"):
+            m.h.db.execute(f"update monitors set threshold = {stored} where id = ?", (ids["put_price"],))
+            answer = await m.call("monitor_history", {"id": "20261218 P7100"})
+            labels = sorted([f"{ids['put_delta']} — |Δ| ≥ 0.15", f"{ids['put_price']} — |value| ≥ —"])
+            said = "\n".join(['"20261218 P7100" names 2 rules; call again with one of their ids:', *labels])
+            assert (answer["isError"], answer["text"]) == (True, said), stored
+            # ...and by its id its history is refused in the route's words, which say what is wrong with it
+            why = "answered 422: monitor US.SPXW261218P7100000 cannot be read: threshold must be "
+            assert why in (await m.call("monitor_history", {"id": ids["put_price"]}))["text"], stored
+
+    async def test_label_a_stop_whose_stored_legs_cannot_be_read_as_the_cost_to_close_it_still_is(self, mcp):
+        # #574: the reply leaves such legs an empty list, where a contract's are null
+        m = mcp()
+        ids = await self.names(m)
+        m.h.db.execute(
+            """update monitors set legs = '{not json', field = 'mid_price', compare = 'signed', direction = 'below',
+               threshold = -3.05, code = 'US.SPXW261218P7100000' where id = ?""",
+            (ids["combo"],),
+        )
+        answer = await m.call("monitor_history", {"id": "20261218 P7100"})
+        assert f"{ids['combo']} — close ≥ 3.05" in answer["text"]
+
     async def test_say_what_was_tried_when_nothing_matches_the_contract_included(self, mcp):
         m = mcp()
         await self.names(m)
@@ -1265,6 +1291,81 @@ class TestEditMonitor:
         )
 
 
+class TestAFigurePastTheLimit:
+    """#574: refused in the route's words, with nothing written and nothing said."""
+
+    PAST = re.compile(
+        r"(POST|PATCH) /(monitors|positions)(/\w+)? answered 422: .*expected number to be [<>]=-?1000000", re.DOTALL
+    )
+
+    async def test_a_rule_s_threshold_or_strike(self, writing):
+        w, combo, _ = await _set_up(writing)
+        far = [{**PUT_SPREAD["legs"][0], "strike": 1_000_001}, PUT_SPREAD["legs"][1]]
+        for name, args in [
+            ("edit_monitor", {"id": "1218-6800", "threshold": 1_000_001}),
+            ("edit_monitor", {"id": "1218-6800", "threshold": -1_000_001, "compare": "signed"}),
+            ("add_monitor", {**PUT_SPREAD, "name": "new", "threshold": 1_000_001}),
+            ("add_monitor", {**PUT_SPREAD, "name": "new", "legs": far}),
+        ]:
+            refused = await w.call(name, args)
+            assert refused["isError"] is True, args
+            assert self.PAST.match(refused["text"]), refused["text"]
+        rules = await w.rules()
+        assert len(rules) == 2
+        assert next(r for r in rules if r["id"] == combo)["threshold"] == 4.51
+        assert w.h.sent == []
+        assert (await w.call("edit_monitor", {"id": "1218-6800", "threshold": 1_000_000}))["isError"] is False
+
+    async def test_a_holding_s_entry_exit_count_or_strike(self, booking):
+        w = booking()
+        await _closed_condor(w)
+        held = await w.created(await w.h.call("/positions", **json_body({**CONDOR, "name": "held"})))
+        before = await _holdings(w)
+        far = [{**PUT_HOLDING["legs"][0], "strike": 1_000_001}, PUT_HOLDING["legs"][1]]
+        for name, args in [
+            ("record_holding", {**PUT_HOLDING, "entry": 1_000_001}),
+            ("record_holding", {**PUT_HOLDING, "contracts": 1_000_001}),
+            ("record_holding", {**PUT_HOLDING, "legs": far}),
+            ("correct_close", {"id": "1016_IC", "exit": -1_000_001}),
+            ("correct_quantity", {"id": held, "contracts": 1_000_001}),
+        ]:
+            refused = await w.call(name, args)
+            assert refused["isError"] is True, args
+            assert self.PAST.match(refused["text"]), refused["text"]
+        assert await _holdings(w) == before
+        assert w.h.sent == []
+
+    async def test_a_rule_whose_stored_threshold_cannot_be_read_is_not_changed_and_counts_nothing(self, writing):
+        # the notice says a change against the figure before it, and there is none to say
+        w, combo, _ = await _set_up(writing, {"mcp_writes_per_10_min": 1})
+        w.h.db.execute("update monitors set threshold = 9e999 where id = ?", (combo,))
+        w.h.db.commit()
+        for change in ({"threshold": 4.8}, {"direction": "below"}, {"enabled": False}):
+            assert await w.call("edit_monitor", {"id": combo, **change}) == {
+                "isError": True,
+                "text": f'the rule "{combo}" has a stored threshold that cannot be read: '
+                "a damaged rule is changed on the page",
+            }
+        assert w.h.sent == []
+        assert (await w.call("edit_monitor", {"id": "20261218 P7100", "threshold": 0.3}))["isError"] is False
+
+
+class TestANameThatMatchesARuleWhoseThresholdCannotBeRead:
+    async def test_labels_it_with_a_dash(self, writing):
+        # #574
+        w, combo, _ = await _set_up(writing)
+        legs = json.loads(w.h.db.execute("select legs from monitors where id = ?", (combo,)).fetchone()[0])
+        rule = {"name": "1218-6800", "strike_date": "2026-12-18", "threshold": 7, "legs": legs}
+        second = await w.created(await w.h.call("/monitors", **json_body(rule)))
+        w.h.db.execute("update monitors set threshold = 9e999 where id = ?", (combo,))
+        labels = sorted([f"{combo} — |value| ≥ —", f"{second} — |value| ≥ 7.00"])
+        assert await w.call("edit_monitor", {"id": "1218-6800", "threshold": 4.8}) == {
+            "isError": True,
+            "text": "\n".join(['"1218-6800" names 2 rules; call again with one of their ids:', *labels]),
+        }
+        assert w.h.sent == []
+
+
 class TestTheNoticeAndTheLog:
     async def test_logs_one_line_for_every_write_attempted_the_door_s_refusals_included_and_none_for_a_read(
         self, writing, caplog
@@ -1613,6 +1714,37 @@ class TestCorrectClose:
         assert answer["isError"] is False, answer["text"]
         assert w.h.sent == ["🤖 agent corrected the close of 1016_IC: exit 0.40 → 0.35, closed 20261001 → 20261002"]
 
+    @pytest.mark.parametrize("stored", ["'garbage'", "''", "'10/01/2026'"])
+    async def test_mends_a_stored_close_day_that_is_no_day_and_says_so_with_a_dash(self, booking, caplog, stored):
+        # #574: this was a 500 after the write stood, so the owner was never told of it
+        w = booking()
+        id_ = await _closed_condor(w)
+        w.h.db.execute(f"update positions set closed_on = {stored} where id = ?", (id_,))
+        with caplog.at_level(logging.INFO, logger=WRITES_LOG):
+            answer = await w.call("correct_close", {"id": "1016_IC", "closed_on": "2026-09-30"})
+        assert answer["isError"] is False, answer["text"]
+        assert (answer["data"]["id"], answer["data"]["closed_on"]) == (id_, "2026-09-30")
+        [held] = await _holdings(w)
+        assert (held["exit"], held["closed_on"]) == (0.4, "2026-09-30")
+        assert w.h.sent == ["🤖 agent corrected the close of 1016_IC: closed — → 20260930"]
+        assert [r.getMessage() for r in caplog.records if r.name == WRITES_LOG] == [
+            (
+                'mcp correct_close {"closed_on":"2026-09-30","id":"1016_IC"}: '
+                f"PATCH /positions/{id_} answered 200: holding {id_}, notice sent"
+            )
+        ]
+
+    async def test_corrects_an_exit_alone_beside_a_stored_close_day_that_is_no_day_saying_only_the_exit(self, booking):
+        # #574. With a day it was opened on, the route refuses the stored close day before anything is written
+        w = booking()
+        id_ = await _closed_condor(w)
+        w.h.db.execute("update positions set closed_on = '10/01/2026', opened_at = null where id = ?", (id_,))
+        answer = await w.call("correct_close", {"id": id_, "exit": 0.35})
+        assert answer["isError"] is False, answer["text"]
+        [held] = await _holdings(w)
+        assert (held["exit"], held["closed_on"]) == (0.35, "10/01/2026")
+        assert w.h.sent == ["🤖 agent corrected the close of 1016_IC: exit 0.40 → 0.35"]
+
     async def test_on_an_open_holding_is_the_route_s_refusal_which_closes_nothing_and_counts(self, booking):
         w = booking({"mcp_writes_per_10_min": 1})
         await w.created(await w.h.call("/positions", **json_body(CONDOR)))
@@ -1734,6 +1866,18 @@ class TestCorrectQuantity:
         assert held["contracts"] == 2
         assert w.h.sent == ["🤖 agent corrected 1016_IC: contracts 1 → 2"]
         assert w.asked == []
+
+    @pytest.mark.parametrize("stored", ["9e999", "'two'", "x'0102'", "9223372036854775807", "1e300"])
+    async def test_mends_a_stored_count_that_is_none_and_says_so_with_a_dash(self, booking, stored):
+        # #574: this was a 500 after the write stood, so the owner was never told of it
+        w = booking()
+        id_ = await w.created(await w.h.call("/positions", **json_body(CONDOR)))
+        w.h.db.execute(f"update positions set contracts = {stored} where id = ?", (id_,))
+        answer = await w.call("correct_quantity", {"id": "1016_IC", "contracts": 2})
+        assert answer["isError"] is False, answer["text"]
+        [held] = await _holdings(w)
+        assert held["contracts"] == 2
+        assert w.h.sent == ["🤖 agent corrected 1016_IC: contracts — → 2"]
 
     async def test_corrects_a_leg_s_quantity_naming_the_leg_and_answers_what_it_did_to_the_rules(self, booking):
         w = booking()

@@ -259,15 +259,22 @@ class String(Check):
 @dataclass(frozen=True, kw_only=True)
 class Number(Check):
     """`z.number()`: any finite number, and nothing else — not a boolean, not a numeric string. With
-    `positive`, `.positive()` as well: above zero, checked only on a number."""
+    `positive`, `.positive()` as well: above zero, checked only on a number. With `min` and `max`, `.min(n)`
+    and `.max(n)`, checked only on a number too (#574)."""
 
     positive: bool = False
+    min: int | None = None
+    max: int | None = None
 
     def check(self, value: Any) -> tuple[Any, list[str]]:
         if not (_is_number(value) and math.isfinite(_double(value))):
             return value, [_invalid_type("number", value)]
         if self.positive and not _double(value) > 0:
             return value, ["Too small: expected number to be >0"]
+        if self.min is not None and _double(value) < self.min:
+            return value, [f"Too small: expected number to be >={self.min}"]
+        if self.max is not None and _double(value) > self.max:
+            return value, [f"Too big: expected number to be <={self.max}"]
         return value, []
 
 

@@ -45,6 +45,7 @@ from optionality.timefmt import display_date
 
 from ...db.rows import PositionSampleRow
 from ...holdings import HoldingValue
+from ...limits import MAX_FIGURE
 
 HELP_TEXT = """Commands:
 /holdings — where each Position stands: cost, P&L, pace
@@ -385,6 +386,13 @@ def threshold_error(compare: str, threshold: float) -> str | None:
             return "Signed threshold cannot be 0 (zero-width hysteresis band); use e.g. ±0.01."
         case _:
             return None
+
+
+def limit_error(what: Literal["Strike", "Threshold"], figure: float) -> str | None:
+    """The bot's wording for a figure past the limit every door holds one to (`limits.py`, #574), or
+    None: `what` is the figure as the usage line calls it. Asked before a rule is made or changed,
+    because a stored rule past it is one the sweep would switch off as unreadable."""
+    return None if abs(figure) <= MAX_FIGURE else f"{what} must be between -{MAX_FIGURE} and {MAX_FIGURE}."
 
 
 def rule_text(prefix: str, rule: RuleShape) -> str:

@@ -16,7 +16,7 @@ import {
 import type { MonitorRow } from "../../../db/rows.ts";
 import type { DatabaseSync } from "node:sqlite";
 import { deleteRule, otherStructureNamed, rowShort, RuleInUse } from "../../../monitors.ts";
-import { ruleText, thresholdError } from "../format.ts";
+import { limitError, ruleText, thresholdError } from "../format.ts";
 import { alreadyWatching, nameTaken } from "./create.ts";
 
 /** Every monitor the words might mean: the exact code, the joined-and-upcased form, an id prefix,
@@ -46,7 +46,7 @@ export const threshold: Command = (ctx, args) => {
   if (found.length === 0) return `No monitor matches '${identifier.join(" ")}'.`;
   if (found.length > 1) return ambiguous(found);
   const monitor = found[0]!;
-  const bad = thresholdError(monitor.compare, value);
+  const bad = limitError("Threshold", value) ?? thresholdError(monitor.compare, value);
   if (bad) return bad;
   const there = findSameRule(ctx.db, { ...monitor, threshold: value }, monitor.id);
   if (there) return alreadyWatching(there);

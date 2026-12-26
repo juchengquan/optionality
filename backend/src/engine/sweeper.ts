@@ -59,7 +59,7 @@ import { toSqliteBool, } from "../db/values.ts";
 import type { Settings } from "../env.ts";
 import type { DisabledReason } from "../schemas/monitor.ts";
 import { atInterval, refusalWords, sweepInterval } from "../sweep-interval.ts";
-import { toMonitor, toPosition } from "../hydrate.ts";
+import { readsAsADate, storedShape, toMonitor, toPosition } from "../hydrate.ts";
 import type { QuoteFetcher, QuoteRecord } from "optionality/quotes";
 
 export interface SweeperDeps {
@@ -75,9 +75,16 @@ const DEFINITION = [
   "code", "strike_date", "option_type", "strike", "legs", "field", "threshold", "direction", "compare",
 ] as const;
 
+/** Whether a stored value is the one it was. A column holding bytes is a new array at every read, so
+ *  two reads of one row are never `===`: a rule damaged that way read as redefined at every sweep, and
+ *  was never switched off (#574). */
+function sameStored(a: unknown, b: unknown): boolean {
+  return a === b || (a instanceof Uint8Array && b instanceof Uint8Array && Buffer.compare(a, b) === 0);
+}
+
 /** Whether a rule changed what it watches between the read a batch was valued for and now. */
 function redefined(before: MonitorRow, now: MonitorRow): boolean {
-  return DEFINITION.some((k) => before[k] !== now[k]);
+  return DEFINITION.some((k) => !sameStored(before[k], now[k]));
 }
 
 /** Whether a rule read before the fetch is, now, still on and still the rule it was: neither
@@ -318,16 +325,20 @@ export class MonitorSweeper {
 
     await atomic(db, () => {
       for (const monitor of listMonitors(db)) {
-        // the decision is `domain/lifecycle.expiryVerdict` (ADR 0017); this applies it
+        // a strike date that is no date still sorts, and `''` and `'12/18/2026'` sort before any cutoff:
+        // the rule was DELETED as long expired, a holding's as well (#574). So it is not asked whether it
+        // expired. One still on goes to the read after this, which refuses it, logs why and switches it
+        // off; one already off is left as it is, with no line about it at every sweep.
+        if (!readsAsADate(monitor.strike_date)) {
+          if (monitor.enabled) active.push(monitor);
+          continue;
+        }
+        // the decision is `domain/lifecycle.expiryVerdict` (ADR 0017); this applies it. The row is not
+        // hydrated here, and need not be: an unreadable one still expires (#388), said by what it does say
         const verdict = expiryVerdict(
           {
             code: monitor.code, strike_date: monitor.strike_date, enabled: Boolean(monitor.enabled),
-            // the row is not hydrated here, and need not be: the short rule needs only whether it is
-            // a combo, and an unreadable one still expires (#388)
-            rule: {
-              field: monitor.field, combo: monitor.legs !== null, compare: monitor.compare,
-              direction: monitor.direction, threshold: monitor.threshold,
-            },
+            rule: storedShape(monitor),
           },
           today, retention,
         );

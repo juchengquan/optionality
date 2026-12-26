@@ -45,7 +45,6 @@ from fastapi import APIRouter, Depends, Path, Response
 from optionality.contract import build_spx_code
 from optionality.exit import dte_at_open, exit_levels, on_pace
 from optionality.expiry import days_to_expiry, market_date, sample_timing, taken_in_session, valued_timing
-from optionality.js import js_string
 from optionality.monitor import monitor_leg_codes
 from optionality.payoff import payoff_at_expiry
 from optionality.position import (
@@ -79,8 +78,16 @@ from ....db.queries import (
     update_position_fields,
 )
 from ....db.rows import MonitorRow, PositionRow
-from ....db.time import display_stored, to_sql_datetime
-from ....db.values import from_sqlite_json, new_id, to_sqlite_bool, to_sqlite_json
+from ....db.time import display_stored, display_where_readable, to_sql_datetime
+from ....db.values import (
+    as_string,
+    finite_or_none,
+    from_sqlite_json,
+    new_id,
+    text_or_none,
+    to_sqlite_bool,
+    to_sqlite_json,
+)
 from ....holdings import HoldingValue, UnreadableHolding, _exit_policy, holding_values
 from ....hydrate import to_monitor, to_position
 from ....monitors import adopt_orphan_monitors, readable_open_positions
@@ -94,6 +101,7 @@ from ....schemas.position import (
     PositionPatch,
     stored_qty,
 )
+from ....schemas.zod import MAX_SAFE_INTEGER
 from ....watch_history import before_entry, entry_close
 from ..deps import Deps
 from ..errors import asking_provider, http_error, not_found, provider_failed_words
@@ -125,7 +133,7 @@ class PositionOut(BaseModel):
     name: str
     strategy: str | None
     strike_date: str
-    #: None only on a holding that cannot be read (`unreadable`), whose stored count is not a number
+    #: None only on a holding that cannot be read (`unreadable`), whose stored count is no number a reply holds
     contracts: float | None
     entry: float | None
     legs: list[LegOut]
@@ -500,40 +508,22 @@ def position_routes(deps: Deps) -> APIRouter:
         at all, so it can be deleted (#422's review: these failed the response's own schema, and took the
         whole listing with them). Mirrors `positions.ts`' `outUnreadable`."""
 
-        def text(v: Any) -> str | None:
-            return v if isinstance(v, str) else None
-
-        def string(v: Any) -> str:
-            """JavaScript's `String(v)` for what a column can hold: text as it is, a number as JS writes it."""
-            if isinstance(v, str):
-                return v
-            if isinstance(v, int | float) and not isinstance(v, bool):
-                return js_string(v)
-            return "" if v is None else str(v)
-
-        def finite(v: Any) -> float | None:
-            ok = isinstance(v, int | float) and not isinstance(v, bool) and math.isfinite(v)
-            return v if ok else None
-
         whole = row["contracts"]
-        whole_ok = isinstance(whole, int | float) and not isinstance(whole, bool) and float(whole).is_integer()
-        try:
-            created = display_stored(row["created_at"], tz) if isinstance(row["created_at"], str) else None
-        except Exception:  # noqa: BLE001 — an instant that will not read is none
-            created = None
+        # a count past the last safe integer is not one the TypeScript can say, only the nearest a double has (#574)
+        whole_ok = finite_or_none(whole) is not None and float(whole).is_integer() and abs(whole) <= MAX_SAFE_INTEGER
         return {
-            "id": string(row["id"]),
-            "name": string(row["name"]),
-            "strategy": text(row["strategy"]),
+            "id": as_string(row["id"]),
+            "name": as_string(row["name"]),
+            "strategy": text_or_none(row["strategy"]),
             # always text: the schema's, and the one column a person reads to find the row
-            "strike_date": string(row["strike_date"]),
+            "strike_date": as_string(row["strike_date"]),
             "contracts": whole if whole_ok else None,
-            "entry": finite(row["entry"]),
+            "entry": finite_or_none(row["entry"]),
             "legs": [],
-            "created_at": created,
-            "opened_at": text(row["opened_at"]),
-            "closed_on": text(row["closed_on"]),
-            "exit": finite(row["exit"]),
+            "created_at": display_where_readable(row["created_at"], tz),
+            "opened_at": text_or_none(row["opened_at"]),
+            "closed_on": text_or_none(row["closed_on"]),
+            "exit": finite_or_none(row["exit"]),
             "realized_points": None,
             "unreadable": reason,
         }
@@ -753,7 +743,8 @@ def position_routes(deps: Deps) -> APIRouter:
                 for s in own
                 for timing in [sample_timing(s["observed_at"])]
             ],
-            "qty_corrected_at": display_stored(row["qty_corrected_at"], tz),
+            # one that is no time still marks the days before it (`before_correction`), and is not said (#574)
+            "qty_corrected_at": display_where_readable(row["qty_corrected_at"], tz),
             "before_entry": [
                 {
                     **{k: v for k, v in day.items() if k != "value"},

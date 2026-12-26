@@ -57,11 +57,12 @@ def captured(entry: float | None, cost: float | None) -> float | None:
 
     The Target's frame read from the other end (ADR 0023). None for a debit structure or a zero Entry,
     which have no credit to keep a share of, as they have no Target; None where either side is unknown
-    or a reading is NaN. Never rounded."""
+    or the share is no finite number: a NaN reading, or an Entry so small that it overflows (#574).
+    Never rounded."""
     if entry is None or cost is None or entry <= 0:
         return None
     share = (entry - cost) / entry
-    return None if math.isnan(share) else share
+    return share if math.isfinite(share) else None
 
 
 def exit_levels(

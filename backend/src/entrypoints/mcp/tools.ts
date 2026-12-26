@@ -31,7 +31,7 @@
  */
 import { readFileSync } from "node:fs";
 
-import { ruleShort } from "optionality/domain/alarm";
+import { ruleShort, type RuleShape } from "optionality/domain/alarm";
 import { expandSpxShort } from "optionality/domain/contract";
 import { displayTime } from "optionality/domain/timefmt";
 
@@ -311,6 +311,14 @@ interface Lookup {
   lister: string;
 }
 
+/** A rule's shape off `GET /monitors`, which leaves empty what a damaged rule's reply cannot hold (#574):
+ *  a threshold of null is NaN, which `ruleShort` writes as a dash, where `Number(null)` was a 0 nobody
+ *  stored; and legs that cannot be sent are an empty list, still a combo's, where a contract's are null. */
+export const servedShape = (r: Record<string, unknown>): RuleShape => ({
+  field: String(r.field), combo: Array.isArray(r.legs), compare: String(r.compare),
+  direction: String(r.direction), threshold: typeof r.threshold === "number" ? r.threshold : NaN,
+});
+
 const byId = (rows: Row[], given: string) => rows.filter((r) => r.id === given);
 
 export const LOOKUPS: Record<string, Lookup> = {
@@ -337,10 +345,7 @@ export const LOOKUPS: Record<string, Lookup> = {
       const contract = expandSpxShort(given);
       return rows.filter((r) => r.code === given || (contract !== null && r.code === contract));
     },
-    label: (r) => `${r.id} — ${ruleShort({
-      field: String(r.field), combo: Array.isArray(r.legs) && r.legs.length > 0, compare: String(r.compare),
-      direction: String(r.direction), threshold: Number(r.threshold),
-    })}`,
+    label: (r) => `${r.id} — ${ruleShort(servedShape(r))}`,
     tried: (given) => {
       const contract = expandSpxShort(given);
       return `as a rule's id, as its code or combo name${contract === null ? "" : `, and as the contract ${contract}`}`;

@@ -15,21 +15,29 @@
  *  with this reader's words, rather than failing on it (#422). Legs that are not JSON at all are refused the same way, with JSON.parse's
  *  error as the cause.
  *
- *  What is checked is what the domain's TYPES say, and what one HOLDING's value could otherwise do to
- *  the rest of the book: its strike date and its Opened must read as dates, its Entry must be finite,
- *  and a leg's quantity must be one that can be counted, because each of them, refused later, failed
- *  the whole book (#422's review, #572). Any other value of the right kind that is still wrong — a
- *  rule's strike date that is no date, a threshold of 0 — is the domain's to refuse, and already is.
+ *  What is checked is what the domain's TYPES say, and every stored value a reply, a figure or the sweep
+ *  could not use, so that **no reader finds a fault in a row this passed** (#574). Each, refused later,
+ *  failed the whole book or the whole watchlist for one row's sake (#422's review, #572): a strike date,
+ *  an Opened or a stored time that is no such thing, an Entry, Exit, strike, threshold or contract count
+ *  that is infinite or past `limits.ts`, a quantity past counting, a holding's legs that are null. So a
+ *  row's columns are checked even where the domain's shape does not carry them (`created_at`, `exit`).
+ *  Two of a rule's are deliberately not, `last_value` and `last_checked_at`: the sweep writes both again
+ *  each time, so what is there is never worth switching a rule off for, and `GET /monitors` leaves the
+ *  one it cannot send empty. Nor is a holding's `closed_on` or `qty_corrected_at` that is no date, which
+ *  every reader copes with. A threshold of 0 is the domain's to refuse, and already is.
  *  The first fault in field order is the one named, in words the Python's `hydrate.py` repeats exactly,
  *  because `/positions/values`, `GET /positions` and the bot list an unreadable holding with them, and
  *  the routes that need its legs answer 422 with them (#422). Only a hand edit, a bad import or a
  *  damaged restore writes such a row; the write paths validate.
  */
+import type { RuleShape } from "optionality/domain/alarm";
 import { normalizeStrikeDate } from "optionality/domain/contract";
 import type { Leg, Position, Side } from "optionality/domain/position";
 import type { Monitor, MonitorLeg } from "optionality/domain/monitor";
-import { fromSqliteJson } from "./db/values.ts";
+import { finiteOrNull, fromSqliteJson } from "./db/values.ts";
 import type { MonitorRow, PositionRow } from "./db/rows.ts";
+import { readsAsATime } from "./db/time.ts";
+import { MAX_CONTRACTS, MAX_FIGURE } from "./limits.ts";
 
 /** A test of one stored value, and the words for what it must be. */
 type Rule = readonly [test: (value: unknown) => boolean, must: string];
@@ -47,7 +55,7 @@ const QTY: Rule = [(v) => Number.isInteger(v) && (v as number) >= 1, "a whole nu
  *  reply can carry (#572). A second rule, after `QTY`, so 1.5 is still told it must be whole. */
 const COUNTABLE: Rule = [(v) => (v as number) <= Number.MAX_SAFE_INTEGER, `at most ${Number.MAX_SAFE_INTEGER}`];
 /** Text the domain reads as a date, `2026-12-18` or `20261218`. */
-function readsAsADate(v: unknown): boolean {
+export function readsAsADate(v: unknown): boolean {
   if (typeof v !== "string") return false;
   try {
     normalizeStrikeDate(v);
@@ -56,14 +64,23 @@ function readsAsADate(v: unknown): boolean {
     return false;
   }
 }
-/** A holding's expiry. Checked here, for a POSITION, because a holding whose expiry is no date cannot
- *  be valued, priced or counted down — and refused anywhere later it failed the whole book with
- *  "invalid strike_date" (#422's review). */
+/** An expiry. Checked here because a holding or a rule whose expiry is no date cannot be valued, priced
+ *  or counted down — and refused anywhere later it failed the whole book (#422's review) or every rule's
+ *  price (#574) with "invalid strike_date". */
 const EXPIRY: Rule = [readsAsADate, "a date"];
 /** A holding's Opened and its Entry, held to the same for the same reason (#572): each asked after its
  *  type, so a value of the wrong type is still told which it must be. */
 const DATE_OR_NULL: Rule = [(v) => v === null || readsAsADate(v), "a date or null"];
 const FINITE_OR_NULL: Rule = [(v) => v === null || Number.isFinite(v), "a finite number or null"];
+/** A figure no larger, either side of zero, than `limits.ts` lets one be typed (#574). The comparison
+ *  refuses an infinity by itself; asked after the type, so text is still told it must be a number. */
+const within = (most: number): Rule =>
+  [(v) => v === null || ((v as number) >= -most && (v as number) <= most), `between -${most} and ${most}`];
+const FIGURE = within(MAX_FIGURE);
+const COUNT = within(MAX_CONTRACTS);
+/** A stored time, for the replies that say it and the sweep that reckons from it (#574). */
+const TIME: Rule = [readsAsATime, "a time"];
+const TIME_OR_NULL: Rule = [(v) => v === null || readsAsATime(v), "a time or null"];
 
 /** Reads one row's values, refusing the first that is not what its rule says. */
 function reader(kind: string, name: unknown) {
@@ -103,11 +120,11 @@ export function toMonitor(row: MonitorRow): Monitor & { id: string } {
   const monitor = {
     id: take<string>("id", row.id, TEXT),
     code: take<string>("code", row.code, TEXT),
-    strike_date: take<string>("strike_date", row.strike_date, TEXT),
+    strike_date: take<string>("strike_date", row.strike_date, TEXT, EXPIRY),
     option_type: take<string>("option_type", row.option_type, TEXT),
-    strike: take<number>("strike", row.strike, NUMBER),
+    strike: take<number>("strike", row.strike, NUMBER, FIGURE),
     field: take<string>("field", row.field, TEXT),
-    threshold: take<number>("threshold", row.threshold, NUMBER),
+    threshold: take<number>("threshold", row.threshold, NUMBER, FIGURE),
     direction: take<string>("direction", row.direction, TEXT),
     compare: take<string>("compare", row.compare, TEXT),
   };
@@ -117,11 +134,15 @@ export function toMonitor(row: MonitorRow): Monitor & { id: string } {
     return {
       sign: take<1 | -1>(`legs[${i}].sign`, leg.sign, SIGN),
       option_type: take<"CALL" | "PUT">(`legs[${i}].option_type`, leg.option_type, OPTION_TYPE),
-      strike: take<number>(`legs[${i}].strike`, leg.strike, NUMBER),
+      strike: take<number>(`legs[${i}].strike`, leg.strike, NUMBER, FIGURE),
       // absent is 1, every leg written before #351; present, it multiplies the maths and must be one
       ...(leg.qty === undefined ? {} : { qty: take<number>(`legs[${i}].qty`, leg.qty, QTY, COUNTABLE) }),
     };
   });
+  // the columns the domain does not hold, last, so a row with two faults is still told the one it always was
+  take("created_at", row.created_at, TIME);
+  take("last_alarm_at", row.last_alarm_at, TIME_OR_NULL);
+  take("scope", row.scope, TEXT_OR_NULL);
   return { ...monitor, legs };
 }
 
@@ -133,19 +154,35 @@ export function toPosition(row: PositionRow): Position & { id: string } {
     strategy: take<string | null>("strategy", row.strategy, TEXT_OR_NULL),
     opened_at: take<string | null>("opened_at", row.opened_at, TEXT_OR_NULL, DATE_OR_NULL),
     strike_date: take<string>("strike_date", row.strike_date, EXPIRY),
-    contracts: take<number>("contracts", row.contracts, WHOLE),
-    entry: take<number | null>("entry", row.entry, NUMBER_OR_NULL, FINITE_OR_NULL),
+    contracts: take<number>("contracts", row.contracts, WHOLE, COUNT),
+    entry: take<number | null>("entry", row.entry, NUMBER_OR_NULL, FINITE_OR_NULL, FIGURE),
   };
-  const legs = list("legs", json("legs", row.legs) ?? []).map((value, i): Leg => {
+  const legs = list("legs", json("legs", row.legs)).map((value, i): Leg => {
     const leg = fields(`legs[${i}]`, value);
     return {
       side: take<Side>(`legs[${i}].side`, leg.side, SIDE),
       option_type: take<"CALL" | "PUT">(`legs[${i}].option_type`, leg.option_type, OPTION_TYPE),
-      strike: take<number>(`legs[${i}].strike`, leg.strike, NUMBER),
+      strike: take<number>(`legs[${i}].strike`, leg.strike, NUMBER, FIGURE),
       ...(leg.qty === undefined ? {} : { qty: take<number>(`legs[${i}].qty`, leg.qty, QTY, COUNTABLE) }),
     };
   });
+  // ...as in `toMonitor`
+  take("created_at", row.created_at, TIME);
+  take("exit", row.exit, NUMBER_OR_NULL, FINITE_OR_NULL, FIGURE);
+  take("closed_on", row.closed_on, TEXT_OR_NULL);
   return { ...position, legs };
+}
+
+/** A stored rule's shape, for the words that name it: read off the row and never refused, because a
+ *  damaged rule has to be named too, by whoever lists it and by the sweep that switches it off (#574).
+ *  A threshold that is no number is NaN, which `ruleShort` writes as a dash. */
+export function storedShape(
+  row: Pick<MonitorRow, "field" | "compare" | "direction" | "threshold" | "legs">,
+): RuleShape {
+  return {
+    field: row.field, combo: row.legs !== null, compare: row.compare, direction: row.direction,
+    threshold: finiteOrNull(row.threshold) ?? NaN,
+  };
 }
 
 /** Whether a stored holding reads as one (`toPosition`), for a caller that refuses rather than lists. */

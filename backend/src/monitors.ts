@@ -14,7 +14,8 @@ import {
   openHoldingsUsing, openPositions, orphanMonitors, positionsForMonitor, positionsForMonitors, setMonitorScope,
   setPositionEntry, solelyWatchedPositions, updateMonitorFields,
 } from "./db/queries/index.ts";
-import { canBeRead, toMonitor, toPosition } from "./hydrate.ts";
+import { canBeRead, storedShape, toMonitor, toPosition } from "./hydrate.ts";
+import { MAX_FIGURE } from "./limits.ts";
 import type { MonitorRow } from "./db/rows.ts";
 import { displayRecords, type QuoteFetcher } from "optionality/quotes";
 import type { ExitPolicy } from "optionality/domain/exit";
@@ -42,10 +43,7 @@ export function editedMonitor(row: MonitorRow, changes: Partial<MonitorRow>): Pa
 
 /** A stored rule in its short form (#388): `|Δ| ≥ 0.20`, `close ≥ 3.81`, as every surface says one. */
 export const rowShort = (row: Pick<MonitorRow, "field" | "compare" | "direction" | "threshold" | "legs">) =>
-  ruleShort({
-    field: row.field, combo: row.legs !== null, compare: row.compare, direction: row.direction,
-    threshold: row.threshold,
-  });
+  ruleShort(storedShape(row));
 
 /** The refusal of an exact copy of a rule (#501): one already there with the same code, field,
  *  direction, compare and threshold, which would send every alarm twice. It names the rule, and
@@ -164,7 +162,12 @@ export async function applyTotalEntry(
   const others = wings.map((p) => p.entry);
   if (others.some((e) => e === null)) return "set the other wings' credits first";
   const rest = (others as number[]).reduce((a, b) => a + b, 0);
-  await atomic(db, () => setPositionEntry(db, target.id, round4(total - rest)));
+  const entry = round4(total - rest);
+  // each credit is inside the limit and what is left may still not be, which nobody could read back (#574)
+  if (Math.abs(entry) > MAX_FIGURE) {
+    return `cannot split a total: '${String(target.name)}' would be left with an Entry past ${MAX_FIGURE} either way`;
+  }
+  await atomic(db, () => setPositionEntry(db, target.id, entry));
   return null;
 }
 
@@ -185,6 +188,9 @@ function forEntry(row: {
  *  records instead. It never did, and the sweeper's cached view has since been deleted for exactly
  *  that reason. The owner ratified the live reading in ADR 0010, so a row's figures come from THIS
  *  call and its bell is derived from them rather than from the engine's stored verdict.
+ *
+ *  A rule that cannot be read is left out, not shown as a blank row, and costs no other rule its price
+ *  (#574): the next sweep switches it off, and the page then lists it with its reason.
  */
 export async function watchlistQuotes(
   db: DatabaseSync, displayTz: string, fetch: QuoteFetcher,
@@ -192,9 +198,8 @@ export async function watchlistQuotes(
    *  produce entries with no schedule (ADR 0011) */
   options: { includeCombos?: boolean; now?: Date; policy: ExitPolicy },
 ): Promise<WatchlistEntry[]> {
-  const rows = enabledMonitors(db, options.includeCombos ?? false);
-  if (rows.length === 0) return [];
-  const monitors = rows.map(forEntry);
+  const monitors = readableMonitors(enabledMonitors(db, options.includeCombos ?? false));
+  if (monitors.length === 0) return [];
   // A linked holding is an open one (ADR 0022), so it is looked up among those already read rather
   // than read again: one that cannot be read is warned of once, and costs its own figures and not
   // every rule's price (#566). Its id and name are served from the row, as text whatever is stored
@@ -217,6 +222,20 @@ export async function watchlistQuotes(
     now,
     policy: options.policy,
   });
+}
+
+/** The rules of these that can be read, each as an entry is built from it. One that cannot is said in the
+ *  log, in the sweep's words, and left out (#574). */
+function readableMonitors(rows: MonitorRow[]): MonitorForEntry[] {
+  const readable: MonitorForEntry[] = [];
+  for (const row of rows) {
+    try {
+      readable.push(forEntry(row));
+    } catch (err) {
+      console.warn(`cannot read monitor ${row.code}:`, err);
+    }
+  }
+  return readable;
 }
 
 /** Every OPEN holding that can be read: whether a rule watches anything held, and the figures of the
@@ -264,10 +283,18 @@ export function adoptOrphanMonitors(db: DatabaseSync): void {
   // ...and never onto one that cannot be read, which failed every close and delete beside it (#422)
   const positions = readableOpenPositions(db);
   for (const row of orphans) {
-    const monitor = toMonitor(row);
-    const { found, scope } = positionsHolding(positions, monitorContracts(monitor));
+    let contracts: string[];
+    try {
+      contracts = monitorContracts(toMonitor(row));
+    } catch (err) {
+      // a rule that cannot be read watches nothing anyone can name, and failed the recording, closing
+      // and deleting of every holding (#574)
+      console.warn(`cannot read monitor ${row.code}:`, err);
+      continue;
+    }
+    const { found, scope } = positionsHolding(positions, contracts);
     if (found.size === 0) continue;
-    setMonitorScope(db, monitor.id, scope);
-    linkMonitorToPositions(db, monitor.id, [...found]);
+    setMonitorScope(db, row.id, scope);
+    linkMonitorToPositions(db, row.id, [...found]);
   }
 }

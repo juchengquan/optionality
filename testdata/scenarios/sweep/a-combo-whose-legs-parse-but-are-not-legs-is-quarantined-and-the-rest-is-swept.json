@@ -145,7 +145,7 @@
   },
   "expect": {
     "messages": [
-      "⚠️ monitor dec-calls disabled: its row could not be read (corrupt legs, or a strike date this service refuses)"
+      "⚠️ monitor dec-calls disabled: its stored record is damaged and cannot be read"
     ],
     "rows": {
       "monitors": {

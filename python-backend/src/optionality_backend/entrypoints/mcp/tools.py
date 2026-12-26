@@ -389,16 +389,23 @@ def _rules_named(rows: list[Row], given: str) -> list[Row]:
     return [r for r in rows if r.get("code") == given or (contract is not None and r.get("code") == contract)]
 
 
+def served_shape(r: Row) -> dict[str, Any]:
+    """A rule's shape off `GET /monitors`, as `RuleShape`'s fields, which `AgentRule` has too. The reply
+    leaves empty what a damaged rule's cannot hold (#574): a threshold of null is NaN, which `rule_short`
+    writes as a dash, where it was a 500 here; and legs that cannot be sent are an empty list, still a
+    combo's, where a contract's are null."""
+    threshold = r.get("threshold")
+    return {
+        "field": str(r.get("field")),
+        "combo": isinstance(r.get("legs"), list),
+        "compare": str(r.get("compare")),
+        "direction": str(r.get("direction")),
+        "threshold": float(threshold) if _is_number(threshold) else math.nan,
+    }
+
+
 def _rule_label(r: Row) -> str:
-    legs = r.get("legs")
-    shape = RuleShape(
-        field=str(r.get("field")),
-        combo=isinstance(legs, list) and len(legs) > 0,
-        compare=str(r.get("compare")),
-        direction=str(r.get("direction")),
-        threshold=r.get("threshold"),
-    )
-    return f"{r['id']} — {rule_short(shape)}"
+    return f"{r['id']} — {rule_short(RuleShape(**served_shape(r)))}"
 
 
 def _rules_tried(given: str) -> str:

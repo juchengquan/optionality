@@ -69,6 +69,7 @@ from .tools import (
     is_row,
     resolve_row,
     rounded,
+    served_shape,
 )
 
 log = logging.getLogger(__name__)
@@ -371,30 +372,27 @@ def _quantity_body(args: dict[str, Any]) -> dict[str, Any]:
 def _agent_holding(row: dict[str, Any]) -> AgentHolding:
     """A holding as the route serves it, as `agent_holding_notice` reads it."""
     legs = row.get("legs")
-    entry, exit_ = row.get("entry"), row.get("exit")
+    entry, exit_, contracts = row.get("entry"), row.get("exit"), row.get("contracts")
     opened, closed = row.get("opened_at"), row.get("closed_on")
     return AgentHolding(
         name=str(row.get("name")),
         strike_date=str(row.get("strike_date")),
         legs=legs if isinstance(legs, list) else [],
         entry=entry if _is_number(entry) else None,
-        contracts=row.get("contracts"),  # type: ignore[arg-type]
+        # None on a holding whose stored count no reply can hold (#574): said as a dash
+        contracts=contracts if _is_number(contracts) else None,
         opened_at=opened if isinstance(opened, str) else None,
         exit=exit_ if _is_number(exit_) else None,
-        closed_on=closed if isinstance(closed, str) else None,
+        # text that is no day is a dash too: the notice raises on one, after the write has stood (#574)
+        closed_on=_day_of(closed) if isinstance(closed, str) else None,
     )
 
 
 def _agent_rule(row: dict[str, Any]) -> AgentRule:
     """A rule as the route serves it, as `agent_notice` reads it."""
-    legs = row.get("legs")
     return AgentRule(
+        **served_shape(row),
         code=str(row.get("code")),
-        field=str(row.get("field")),
-        combo=isinstance(legs, list) and len(legs) > 0,
-        compare=str(row.get("compare")),
-        direction=str(row.get("direction")),
-        threshold=float(row.get("threshold")),  # type: ignore[arg-type]
         enabled=row.get("enabled") is True,
         # the holdings the route linked it to, by name: what a rule added on one is said with (review of #457)
         holdings=[_reason(p.get("name")) for p in positions]
@@ -607,6 +605,15 @@ class Writer:
                 args,
                 f'the rule "{row["id"]}" is already off as "{reason}", not muted by hand: '
                 'edit_monitor does not mute it again, which would make it a rule muted by hand (disabled_reason "manual")',
+            )
+        # GET /monitors leaves empty a stored threshold no reply can hold (#574). The notice says a change
+        # against the figure before it, and there is none to say, so the door refuses before any write
+        if not _is_number(row.get("threshold")):
+            return self._refuse(
+                name,
+                args,
+                f'the rule "{row["id"]}" has a stored threshold that cannot be read: '
+                "a damaged rule is changed on the page",
             )
         # only the RESOLVED id is put in the path, as a history tool's is
         path = tool["path"].replace("{id}", _encode_uri_component(row["id"]))

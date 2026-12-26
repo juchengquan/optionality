@@ -13,7 +13,7 @@ import { describe, expect, it } from "vitest";
 import {
   isContract,
   BOT_COMMANDS, HELP_TEXT, TABLE_WIDTH, closeWords, closedLine, escapeHtml, fitCell, fmtValue, minusSign,
-  pyNumber, ruleText, table, thresholdError,
+  limitError, pyNumber, ruleText, table, thresholdError,
 } from "./format.ts";
 import type { HoldingValue } from "../../holdings.ts";
 
@@ -210,6 +210,16 @@ describe("thresholdError", () => {
     expect(thresholdError("abs", 0.6)).toBeNull();
     expect(thresholdError("signed", -4.05)).toBeNull();
     expect(thresholdError("signed", 0.01)).toBeNull();
+  });
+});
+
+describe("limitError (#574)", () => {
+  it("names the figure and the range, and takes one exactly at the limit", () => {
+    expect(limitError("Threshold", 1_000_000.01)).toBe("Threshold must be between -1000000 and 1000000.");
+    expect(limitError("Strike", -1_000_000.01)).toBe("Strike must be between -1000000 and 1000000.");
+    expect(limitError("Threshold", 1_000_000)).toBeNull();
+    expect(limitError("Threshold", -1_000_000)).toBeNull();
+    expect(limitError("Strike", 6500)).toBeNull();
   });
 });
 

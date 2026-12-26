@@ -37,6 +37,16 @@ export function toSqliteJson(value: unknown): string {
   return JSON.stringify(value);
 }
 
+/** A stored value for a reply that must answer whatever a damaged row holds (#422, #574): the text or the
+ *  figure it is, or null for anything else — an infinity included, which JSON cannot write. */
+export function textOrNull(value: unknown): string | null {
+  return typeof value === "string" ? value : null;
+}
+
+export function finiteOrNull(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
 export function fromSqliteJson<T>(value: string | null): T | null {
   return value === null ? null : (JSON.parse(value) as T);
 }

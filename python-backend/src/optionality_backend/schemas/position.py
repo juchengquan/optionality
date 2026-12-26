@@ -13,6 +13,7 @@ from typing import Annotated, Literal
 
 from optionality.contract import normalize_strike_date
 
+from .figure import Contracts, Figure
 from .zod import Array, CustomIssue, Enum, Int, Number, Shape, String
 
 DEFAULT_CONTRACTS = 1
@@ -37,7 +38,7 @@ MAX_LEG_QTY = 10
 class LegIn(Shape):
     side: Annotated[Literal["short", "long"], Enum()]
     option_type: Annotated[Literal["CALL", "PUT"], Enum()]
-    strike: Annotated[float, Number()]
+    strike: Annotated[float, Figure]
     #: how many of this Contract one of the structure holds; 1 when not given (#351)
     qty: Annotated[int | None, Int(min=1, max=MAX_LEG_QTY)] = None
 
@@ -54,8 +55,8 @@ class PositionIn(Shape):
     #: a single held option is a position too
     legs: Annotated[list[LegIn], Array(min=1)]
     #: unknown for a Position migrated from a combo; P&L then reads unknown rather than inventing one
-    entry: Annotated[float | None, Number().nullish()] = None
-    contracts: Annotated[int | None, Int(min=1)] = None
+    entry: Annotated[float | None, Figure.nullish()] = None
+    contracts: Annotated[int | None, Contracts] = None
     strategy: Annotated[str | None, String().nullish()] = None
     #: the day it was PUT ON, which is not the day it is recorded here. None means no exit schedule: the
     #: decay shape needs a DTE at entry and will not guess one (ADR 0011).
@@ -73,7 +74,7 @@ class PayoffIn(Shape):
     """Draft legs and an Entry, for the payoff at expiry they would have (#291): what the add form previews
     before anything is saved, and what a watched spread is drawn with at its current value. A Position's
     legs and count without a name or an expiry, and an Entry that is REQUIRED: a curve is drawn at a
-    credit and there is no other."""
+    credit and there is no other. It records nothing, so its own figures are held to no limit (#574)."""
 
     legs: Annotated[list[PayoffLegIn], Array(min=1)]
     #: points per contract, signed as a Position's: a credit received positive, a debit negative
@@ -89,8 +90,8 @@ class PositionPatch(Shape):
     #: the holding's legs as they should have been recorded: the same contracts on the same sides, in any
     #: order, differing only in `qty`. Refused on a closed holding.
     legs: Annotated[list[LegIn] | None, Array(min=1)] = None
-    entry: Annotated[float | None, Number()] = None
-    contracts: Annotated[int | None, Int(min=1)] = None
+    entry: Annotated[float | None, Figure] = None
+    contracts: Annotated[int | None, Contracts] = None
     strategy: Annotated[str | None, String()] = None
     #: settable after the fact, which is the only way the Positions recorded before this existed can get
     #: one — created_at is right for some of them and wrong for the rest
@@ -99,7 +100,7 @@ class PositionPatch(Shape):
     #: otherwise fixable only by deleting, which loses the samples. Refused on a holding still held. A null
     #: exit CLEARS it back to blank, as a close may leave it — the one PATCH field that takes a null, so
     #: whether it was SENT is `model_fields_set`, never `is not None`.
-    exit: Annotated[float | None, Number().nullish()] = None
+    exit: Annotated[float | None, Figure.nullish()] = None
     closed_on: Annotated[str | None, _StrikeDate] = None
 
 
@@ -113,5 +114,5 @@ class ClosePositionIn(Shape):
     `closed_on` is a New York market date, spelled either way, like Opened. Left out, it is today's
     market date — or the expiry, if that is earlier, since nothing is held past one."""
 
-    exit: Annotated[float | None, Number().nullish()] = None
+    exit: Annotated[float | None, Figure.nullish()] = None
     closed_on: Annotated[str | None, _StrikeDate] = None

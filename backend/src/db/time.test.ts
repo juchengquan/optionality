@@ -2,7 +2,7 @@
  *  business there — which is exactly why it needs testing here, where it is ours (ADR 0009). */
 import { afterEach, describe, expect, it } from "vitest";
 
-import { displayStored, fromSqlDatetime, toSqlDatetime } from "./time.ts";
+import { displayStored, displayWhereReadable, fromSqlDatetime, readsAsATime, toSqlDatetime } from "./time.ts";
 
 describe("writing", () => {
   it("writes UTC wall time in SQLAlchemy's shape", () => {
@@ -78,5 +78,34 @@ describe("displayStored", () => {
 
   it("passes null through", () => {
     expect(displayStored(null, DISPLAY_TZ)).toBeNull();
+  });
+});
+
+describe("whether a stored value is a time at all (#574)", () => {
+  const TIMES = [
+    "2026-09-01 15:39:11.940183", "2026-09-01 15:39:11", "2028-02-29 00:00:00.000000",
+    "0001-01-02 00:00:00", "9999-12-30 23:59:59.999999",
+  ];
+  const NOT_TIMES = [
+    "garbage", "", "2026-09-01", "2026-09-01T15:39:11Z",
+    "2026-02-30 12:00:00", "2026-02-29 12:00:00", "2026-13-01 12:00:00", "2026-09-01 24:00:00", "2026-09-01 12:60:00",
+    "0000-06-01 12:00:00", "0001-01-01 23:59:59", "9999-12-31 00:00:00",
+    null, undefined, 5, 1e999, new Uint8Array([1]),
+  ];
+
+  it("takes one written as the service writes it, up to a day inside each end of the calendar", () => {
+    for (const when of TIMES) expect(readsAsATime(when), when).toBe(true);
+  });
+
+  it("refuses other text, a day or an hour that never was, and anything that is no text", () => {
+    for (const bad of NOT_TIMES) expect(readsAsATime(bad), String(bad)).toBe(false);
+  });
+
+  it("is displayed where it is one, in any zone, and is empty where it is not", () => {
+    expect(displayWhereReadable("2026-09-01 15:39:11.940183", "Asia/Singapore")).toBe("2026-09-01 23:39:11+08:00");
+    for (const zone of ["Pacific/Kiritimati", "Etc/GMT+12"]) {
+      for (const when of TIMES) expect(displayWhereReadable(when, zone), `${when} ${zone}`).not.toBeNull();
+    }
+    for (const bad of NOT_TIMES) expect(displayWhereReadable(bad), String(bad)).toBeNull();
   });
 });

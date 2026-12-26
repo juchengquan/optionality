@@ -99,6 +99,30 @@ def _quote(text: str) -> str:
     return _LONE_SURROGATE.sub(lambda m: f"\\u{ord(m[0]):04x}", quoted)
 
 
+def text_or_none(value: Any) -> str | None:
+    """A stored value for a reply that must answer whatever a damaged row holds (#422, #574): the text it
+    is, or None for anything else."""
+    return value if isinstance(value, str) else None
+
+
+def finite_or_none(value: Any) -> float | None:
+    """...and the figure it is, or None for anything else — an infinity included, which JSON cannot write."""
+    ok = isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value)
+    return value if ok else None
+
+
+def as_string(value: Any) -> str:
+    """JavaScript's `String(v)` for what a column can hold: text as it is, a number as JS writes it, and
+    bytes as it writes a Uint8Array, `1,2`. A NULL is the empty text."""
+    if isinstance(value, str):
+        return value
+    if isinstance(value, int | float) and not isinstance(value, bool):
+        return js_string(value)
+    if isinstance(value, bytes):
+        return ",".join(str(byte) for byte in value)
+    return "" if value is None else str(value)
+
+
 def _refuse(token: str) -> None:
     raise ValueError(f"not JSON: {token}")
 

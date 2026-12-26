@@ -15,7 +15,7 @@ import {
   type CreateFault, createComboMonitor, createSingleMonitor, isFault,
 } from "../../../create-monitor.ts";
 import type { MonitorRow } from "../../../db/rows.ts";
-import { fromSqliteBool, toSqliteBool } from "../../../db/values.ts";
+import { finiteOrNull, fromSqliteBool, textOrNull, toSqliteBool } from "../../../db/values.ts";
 import { exitPolicy } from "optionality/domain/exit";
 import { comboFieldError, monitorLegCodes, watchFieldError } from "optionality/domain/monitor";
 import { toMonitor, toPosition } from "../../../hydrate.ts";
@@ -48,25 +48,30 @@ import {
   ComboMonitorIn, MonitorCreateIn, MonitorDeleteQuery, MonitorIn, MonitorPatch, TotalEntryIn, isCombo,
   monitorCreateMember, patchThresholdError, thresholdError,
 } from "../../../schemas/monitor.ts";
-import { displayStored } from "../../../db/time.ts";
+import { displayWhereReadable } from "../../../db/time.ts";
 import { documented } from "../openapi.ts";
 import { valid } from "../validate.ts";
+
+const MonitorLegsOut = z.array(z.object({
+  sign: z.number(), option_type: z.string(), strike: z.number(),
+  /** how many of the Contract one of the combo holds; absent is 1 (#351) */
+  qty: z.number().optional(),
+}));
 
 const MonitorOut = z.object({
   id: z.string(),
   code: z.string(),
   strike_date: z.string(),
   option_type: z.string(),
-  strike: z.number(),
+  /** null only on a rule that cannot be read, whose stored strike no reply can hold (#574) */
+  strike: z.number().nullable(),
   field: z.string(),
-  threshold: z.number(),
+  /** null only on a rule that cannot be read, whose stored threshold no reply can hold (#574) */
+  threshold: z.number().nullable(),
   direction: z.string(),
   compare: z.string(),
-  legs: z.array(z.object({
-    sign: z.number(), option_type: z.string(), strike: z.number(),
-    /** how many of the Contract one of the combo holds; absent is 1 (#351) */
-    qty: z.number().optional(),
-  })).nullable(),
+  /** null for a rule on one contract; empty for a combo whose stored legs no reply can hold (#574) */
+  legs: MonitorLegsOut.nullable(),
   enabled: z.boolean(),
   scope: z.string().nullable(),
   positions: z.array(z.object({ id: z.string(), name: z.string() })),
@@ -155,31 +160,48 @@ const update = documented("Update a monitor", { 200: MonitorOut }, [404, 409]);
 const totalEntry = documented("Spread a total entry across the holding", { 200: z.object({ ok: z.literal(true) }) }, [404]);
 const remove = documented("Delete a monitor", { 204: null }, [404, 409]);
 
+/** A rule's stored legs where the reply can hold them, a leg the domain refuses included, as they were
+ *  always served: null for a rule on one contract, and empty for legs that are no such list. */
+function legsOut(stored: unknown): z.output<typeof MonitorLegsOut> | null {
+  if (stored === null) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(String(stored));
+  } catch {
+    return [];
+  }
+  return parsed === null ? null : MonitorLegsOut.safeParse(parsed).data ?? [];
+}
+
 export function monitorRoutes(deps: Deps) {
   const { db, settings } = deps;
   const tz = settings.displayTz;
 
+  /** A rule as it can be served, WHATEVER is stored in it (#574): what the reply's shape holds, as it
+   *  is stored, and anything else left empty. Asked of every rule rather than only of one `toMonitor`
+   *  refuses, because two of these are not its to refuse — the last figure and the last check, which
+   *  the sweep writes again — and because what a damaged rule can still say is what it is found by. */
   const out = (row: MonitorRow, owned: Record<string, { id: string; name: string }[]> = {}) => ({
-    id: row.id,
-    code: row.code,
-    strike_date: row.strike_date,
-    option_type: row.option_type,
-    strike: row.strike,
-    field: row.field,
-    threshold: row.threshold,
-    direction: row.direction,
-    compare: row.compare,
-    legs: row.legs === null ? null : (JSON.parse(row.legs) as unknown),
+    id: String(row.id),
+    code: String(row.code),
+    strike_date: String(row.strike_date),
+    option_type: String(row.option_type),
+    strike: finiteOrNull(row.strike),
+    field: String(row.field),
+    threshold: finiteOrNull(row.threshold),
+    direction: String(row.direction),
+    compare: String(row.compare),
+    legs: legsOut(row.legs),
     enabled: fromSqliteBool(row.enabled),
-    scope: row.scope,
+    scope: textOrNull(row.scope),
     // as text whatever is stored there, as `/quotes` serves them: one holding's damaged name failed
     // the reply's own schema, and the whole list with it (#572)
     positions: (owned[row.id] ?? []).map((p) => ({ id: String(p.id), name: String(p.name) })),
-    disabled_reason: row.disabled_reason,
+    disabled_reason: textOrNull(row.disabled_reason),
     triggered: fromSqliteBool(row.triggered),
-    last_value: row.last_value,
-    last_checked_at: displayStored(row.last_checked_at, tz),
-    created_at: displayStored(row.created_at, tz),
+    last_value: finiteOrNull(row.last_value),
+    last_checked_at: displayWhereReadable(row.last_checked_at, tz),
+    created_at: displayWhereReadable(row.created_at, tz),
   });
 
   /** One row, with the holdings linked to it READ BACK rather than assumed.
@@ -278,7 +300,9 @@ export function monitorRoutes(deps: Deps) {
       }
       const compare = given.compare ?? row.compare;
       const threshold = given.threshold ?? row.threshold;
-      const why = patchThresholdError(compare, threshold);
+      // a stored threshold that is no finite number is nobody's to refuse here: the rule can be switched
+      // off, or mended by typing one, and the sweep is what refuses it (#574)
+      const why = patchThresholdError(compare, finiteOrNull(threshold) ?? NaN);
       if (why) throw httpError(422, why);
       const field = given.field ?? row.field;
       // POST refuses a combo on a figure that is not additive across its legs; a PATCH is the

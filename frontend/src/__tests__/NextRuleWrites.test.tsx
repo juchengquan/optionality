@@ -1040,7 +1040,7 @@ describe("through the page, against a service that writes", () => {
       WRITES[0]!.press(sheet);
       await pass(0);
       // read, and set to 5 elsewhere since
-      const five = <R extends { id: string; threshold: number }>(rows: R[]) => rows.map((r) => (r.id === SPREAD.id ? { ...r, threshold: 5 } : r));
+      const five = <R extends { id: string; threshold: number | null }>(rows: R[]) => rows.map((r) => (r.id === SPREAD.id ? { ...r, threshold: 5 } : r));
       Object.assign(reads, { quotesFail: false, quotes: five<Entry>, rules: five<Monitor> });
       await refresh();
       // neither list read after the next one: what is drawn is the newest there is

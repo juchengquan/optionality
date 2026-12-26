@@ -11,7 +11,7 @@ import { buildSpxCode, normalizeStrikeDate } from "optionality/domain/contract";
 import { type CreateFault, createComboMonitor, createSingleMonitor, isFault } from "../../../create-monitor.ts";
 import type { MonitorRow } from "../../../db/rows.ts";
 import { rowShort } from "../../../monitors.ts";
-import { ruleText, thresholdError } from "../format.ts";
+import { limitError, ruleText, thresholdError } from "../format.ts";
 
 const LEG_TOKEN = /^([+-])([CP])(\d+(?:\.\d+)?)$/;
 
@@ -65,6 +65,8 @@ export const watch: Command = async (ctx: BotContext, args) => {
   } catch {
     return usage;
   }
+  const past = limitError("Strike", strike) ?? limitError("Threshold", threshold);
+  if (past) return past;
   const { field, direction, compare } = modifiers(args.slice(4, 7), "option_delta");
 
   const made = await createSingleMonitor(creating(ctx), {
@@ -104,6 +106,9 @@ export const watchcombo: Command = async (ctx: BotContext, args) => {
   } catch {
     return usage;
   }
+  const strikes = legs.map((leg) => limitError("Strike", leg.strike)).find((said) => said !== null);
+  const past = strikes ?? limitError("Threshold", threshold);
+  if (past) return past;
   const { field, direction, compare } = modifiers(args.slice(i + 1, i + 4), "mid_price");
 
   const made = await createComboMonitor(creating(ctx), {

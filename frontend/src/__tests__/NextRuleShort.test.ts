@@ -9,6 +9,9 @@
  *  ONE word differs (the owner, 2026-12-24): the page says a rule on a price as `price ≥ 6.00`, where
  *  Telegram still says `|value| ≥ 6.00`, or `close ≥ 4.11` of a held credit's stop. Everything else is
  *  the domain's, so the cases are read through `onPage`.
+ *
+ *  And a number no reply can carry reaches the page as null (#574): the cases' NaN and infinities are
+ *  read so, and the page's dash for an empty threshold is held to the domain's for one that is none.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -23,7 +26,11 @@ afterEach(() => { vi.useRealTimers(); });
 
 const GOLDEN = [".", ".."].map((d) => resolve(process.cwd(), d, "testdata/golden/alarm.json"))
   .find((f) => existsSync(f))!;
-const cases = (JSON.parse(readFileSync(GOLDEN, "utf8")) as { cases: { fn: string; name: string; args: unknown[]; expect: unknown }[] }).cases;
+/** `{"$num": "NaN"}`, the cases' way of writing a number JSON has none for, as a reply carries it: null
+ *  for one that is not finite, and 0 for a minus zero. */
+const asServed = (_: string, v: unknown) =>
+  (typeof v === "object" && v !== null && "$num" in v ? (v.$num === "-0" ? 0 : null) : v);
+const cases = (JSON.parse(readFileSync(GOLDEN, "utf8"), asServed) as { cases: { fn: string; name: string; args: unknown[]; expect: unknown }[] }).cases;
 
 /** A golden case's rule as the page says it: a price's size, and a contract's price, are `price`. */
 const onPage = (expect: unknown, r: RuleShape) => String(expect).replace(/^(\|value\||close)(?= )/, "price")
@@ -38,7 +45,12 @@ describe("the page's short form is the domain's, case for case, but for the word
       expect(cases.filter((c) => c.fn === fn).length).toBeGreaterThan(5);
     });
   }
-  for (const c of cases.filter((x) => x.fn in ours)) {
+  /** A figure that is none is never handed to `shortFigure`: its line says there is no figure instead. */
+  const noFigure = (c: { fn: string; args: unknown[] }) => c.fn === "figureShort" && c.args[1] === null;
+  it("leaves out the domain's cases of a figure that is none, and only those", () => {
+    expect(cases.filter(noFigure).map((c) => c.expect)).toEqual(["—", "—"]);
+  });
+  for (const c of cases.filter((x) => x.fn in ours && !noFigure(x))) {
     it(`${c.fn}: ${c.name}`, () => {
       expect((ours[c.fn] as (...args: unknown[]) => string)(...c.args)).toBe(onPage(c.expect, c.args[0] as RuleShape));
     });
