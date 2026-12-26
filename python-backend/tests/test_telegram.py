@@ -1,8 +1,8 @@
 """Sending to Telegram, over a fake transport.
 
-backend/src/telegram.ts has no test of its own: the TypeScript's callers fake what sits ABOVE it —
-a `send` into the notifier, an `api` into the bot — so the one module that speaks HTTP is exercised
-only live. These run it against `httpx2.MockTransport`, so no test reaches api.telegram.org; the
+`TestASendThatFailed` is the port of backend/src/telegram.test.ts (#576). The rest of telegram.ts has no
+test of its own: the TypeScript's callers fake what sits ABOVE it — a `send` into the outbox, an `api` into
+the bot — so the request itself is exercised only live. These run it against `httpx2.MockTransport`, so no test reaches api.telegram.org; the
 token allows ONE getUpdates consumer (CLAUDE.md), and a suite must never be a second.
 
 What they hold is what the callers rely on: the request Telegram is sent, a refusal raised with
@@ -17,7 +17,14 @@ import httpx2
 import pytest
 
 from optionality_backend import telegram
-from optionality_backend.telegram import TelegramConfig, send_message, telegram_api, telegram_sender
+from optionality_backend.telegram import (
+    TelegramConfig,
+    may_pass,
+    retry_after_seconds,
+    send_message,
+    telegram_api,
+    telegram_sender,
+)
 
 OK = {"ok": True, "result": {"message_id": 7}}
 REFUSED = {"ok": False, "error_code": 400, "description": "Bad Request: chat not found"}
@@ -81,6 +88,57 @@ class TestSendMessage:
         monkeypatch.setattr(telegram, "_SEND_TIMEOUT", 0.05)
         with pytest.raises(TimeoutError):
             await send_message(TelegramConfig(token="t", chat_id="42"), "hello", transport=Telegram(delay=1).transport)
+
+
+class TestASendThatFailed:
+    """What a failed send says about itself: whether trying again may help, and how long Telegram asks to be
+    left alone (#576)."""
+
+    @staticmethod
+    async def thrown(answer) -> Exception:
+        """What sending through this answer raises: a response, or the error the exchange ends with."""
+
+        def handle(request: httpx2.Request) -> httpx2.Response:
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+        with pytest.raises(Exception) as failed:
+            await telegram_sender("t", "42", transport=httpx2.MockTransport(handle))("hello")
+        return failed.value
+
+    @staticmethod
+    def refused(code: int, **over: object) -> httpx2.Response:
+        return httpx2.Response(code, json={"ok": False, "error_code": code, "description": "why", **over})
+
+    async def test_says_a_refusal_in_telegrams_own_words_with_no_fields_printed_after_them(self):
+        err = await self.thrown(self.refused(400))
+        assert str(err) == 'telegram sendMessage failed: {"ok":false,"error_code":400,"description":"why"}'
+
+    async def test_may_pass_with_no_connection_a_timeout_an_answer_that_cannot_be_read_a_5xx_and_a_429(self):
+        faults = {
+            "no connection": httpx2.ConnectError("no route to host"),
+            "a timeout": TimeoutError(),
+            "a page that is no JSON": httpx2.Response(502, text="<html>bad gateway</html>"),
+            "no JSON under a 4xx, which Telegram did not write": httpx2.Response(403, text="<html>blocked</html>"),
+            "an answer that is not one": httpx2.Response(200, json=None),
+            "a refusal that names no code": httpx2.Response(200, json={"ok": False}),
+            "a 500": self.refused(500),
+            "a 502": self.refused(502),
+            "a 429": self.refused(429, parameters={"retry_after": 7}),
+        }
+        for what, answer in faults.items():
+            assert may_pass(await self.thrown(answer)) is True, what
+
+    async def test_is_final_with_any_other_refusal_a_wrong_token_an_unknown_chat_a_malformed_message(self):
+        for code in [400, 401, 403, 404, 413]:
+            assert may_pass(await self.thrown(self.refused(code))) is False, code
+
+    async def test_carries_the_retry_after_a_429_names_and_none_where_there_is_none_to_read(self):
+        assert retry_after_seconds(await self.thrown(self.refused(429, parameters={"retry_after": 7}))) == 7
+        assert retry_after_seconds(await self.thrown(self.refused(429))) == 0
+        assert retry_after_seconds(await self.thrown(self.refused(429, parameters={"retry_after": "soon"}))) == 0
+        assert retry_after_seconds(ConnectionError("fetch failed")) == 0
 
 
 class TestTelegramSender:

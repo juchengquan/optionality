@@ -38,8 +38,16 @@ paths:
   constructed one in `main.ts` typechecked and passed all 143 route, app and boot tests while
   describing a service whose `/health` says "starting" for ever as the sweeps run. Withholding the
   class makes that unwritable rather than merely caught — `main.ts` now fails to COMPILE.
-  `notify.ts` stays outside, because `positions.ts` uses it for the manage-by notice and a pass
-  through that door would be the first exception),
+  `notify.ts` stays outside, because the MCP door speaks through it too, and it must be ONE: `main.ts`
+  makes the process's only `Outbox` and hands it to the sweep and to that door, so that what waits for
+  Telegram goes out in the order it was said (#576; what is retried, and how, is in
+  `rules-and-holdings.md`)),
+  **`log.ts`** (the process's log, #576: `main.ts` imports it FIRST, and nothing else imports it, because
+  it works by being loaded. Every entry starts with the time, to the second, in `DISPLAY_TZ` —
+  `2026-12-27 00:15:25+08:00 SIGTERM: stopping` — once per entry, on its first line only; the words after
+  it are the caller's, and a `%` in them is never a format. It wraps `console`, so a caller writes
+  `console.error(…)` as ever and never a time of its own, and it says every way out, an error nobody
+  caught included. `log.test.ts` runs it in processes of its own and `main.test.ts` boots the service),
   `watchlist.ts`, `bot/` (the long-poll
   Telegram TRANSPORT in `bot.ts` — the poll, the owner check, the reply — and the commands
   themselves in `bot/commands/`, a TABLE rather than a switch: a command is

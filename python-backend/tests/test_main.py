@@ -42,21 +42,26 @@ import time
 import urllib.parse
 import urllib.request
 from collections.abc import Iterator, Sequence
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from sweep import insert_monitor
+from sweep import insert_combo, insert_monitor
 
 from optionality_backend.db.open import create_database
 
+#: the time every entry of the log starts with (#576), in `environment`'s zone
+TIME = r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\+08:00"
+
 #: what the service says once it is up, as `main.ts` says it
 STARTED = re.compile(
-    r"^optionality backend on 127\.0\.0\.1:(?P<port>\d+) — reading (?P<provider>\S+), "
+    rf"^{TIME} "
+    r"optionality backend on 127\.0\.0\.1:(?P<port>\d+) — reading (?P<provider>\S+), "
     r"sweeping every (?P<every>\d+)s \((?P<sweep_source>[^)]+)\), "
     r"references from (?P<sources>[^,]+(?:, [^,]+)*), bot (?P<bot>.+)$"
 )
 #: the last thing it says, on every way out
-EXITING = re.compile(r"^process exiting with code (?P<code>-?\d+) \(pid (?P<pid>\d+)\)$")
+EXITING = re.compile(rf"^{TIME} " + r"process exiting with code (?P<code>-?\d+) \(pid (?P<pid>\d+)\)$")
 
 
 @pytest.fixture
@@ -79,7 +84,17 @@ def occupy() -> Iterator:
 def environment(env: dict[str, str | None]) -> dict[str, str]:
     """Built from nothing, as the TypeScript's is: no bot flag, no Telegram token, port 0. A variable
     given as None is left out altogether."""
-    return {k: v for k, v in {"PATH": os.environ.get("PATH", ""), "PORT": "0", **env}.items() if v is not None}
+    base = {"PATH": os.environ.get("PATH", ""), "PORT": "0", "TZ": "UTC", "DISPLAY_TZ": "Asia/Singapore"}
+    return {k: v for k, v in {**base, **env}.items() if v is not None}
+
+
+def assert_every_entry_is_timed(said: str) -> None:
+    """All but a traceback's own lines, which belong to the entry above them, begin with the time."""
+    rest_of_an_entry = re.compile(
+        r"^( |$|Traceback |The above exception|During handling|\w+(\.\w+)*(Error|Exception)\b)"
+    )
+    for line in said.splitlines():
+        assert re.match(f"{TIME} ", line) or rest_of_an_entry.match(line), f"no time on {line!r} in:\n{said}"
 
 
 def boot(env: dict[str, str | None], *args: str, cwd: Path) -> subprocess.CompletedProcess[str]:
@@ -274,7 +289,7 @@ class TestStopping:
             assert answer.status == 200, "the app is attached by the time it says it is up"
 
         assert service.stop(sig) == 0
-        assert f"{sig.name}: stopping" in service.said["stdout"]
+        assert re.fullmatch(f"{TIME} {sig.name}: stopping", service.said["stdout"][-1]), service.transcript()
         assert EXITING.match(service.said["stderr"][-1]), service.transcript()
         assert EXITING.match(service.said["stderr"][-1])["code"] == "0"
 
@@ -295,6 +310,9 @@ class TestStopping:
 
         assert service.stop(signal.SIGTERM, timeout=5) == 0
         assert EXITING.match(service.said["stderr"][-1])["code"] == "0"
+        # the SDK's own console lines among them, which it writes through a logger of its own (log.py)
+        for name in ("stdout", "stderr"):
+            assert_every_entry_is_timed("\n".join(service.said[name]))
 
 
 #: `python -m optionality_backend` with Telegram's API at the address given rather than at
@@ -434,7 +452,7 @@ class TestTheBot:
         assert len(replies) == 1
         assert replies[0]["chat_id"] == "42"
         assert replies[0]["text"].startswith("Service is up.\nalarms: ")
-        assert "telegram bot polling started" in service.said["stdout"]
+        assert any(re.fullmatch(f"{TIME} telegram bot polling started", said) for said in service.said["stdout"])
 
         # mid-poll, as it always is: the stop does not wait for Telegram
         assert service.stop(signal.SIGTERM, timeout=5) == 0
@@ -471,7 +489,7 @@ class TestTheBot:
 #: a script that installs `__main__`'s loop error handler and lets something go uncaught
 UNCAUGHT = """
 import asyncio, sys
-from optionality_backend.__main__ import configure_logging, on_loop_error, unawaited
+from optionality_backend.__main__ import on_loop_error, unawaited
 
 async def fails():
     await asyncio.sleep(0)
@@ -486,7 +504,6 @@ async def go():
     await asyncio.sleep(10)
     print("still running")
 
-configure_logging()
 asyncio.run(go())
 """
 
@@ -517,35 +534,91 @@ class TestUncaughtErrors:
         assert EXITING.match(died.stderr.splitlines()[-1]), died.stderr
 
 
-#: a script that configures logging as `__main__` does and logs through each kind of logger
-LOGS = """
-import logging
-from optionality_backend.__main__ import configure_logging
+class TestTheLogAndAStopWhileAMessageWaits:
+    """The log of a process that ran, and the way out of one that owes the owner a message (#576). Port of
+    main.test.ts's describe of the same name. Telegram is a port on 127.0.0.1 that nothing listens on, put in
+    its place before `main` runs: the real one cannot be reached from here, whatever the code under test does."""
 
-configure_logging()
-logging.getLogger("optionality_backend.engine.sweeper").info("an info line")
-logging.getLogger("optionality_backend.engine.sweeper").error("an error line")
-logging.getLogger("httpx2").info('HTTP Request: POST https://api.telegram.org/botSECRET/sendMessage "HTTP/1.1 200 OK"')
-logging.getLogger("uvicorn.error").info("Started server process [1]")
-logging.getLogger("uvicorn.error").error("Exception in ASGI application")
-"""
+    #: port 1 is never listened on, so every connection is refused at once
+    NOBODY = ("-c", WITH_TELEGRAM, "http://127.0.0.1:1/bot")
 
+    def test_starts_with_the_time_where_the_port_is_taken_and_on_the_way_out(self, occupy, tmp_path):
+        port = occupy()
+        died = boot({"PORT": str(port)}, cwd=tmp_path)
+        assert re.fullmatch(
+            rf"{TIME} port {port} on 127\.0\.0\.1 is taken.*\n{TIME} process exiting with code 1 \(pid \d+\)\n",
+            died.stderr,
+        ), died.stderr
 
-class TestLogging:
-    def test_says_what_the_typescript_says_where_node_says_it_and_keeps_a_library_s_chatter_out(self, tmp_path):
-        # `console.log`/`info` go to stdout and `warn`/`error` to stderr, bare, as Node prints them. A
-        # library logs at INFO only what Node's libraries never print — and httpx2's request line
-        # carries the Telegram URL, which carries the bot token, into a log file.
-        said = subprocess.run(
-            [sys.executable, "-c", LOGS],
-            check=False,
-            env=environment({}),
-            cwd=tmp_path,
-            capture_output=True,
-            text=True,
-            timeout=20,
+    def test_starts_with_the_time_where_a_setting_is_refused_once_for_the_whole_entry(self, tmp_path):
+        died = boot({"MONITOR_INTERVAL_SECONDS": "every minute"}, cwd=tmp_path)
+        assert re.match(rf"{TIME} FATAL \w+ — exiting: [^\0]*MONITOR_INTERVAL_SECONDS", died.stderr), died.stderr
+        assert_every_entry_is_timed(died.stderr)
+
+    @staticmethod
+    def expired(tmp_path) -> dict[str, str]:
+        """A watchlist with one rule already past its expiry, so that the sweep at boot has something to say,
+        and Telegram's two settings, neither of them real."""
+        path = tmp_path / "optionality-ts.db"
+        db = create_database(path)
+        long_gone = (datetime.now(UTC) - timedelta(days=2)).date().isoformat()
+        insert_combo(db, code="100%s-%d", strike_date=long_gone)
+        # and one switched off, which asks no Provider for anything and an agent can still edit
+        insert_monitor(db, id="switched-off", strike_date="2099-12-18", enabled=0, disabled_reason="manual")
+        db.close()
+        return {"OPTIONALITY_DB_PATH": str(path), "TELEGRAM_BOT_TOKEN": "not-a-token", "TELEGRAM_CHAT_ID": "1"}
+
+    def test_has_one_line_of_messages_the_sweeps_and_an_agents_writes_in_the_order_they_were_made(
+        self, running, tmp_path
+    ):
+        service = running({**self.expired(tmp_path), "MCP_WRITES": "1", "API_TOKEN": "tok"}, self.NOBODY)
+        port = int(service.wait_for("stdout", STARTED)["port"])
+        service.wait_for("stderr", r"telegram send failed, trying again for up to 10 minutes: .*100%s-%d")
+        ask = urllib.request.Request(
+            f"http://127.0.0.1:{port}/mcp",
+            data=json.dumps(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "tools/call",
+                    "params": {"name": "edit_monitor", "arguments": {"id": "switched-off", "threshold": 0.7}},
+                }
+            ).encode(),
+            headers={
+                "Content-Type": "application/json",
+                "Accept": "application/json, text/event-stream",
+                "Authorization": "Bearer tok",
+            },
         )
-        assert said.returncode == 0, said.stderr
-        assert said.stdout == "an info line\n"
-        assert said.stderr == "an error line\nException in ASGI application\n"
-        assert "SECRET" not in said.stdout + said.stderr
+        with urllib.request.urlopen(ask, timeout=5) as answer:
+            assert json.load(answer)["result"].get("isError") is not True
+        service.wait_for("stdout", r"telegram message waiting behind 1 more: 🤖 agent")
+        service.wait_for("stdout", r"mcp edit_monitor .*, its notice failed and is being retried")
+
+    def test_says_what_was_still_waiting_at_a_stop_a_percent_sign_in_it_as_it_is_and_stops_at_once(
+        self, running, tmp_path
+    ):
+        service = running(self.expired(tmp_path), self.NOBODY)
+        service.wait_for("stderr", r"telegram send failed, trying again for up to 10 minutes: .*100%s-%d")
+        service.wait_for("stdout", STARTED)
+
+        asked = time.monotonic()
+        assert service.stop(signal.SIGTERM) == 0
+        assert time.monotonic() - asked < 2, "a deploy waits for this"
+        said = "\n".join(service.said["stderr"])
+        assert re.search(
+            rf"\n{TIME} telegram message not delivered before the stop, meant for {TIME}: ℹ️ monitor 100%s-%d .*\n"
+            rf"{TIME} process exiting with code 0 \(pid \d+\)$",
+            said,
+        ), said
+        assert "not-a-token" not in said
+        for name in ("stdout", "stderr"):
+            assert_every_entry_is_timed("\n".join(service.said[name]))
+
+    def test_starts_with_the_time_where_a_flag_is_unknown_and_the_usage_is_the_same_entry(self, tmp_path):
+        died = boot({}, "--nope", cwd=tmp_path)  # only the Python has flags of its own to refuse
+        assert died.returncode == 2
+        assert re.fullmatch(
+            rf"{TIME} usage: [^\0]*unrecognized arguments: --nope\n{TIME} process exiting with code 2 \(pid \d+\)\n",
+            died.stderr,
+        ), died.stderr

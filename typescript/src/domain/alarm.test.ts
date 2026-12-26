@@ -3,8 +3,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  agentHoldingNotice, agentNotice, alarmPolicy, alarmTransition, distanceShort, figureShort, ruleShape, ruleShort,
-  type AgentHolding, type AgentRule, type AlarmPolicy, type AlarmState, type RuleShape,
+  agentHoldingNotice, agentNotice, alarmPolicy, alarmTransition, distanceShort, figureShort, lateNotice, ruleShape,
+  ruleShort, type AgentHolding, type AgentRule, type AlarmPolicy, type AlarmState, type RuleShape,
 } from "./alarm.ts";
 import type { Monitor } from "./monitor.ts";
 
@@ -378,5 +378,18 @@ describe("what the owner is told about an agent's write to the book (#458, ADR 0
     expect(agentHoldingNotice({ ...closed, exit: null }, closed))
       .toBe("🤖 agent corrected the close of dec-condor: exit — → 0.40");
     expect(agentHoldingNotice(closed, closed)).toBe("🤖 agent corrected the close of dec-condor: unchanged");
+  });
+});
+
+describe("a message Telegram took only when it was tried again (#576)", () => {
+  const crossed = "⚠️ 20261218 P6800 |Δ| 0.213 crossed ≥ 0.20";
+
+  it("says when it was meant for on a line of its own, in the zone given, and leaves the rest as it was", () => {
+    expect(lateNotice(crossed, new Date("2026-12-26T14:14:59Z"), "Asia/Singapore")).toBe(`⏱ from 22:14\n${crossed}`);
+    expect(lateNotice(crossed, new Date("2026-12-26T14:14:59Z"), "America/New_York")).toBe(`⏱ from 09:14\n${crossed}`);
+  });
+
+  it("keeps a message of several lines whole, and a midnight as 00", () => {
+    expect(lateNotice("one\ntwo %s", new Date("2026-12-26T16:00:00Z"), "Asia/Singapore")).toBe("⏱ from 00:00\none\ntwo %s");
   });
 });

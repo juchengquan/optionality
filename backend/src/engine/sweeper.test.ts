@@ -14,7 +14,9 @@ import { STALE_AFTER_SWEEPS, staleAfterSeconds } from "./health.ts";
 import {
   SINGLE_CODE as CODE, SWEEP_SETTINGS as BASE, insertCombo, insertMonitor, monitorState, quoting,
 } from "../../testing/sweep.ts";
+import { Scheduler } from "./scheduler.ts";
 import { MonitorSweeper } from "./sweeper.ts";
+import { type NotifySender, Outbox } from "../notify.ts";
 import { findMonitor, updateMonitorFields, writeSweepInterval } from "../db/queries/index.ts";
 import { editedMonitor } from "../monitors.ts";
 import { createSpreads, isSpreadFault } from "../create-spread.ts";
@@ -32,6 +34,8 @@ let dir: string;
 let db: ReturnType<typeof createDatabase>;
 let now: Date;
 let sent: string[];
+/** the last sweeper's, stopped after each test: what a test leaves waiting must not arrive in the next */
+let outbox: Outbox | undefined;
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "optionality-sweep-"));
@@ -40,6 +44,8 @@ beforeEach(() => {
   sent = [];
 });
 afterEach(() => {
+  outbox?.stop();
+  outbox = undefined;
   db.close();
   rmSync(dir, { recursive: true, force: true });
 });
@@ -57,15 +63,12 @@ const combo = (over: Record<string, unknown> = {}) =>
 const sweeper = (
   fetchQuotes: FakeProvider, over: Partial<Settings> = {},
   /** overridden only where the test is about a send that FAILS, which a collecting fake cannot do */
-  send: (text: string) => void | Promise<void> = (text) => { sent.push(text); },
-) =>
-  new MonitorSweeper({
-    db,
-    settings: settingsFor({ ...BASE, ...over }),
-    fetchQuotes: fakeFetcher(fetchQuotes),
-    send,
-    now: () => now,
-  });
+  send: NotifySender = (text) => { sent.push(text); },
+) => {
+  const settings = settingsFor({ ...BASE, ...over });
+  outbox = new Outbox({ settings, send, now: () => now });
+  return new MonitorSweeper({ db, settings, fetchQuotes: fakeFetcher(fetchQuotes), outbox, now: () => now });
+};
 
 /** The live sweep cadence (`MONITOR_INTERVAL_SECONDS` in .env), in seconds.
  *
@@ -338,15 +341,9 @@ describe("how often it speaks", () => {
   });
 
   it("survives a sender that throws", async () => {
-    // a broken notifier must not stop the alarm engine recording what it saw
+    // a broken sender must not stop the alarm engine recording what it saw
     const id = monitor();
-    const s = new MonitorSweeper({
-      db,
-      settings: settingsFor(BASE),
-      fetchQuotes: fakeFetcher(quoting("option_delta", { [CODE]: 0.9 })),
-      send: () => { throw new Error("telegram is down"); },
-      now: () => now,
-    });
+    const s = sweeper(quoting("option_delta", { [CODE]: 0.9 }), {}, () => { throw new Error("telegram is down"); });
     await s.sweep();
     expect(row(id)!.triggered).toBe(1);
     expect(s.health.lastSweepOk()).toBe(true);
@@ -1678,5 +1675,106 @@ describe("how long a sweep may go unstarted", () => {
   it("is never fewer than four intervals at a slower one", () => {
     expect(staleAfterSeconds(at(15), 30)).toBe(120);
     expect(staleAfterSeconds(at(15), 60)).toBe(240);
+  });
+});
+
+/** What the sweep says while Telegram cannot be reached (#576). The line itself — its gaps, its order, its
+ *  ten minutes — is `notify.test.ts`'s; here is what a SWEEP hands it, and that it never waits for it. */
+describe("a message Telegram did not take", () => {
+  let down: boolean;
+  const flaky: NotifySender = (text) => {
+    if (down) throw new TypeError("fetch failed");
+    sent.push(text);
+  };
+  /** Time passes for the clock the sweep reads and for the retry's timer alike. */
+  const pass = async (seconds: number) => {
+    now = new Date(now.getTime() + seconds * 1000);
+    await vi.advanceTimersByTimeAsync(seconds * 1000);
+  };
+  beforeEach(() => {
+    down = true;
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    for (const level of ["info", "warn", "error"] as const) vi.spyOn(console, level).mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it("is still said where the rule is back under its limit by the next sweep, before the word of that", async () => {
+    const id = monitor();
+    let delta = 0.7;
+    const s = sweeper((codes) => Promise.resolve(codes.map((c) => ({ code: c, name: c, option_delta: delta }))), {}, flaky);
+    await s.sweep(); // 05:00:00 UTC, 13:00 in Singapore
+    await pass(2);
+    delta = 0.1;
+    await s.sweep();
+    expect(row(id)!.triggered, "the bell has moved on").toBe(0);
+    expect(sent).toEqual([]);
+    down = false;
+    await pass(60);
+    expect(sent).toHaveLength(2);
+    expect(sent[0]).toMatch(/^⏱ from 13:00\n⚠️ .* crossed ≥ 0\.60 — 0\.700/);
+    expect(sent[1]).toMatch(/^⏱ from 13:00\n.*back below/);
+  });
+
+  it("is said once where a rule was quarantined, or expired", async () => {
+    monitor({ code: POISON, strike: 99999 });
+    monitor({ strike_date: past() });
+    const s = sweeper((codes) => Promise.resolve({ records: [], unknown: codes }), {}, flaky);
+    await s.sweep();
+    await pass(15);
+    await s.sweep();
+    down = false;
+    await pass(60);
+    await s.sweep();
+    expect(sent.filter((t) => t.includes("expired"))).toHaveLength(1);
+    expect(sent.filter((t) => t.includes(POISON))).toHaveLength(1);
+    expect(sent.every((t) => t.startsWith("⏱ from 13:00\n"))).toBe(true);
+    expect(sent).toHaveLength(2);
+  });
+
+  it("leaves the reminder counting from the crossing", async () => {
+    monitor();
+    const s = sweeper(quoting("option_delta", { [CODE]: 0.7 }), { alarmRepeatSeconds: 60 }, flaky);
+    await s.sweep();
+    down = false;
+    await pass(59);
+    await s.sweep();
+    expect(sent.map((t) => t.split("\n")[0]), "delivered late, and not yet due again").toEqual(["⏱ from 13:00"]);
+    await pass(1);
+    await s.sweep();
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).toMatch(/^⚠️/);
+  });
+
+  it("holds up neither the sweep that finds it waiting nor the start of the next, its retry hanging", async () => {
+    monitor();
+    let tries = 0;
+    let delta = 0.7;
+    const s = sweeper(
+      (codes) => Promise.resolve(codes.map((c) => ({ code: c, name: c, option_delta: delta }))), {},
+      () => { // refused once, and never answered again
+        tries += 1;
+        return tries === 1 ? Promise.reject(new TypeError("fetch failed")) : new Promise<void>(() => {});
+      },
+    );
+    const began: number[] = [];
+    const ended: number[] = [];
+    const start = now.getTime();
+    const at = () => (now.getTime() - start) / 1000;
+    const scheduler = new Scheduler();
+    scheduler.startSweep(15, async () => {
+      began.push(at());
+      await s.sweep();
+      ended.push(at());
+      delta = delta === 0.7 ? 0.1 : 0.7; // it crosses or comes back at every sweep, so each has a message
+    }, { stallAfterSeconds: 240, onStall: () => { throw new Error("a sweep was given up on"); } });
+    await pass(0);
+    for (let second = 0; second < 46; second += 1) await pass(1);
+    scheduler.stopSweep();
+    expect(tries, "the retry was made, and hangs").toBe(2);
+    expect(began).toEqual([0, 15, 30, 45]);
+    expect(ended, "each over in the second it began").toEqual(began);
   });
 });

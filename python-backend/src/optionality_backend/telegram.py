@@ -67,17 +67,52 @@ def _stringify(payload: Any) -> str:
     return json.dumps(payload, separators=(",", ":"), ensure_ascii=False)
 
 
+class TelegramRefusal(RuntimeError):
+    """Telegram answered and did not take the message: its own words, and the two things in them that decide
+    what happens next (#576), so that nobody reads them back out of the sentence."""
+
+    def __init__(self, payload: Any) -> None:
+        super().__init__(f"telegram sendMessage failed: {_stringify(payload)}")
+        answer = payload if isinstance(payload, dict) else {}
+        code = answer.get("error_code")
+        parameters = answer.get("parameters")
+        after = parameters.get("retry_after") if isinstance(parameters, dict) else None
+        #: Telegram's `error_code`; None where the answer named none
+        self.code: float | None = code if _is_number(code) else None
+        #: how long a 429 asks to be left alone, in seconds; 0 where the answer named no time
+        self.retry_after_seconds: float = after if _is_number(after) and after > 0 else 0
+
+
+def _is_number(value: Any) -> bool:
+    """`typeof value === "number"`: a bool is not one."""
+    return isinstance(value, int | float) and not isinstance(value, bool)
+
+
+def may_pass(err: BaseException) -> bool:
+    """Whether a send that failed this way may work when it is tried again: no connection, a timeout, an
+    answer that cannot be read or names no code, a 5xx, a 429. Any other code is Telegram's last word — a
+    wrong token, an unknown chat, a malformed message — and the same message would get it again."""
+    if not isinstance(err, TelegramRefusal) or err.code is None:
+        return True
+    return err.code == 429 or err.code >= 500
+
+
+def retry_after_seconds(err: BaseException) -> float:
+    """How long the failure asks to be left alone, in seconds: a 429's `retry_after`, or 0."""
+    return err.retry_after_seconds if isinstance(err, TelegramRefusal) else 0
+
+
 async def send_message(
     config: TelegramConfig, text: str, *, transport: httpx2.AsyncBaseTransport | None = None
 ) -> None:
-    """Send, or say why not. Raises on a refusal, because the caller decides whether a failed send is
-    worth recording — the notifier swallows it and answers False."""
+    """Send, or say why not. Raises on a failure, because the caller decides what a failed send is worth:
+    `notify.py` keeps the message and tries it again, or gives up on it (`may_pass`)."""
     body = {"chat_id": config.chat_id, "text": text}
     if config.parse_mode:
         body["parse_mode"] = config.parse_mode
     payload = await _post(f"{API}{config.token}/sendMessage", body, _SEND_TIMEOUT, transport)
     if not _ok(payload):
-        raise RuntimeError(f"telegram sendMessage failed: {_stringify(payload)}")
+        raise TelegramRefusal(payload)
 
 
 def telegram_sender(

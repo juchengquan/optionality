@@ -121,6 +121,18 @@ The full text of these invariants — user-ratified in design sessions; do not "
   where the sign counts. Telegram and the service's own refusals still say `|value|` and `close`, so the
   exception stands until they follow. When a rule rings is unchanged, `ruleShort` and its golden cases
   are too, and `NextRuleShort.test.ts` holds the page to those cases with this one difference.
+- A message Telegram did not take is tried again (#576), by `notify.ts`'s `Outbox`, the one line every
+  message the service sends of its own accord leaves through. What may pass is retried — no connection, a
+  timeout, an answer that cannot be read, a 5xx, a 429 (after at least its `retry_after`) — after 5s, then
+  at doubling gaps of at most 30s, until 10 minutes after the time it was first meant for; then it is given
+  up on and logged with its text. Any other refusal is final. One sent on a retry starts with
+  `⏱ from HH:MM` (the domain's `lateNotice`), the time it was meant for; one sent first time is unchanged.
+  Order is kept: while anything waits, a new message joins the back. Nothing that waits is merged or
+  dropped because a rule cleared, was muted or was deleted since, and a duplicate is accepted. The retries
+  run on a timer of their own and hold up no sweep, and WHEN a rule rings or reminds is unchanged, counted
+  from the crossing and not from the delivery. In memory only: a stop logs what still waits as not
+  delivered. Two things are outside it: the manage-by notice, which every sweep works out again until one
+  is delivered, and the bot's replies.
 - Timestamps: storage is UTC; display converts via `DISPLAY_TZ`. moomoo `update_time` arrives naive US-Eastern
   and means LAST TRADE, not freshness — `fetched_at` is freshness.
 - Config: behavior knobs live in `.env` (which mirrors `.env.example`'s structure — active lines are overrides,

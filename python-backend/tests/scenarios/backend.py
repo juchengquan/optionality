@@ -51,7 +51,7 @@ from optionality_backend.entrypoints.bot.bot import BotDeps, TelegramApi, Telegr
 from optionality_backend.entrypoints.http import Deps, Surfaces, create_app
 from optionality_backend.entrypoints.mcp import McpOptions, mcp_server
 from optionality_backend.env import settings_from_env
-from optionality_backend.notify import delivery
+from optionality_backend.notify import Outbox, OutboxDeps
 from optionality_backend.ports import QuoteFetcher, QuoteGradeReading
 
 from .world import OpenWorld
@@ -141,12 +141,13 @@ class _Backend:
             grade=world.provider.quote_grade,
         )
         settings = settings_from_env(world.env)
+        self._outbox = Outbox(OutboxDeps(settings=settings, send=world.send, now=lambda: world.clock.now))
         self._sweeper = MonitorSweeper(
             SweeperDeps(
                 db=world.db,
                 settings=settings,
                 fetch_quotes=provider.fetch_quotes,
-                send=world.send,
+                outbox=self._outbox,
                 now=lambda: world.clock.now,
             )
         )
@@ -168,7 +169,7 @@ class _Backend:
                     McpOptions(
                         read=read,
                         write=write,
-                        notify=delivery(settings, world.send),
+                        notify=self._outbox.deliver,
                         now=deps.now,
                         display_tz=settings.display_tz,
                         writes=settings.mcp_writes,
@@ -203,6 +204,7 @@ class _Backend:
         return Response(answer.status_code, answer.headers.get("content-type", ""), answer.text)
 
     def close(self) -> None:
+        self._outbox.stop()
         try:
             self._loop.run(self._client.aclose())
         finally:

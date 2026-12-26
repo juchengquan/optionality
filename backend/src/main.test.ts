@@ -32,6 +32,7 @@ import { startFakeGateway, type FakeGateway } from "optionality/vendors/ibkr/fak
 
 import { createSingleMonitor } from "./create-monitor.ts";
 import { createDatabase } from "./db/open.ts";
+import { insertCombo, insertMonitor } from "../testing/sweep.ts";
 
 const MAIN = join(import.meta.dirname, "main.ts");
 
@@ -209,4 +210,89 @@ describe("the sweep's interval at boot (#442)", () => {
     expect(up.log()).toMatch(/sweep_interval in the database is 2, not one of the presets: sweeping every 15s/);
     expect(up.log()).toMatch(/sweeping every 15s \(MONITOR_INTERVAL_SECONDS\), /);
   }, 30_000);
+});
+
+/** The log of a process that ran, and the way out of one that owes the owner a message (#576). Telegram is
+ *  a `fetch` put in the process's place BEFORE any of the service loads, which refuses every connection:
+ *  the real one cannot be reached from here, whatever the code under test does. */
+describe("the log, and a stop while a message waits (#576)", () => {
+  const TIME = String.raw`\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\+08:00`;
+  const NO_NETWORK = "--import=data:text/javascript," + encodeURIComponent(
+    'globalThis.fetch = async () => { throw new TypeError("fetch failed"); };',
+  );
+  const ENV = {
+    TZ: "UTC", DISPLAY_TZ: "Asia/Singapore", NODE_OPTIONS: NO_NETWORK, MOOMOO_WS_PORT: "1",
+    TELEGRAM_BOT_TOKEN: "not-a-token", TELEGRAM_CHAT_ID: "1",
+  };
+  /** the lines that begin an entry: all but a stack's, and the rest of an error's fields */
+  const entries = (log: string) => log.trimEnd().split("\n").filter((line) => !/^( |\}|$)/.test(line));
+  let child: ChildProcess | undefined;
+  afterEach(() => { child?.kill("SIGKILL"); child = undefined; });
+
+  /** A watchlist with one rule already past its expiry, so that the sweep at boot has something to say. */
+  function expired(): string {
+    const path = join(mkdtempSync(join(tmpdir(), "boot-")), "optionality-ts.db");
+    const db = createDatabase(path);
+    insertCombo(db, { code: "100%s-%d", strike_date: new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10) });
+    // and one switched off, which asks no Provider for anything and an agent can still edit
+    insertMonitor(db, { id: "switched-off", strike_date: "2099-12-18", enabled: 0, disabled_reason: "manual" });
+    db.close();
+    return path;
+  }
+
+  async function says(log: () => string, what: RegExp): Promise<void> {
+    for (let i = 0; i < 100 && !what.test(log()); i++) await new Promise((r) => setTimeout(r, 50));
+    expect(log()).toMatch(what);
+  }
+
+  it("starts with the time where the port is taken, and on the way out", async () => {
+    const port = await occupy();
+    const { stderr } = await boot({ ...ENV, PORT: String(port) });
+    expect(stderr).toMatch(new RegExp(
+      `^${TIME} port ${port} on 127\\.0\\.0\\.1 is taken.*\n${TIME} process exiting with code 1 \\(pid \\d+\\)\n$`,
+    ));
+  }, 30_000);
+
+  it("starts with the time where a setting is refused, once for the whole entry", async () => {
+    const { stderr } = await boot({ ...ENV, MONITOR_INTERVAL_SECONDS: "every minute" });
+    expect(stderr).toMatch(new RegExp(`^${TIME} FATAL \\w+ — exiting: .*MONITOR_INTERVAL_SECONDS`));
+    for (const entry of entries(stderr)) expect(entry).toMatch(new RegExp(`^${TIME} `));
+  }, 30_000);
+
+  it("has one line of messages, the sweep's and an agent's write's, in the order they were made", async () => {
+    const up = await serve({ ...ENV, OPTIONALITY_DB_PATH: expired(), MCP_WRITES: "1", API_TOKEN: "tok" });
+    child = up.child;
+    await says(up.log, /telegram send failed, trying again for up to 10 minutes: .*100%s-%d/);
+    const answer = await fetch(`http://127.0.0.1:${up.port}/mcp`, {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: "Bearer tok" },
+      body: JSON.stringify({
+        jsonrpc: "2.0", id: 1, method: "tools/call",
+        params: { name: "edit_monitor", arguments: { id: "switched-off", threshold: 0.7 } },
+      }),
+    });
+    expect((await answer.json() as { result: { isError?: boolean } }).result.isError).not.toBe(true);
+    await says(up.log, /telegram message waiting behind 1 more: 🤖 agent/);
+    await says(up.log, /mcp edit_monitor .*, its notice failed and is being retried/);
+  }, 40_000);
+
+  it("says what was still waiting at a stop, a percent sign in it as it is, and stops at once", async () => {
+    const up = await serve({ ...ENV, OPTIONALITY_DB_PATH: expired() });
+    child = up.child;
+    await says(up.log, /telegram send failed, trying again for up to 10 minutes: .*100%s-%d/);
+
+    const asked = Date.now();
+    const code = await new Promise((resolve) => {
+      up.child.on("close", resolve);
+      up.child.kill("SIGTERM");
+    });
+    expect(code).toBe(0);
+    expect(Date.now() - asked, "a deploy waits for this").toBeLessThan(2000);
+    expect(up.log()).toMatch(new RegExp(
+      `\n${TIME} SIGTERM: stopping\n${TIME} telegram message not delivered before the stop, `
+      + `meant for ${TIME}: ℹ️ monitor 100%s-%d .*\n(.*\n)*${TIME} process exiting with code 0 `,
+    ));
+    expect(entries(up.log()).length).toBeGreaterThan(4);
+    for (const entry of entries(up.log())) expect(entry).toMatch(new RegExp(`^${TIME} `));
+  }, 40_000);
 });

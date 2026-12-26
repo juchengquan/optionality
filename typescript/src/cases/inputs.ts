@@ -1196,6 +1196,12 @@ export const INPUTS: Record<string, CaseInput[]> = {
       args: [agentHolding({ legs: [{ side: "long", option_type: "PUT", strike: 6750 }, { side: "short", option_type: "PUT", strike: 6800, qty: 2 }] }), agentHolding()] },
     { fn: "agentHoldingNotice", name: "a count and a leg corrected together, in one line",
       args: [agentHolding(), agentHolding({ contracts: 4, legs: [{ side: "long", option_type: "PUT", strike: 6750, qty: 2 }, { side: "short", option_type: "PUT", strike: 6800 }] })] },
+    // a message Telegram took only when it was tried again (#576): when it was meant for, first
+    { fn: "lateNotice", name: "a message tried again says when it was meant for",
+      args: ["🤖 agent muted 1218-6800 |value| ≥ 4.51", at("2026-12-26T14:14:59Z"), "Asia/Singapore"] },
+    { fn: "lateNotice", name: "a message of several lines, meant for midnight",
+      args: ["one\ntwo %s", at("2026-12-26T16:00:00Z"), "Asia/Singapore"] },
+    { fn: "lateNotice", name: "in New York", args: ["one", at("2026-12-26T14:14:59Z"), "America/New_York"] },
     { fn: "alarmTransition", name: "a breach past a finely typed threshold says by how much",
       args: [{ ...single, field: "mid_price", threshold: 4.505 }, 4.506, "1120_7100", state(false, null), alarms, NOW] },
     { fn: "alarmTransition", name: "a gamma back below a five-place threshold",

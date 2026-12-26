@@ -14,23 +14,8 @@ commands. It is BUILT either way, as `main.ts` builds it, and stopped first on t
 the port, settings, the database and its migrations, the vendors, the sweep built, the app attached,
 the bot built, the sweep started, the bot started, the startup line.
 
-**Every way out of this process says so on the way.**
-
-On 2026-10-16 the service restarted at 15:55:45 and nothing in its own log said why: no
-`SIGTERM: stopping`, no crash report for it, no launchd record.
-
-Explained on 2026-10-17, and it was not this service: the MACHINE panicked. The report is
-/Library/Logs/DiagnosticReports/panic-full-2026-10-16-155443.0002.panic — "userspace watchdog timeout:
-no successful checkins from WindowServer in 120 seconds" — after half an hour of memory pressure. A
-panic signals nothing, so no handler here could have logged it. It did not heal itself either:
-LaunchAgents load at GUI login, not at boot, and FileVault is on, which disables automatic login, so
-nothing ran until the console login 22 minutes later. For the next unexplained restart, look first at
-`last` (a reboot with no shutdown) and at DiagnosticReports for a `.panic`.
-
-What IS this process's is readable: `exit_now` writes `process exiting with code N (pid P)` on every
-path out — a clean stop, a refusal at boot, an error nobody caught — so the log always ends with a line
-saying which. An error nobody caught still exits non-zero: a server that keeps serving after one is in
-a state nobody has reasoned about, which is worse than a restart launchd will perform anyway.
+**Every way out of this process says so on the way**, in the log and with the time: `log.py`, which is
+imported first so that nothing is written, or raised, before it.
 
 **Where the Python differs, and why.**
 
@@ -60,25 +45,27 @@ a state nobody has reasoned about, which is worse than a restart launchd will pe
   once, as JavaScript begins it: the long poll has asked for its first updates by the startup line.
 - **The flag is read from the environment, the rest through Settings**, as `main.ts` reads them: `"1"`
   exactly, and a token and a chat that are not blank.
-- **Logging is configured here and nowhere else** (README, "Porting a module"): bare lines, as
-  `console` prints them, INFO and below to stdout and WARNING and above to stderr, as `console.log` and
-  `console.error` split them. The service's own loggers speak at INFO; a library's only at WARNING,
-  because what Node's libraries never print, Python's do — httpx2 logs every request at INFO, and
-  Telegram's URL carries the bot token. This module's logger is named, not `__name__`, which is
-  `__main__` when run with `-m` and would sit outside `optionality_backend`'s level.
+- **What `argparse` prints about a flag it does not know is one entry of the log**, as every other refusal
+  to start is.
+- **The outbox is stopped after the server**, where `main.ts` stops it before: the server's close is waited
+  for here, and a write over MCP that lands meanwhile has a notice to send. Stopped, it says in the log what
+  Telegram never took, and tries nothing more (#576).
 """
 
 import argparse
 import asyncio
 import contextlib
+import io
 import logging
 import os
 import signal
-import sys
 from collections.abc import Coroutine, Sequence
 from datetime import UTC, datetime
-from typing import Any, NoReturn, TextIO
+from typing import Any, NoReturn
 
+from .log import exit_now, fatal  # first, so that nothing is written, or raised, before it
+
+# isort: split
 from optionality.js import number
 
 from .db.migrate import migrate
@@ -88,7 +75,7 @@ from .entrypoints.bot.bot import BotDeps, TelegramBot
 from .entrypoints.http import Deps, Surfaces, create_app, take_port
 from .entrypoints.mcp import McpOptions, mcp_server
 from .env import load_env_file, settings_from_env
-from .notify import delivery
+from .notify import Outbox, OutboxDeps
 from .sweep_interval import sweep_interval
 from .telegram import telegram_api, telegram_sender
 from .vendors import open_vendors
@@ -101,42 +88,12 @@ CLOSE_SECONDS = 5
 ENV_FILE_MISSING = 9
 
 
-def configure_logging(stdout: TextIO | None = None, stderr: TextIO | None = None) -> None:
-    """Where the logs go, as `console` sends them: bare lines, `log`/`info` to stdout and `warn`/`error`
-    to stderr. The service's loggers at INFO, everyone else's at WARNING."""
-    out = logging.StreamHandler(stdout or sys.stdout)
-    out.addFilter(lambda record: record.levelno < logging.WARNING)
-    err = logging.StreamHandler(stderr or sys.stderr)
-    err.setLevel(logging.WARNING)
-    for handler in (out, err):
-        handler.setFormatter(logging.Formatter("%(message)s"))
-    root = logging.getLogger()
-    root.handlers[:] = [out, err]
-    root.setLevel(logging.WARNING)
-    logging.getLogger("optionality_backend").setLevel(logging.INFO)
-
-
-def exit_now(code: int) -> NoReturn:
-    """`process.exit(code)`, saying so as `main.ts`'s `exit` handler does. Leaves at once, threads and
-    all: the module docstring says why it must."""
-    log.error("process exiting with code %d (pid %d)", code, os.getpid())
-    for stream in (sys.stdout, sys.stderr):
-        with contextlib.suppress(Exception):
-            stream.flush()
-    os._exit(code)
-
-
-def _fatal(event: str, message: object, err: BaseException | None) -> NoReturn:
-    log.error("FATAL %s — exiting: %s", event, message, exc_info=err)
-    exit_now(1)
-
-
 def on_loop_error(loop: asyncio.AbstractEventLoop, context: dict[str, Any]) -> None:
     """The loop's exception handler: whatever reaches it is an error nobody caught, and fatal. A task's
     is Node's `unhandledRejection`; a callback's, a timer's included, is its `uncaughtException`."""
     event = "unhandledRejection" if "task" in context or "future" in context else "uncaughtException"
     err = context.get("exception")
-    _fatal(event, err if err is not None else context.get("message"), err)
+    fatal(event, err if err is not None else context.get("message"), err)
 
 
 #: every `unawaited` task not yet settled: the loop holds a task only weakly
@@ -208,7 +165,16 @@ async def _run() -> NoReturn:
     applied = migrate(db)
     if applied:
         log.info("applied %d migration(s): %s", len(applied), ", ".join(applied))
-    send = telegram_sender(settings.telegram_bot_token, settings.telegram_chat_id)
+
+    # The one way a message leaves for the owner's phone, for the sweep and the MCP door alike: one, so that
+    # what waits for Telegram to come back goes out in the order it was said (#576).
+    outbox = Outbox(
+        OutboxDeps(
+            settings=settings,
+            send=telegram_sender(settings.telegram_bot_token, settings.telegram_chat_id),
+            now=lambda: datetime.now(UTC),
+        )
+    )
 
     # Every vendor this build can reach, opened once (ADR 0019): the Provider the alarms read from, and
     # every vendor a Reference may name — the Provider among them, under its own name, so its Reference
@@ -227,7 +193,7 @@ async def _run() -> NoReturn:
     interval = sweep_interval(db, settings)
 
     scheduler = Scheduler()
-    sweeper = MonitorSweeper(SweeperDeps(db=db, settings=settings, fetch_quotes=provider.fetch_quotes, send=send))
+    sweeper = MonitorSweeper(SweeperDeps(db=db, settings=settings, fetch_quotes=provider.fetch_quotes, outbox=outbox))
 
     deps = Deps(
         settings=settings,
@@ -254,7 +220,7 @@ async def _run() -> NoReturn:
                     McpOptions(
                         read=read,
                         write=write,
-                        notify=delivery(settings, send),
+                        notify=outbox.deliver,
                         now=deps.now,
                         display_tz=settings.display_tz,
                         writes=settings.mcp_writes,
@@ -312,7 +278,7 @@ async def _run() -> NoReturn:
     )
 
     await stopping.wait()
-    # in `main.ts`'s order: the bot, the scheduler, the server, the vendors, the database
+    # in `main.ts`'s order, the outbox apart: the bot, the scheduler, the server, the vendors, the database
     bot.stop()
     scheduler.stop_sweep()
     try:
@@ -320,6 +286,7 @@ async def _run() -> NoReturn:
             await held.close()
     except TimeoutError:
         log.warning("the server had requests in flight after %ds: they are cut", CLOSE_SECONDS)
+    outbox.stop()  # says what was still waiting, and tries nothing more
     # one loop over everything that opened, the Provider included: a vendor cannot be forgotten here by
     # growing a connection later
     vendors.close()
@@ -331,7 +298,7 @@ async def _serve() -> NoReturn:
     try:
         await _run()
     except BaseException as err:  # noqa: BLE001 — every way out says so; this is an error nobody caught
-        _fatal("uncaughtException", err, err)
+        fatal("uncaughtException", err, err)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -347,10 +314,13 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None) -> NoReturn:
-    configure_logging()
+    said = io.StringIO()
     try:
-        args = _parser().parse_args(argv)
-    except SystemExit as refused:  # argparse has said why
+        with contextlib.redirect_stderr(said):
+            args = _parser().parse_args(argv)
+    except SystemExit as refused:
+        if said.getvalue():  # argparse's words, usage and all: nothing where it was asked for `--help`
+            log.error("%s", said.getvalue())
         exit_now(refused.code if isinstance(refused.code, int) else 2)
     try:
         # `.env` before anything, as Node reads it before `main.ts` runs: the last file wins over the
@@ -363,7 +333,7 @@ def main(argv: Sequence[str] | None = None) -> NoReturn:
                 exit_now(ENV_FILE_MISSING)
         asyncio.run(_serve())
     except BaseException as err:  # noqa: BLE001 — every way out says so; this is an error nobody caught
-        _fatal("uncaughtException", err, err)
+        fatal("uncaughtException", err, err)
     exit_now(1)  # not reached: `_serve` always leaves through `exit_now`
 
 

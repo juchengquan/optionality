@@ -21,7 +21,7 @@ from sweep import SWEEP_SETTINGS
 
 from optionality_backend.engine.health import SweepHealth, SweepHealthDeps
 from optionality_backend.env import settings_for
-from optionality_backend.notify import NotifySender, notifier
+from optionality_backend.notify import NotifySender, Outbox, OutboxDeps
 from optionality_backend.ports import AlarmState, SweeperPort
 
 LOG = "optionality_backend.engine.health"
@@ -34,14 +34,18 @@ CADENCE = 15
 
 class Engine:
     """The test's clock, what was sent, and the one health account reading both — as the sweeper
-    builds it: `notify` from the settings and the sender, `now` the sweep's own clock."""
+    builds it: `notify` the outbox's, `now` the sweep's own clock."""
 
     def __init__(self, send: NotifySender | None = None, **over: object) -> None:
         self.now = datetime(2026, 10, 1, 5, 0, tzinfo=UTC)
         self.sent: list[str] = []
         self.failing = False
         self.settings = settings_for(**{**SWEEP_SETTINGS, **over})
-        notify = notifier(self.settings, send or self.sent.append)
+        outbox = Outbox(OutboxDeps(settings=self.settings, send=send or self.sent.append, now=lambda: self.now))
+
+        async def notify(text: str) -> None:
+            await outbox.deliver(text)
+
         self.health = SweepHealth(
             SweepHealthDeps(
                 settings=self.settings,

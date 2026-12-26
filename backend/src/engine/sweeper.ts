@@ -17,8 +17,8 @@
  *  the quotes, deciding which rules are evaluable at all, writing the rows and sending the words.
  *  Two more things left with it: how healthy the engine says it is, which is `health.ts` and the
  *  whole of the `SweeperPort` the HTTP layer reads, and the Telegram send itself, which is
- *  `notify.ts` because the sweep, the health account and `positions.ts` all need the same answer
- *  about a message that did not get through.
+ *  `notify.ts` because the sweep, the health account, `positions.ts` and the MCP door all speak through
+ *  one outbox, which keeps a message that did not get through and tries it again.
  *
  *  Nothing here is auto-deleted except an expired monitor past its retention window. A rule the
  *  engine cannot evaluate is quarantined — disabled with a notice, kept for inspection — and never
@@ -38,7 +38,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import { SweepHealth } from "./health.ts";
-import { type NotifySender, type Notifier, notifier } from "../notify.ts";
+import type { Outbox } from "../notify.ts";
 import { noticeManageBy, recordSamples } from "./positions.ts";
 import { recordWatchSamples } from "./watching.ts";
 import { alarmPolicy, alarmTransition } from "optionality/domain/alarm";
@@ -66,7 +66,8 @@ export interface SweeperDeps {
   db: DatabaseSync;
   settings: Settings;
   fetchQuotes: QuoteFetcher;
-  send: NotifySender;
+  /** the process's one outbox, the MCP door's too, so that the messages of both keep their order */
+  outbox: Outbox;
   now?: () => Date;
 }
 
@@ -128,15 +129,11 @@ export class MonitorSweeper {
    *  so it is rejected outright at load time (ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX). tsc accepts it and
    *  vitest transforms it, which is how two of these reached main unable to run (see check-api). */
   private readonly deps: SweeperDeps;
-  /** Telling the owner, shared with `health.ts` and `positions.ts` so one answer about a failed
-   *  send serves all three (notify.ts). */
-  private readonly notify: Notifier;
 
   constructor(deps: SweeperDeps) {
     this.deps = deps;
-    this.notify = notifier(deps.settings, deps.send);
     this.health = new SweepHealth({
-      settings: deps.settings, notify: this.notify, now: () => this.now(),
+      settings: deps.settings, notify: (text) => this.notify(text), now: () => this.now(),
       everySeconds: () => this.everySeconds(),
     });
   }
@@ -165,6 +162,12 @@ export class MonitorSweeper {
 
   private now(): Date {
     return this.deps.now?.() ?? new Date();
+  }
+
+  /** Tell the owner. What became of it is the outbox's business: it keeps what did not get through and
+   *  tries it again, so nothing in a sweep waits for more than the first attempt (notify.ts). */
+  private async notify(text: string): Promise<void> {
+    await this.deps.outbox.deliver(text);
   }
 
   // --- the sweep ---------------------------------------------------------------------------
@@ -286,8 +289,9 @@ export class MonitorSweeper {
     // ...and the close of what is WATCHED, from the same batch (#402): the rules as they stand now,
     // so one switched off mid-fetch records nothing
     recordWatchSamples(db, enabledMonitors(db, true), heldRows, byCode, at);
+    // `once`, not the outbox's line: an unsent one is owed, and the next sweep works it out afresh
     await noticeManageBy(
-      { db, settings: this.deps.settings, notify: (text) => this.notify(text) },
+      { db, settings: this.deps.settings, notify: (text) => this.deps.outbox.once(text) },
       heldRows, byCode, at,
     );
     // A watchlist evaluated in part is not a swept watchlist. The rules that COULD be evaluated
