@@ -1373,6 +1373,99 @@ class TestTheTargetNotice:
         assert b.sent == []
         assert self.stamped(b, id_) is None
 
+    async def test_is_said_once_where_a_sweep_that_was_given_up_on_answers_after_another_has_said_it(
+        self, b: Book
+    ) -> None:
+        # the scheduler abandons a slow sweep without cancelling it, so two can be out at once
+        id_ = self.held(b)
+        out, release = asyncio.Event(), asyncio.Event()
+
+        async def slow(codes: list[str]) -> list[dict[str, Any]]:
+            out.set()
+            await release.wait()
+            return self.costing(4)(codes)
+
+        first = asyncio.create_task(b.sweeper(slow).sweep())
+        await out.wait()
+        await b.sweeper(self.costing(3.5)).sweep()
+        assert len(self.notices(b)) == 1
+        at = self.stamped(b, id_)
+        b.now = self.SESSION + timedelta(minutes=1)
+        release.set()
+        await first
+        assert len(self.notices(b)) == 1, "the second sweep's, and no other"
+        assert "now 3.50" in self.notices(b)[0]
+        assert self.stamped(b, id_) == at
+
+    def correcting(self, b: Book, id_: str, column: str, value: Any) -> FakeProvider:
+        """The spread at 4.00, one column of the holding corrected while the batch is out."""
+
+        def fetch(codes: list[str]) -> list[dict[str, Any]]:
+            b.db.execute(f"update positions set {column} = ? where id = ?", (value, id_))
+            return self.costing(4)(codes)
+
+        return fetch
+
+    @pytest.mark.parametrize(
+        ("column", "value"),
+        [
+            pytest.param("entry", 4.8, id="its entry"),
+            pytest.param("legs", to_sqlite_json([{**TWO_LEGS[0], "qty": 2}, TWO_LEGS[1]]), id="its legs"),
+            pytest.param("opened_at", "2026-09-21", id="its Opened date"),
+            pytest.param("strike_date", "2026-11-05", id="its expiry"),
+        ],
+    )
+    async def test_says_nothing_of_a_holding_corrected_while_the_batch_was_in_flight(
+        self, b: Book, column: str, value: Any
+    ) -> None:
+        id_ = self.held(b)
+        await b.sweeper(self.correcting(b, id_, column, value)).sweep()
+        assert b.sent == []
+        assert self.stamped(b, id_) is None
+
+    async def test_asks_anew_at_the_next_sweep_where_the_entry_was_corrected_with_the_target_it_now_has(
+        self, b: Book
+    ) -> None:
+        id_ = self.held(b)
+        await b.sweeper(self.correcting(b, id_, "entry", 4.8)).sweep()
+        await b.sweeper(self.costing(4)).sweep()
+        assert b.sent == [], "4.00 is above the corrected target of 2.40"
+        await b.sweeper(self.costing(2.25)).sweep()
+        assert b.sent == ["🎯 FEB_CONDOR has reached its target 2.40\nentry 4.80 · now 2.25 · 53% captured · 34 DTE"]
+
+    @pytest.mark.parametrize(
+        "change",
+        [
+            pytest.param("update positions set closed_on = '2026-10-01' where name = 'b-second'", id="closed"),
+            pytest.param("delete from position_samples; delete from positions where name = 'b-second'", id="deleted"),
+            pytest.param("update positions set entry = 4.8 where name = 'b-second'", id="corrected"),
+        ],
+    )
+    async def test_says_nothing_of_a_holding_changed_while_an_earlier_ones_message_was_being_sent(
+        self, b: Book, caplog: pytest.LogCaptureFixture, change: str
+    ) -> None:
+        first = self.held(b, "a-first")
+        self.held(b, "b-second")
+
+        async def send(text: str) -> None:
+            await asyncio.sleep(1)
+            b.sent.append(text)
+            b.db.executescript(change)
+
+        with caplog.at_level(logging.ERROR):
+            await b.sweeper(self.costing(4), send=send).sweep()
+        assert [t.split(" ")[1] for t in self.notices(b)] == ["a-first"]
+        assert self.stamped(b, first)
+        assert b.column("select count(*) from positions where target_notified_at is not null") == 1
+        assert [r for r in caplog.records if r.levelno >= logging.ERROR] == []
+
+    async def test_says_it_under_the_name_the_holding_has_now_where_only_that_changed(self, b: Book) -> None:
+        id_ = self.held(b)
+        await b.sweeper(self.correcting(b, id_, "name", "FEB_IC")).sweep()
+        assert len(b.sent) == 1
+        assert "🎯 FEB_IC has reached its target 4.20\n" in b.sent[0]
+        assert self.stamped(b, id_)
+
     async def test_says_nothing_of_a_holding_that_has_expired_and_is_still_open_whatever_a_quote_says(
         self, b: Book
     ) -> None:

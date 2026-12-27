@@ -434,6 +434,9 @@ time they opened the page. The owner's decisions, as built:
   manage-by notice falls back to a close, this one is neither sent nor stamped, and the next sweep asks.
 - **One attempt a sweep.** It does not wait in the outbox (#576): if Telegram did not take it, the next
   sweep works it out again with its own figures, or says nothing if the holding has left its Target.
+- **The holding is read again before each send.** The fetch and every earlier send take time, and the
+  scheduler abandons a slow sweep without cancelling it, so two can be out at once: a holding closed,
+  already told or corrected since the sweep read it is left to the next one.
 - **A holding already at its Target** when it is recorded, or when this was deployed, is told at the first
   regular sweep. The manage-by notice may arrive in the same sweep: they are different facts.
 - **The Stop still sends nothing**, and neither does pace. A stop is a rule the owner adds.

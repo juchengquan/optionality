@@ -48,6 +48,7 @@ from optionality.quote import ByCode, derived_spx
 from optionality.timefmt import display_date
 
 from ..db.queries import (
+    find_position,
     find_position_sample,
     record_position_sample,
     stamp_manage_notified,
@@ -84,6 +85,23 @@ def _fixed(value: float, digits: int = 2) -> str:
     return f"{to_fixed(value + 0.0, digits):.{digits}f}"
 
 
+#: What a target notice is worked out from, beside the batch: the target, the cost and the DTE.
+_TARGET_FROM = ("entry", "legs", "strike_date", "opened_at")
+
+
+def _still_owed_target(db: sqlite3.Connection, before: PositionRow) -> PositionRow | None:
+    """The holding as it is NOW, where the target notice worked out from `before` is still its to have; None
+    where it is gone, closed or already told, or no longer says what the notice was worked out from.
+
+    Read before EACH send: the fetch and every earlier send were awaited, so a request may have corrected or
+    closed the holding since, and another sweep may have told it — the scheduler abandons a slow sweep
+    without cancelling it, so two can be out at once."""
+    now = find_position(db, before["id"])
+    if now is None or now["closed_on"] is not None or now["target_notified_at"] is not None:
+        return None
+    return now if all(before[k] == now[k] for k in _TARGET_FROM) else None  # type: ignore[literal-required]
+
+
 async def notice_target(deps: PositionSweepDeps, rows: list[PositionRow], by_code: ByCode, at: datetime) -> None:
     """One notice per Position when its Cost to close reaches its Target (#578, ADR 0011).
 
@@ -112,11 +130,14 @@ async def notice_target(deps: PositionSweepDeps, rows: list[PositionRow], by_cod
             levels = exit_levels(row["entry"], dte_at_open(row["strike_date"], row["opened_at"]), dte, policy, cost)
             if levels is None or levels.target is None or levels.reached != "target":
                 continue
+            current = _still_owed_target(deps.db, row)
+            if current is None:
+                continue
 
             # stamped only once delivered, as the manage-by notice is: an unsent one is worked out again by
             # the next sweep, with that sweep's figures, or not at all if the holding has left its Target
             told = target_notice(
-                TargetReached(name=row["name"], target=levels.target, entry=row["entry"], cost=cost, dte=dte)
+                TargetReached(name=current["name"], target=levels.target, entry=row["entry"], cost=cost, dte=dte)
             )
             if await deps.notify(told):
                 stamp_target_notified(deps.db, row["id"], to_sql_datetime(at))

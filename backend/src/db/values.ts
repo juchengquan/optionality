@@ -47,6 +47,13 @@ export function finiteOrNull(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
+/** Whether a stored value is the one it was. A column holding bytes is a new array at every read, so
+ *  two reads of one row are never `===`: a rule damaged that way read as redefined at every sweep, and
+ *  was never switched off (#574). */
+export function sameStored(a: unknown, b: unknown): boolean {
+  return a === b || (a instanceof Uint8Array && b instanceof Uint8Array && Buffer.compare(a, b) === 0);
+}
+
 export function fromSqliteJson<T>(value: string | null): T | null {
   return value === null ? null : (JSON.parse(value) as T);
 }

@@ -1310,6 +1310,82 @@ describe("the target notice (#578)", () => {
     expect(stamped(id)).toBeNull();
   });
 
+  it("is said once where a sweep that was given up on answers after another has said it", async () => {
+    // the scheduler abandons a slow sweep without cancelling it, so two can be out at once
+    const id = held();
+    let release = () => {};
+    const slow = new Promise<void>((resolve) => { release = resolve; });
+    const first = sweeper(async (codes) => { await slow; return costing(4)(codes); }).sweep();
+    await sweeper(costing(3.5)).sweep();
+    expect(notices()).toHaveLength(1);
+    const at = stamped(id);
+    now = new Date(SESSION.getTime() + 60_000);
+    release();
+    await first;
+    expect(notices(), "the second sweep's, and no other").toHaveLength(1);
+    expect(notices()[0]).toContain("now 3.50");
+    expect(stamped(id)).toBe(at);
+  });
+
+  const CORRECTIONS: [string, string, string | number][] = [
+    ["its entry", "entry", 4.8],
+    ["its legs", "legs", toSqliteJson([{ ...spread[0], qty: 2 }, spread[1]])],
+    ["its Opened date", "opened_at", day(-10)],
+    ["its expiry", "strike_date", day(35)],
+  ];
+  const correct = (id: string, column: string, value: string | number) =>
+    db.prepare(`update positions set ${column} = ? where id = ?`).run(value, id);
+
+  it.each(CORRECTIONS)("says nothing of a holding with %s corrected while the batch was in flight", async (_, column, value) => {
+    const id = held();
+    await sweeper((codes) => { correct(id, column, value); return costing(4)(codes); }).sweep();
+    expect(sent).toEqual([]);
+    expect(stamped(id)).toBeNull();
+  });
+
+  it("asks anew at the next sweep where the entry was corrected, with the target it now has", async () => {
+    const id = held();
+    await sweeper((codes) => { correct(id, "entry", 4.8); return costing(4)(codes); }).sweep();
+    await sweeper(costing(4)).sweep();
+    expect(sent, "4.00 is above the corrected target of 2.40").toEqual([]);
+    await sweeper(costing(2.25)).sweep();
+    expect(sent).toEqual([
+      "🎯 FEB_CONDOR has reached its target 2.40\nentry 4.80 · now 2.25 · 53% captured · 34 DTE",
+    ]);
+  });
+
+  it.each([
+    ["closed", "update positions set closed_on = '2026-10-01' where name = 'b-second'"],
+    ["deleted", "delete from position_samples; delete from positions where name = 'b-second'"],
+    ["corrected", "update positions set entry = 4.8 where name = 'b-second'"],
+  ])("says nothing of a holding %s while an earlier one's message was being sent", async (_, change) => {
+    const first = held("a-first");
+    held("b-second");
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await sweeper(costing(4), {}, async (text) => {
+        await Promise.resolve();
+        sent.push(text);
+        db.exec(change);
+      }).sweep();
+      expect(notices().map((t) => t.split(" ")[1])).toEqual(["a-first"]);
+      expect(stamped(first)).toBeTruthy();
+      expect(db.prepare("select count(*) as n from positions where target_notified_at is not null").get())
+        .toEqual({ n: 1 });
+      expect(errors).not.toHaveBeenCalled();
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
+  it("says it under the name the holding has now, where only that changed", async () => {
+    const id = held();
+    await sweeper((codes) => { correct(id, "name", "FEB_IC"); return costing(4)(codes); }).sweep();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toContain("🎯 FEB_IC has reached its target 4.20\n");
+    expect(stamped(id)).toBeTruthy();
+  });
+
   it("says nothing of a holding that has expired and is still open, whatever a quote for it says", async () => {
     const gone = day(-1);
     const id = held("FEB_CONDOR", { strike_date: gone });

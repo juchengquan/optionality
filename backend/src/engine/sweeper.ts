@@ -55,7 +55,7 @@ import {
 } from "../db/queries/index.ts";
 import type { MonitorRow, PositionRow } from "../db/rows.ts";
 import { fromSqlDatetime, toSqlDatetime } from "../db/time.ts";
-import { toSqliteBool, } from "../db/values.ts";
+import { sameStored, toSqliteBool } from "../db/values.ts";
 import type { Settings } from "../env.ts";
 import type { DisabledReason } from "../schemas/monitor.ts";
 import { atInterval, refusalWords, sweepInterval } from "../sweep-interval.ts";
@@ -75,13 +75,6 @@ export interface SweeperDeps {
 const DEFINITION = [
   "code", "strike_date", "option_type", "strike", "legs", "field", "threshold", "direction", "compare",
 ] as const;
-
-/** Whether a stored value is the one it was. A column holding bytes is a new array at every read, so
- *  two reads of one row are never `===`: a rule damaged that way read as redefined at every sweep, and
- *  was never switched off (#574). */
-function sameStored(a: unknown, b: unknown): boolean {
-  return a === b || (a instanceof Uint8Array && b instanceof Uint8Array && Buffer.compare(a, b) === 0);
-}
 
 /** Whether a rule changed what it watches between the read a batch was valued for and now. */
 function redefined(before: MonitorRow, now: MonitorRow): boolean {
