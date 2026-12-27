@@ -10,8 +10,8 @@ import { ibkrFields } from "optionality/vendors/fields";
 
 import type { EarlierRequest, HttpRequest, World } from "../format.ts";
 import {
-  BOOK, C7300, C7350, C7500, P6350, P6400, EXPIRY, PREMIUM_BOOK, UNREAD, at, chosenInterval, combo,
-  except, graded, link, monitor,
+  BOOK, C7300, C7350, C7500, P6350, P6400, EXPIRY, PREMIUM_BOOK, SPREAD_AT_4_20, UNREAD, at,
+  chosenInterval, combo, except, graded, link, monitor,
   position, quote,
   reference, request, sample, watchDay, world,
 } from "./fixtures.ts";
@@ -667,6 +667,25 @@ export const HTTP: readonly HttpInput[] = [
         ],
       },
       provider: { quotes: BOOK },
+    }),
+    request: request("GET", "/quotes"),
+  },
+  {
+    // a figure is a sum of mids, and its float noise is no distance (#580): 4.60 − 0.40 is served as the
+    // 4.199999999999999 it is held as, and is AT 4.20, bell on and 0 away — by its size and signed, and
+    // for one contract's mid, 0.60 at 0.70 held as 0.6499999999999999. A rule whose threshold is half a
+    // cent further is quiet
+    name: "GET /quotes rings a rule exactly at its threshold whatever its decimals",
+    world: world({
+      tables: {
+        monitors: [
+          combo({ id: "mon-above", threshold: 4.2 }),
+          combo({ id: "mon-below", threshold: -4.2, direction: "below", compare: "signed" }),
+          monitor({ id: "mon-mid", strike: 7500, field: "mid_price", threshold: 0.65 }),
+          combo({ id: "mon-short", threshold: 4.205 }),
+        ],
+      },
+      provider: { quotes: SPREAD_AT_4_20 },
     }),
     request: request("GET", "/quotes"),
   },

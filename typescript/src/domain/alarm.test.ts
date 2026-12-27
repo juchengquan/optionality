@@ -128,6 +128,20 @@ describe("a breach that is still there", () => {
   });
 });
 
+describe("a figure exactly at the threshold, held a hair short of it by its sum (#580)", () => {
+  const spread = rule({ field: "mid_price", threshold: 4.2 });
+
+  it("crosses, and says it is at the threshold", () => {
+    const d = alarmTransition(spread, 0.4 - 4.6, "FEB", calm(), POLICY, NOW);
+    expect(d).toEqual({ triggered: true, notice: "⚠️ FEB: |value| crossed ≥ 4.20 — −4.20  ▲ at" });
+  });
+
+  it("is no recovery for a rule already ringing", () => {
+    const d = alarmTransition(spread, 0.4 - 4.6, "FEB", calm({ triggered: true }), { ...POLICY, repeatSeconds: 0 }, NOW);
+    expect(d).toEqual({ triggered: null, notice: null });
+  });
+});
+
 describe("a quiet rule", () => {
   it("is left entirely alone", () => {
     const d = alarmTransition(rule(), 0.1, "SPX", calm(), POLICY, NOW);

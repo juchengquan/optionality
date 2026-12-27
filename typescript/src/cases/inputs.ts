@@ -1221,6 +1221,11 @@ export const INPUTS: Record<string, CaseInput[]> = {
       args: [{ ...single, field: "option_gamma", threshold: 0.00015 }, 0.0001, "1120_7100", state(true, ago(4000)), alarms, NOW] },
     { fn: "alarmTransition", name: "a hair below its threshold is not at it",
       args: [single, 0.2999999, "1120_7100", state(true, ago(4000)), alarms, NOW] },
+    // a spread at 4.60 / 0.40, whose 4.20 is held as 4.199999999999999 (#580)
+    { fn: "alarmTransition", name: "exactly at the threshold but for its sum's float noise is a breach",
+      args: [{ ...single, field: "mid_price", threshold: 4.2 }, 0.4 - 4.6, "1120_7100", state(false, null), alarms, NOW] },
+    { fn: "alarmTransition", name: "and no recovery for a rule already ringing",
+      args: [{ ...single, field: "mid_price", threshold: 4.2 }, 0.4 - 4.6, "1120_7100", state(true, ago(600)), alarms, NOW] },
   ],
   /** JavaScript's own rules, which the Python reimplements by hand (ADR 0017).
    *
@@ -1454,6 +1459,40 @@ export const INPUTS: Record<string, CaseInput[]> = {
     { fn: "isBreached", name: "exactly at the threshold, below", args: [2, 2, "below", "abs"] },
     { fn: "isBreached", name: "abs ignores the sign", args: [-0.31, 0.3, "above", "abs"] },
     { fn: "isBreached", name: "signed below a negative threshold", args: [-2.1, -2, "below", "signed"] },
+    // a figure is a sum of mids, and the sum's float noise is not a distance from the threshold (#580):
+    // 4.60 - 0.40 is 4.199999999999999, and 10.55 - 6.35 is 4.200000000000001
+    ...(["isBreached", "thresholdDistance"] as const).flatMap((fn) => [
+      { fn, name: "exactly at it, the noise under it, above", args: [4.6 - 0.4, 4.2, "above", "abs"] },
+      { fn, name: "exactly at it, the noise under it, above, of a figure below zero",
+        args: [0.4 - 4.6, 4.2, "above", "abs"] },
+      { fn, name: "exactly at it, the noise over it, below", args: [10.55 - 6.35, 4.2, "below", "abs"] },
+      { fn, name: "exactly at it, the noise under it, signed above", args: [4.6 - 0.4, 4.2, "above", "signed"] },
+      { fn, name: "exactly at it, the noise over it, signed below", args: [0.4 - 4.6, -4.2, "below", "signed"] },
+      { fn, name: "exactly at it, the noise past it, above", args: [10.55 - 6.35, 4.2, "above", "abs"] },
+      { fn, name: "exactly at it, the noise past it, below", args: [4.6 - 0.4, 4.2, "below", "abs"] },
+      { fn, name: "a contract's mid of 0.60 and 0.70 against 0.65", args: [(0.6 + 0.7) / 2, 0.65, "above", "abs"] },
+      { fn, name: "half a cent short, above", args: [4.195, 4.2, "above", "abs"] },
+      { fn, name: "half a cent short, below", args: [4.205, 4.2, "below", "abs"] },
+      { fn, name: "half a cent short, signed above", args: [4.195, 4.2, "above", "signed"] },
+      { fn, name: "half a cent short, signed below", args: [-4.195, -4.2, "below", "signed"] },
+      { fn, name: "a gamma just short of a five-place threshold", args: [0.0001499, 0.00015, "above", "abs"] },
+      { fn, name: "one part in the eighth place short", args: [0.59999999, 0.6, "above", "abs"] },
+      // a threshold smaller than the noise dropped elsewhere is measured by its own size
+      { fn, name: "short of a threshold below the eighth place", args: [0.9e-9, 1e-9, "above", "abs"] },
+      { fn, name: "nothing at all against a threshold below the eighth place", args: [0, 1e-9, "above", "abs"] },
+      { fn, name: "nothing at all against a signed one", args: [0, -1e-9, "below", "signed"] },
+      { fn, name: "at a threshold below the eighth place", args: [1e-9, 1e-9, "above", "abs"] },
+      { fn, name: "nothing at all against the smallest number there is", args: [0, 5e-324, "above", "abs"] },
+      { fn, name: "one contract short of a million", args: [999_999, 1_000_000, "above", "abs"] },
+      { fn, name: "one short of the largest whole number a double counts to",
+        args: [9_007_199_254_740_990, 9_007_199_254_740_991, "above", "abs"] },
+      { fn, name: "an infinite figure", args: [Infinity, 4.2, "above", "abs"] },
+      { fn, name: "an infinite figure the other way", args: [-Infinity, 4.2, "above", "signed"] },
+      { fn, name: "an infinite figure at an infinite threshold", args: [Infinity, Infinity, "above", "abs"] },
+      { fn, name: "a zero below zero at a threshold of zero", args: [-0, 0, "below", "signed"] },
+    ]),
+    { fn: "isBreached", name: "a NaN reading breaches nothing", args: [NaN, 4.2, "below", "abs"] },
+    { fn: "isBreached", name: "nor does anything a NaN threshold", args: [4.2, NaN, "below", "abs"] },
     // isBreached said as a number: at or below zero exactly when it breaches, at the threshold too
     { fn: "thresholdDistance", name: "room left, above", args: [2, 6.01, "above", "abs"] },
     { fn: "thresholdDistance", name: "room left, below", args: [4, 2, "below", "abs"] },

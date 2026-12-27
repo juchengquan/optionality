@@ -182,16 +182,37 @@ export function thresholdFault(compare: string, threshold: number): ThresholdFau
   return null;
 }
 
+/** How far off a threshold a figure may be held and still be AT it (#580): half of the eighth decimal
+ *  place, where `exitLevels` compares a cost with its Levels. The deepest spread there is, ten of each of
+ *  eight legs, carries some seventy times less float noise, and a mid's own step is millions of times
+ *  more. */
+const NOISE = 5e-9;
+/** And never more than this share of the threshold itself, so one as small as 0.000000001 is still
+ *  told from nothing at all, which eight places alone would call equal to it. */
+const NOISE_SHARE = 1e-6;
+
+/** The figure as the rule compares it — its magnitude under abs, as it stands under signed — and the
+ *  threshold itself where the two differ by float noise alone. A spread's figure is a sum of mids, and
+ *  a mid a sum too: 4.60 − 0.40 is held as 4.199999999999999, and it is AT 4.20. The one place that
+ *  noise is dropped, so `isBreached` and `thresholdDistance` cannot answer apart, and nothing that reads
+ *  them needs a tolerance of its own. Not a value band: no price or Greek takes so small a step. */
+function compared(value: number, threshold: number, compare: string): number {
+  const metric = compare === "signed" ? value : Math.abs(value);
+  const noise = Math.min(NOISE, Math.abs(threshold) * NOISE_SHARE);
+  return Math.abs(metric - threshold) <= noise ? threshold : metric;
+}
+
 /** Whether a value has breached its threshold.
  *
  *  abs mode compares magnitude; signed compares the raw value (negative thresholds legal). The
- *  flag flips truthfully AT the exact threshold — message flapping is prevented by the
- *  per-monitor alarm cooldown, never by a value band.
+ *  flag flips truthfully AT the exact threshold, whatever float noise the figure carries
+ *  (`compared`) — message flapping is prevented by the per-monitor alarm cooldown, never by a
+ *  value band.
  */
 export function isBreached(
   value: number, threshold: number, direction: string, compare: string,
 ): boolean {
-  const metric = compare === "signed" ? value : Math.abs(value);
+  const metric = compared(value, threshold, compare);
   // anything that is not "below" is above, matching the Python's `direction != "below"`
   return direction === "below" ? metric <= threshold : metric >= threshold;
 }
@@ -201,19 +222,22 @@ export function isBreached(
  *
  *  `isBreached` said as a number, read exactly as it reads the figure: magnitude under abs, the
  *  raw value under signed, and anything not "below" taken as above. So the distance is at or below
- *  zero EXACTLY when `isBreached` is true — at the threshold itself too, where it is 0 and the bell
- *  rings — and past the threshold it is negative by how far past. A client never compares it to
- *  anything but zero to say which side it is on, and needs no second definition of a breach.
+ *  zero EXACTLY when `isBreached` is true — at the threshold itself too, where it is 0, never a sliver
+ *  of float noise nor −0, and the bell rings — and past the threshold it is negative by how far past.
+ *  Anywhere else it is the plain difference, unrounded. A client never compares it to anything but zero
+ *  to say which side it is on, and needs no second definition of a breach.
  *
  *  Null where there is no figure to measure: no reading, or a NaN one (a quote field that is not a
  *  number, through `monitorValue`), or a NaN threshold. No figure is the honest answer, as it is
- *  for `thresholdFill`, and it keeps the invariant: `isBreached` is false for a NaN too.
+ *  for `thresholdFill`, and it keeps the invariant: `isBreached` is false for a NaN too. Null as well
+ *  for an infinite figure at the same infinite threshold, which is breached: no door takes such a
+ *  threshold, and `monitorValue` gives no such figure.
  */
 export function thresholdDistance(
   value: number | null | undefined, threshold: number, direction: string, compare: string,
 ): number | null {
   if (value === null || value === undefined) return null;
-  const metric = compare === "signed" ? value : Math.abs(value);
+  const metric = compared(value, threshold, compare);
   const distance = direction === "below" ? metric - threshold : threshold - metric;
   return Number.isNaN(distance) ? null : distance;
 }

@@ -192,6 +192,15 @@ export const BOOK: Record<string, Row> = {
   [P6350]: quote("SPXW 261218 6350P", 2.25, -0.12, { option_implied_volatility: 20 }),
 };
 
+/** The call spread at 4.60 and 0.40, exactly 4.20 and held as 4.199999999999999, beside a contract at
+ *  0.60 and 0.70 whose mid of 0.65 is held as 0.6499999999999999 (#580): the noise BOOK's quarters keep
+ *  out of every other scenario, here because it is what these are about. */
+export const SPREAD_AT_4_20: Record<string, Row> = {
+  [C7300]: quote("SPXW 261218 7300C", 4.6, 0.31),
+  [C7350]: quote("SPXW 261218 7350C", 0.4, 0.04),
+  [C7500]: quote("SPXW 261218 7500C", (0.6 + 0.7) / 2, 0.06, { bid_price: 0.6, ask_price: 0.7 }),
+};
+
 /** BOOK as moomoo serves it: each option's last trade and its `option_premium`, set so that every
  *  one inverts to about 6900.50 — what SPX's price is derived from (ADR 0024). The other vendors
  *  serve no premium, which is BOOK as it stands. */

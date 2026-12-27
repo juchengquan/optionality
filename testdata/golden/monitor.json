@@ -1243,6 +1243,606 @@
       "expect": true
     },
     {
+      "fn": "isBreached",
+      "name": "exactly at it, the noise under it, above",
+      "args": [
+        4.199999999999999,
+        4.2,
+        "above",
+        "abs"
+      ],
+      "expect": true
+    },
+    {
+      "fn": "isBreached",
+      "name": "exactly at it, the noise under it, above, of a figure below zero",
+      "args": [
+        -4.199999999999999,
+        4.2,
+        "above",
+        "abs"
+      ],
+      "expect": true
+    },
+    {
+      "fn": "isBreached",
+      "name": "exactly at it, the noise over it, below",
+      "args": [
+        4.200000000000001,
+        4.2,
+        "below",
+        "abs"
+      ],
+      "expect": true
+    },
+    {
+      "fn": "isBreached",
+      "name": "exactly at it, the noise under it, signed above",
+      "args": [
+        4.199999999999999,
+        4.2,
+        "above",
+        "signed"
+      ],
+      "expect": true
+    },
+    {
+      "fn": "isBreached",
+      "name": "exactly at it, the noise over it, signed below",
+      "args": [
+        -4.199999999999999,
+        -4.2,
+        "below",
+        "signed"
+      ],
+      "expect": true
+    },
+    {
+      "fn": "isBreached",
+      "name": "exactly at it, the noise past it, above",
+      "args": [
+        4.200000000000001,
+        4.2,
+        "above",
+        "abs"
+      ],
+      "expect": true
+    },
+    {
+      "fn": "isBreached",
+      "name": "exactly at it, the noise past it, below",
+      "args": [
+        4.199999999999999,
+        4.2,
+        "below",
+        "abs"
+      ],
+      "expect": true
+    },
+    {
+      "fn": "isBreached",
+      "name": "a contract's mid of 0.60 and 0.70 against 0.65",
+      "args": [
+        0.6499999999999999,
+        0.65,
+        "above",
+        "abs"
+      ],
+      "expect": true
+    },
+    {
+      "fn": "isBreached",
+      "name": "half a cent short, above",
+      "args": [
+        4.195,
+        4.2,
+        "above",
+        "abs"
+      ],
+      "expect": false
+    },
+    {
+      "fn": "isBreached",
+      "name": "half a cent short, below",
+      "args": [
+        4.205,
+        4.2,
+        "below",
+        "abs"
+      ],
+      "expect": false
+    },
+    {
+      "fn": "isBreached",
+      "name": "half a cent short, signed above",
+      "args": [
+        4.195,
+        4.2,
+        "above",
+        "signed"
+      ],
+      "expect": false
+    },
+    {
+      "fn": "isBreached",
+      "name": "half a cent short, signed below",
+      "args": [
+        -4.195,
+        -4.2,
+        "below",
+        "signed"
+      ],
+      "expect": false
+    },
+    {
+      "fn": "isBreached",
+      "name": "a gamma just short of a five-place threshold",
+      "args": [
+        0.0001499,
+        0.00015,
+        "above",
+        "abs"
+      ],
+      "expect": false
+    },
+    {
+      "fn": "isBreached",
+      "name": "one part in the eighth place short",
+      "args": [
+        0.59999999,
+        0.6,
+        "above",
+        "abs"
+      ],
+      "expect": false
+    },
+    {
+      "fn": "isBreached",
+      "name": "short of a threshold below the eighth place",
+      "args": [
+        9e-10,
+        1e-9,
+        "above",
+        "abs"
+      ],
+      "expect": false
+    },
+    {
+      "fn": "isBreached",
+      "name": "nothing at all against a threshold below the eighth place",
+      "args": [
+        0,
+        1e-9,
+        "above",
+        "abs"
+      ],
+      "expect": false
+    },
+    {
+      "fn": "isBreached",
+      "name": "nothing at all against a signed one",
+      "args": [
+        0,
+        -1e-9,
+        "below",
+        "signed"
+      ],
+      "expect": false
+    },
+    {
+      "fn": "isBreached",
+      "name": "at a threshold below the eighth place",
+      "args": [
+        1e-9,
+        1e-9,
+        "above",
+        "abs"
+      ],
+      "expect": true
+    },
+    {
+      "fn": "isBreached",
+      "name": "nothing at all against the smallest number there is",
+      "args": [
+        0,
+        5e-324,
+        "above",
+        "abs"
+      ],
+      "expect": false
+    },
+    {
+      "fn": "isBreached",
+      "name": "one contract short of a million",
+      "args": [
+        999999,
+        1000000,
+        "above",
+        "abs"
+      ],
+      "expect": false
+    },
+    {
+      "fn": "isBreached",
+      "name": "one short of the largest whole number a double counts to",
+      "args": [
+        9007199254740990,
+        9007199254740991,
+        "above",
+        "abs"
+      ],
+      "expect": false
+    },
+    {
+      "fn": "isBreached",
+      "name": "an infinite figure",
+      "args": [
+        {
+          "$num": "Infinity"
+        },
+        4.2,
+        "above",
+        "abs"
+      ],
+      "expect": true
+    },
+    {
+      "fn": "isBreached",
+      "name": "an infinite figure the other way",
+      "args": [
+        {
+          "$num": "-Infinity"
+        },
+        4.2,
+        "above",
+        "signed"
+      ],
+      "expect": false
+    },
+    {
+      "fn": "isBreached",
+      "name": "an infinite figure at an infinite threshold",
+      "args": [
+        {
+          "$num": "Infinity"
+        },
+        {
+          "$num": "Infinity"
+        },
+        "above",
+        "abs"
+      ],
+      "expect": true
+    },
+    {
+      "fn": "isBreached",
+      "name": "a zero below zero at a threshold of zero",
+      "args": [
+        {
+          "$num": "-0"
+        },
+        0,
+        "below",
+        "signed"
+      ],
+      "expect": true
+    },
+    {
+      "fn": "thresholdDistance",
+      "name": "exactly at it, the noise under it, above",
+      "args": [
+        4.199999999999999,
+        4.2,
+        "above",
+        "abs"
+      ],
+      "expect": 0
+    },
+    {
+      "fn": "thresholdDistance",
+      "name": "exactly at it, the noise under it, above, of a figure below zero",
+      "args": [
+        -4.199999999999999,
+        4.2,
+        "above",
+        "abs"
+      ],
+      "expect": 0
+    },
+    {
+      "fn": "thresholdDistance",
+      "name": "exactly at it, the noise over it, below",
+      "args": [
+        4.200000000000001,
+        4.2,
+        "below",
+        "abs"
+      ],
+      "expect": 0
+    },
+    {
+      "fn": "thresholdDistance",
+      "name": "exactly at it, the noise under it, signed above",
+      "args": [
+        4.199999999999999,
+        4.2,
+        "above",
+        "signed"
+      ],
+      "expect": 0
+    },
+    {
+      "fn": "thresholdDistance",
+      "name": "exactly at it, the noise over it, signed below",
+      "args": [
+        -4.199999999999999,
+        -4.2,
+        "below",
+        "signed"
+      ],
+      "expect": 0
+    },
+    {
+      "fn": "thresholdDistance",
+      "name": "exactly at it, the noise past it, above",
+      "args": [
+        4.200000000000001,
+        4.2,
+        "above",
+        "abs"
+      ],
+      "expect": 0
+    },
+    {
+      "fn": "thresholdDistance",
+      "name": "exactly at it, the noise past it, below",
+      "args": [
+        4.199999999999999,
+        4.2,
+        "below",
+        "abs"
+      ],
+      "expect": 0
+    },
+    {
+      "fn": "thresholdDistance",
+      "name": "a contract's mid of 0.60 and 0.70 against 0.65",
+      "args": [
+        0.6499999999999999,
+        0.65,
+        "above",
+        "abs"
+      ],
+      "expect": 0
+    },
+    {
+      "fn": "thresholdDistance",
+      "name": "half a cent short, above",
+      "args": [
+        4.195,
+        4.2,
+        "above",
+        "abs"
+      ],
+      "expect": 0.004999999999999893
+    },
+    {
+      "fn": "thresholdDistance",
+      "name": "half a cent short, below",
+      "args": [
+        4.205,
+        4.2,
+        "below",
+        "abs"
+      ],
+      "expect": 0.004999999999999893
+    },
+    {
+      "fn": "thresholdDistance",
+      "name": "half a cent short, signed above",
+      "args": [
+        4.195,
+        4.2,
+        "above",
+        "signed"
+      ],
+      "expect": 0.004999999999999893
+    },
+    {
+      "fn": "thresholdDistance",
+      "name": "half a cent short, signed below",
+      "args": [
+        -4.195,
+        -4.2,
+        "below",
+        "signed"
+      ],
+      "expect": 0.004999999999999893
+    },
+    {
+      "fn": "thresholdDistance",
+      "name": "a gamma just short of a five-place threshold",
+      "args": [
+        0.0001499,
+        0.00015,
+        "above",
+        "abs"
+      ],
+      "expect": 9.999999999997533e-8
+    },
+    {
+      "fn": "thresholdDistance",
+      "name": "one part in the eighth place short",
+      "args": [
+        0.59999999,
+        0.6,
+        "above",
+        "abs"
+      ],
+      "expect": 9.99999993922529e-9
+    },
+    {
+      "fn": "thresholdDistance",
+      "name": "short of a threshold below the eighth place",
+      "args": [
+        9e-10,
+        1e-9,
+        "above",
+        "abs"
+      ],
+      "expect": 1.0000000000000007e-10
+    },
+    {
+      "fn": "thresholdDistance",
+      "name": "nothing at all against a threshold below the eighth place",
+      "args": [
+        0,
+        1e-9,
+        "above",
+        "abs"
+      ],
+      "expect": 1e-9
+    },
+    {
+      "fn": "thresholdDistance",
+      "name": "nothing at all against a signed one",
+      "args": [
+        0,
+        -1e-9,
+        "below",
+        "signed"
+      ],
+      "expect": 1e-9
+    },
+    {
+      "fn": "thresholdDistance",
+      "name": "at a threshold below the eighth place",
+      "args": [
+        1e-9,
+        1e-9,
+        "above",
+        "abs"
+      ],
+      "expect": 0
+    },
+    {
+      "fn": "thresholdDistance",
+      "name": "nothing at all against the smallest number there is",
+      "args": [
+        0,
+        5e-324,
+        "above",
+        "abs"
+      ],
+      "expect": 5e-324
+    },
+    {
+      "fn": "thresholdDistance",
+      "name": "one contract short of a million",
+      "args": [
+        999999,
+        1000000,
+        "above",
+        "abs"
+      ],
+      "expect": 1
+    },
+    {
+      "fn": "thresholdDistance",
+      "name": "one short of the largest whole number a double counts to",
+      "args": [
+        9007199254740990,
+        9007199254740991,
+        "above",
+        "abs"
+      ],
+      "expect": 1
+    },
+    {
+      "fn": "thresholdDistance",
+      "name": "an infinite figure",
+      "args": [
+        {
+          "$num": "Infinity"
+        },
+        4.2,
+        "above",
+        "abs"
+      ],
+      "expect": {
+        "$num": "-Infinity"
+      }
+    },
+    {
+      "fn": "thresholdDistance",
+      "name": "an infinite figure the other way",
+      "args": [
+        {
+          "$num": "-Infinity"
+        },
+        4.2,
+        "above",
+        "signed"
+      ],
+      "expect": {
+        "$num": "Infinity"
+      }
+    },
+    {
+      "fn": "thresholdDistance",
+      "name": "an infinite figure at an infinite threshold",
+      "args": [
+        {
+          "$num": "Infinity"
+        },
+        {
+          "$num": "Infinity"
+        },
+        "above",
+        "abs"
+      ],
+      "expect": null
+    },
+    {
+      "fn": "thresholdDistance",
+      "name": "a zero below zero at a threshold of zero",
+      "args": [
+        {
+          "$num": "-0"
+        },
+        0,
+        "below",
+        "signed"
+      ],
+      "expect": 0
+    },
+    {
+      "fn": "isBreached",
+      "name": "a NaN reading breaches nothing",
+      "args": [
+        {
+          "$num": "NaN"
+        },
+        4.2,
+        "below",
+        "abs"
+      ],
+      "expect": false
+    },
+    {
+      "fn": "isBreached",
+      "name": "nor does anything a NaN threshold",
+      "args": [
+        4.2,
+        {
+          "$num": "NaN"
+        },
+        "below",
+        "abs"
+      ],
+      "expect": false
+    },
+    {
       "fn": "thresholdDistance",
       "name": "room left, above",
       "args": [

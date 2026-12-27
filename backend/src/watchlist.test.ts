@@ -382,8 +382,17 @@ describe("the bell and the value share an instant", () => {
     const at = await run(quoting({ [CODE]: { option_delta: 0.6 } }));
     expect(at[0]!.triggered).toBe(true);
 
-    const under = await run(quoting({ [CODE]: { option_delta: 0.5999999999 } }));
+    // a step in the eighth decimal place, finer than any a delta is quoted in; only the float noise of a
+    // sum, far smaller still, is no distance (#580)
+    const under = await run(quoting({ [CODE]: { option_delta: 0.59999999 } }));
     expect(under[0]!.triggered).toBe(false);
+  });
+
+  it("rings a spread exactly at its threshold though its sum is held short of it, and serves both as they are (#580)", async () => {
+    // 4.60 − 0.40 is held as 4.199999999999999: at 4.20, so the bell is on and the distance is 0
+    combo({ threshold: 4.2 });
+    const [entry] = await run(quoting({ [LEG_A]: { mid_price: 4.6 }, [LEG_B]: { mid_price: 0.4 } }), true);
+    expect(entry).toMatchObject({ triggered: true, distance: 0, fill: 100, watched: 4.6 - 0.4, combo_value: 4.6 - 0.4 });
   });
 
   it("never rings on a row it could not price", async () => {
