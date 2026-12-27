@@ -24,8 +24,8 @@ The full text of these invariants — user-ratified in design sessions; do not "
   distance from the threshold (#580): 4.60 − 0.40 is held as 4.199999999999999 and is AT 4.20, so it rings, is
   0 away, and is no recovery for a rule already ringing. `isBreached` and `thresholdDistance` drop it in one
   place (`compared`, `domain/monitor.ts`, and its port): half of the eighth decimal place, and never more than
-  a millionth of the threshold, so a tiny one never rings on nothing. That is far under any step a price or a
-  Greek takes, so it is no band: half a cent short is short. No reader of theirs compares by itself or has a
+  a millionth of the threshold, so a tiny one never rings on nothing. That is far under any step a price takes,
+  and far finer than any Greek is shown or typed to, so it is no band: half a cent short is short. No reader of theirs compares by itself or has a
   tolerance of its own, and the figure is stored and served unrounded. `ALARM_COOLDOWN_SECONDS`
   throttles state-change messages; `ALARM_REPEAT_SECONDS` re-reminds persisting breaches. `compare: abs|signed`
   (signed → negative thresholds legal, exactly 0 never).

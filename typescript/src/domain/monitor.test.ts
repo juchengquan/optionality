@@ -347,9 +347,9 @@ describe("a figure exactly at its threshold, whatever its decimals (#580)", () =
   });
 
   it("serves the distance unrounded away from the threshold", () => {
-    expect(thresholdDistance(4.6 - 0.5, 4.2, "above", "abs")).toBe(4.2 - (4.6 - 0.5));
-    expect(thresholdDistance(0.1 + 0.2, 0.25, "above", "abs")).toBe(0.25 - (0.1 + 0.2));
-    expect(thresholdDistance(1 / 3, 0.25, "below", "abs")).toBe(1 / 3 - 0.25);
+    expect(thresholdDistance(4.6 - 0.5, 4.2, "above", "abs")).toBe(0.10000000000000053);
+    expect(thresholdDistance(0.1 + 0.2, 0.25, "above", "abs")).toBe(-0.050000000000000044);
+    expect(thresholdDistance(1 / 3, 0.25, "below", "abs")).toBe(0.08333333333333331);
   });
 
   it("agrees with whole numbers over every two-leg and many four-leg spreads", () => {

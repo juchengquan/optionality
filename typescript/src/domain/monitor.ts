@@ -185,7 +185,8 @@ export function thresholdFault(compare: string, threshold: number): ThresholdFau
 /** How far off a threshold a figure may be held and still be AT it (#580): half of the eighth decimal
  *  place, where `exitLevels` compares a cost with its Levels. The deepest spread there is, ten of each of
  *  eight legs, carries some seventy times less float noise, and a mid's own step is millions of times
- *  more. */
+ *  more. Only a spread's TURNOVER can carry more noise than this, its legs in tens of millions with
+ *  cents, and such a rule can still miss an exact hit. */
 const NOISE = 5e-9;
 /** And never more than this share of the threshold itself, so one as small as 0.000000001 is still
  *  told from nothing at all, which eight places alone would call equal to it. */
@@ -195,7 +196,8 @@ const NOISE_SHARE = 1e-6;
  *  threshold itself where the two differ by float noise alone. A spread's figure is a sum of mids, and
  *  a mid a sum too: 4.60 − 0.40 is held as 4.199999999999999, and it is AT 4.20. The one place that
  *  noise is dropped, so `isBreached` and `thresholdDistance` cannot answer apart, and nothing that reads
- *  them needs a tolerance of its own. Not a value band: no price or Greek takes so small a step. */
+ *  them needs a tolerance of its own. Not a value band: it is far under any step a price takes, and far
+ *  finer than any Greek is shown or typed to. */
 function compared(value: number, threshold: number, compare: string): number {
   const metric = compare === "signed" ? value : Math.abs(value);
   const noise = Math.min(NOISE, Math.abs(threshold) * NOISE_SHARE);

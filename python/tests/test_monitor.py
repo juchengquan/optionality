@@ -94,5 +94,5 @@ def test_tells_one_contract_from_none_against_a_large_threshold():
 
 
 def test_the_distance_is_unrounded_away_from_the_threshold():
-    assert threshold_distance(4.6 - 0.5, 4.2, "above", "abs") == 4.2 - (4.6 - 0.5)
-    assert threshold_distance(1 / 3, 0.25, "below", "abs") == 1 / 3 - 0.25
+    assert threshold_distance(4.6 - 0.5, 4.2, "above", "abs") == 0.10000000000000053
+    assert threshold_distance(1 / 3, 0.25, "below", "abs") == 0.08333333333333331

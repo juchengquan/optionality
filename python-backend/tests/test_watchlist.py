@@ -397,7 +397,7 @@ class TestTheBellAndTheValueShareAnInstant:
         at = await run(quoting({CODE: {"option_delta": 0.6}}))
         assert at[0]["triggered"] is True
 
-        # a step in the eighth decimal place, finer than any a delta is quoted in; only the float noise of
+        # a step in the eighth decimal place, finer than any a delta is shown in; only the float noise of
         # a sum, far smaller still, is no distance (#580)
         under = await run(quoting({CODE: {"option_delta": 0.59999999}}))
         assert under[0]["triggered"] is False
