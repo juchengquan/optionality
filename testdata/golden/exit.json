@@ -186,31 +186,6 @@
     },
     {
       "fn": "exitLevels",
-      "name": "the same cost from other mids",
-      "args": [
-        8.4,
-        45,
-        30,
-        {
-          "takeFraction": 0.5,
-          "stopMultiple": 2,
-          "manageByDte": 21
-        },
-        4.200000000000001
-      ],
-      "expect": {
-        "on_pace": 6.858571279792899,
-        "pace_gap": -2.6585712797928975,
-        "target": 4.2,
-        "stop": 16.8,
-        "target_dte": 11,
-        "manage_by_dte": 21,
-        "reached": "target",
-        "manage_by_due": false
-      }
-    },
-    {
-      "fn": "exitLevels",
       "name": "exactly at the stop, the sum's float noise under it",
       "args": [
         8.4,

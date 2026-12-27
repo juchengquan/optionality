@@ -1488,7 +1488,6 @@ export const INPUTS: Record<string, CaseInput[]> = {
     // 10.55 - 6.35 is 4.200000000000001, and 17.15 - 0.35 is 16.799999999999997
     { fn: "exitLevels", name: "exactly at the target, the sum's float noise above it",
       args: [8.4, 45, 30, policy, 10.55 - 6.35] },
-    { fn: "exitLevels", name: "the same cost from other mids", args: [8.4, 45, 30, policy, 8.05 - 3.85] },
     { fn: "exitLevels", name: "exactly at the stop, the sum's float noise under it",
       args: [8.4, 45, 30, policy, 17.15 - 0.35] },
     { fn: "exitLevels", name: "half a cent short of the target", args: [8.4, 45, 30, policy, 4.205] },

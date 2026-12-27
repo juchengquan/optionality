@@ -429,6 +429,9 @@ time they opened the page. The owner's decisions, as built:
   restart, a corrected Entry or a changed take fraction say nothing more.
 - **Reached is `exitLevels`' `reached`**, under the policy the page reads. There is no second definition,
   so the message and the page cannot disagree; a debit, no Entry or no Opened date has no Target.
+- **A cost exactly at the Target or the Stop has reached it**, on the page and in the message. A cost is a
+  sum of mids and carries float noise (10.55 − 6.35 is held as 4.200000000000001), so `exitLevels`
+  compares the two at eight decimal places: the noise goes, and a cost really short of the level stays so.
 - **In the regular session only, from the sweep's own batch.** The Curb's and the overnight quotes are
   thin, and one odd price would use up the only message; a stored close is not the price now. Where the
   manage-by notice falls back to a close, this one is neither sent nor stamped, and the next sweep asks.
@@ -436,7 +439,8 @@ time they opened the page. The owner's decisions, as built:
   sweep works it out again with its own figures, or says nothing if the holding has left its Target.
 - **The holding is read again before each send.** The fetch and every earlier send take time, and the
   scheduler abandons a slow sweep without cancelling it, so two can be out at once: a holding closed,
-  already told or corrected since the sweep read it is left to the next one.
+  already told or corrected since the sweep read it is left to the next one. Two whose sends are out at
+  the same moment can still both deliver: a second copy, never a lost message.
 - **A holding already at its Target** when it is recorded, or when this was deployed, is told at the first
   regular sweep. The manage-by notice may arrive in the same sweep: they are different facts.
 - **The Stop still sends nothing**, and neither does pace. A stop is a rule the owner adds.

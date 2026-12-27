@@ -136,7 +136,8 @@ The full text of these invariants — user-ratified in design sessions; do not "
 - A holding that reaches its TARGET gets ONE message in its life (#578, ADR 0011): `🎯 … has reached its
   target 4.20`, then entry, cost now, share captured and DTE (the domain's `targetNotice`), prices to two
   places. Whether it is there is `exitLevels`' `reached`, the page's own answer under the page's policy, and
-  never a second test: so nothing for a debit, no Entry, no Opened date or a closed holding. In the REGULAR
+  never a second test: so nothing for a debit, no Entry, no Opened date or a closed holding. A cost exactly AT
+  the Target or the Stop has reached it, a sum's float noise aside (compared at eight places). In the REGULAR
   session only (`marketPhase`), and only from a cost the sweep's own batch gives, never a stored close: in
   the Curb, overnight or at a weekend, or with a leg unpriced, nothing is sent or stamped and the next sweep
   asks again. `positions.target_notified_at` is the stamp, written only when the one attempt (`once`) got

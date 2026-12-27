@@ -57,7 +57,7 @@
             "reason": "the read failed: OpenD GetUserInfo timed out after 10000ms"
           }
         },
-        "golden_cases": "a46a129bfb4f",
+        "golden_cases": "2b3fdf2c4584",
         "monitor": {
           "last_sweep_at": null,
           "last_sweep_ok": true,
