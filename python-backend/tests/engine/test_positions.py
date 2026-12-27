@@ -1373,6 +1373,16 @@ class TestTheTargetNotice:
         assert b.sent == []
         assert self.stamped(b, id_) is None
 
+    async def test_says_nothing_of_a_holding_that_has_expired_and_is_still_open_whatever_a_quote_says(
+        self, b: Book
+    ) -> None:
+        gone = self.day(-1)
+        id_ = self.held(b, strike_date=gone)
+        quotes = {build_spx_code(gone, "CALL", 8050): 1.1, build_spx_code(gone, "CALL", 8075): 1}
+        await b.sweeper(quoting("mid_price", quotes)).sweep()
+        assert b.sent == []
+        assert self.stamped(b, id_) is None
+
     async def test_takes_the_fraction_the_page_takes_exit_take_fraction(self, b: Book) -> None:
         self.held(b)
         await b.sweeper(self.costing(4), exit_take_fraction=0.75).sweep()

@@ -1310,6 +1310,15 @@ describe("the target notice (#578)", () => {
     expect(stamped(id)).toBeNull();
   });
 
+  it("says nothing of a holding that has expired and is still open, whatever a quote for it says", async () => {
+    const gone = day(-1);
+    const id = held("FEB_CONDOR", { strike_date: gone });
+    const quotes = { [buildSpxCode(gone, "CALL", 8050)]: 1.1, [buildSpxCode(gone, "CALL", 8075)]: 1 };
+    await sweeper(quoting("mid_price", quotes)).sweep();
+    expect(sent).toEqual([]);
+    expect(stamped(id)).toBeNull();
+  });
+
   it("takes the fraction the page takes, EXIT_TAKE_FRACTION", async () => {
     held();
     await sweeper(costing(4), { exitTakeFraction: 0.75 }).sweep();
