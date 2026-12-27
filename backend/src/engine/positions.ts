@@ -1,4 +1,4 @@
-/** What a sweep does to HOLDINGS: the daily sample, and the manage-by notice (ADR 0020).
+/** What a sweep does to HOLDINGS: the daily sample, and the target and manage-by notices (ADR 0020).
  *
  *  Inside the engine's door because `engine/sweeper.ts` is the only caller — measured, and the
  *  reason it matters is the sample. `recordSamples` writes one observation per Position per market
@@ -7,7 +7,7 @@
  *  route could have written a second observation for the same day, mid-request, outside that
  *  guarantee; `check-seams` now refuses the import.
  *
- *  Neither of these is an alarm. They live here because the batch they read is the sweep's batch
+ *  None of these is an alarm. They live here because the batch they read is the sweep's batch
  *  and the instant they stamp is the sweep's instant — the figures come from one fetch, so a
  *  Position cannot be in the batch and missing from the record.
  */
@@ -16,13 +16,14 @@ import type { DatabaseSync } from "node:sqlite";
 import {
   daysToExpiry, marketDate, marketPhase, sampledPrice, sessionClosedSince, takesSample, valuedTiming, valuesFromClose,
 } from "optionality/domain/expiry";
+import { targetNotice } from "optionality/domain/alarm";
 import { normalizeStrikeDate } from "optionality/domain/contract";
-import { dteAtOpen, onPace } from "optionality/domain/exit";
+import { dteAtOpen, exitLevels, exitPolicy, onPace } from "optionality/domain/exit";
 import { contractSize, costToClose, legReadings } from "optionality/domain/position";
 import { derivedSpx } from "optionality/domain/quote";
 import { displayDate } from "optionality/domain/timefmt";
 import {
-  findPositionSample, recordPositionSample, stampManageNotified,
+  findPositionSample, recordPositionSample, stampManageNotified, stampTargetNotified,
 } from "../db/queries/index.ts";
 import type { PositionRow } from "../db/rows.ts";
 import { fromSqlDatetime, toSqlDatetime } from "../db/time.ts";
@@ -41,6 +42,44 @@ export interface PositionSweepDeps {
   db: DatabaseSync;
   settings: Settings;
   notify: (text: string) => Promise<boolean>;
+}
+
+/** One notice per Position when its Cost to close reaches its Target (#578, ADR 0011).
+ *
+ *  A notice about a POSITION, as the manage-by's below is, and not an Alarm. `target_notified_at` makes it
+ *  once in the holding's life: slipping back above the Target and reaching it again says nothing more,
+ *  nor does an Entry or a take fraction changed since.
+ *
+ *  Whether it is there is `exitLevels`' `reached`, under the policy the page reads: a debit, a holding
+ *  with no Entry and one never declared Opened have no Target and never get one. In the REGULAR session
+ *  only, and only from a Cost to close this sweep's own batch gives, never a stored close: the quotes of
+ *  the Curb and overnight are thin, and one odd price would use up the only message. Anything else is
+ *  neither sent nor stamped, and the next sweep asks again. */
+export async function noticeTarget(
+  deps: PositionSweepDeps,
+  rows: PositionRow[], byCode: Record<string, QuoteRecord>, at: Date,
+): Promise<void> {
+  if (marketPhase(at) !== "regular") return;
+  const policy = exitPolicy(deps.settings);
+  for (const row of rows) {
+    try {
+      if (row.opened_at === null || row.entry === null || row.target_notified_at !== null) continue;
+      const dte = daysToExpiry(row.strike_date, at);
+      if (dte < 0) continue;
+      const cost = costToClose(toPosition(row), byCode);
+      if (cost === null) continue;
+      const levels = exitLevels(row.entry, dteAtOpen(row.strike_date, row.opened_at), dte, policy, cost);
+      if (levels === null || levels.target === null || levels.reached !== "target") continue;
+
+      // stamped only once delivered, as the manage-by notice is: an unsent one is worked out again by
+      // the next sweep, with that sweep's figures, or not at all if the holding has left its Target
+      if (await deps.notify(targetNotice({ name: row.name, target: levels.target, entry: row.entry, cost, dte }))) {
+        stampTargetNotified(deps.db, row.id, toSqlDatetime(at));
+      }
+    } catch (err) {
+      console.error(`target notice for ${row.name} failed:`, err);
+    }
+  }
 }
 
 /** One notice per Position when it reaches the manage-by DTE (ADR 0011).

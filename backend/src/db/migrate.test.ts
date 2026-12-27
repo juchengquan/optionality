@@ -417,7 +417,7 @@ describe("0017: rules on one (code, field) may be several, an exact copy never (
   it("keeps every rule, column for column, and every link", () => {
     const db = before();
     const was = everything(db);
-    expect(migrate(db)).toEqual([NAME]);
+    expect(migrate(db)[0]).toBe(NAME);
     expect(everything(db)).toEqual(was);
     expect(db.prepare("pragma foreign_key_check").all()).toEqual([]);
     db.close();
@@ -447,6 +447,34 @@ describe("0017: rules on one (code, field) may be several, an exact copy never (
       .toThrow(/FOREIGN KEY/);
     expect(db.prepare("select name from sqlite_master where type='index' and tbl_name='monitors' and sql is not null")
       .all()).toEqual([{ name: "ix_monitors_code" }]);
+    db.close();
+  });
+});
+
+describe("0018: a holding can say it has had its target notice (#578)", () => {
+  it("keeps every holding, column for column, and marks none of them as told", () => {
+    const earlier = join(dir, "earlier");
+    mkdirSync(earlier);
+    const all = new URL("../../../schema/migrations/", import.meta.url);
+    for (const name of readdirSync(all).filter((n) => n.endsWith(".sql") && n < "0018")) {
+      writeFileSync(join(earlier, name), readFileSync(new URL(name, all)));
+    }
+    const db = openDatabase(join(dir, "before.db"));
+    db.exec(readFileSync(new URL("../../../schema/schema-base.sql", import.meta.url), "utf8"));
+    migrate(db, earlier);
+    db.exec(`
+      insert into positions values
+        ('pos-1', 'condor', null, '2026-12-18', 1, 6.4, '[]', '2026-11-02 14:30:00.000000', '2026-11-02',
+         '2026-11-27 14:30:00.000000', null, null, '2026-11-03 14:30:00.000000'),
+        ('pos-2', 'closed', 'butterfly', '2026-11-20', 2, -5, '[]', '2026-10-02 14:30:00.000000', null,
+         null, '2026-11-10', 7.5, null);
+    `);
+    const was = db.prepare("select * from positions order by id").all();
+    expect(was).toHaveLength(2);
+
+    migrate(db);
+    expect(db.prepare("select * from positions order by id").all())
+      .toEqual(was.map((row) => ({ ...row, target_notified_at: null })));
     db.close();
   });
 });

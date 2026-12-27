@@ -38,7 +38,7 @@ function storedPosition(over: Record<string, unknown> = {}): PositionRow {
     id: "pos-1", name: "dec-condor", strategy: "iron_condor", strike_date: "2026-12-18",
     contracts: 2, entry: 6.4, legs: JSON.stringify(HELD_LEGS),
     created_at: "2026-11-08 00:00:00.000000", opened_at: "2026-10-12", manage_notified_at: null,
-    closed_on: null, exit: null, qty_corrected_at: null,
+    closed_on: null, exit: null, qty_corrected_at: null, target_notified_at: null,
     ...over,
   } as unknown as PositionRow;
 }

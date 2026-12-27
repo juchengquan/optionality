@@ -82,11 +82,13 @@ class TestTheSchema:
             "schema_migrations",
         ]
         positions = [r[0] for r in db.execute("select name from pragma_table_info('positions')")]
-        assert positions[-5:-3] == ["opened_at", "manage_notified_at"]
+        assert positions[-6:-4] == ["opened_at", "manage_notified_at"]
         # ...and after them, the two that let a holding be CLOSED rather than deleted (ADR 0022)
-        assert positions[-3:-1] == ["closed_on", "exit"]
+        assert positions[-4:-2] == ["closed_on", "exit"]
         # ...and the stamp of a corrected quantity, which the samples are read against (#359)
-        assert positions[-1:] == ["qty_corrected_at"]
+        assert positions[-2:-1] == ["qty_corrected_at"]
+        # ...and the sent-once marker of the target notice (#578)
+        assert positions[-1:] == ["target_notified_at"]
 
     def test_creates_every_index_under_the_name_sqlalchemy_gave_it(self, db):
         # kept from the old Python's models so that a live file and a fresh one agree name for name

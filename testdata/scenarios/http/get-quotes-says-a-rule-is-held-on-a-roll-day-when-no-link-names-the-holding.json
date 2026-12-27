@@ -113,7 +113,8 @@
           "manage_notified_at": null,
           "closed_on": "2026-11-06",
           "exit": 3.5,
-          "qty_corrected_at": null
+          "qty_corrected_at": null,
+          "target_notified_at": null
         },
         {
           "id": "pos-old",
@@ -139,7 +140,8 @@
           "manage_notified_at": null,
           "closed_on": null,
           "exit": null,
-          "qty_corrected_at": null
+          "qty_corrected_at": null,
+          "target_notified_at": null
         },
         {
           "id": "pos-rolled",
@@ -165,7 +167,8 @@
           "manage_notified_at": null,
           "closed_on": null,
           "exit": null,
-          "qty_corrected_at": null
+          "qty_corrected_at": null,
+          "target_notified_at": null
         }
       ],
       "monitors": [

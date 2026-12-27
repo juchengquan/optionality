@@ -21,9 +21,14 @@
  *  `shows` is how a scenario claiming the outcome must look, and is checked against every claim —
  *  a scenario cannot cover an outcome by saying so.
  */
-import { inSampleHours, marketDate, marketPhase } from "optionality/domain/expiry";
+import { dteAtOpen, exitLevels, exitPolicy } from "optionality/domain/exit";
+import { daysToExpiry, inSampleHours, marketDate, marketPhase } from "optionality/domain/expiry";
 import { monitorLegCodes, type Monitor } from "optionality/domain/monitor";
+import { costToClose } from "optionality/domain/position";
+import type { QuoteRecord } from "optionality/quotes";
+import type { PositionRow } from "../../src/db/rows.ts";
 import { settingsFromEnv } from "../../src/env.ts";
+import { toPosition } from "../../src/hydrate.ts";
 import type { Change, Row, SweepScenario } from "./format.ts";
 
 export interface Outcome {
@@ -84,6 +89,25 @@ const outOfSession = (s: SweepScenario): boolean => marketPhase(new Date(s.world
 /** The stored row for the clock's market day, if the world holds one. */
 const dayRow = (s: SweepScenario): Row | undefined => s.world.tables.position_samples
   .find((r: Row) => r.observed_on === marketDate(new Date(s.world.clock)));
+
+/** The open holdings whose Cost to close, as the world quotes them now, is at their Target (#578). */
+const atTarget = (s: SweepScenario): Row[] => {
+  const byCode = Object.fromEntries(Object.entries(s.world.provider.quotes)
+    .map(([code, q]) => [code, { code, ...q }])) as unknown as Record<string, QuoteRecord>;
+  const now = new Date(s.world.clock);
+  return s.world.tables.positions.filter((p: Row) => {
+    if (p.closed_on !== null || p.entry === null || p.opened_at === null) return false;
+    const legs = typeof p.legs === "string" ? p.legs : JSON.stringify(p.legs);
+    const held = toPosition({ ...p, legs } as unknown as PositionRow);
+    const expiry = String(p.strike_date);
+    return exitLevels(
+      Number(p.entry), dteAtOpen(expiry, String(p.opened_at)), daysToExpiry(expiry, now),
+      exitPolicy(settingsFromEnv(s.world.settings)), costToClose(held, byCode),
+    )?.reached === "target";
+  });
+};
+const stampsTarget = (s: SweepScenario): boolean =>
+  changes(s, "positions").some((c) => c.to.target_notified_at !== undefined);
 
 export const OUTCOMES: readonly Outcome[] = [
   {
@@ -383,6 +407,40 @@ export const OUTCOMES: readonly Outcome[] = [
       && (s.expect.rows.position_samples?.added ?? []).length > 0 && s.expect.rows.watch_samples === undefined,
   },
   {
+    name: "target-notice",
+    decision: "exitLevels",
+    shows: (s) => said(s, /^🎯 [^]* captured · /) && stampsTarget(s) && atTarget(s).length > 0,
+  },
+  {
+    // once in a holding's life: one already told is at its target still, and hears nothing
+    name: "target-notice-said-once",
+    decision: "noticeTarget",
+    shows: (s) => atTarget(s).some((p) => p.target_notified_at !== null) && quiet(s) && !stampsTarget(s),
+  },
+  {
+    // undelivered, so not stamped: the next sweep works it out again
+    name: "target-notice-undelivered-is-owed",
+    decision: "noticeTarget",
+    shows: (s) => s.world.telegram === "down" && atTarget(s).some((p) => p.target_notified_at === null)
+      && quiet(s) && !stampsTarget(s),
+  },
+  {
+    // quoted on every leg and at its target, in the Curb or overnight: neither said nor stamped
+    name: "target-notice-waits-for-the-session",
+    decision: "marketPhase",
+    shows: (s) => s.world.telegram === "up" && outOfSession(s) && quiet(s) && !stampsTarget(s)
+      && atTarget(s).some((p) => p.target_notified_at === null),
+  },
+  {
+    // a stored close under the target, and a leg this sweep could not price: nothing
+    name: "target-notice-not-from-a-stored-close",
+    decision: "noticeTarget",
+    shows: (s) => s.world.telegram === "up" && !outOfSession(s) && !priced(s) && quiet(s) && !stampsTarget(s)
+      && s.world.tables.positions.some((p: Row) => p.target_notified_at === null
+        && s.world.tables.position_samples.some((r: Row) => r.position_id === p.id
+          && typeof r.cost_to_close === "number" && r.cost_to_close <= Number(p.entry) * 0.5)),
+  },
+  {
     name: "manage-by-notice",
     decision: "noticeManageBy",
     shows: (s) => said(s, /^⏰ /)
@@ -450,16 +508,17 @@ export const NOT_A_DECISION: Readonly<Record<string, string>> = {
     + "scenarios with a chosen sweep_interval show at it",
   monitorLegCodes: "which codes a rule asks for, and which a watch sample keeps; every outcome that fetches asks",
   positionLegCodes: "which codes a holding asks for; every sample outcome asks",
-  daysToExpiry: "arithmetic inside recordSamples, recordWatchSamples and noticeManageBy",
+  daysToExpiry: "arithmetic inside recordSamples, recordWatchSamples, noticeTarget and noticeManageBy",
   marketDate: "the day recordSamples and recordWatchSamples key a sample on",
-  dteAtOpen: "arithmetic inside noticeManageBy",
+  dteAtOpen: "arithmetic inside noticeTarget and noticeManageBy",
   onPace: "arithmetic inside noticeManageBy",
-  costToClose: "arithmetic inside recordSamples and noticeManageBy",
+  costToClose: "arithmetic inside recordSamples, noticeTarget and noticeManageBy",
   legReadings: "arithmetic inside recordSamples",
   contractSize: "the size recordSamples stores beside a row's cost (#380)",
   contractName: "how an alarm names its contract; every alarm outcome says one",
   displayDate: "how noticeManageBy writes the day of a close; the manage-by outcomes say one",
   valuedTiming: "the words noticeManageBy names a close's timing in (#380), a weekend's included (#387)",
   normalizeStrikeDate: "reading the expiry noticeManageBy counts the manage-by window back from",
-  marketPhase: "the words noticeManageBy labels a live figure from thin quotes with (#416)",
+  exitPolicy: "reads three knobs for exitLevels",
+  targetNotice: "the words noticeTarget sends; every target-notice outcome that speaks says them",
 };

@@ -62,7 +62,8 @@
           "manage_notified_at": null,
           "closed_on": null,
           "exit": null,
-          "qty_corrected_at": null
+          "qty_corrected_at": null,
+          "target_notified_at": null
         },
         {
           "id": "pos-2",
@@ -98,7 +99,8 @@
           "manage_notified_at": null,
           "closed_on": null,
           "exit": null,
-          "qty_corrected_at": null
+          "qty_corrected_at": null,
+          "target_notified_at": null
         },
         {
           "id": "pos-3",
@@ -134,7 +136,8 @@
           "manage_notified_at": null,
           "closed_on": null,
           "exit": null,
-          "qty_corrected_at": null
+          "qty_corrected_at": null,
+          "target_notified_at": null
         }
       ],
       "monitors": [],

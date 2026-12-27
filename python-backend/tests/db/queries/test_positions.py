@@ -44,6 +44,7 @@ def held(id_, name, strike_date="2026-12-18", **over):
         "closed_on": None,
         "exit": None,
         "qty_corrected_at": None,
+        "target_notified_at": None,
         **over,
     }
 

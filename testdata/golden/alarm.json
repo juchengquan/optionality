@@ -2625,6 +2625,76 @@
       "expect": "⏱ from 09:14\none"
     },
     {
+      "fn": "targetNotice",
+      "name": "a condor under its target",
+      "args": [
+        {
+          "name": "FEB_CONDOR",
+          "target": 4.2,
+          "entry": 8.4,
+          "cost": 4.15,
+          "dte": 34
+        }
+      ],
+      "expect": "🎯 FEB_CONDOR has reached its target 4.20\nentry 8.40 · now 4.15 · 51% captured · 34 DTE"
+    },
+    {
+      "fn": "targetNotice",
+      "name": "exactly at it on its last day, prices that tie rounded away from zero",
+      "args": [
+        {
+          "name": "FEB_CONDOR",
+          "target": 3.4375,
+          "entry": 6.875,
+          "cost": 3.4375,
+          "dte": 0
+        }
+      ],
+      "expect": "🎯 FEB_CONDOR has reached its target 3.44\nentry 6.88 · now 3.44 · 50% captured · 0 DTE"
+    },
+    {
+      "fn": "targetNotice",
+      "name": "a share of 62.5% rounds up, as Math.round does",
+      "args": [
+        {
+          "name": "FEB_CONDOR",
+          "target": 4,
+          "entry": 8,
+          "cost": 3,
+          "dte": 34
+        }
+      ],
+      "expect": "🎯 FEB_CONDOR has reached its target 4.00\nentry 8.00 · now 3.00 · 63% captured · 34 DTE"
+    },
+    {
+      "fn": "targetNotice",
+      "name": "a cost below zero takes the real minus",
+      "args": [
+        {
+          "name": "FEB_CONDOR",
+          "target": 4.2,
+          "entry": 8.4,
+          "cost": -0.05,
+          "dte": 34
+        }
+      ],
+      "expect": "🎯 FEB_CONDOR has reached its target 4.20\nentry 8.40 · now −0.05 · 101% captured · 34 DTE"
+    },
+    {
+      "fn": "targetNotice",
+      "name": "a share past what a double holds is a dash",
+      "args": [
+        {
+          "name": "FEB_CONDOR",
+          "target": 0,
+          "entry": 5e-324,
+          "cost": -1,
+          "dte": 34
+        }
+      ],
+      "expect": "🎯 FEB_CONDOR has reached its target 0.00\nentry 0.00 · now −1.00 · — captured · 34 DTE"
+    },
+    {
       "fn": "alarmTransition",
       "name": "a breach past a finely typed threshold says by how much",
       "args": [

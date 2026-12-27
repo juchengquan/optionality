@@ -17,7 +17,8 @@ from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 
 from optionality.contract import compact_strike_date, contract_name
-from optionality.js import js_string, to_fixed
+from optionality.exit import captured
+from optionality.js import js_string, math_round, to_fixed
 from optionality.monitor import Monitor, is_breached, threshold_distance
 from optionality.position import Leg
 from optionality.timefmt import display_time
@@ -398,3 +399,33 @@ def late_notice(text: str, meant_for: datetime, tz_name: str = "") -> str:
     """A message Telegram took only when it was tried again (#576): when it was meant for, on a first line
     of its own — `⏱ from 22:14`, in the zone given — then the message as it was."""
     return f"⏱ from {display_time(meant_for, tz_name)[11:16]}\n{text}"
+
+
+class TargetReached(BaseModel):
+    """A holding at its Target, as the notice of it reads one (#578): the Levels' own `target`, and the
+    figures of the one reading that reached it."""
+
+    model_config = ConfigDict(frozen=True)
+    name: str
+    target: float
+    entry: float
+    #: the Cost to close now
+    cost: float
+    dte: int
+
+
+def target_notice(held: TargetReached) -> str:
+    """The one message a holding gets for reaching its Target (#578, ADR 0011): its name and the Target,
+    then the Entry, the cost now, the share captured and the DTE. The words only: whether it IS there is
+    `exit_levels`' `reached`. Every price to two places, an Entry typed finer included, and the share a whole
+    percent, as the page rounds it."""
+
+    def price(value: float) -> str:
+        return _minus(_fixed(value, 2))
+
+    share = captured(held.entry, held.cost)
+    kept = _NO_FIGURE if share is None else f"{_minus(js_string(math_round(share * 100)))}%"
+    return (
+        f"🎯 {held.name} has reached its target {price(held.target)}"
+        f"\nentry {price(held.entry)} · now {price(held.cost)} · {kept} captured · {held.dte} DTE"
+    )

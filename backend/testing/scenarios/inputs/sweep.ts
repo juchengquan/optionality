@@ -31,11 +31,13 @@ const ringing = (secondsAgo: number) => monitor({
   last_checked_at: stored(at(-15)), last_alarm_at: stored(at(-secondsAgo)),
 });
 
-/** A November condor, inside the manage-by window: 18 days left on the clock. */
+/** A November condor, inside the manage-by window: 18 days left on the clock. It costs less than its
+ *  target of 3.20 and was told so on the Friday before (#578), so its manage-by notice goes alone. */
 const NOV = "2026-11-27";
 const nov = (type: "CALL" | "PUT", strike: number) => buildSpxCode(NOV, type, strike);
 const november = position({
   id: "pos-nov", name: "nov-condor", strike_date: NOV, opened_at: "2026-10-20",
+  target_notified_at: "2026-11-06 15:00:00.000000",
 });
 const NOVEMBER_QUOTES = {
   [nov("CALL", 7300)]: quote("SPXW 261127 7300C", 1.25, 0.12),
@@ -43,6 +45,9 @@ const NOVEMBER_QUOTES = {
   [nov("PUT", 6400)]: quote("SPXW 261127 6400P", 2, -0.11),
   [nov("PUT", 6350)]: quote("SPXW 261127 6350P", 1.25, -0.08),
 };
+
+/** The book fallen to 3.00 to close, under the December condor's target of 3.20. */
+const AT_TARGET = { ...BOOK, [P6400]: quote("SPXW 261218 6400P", 4.25, -0.17, { option_implied_volatility: 19.25 }) };
 
 /** A condor on a Saturday expiry, 21 DTE on Saturday 14 November: its manage-by window opens that
  *  day, so no session has closed inside it yet (#380). */
@@ -545,7 +550,7 @@ export const SWEEP: readonly SweepInput[] = [
     world: world({
       tables: {
         positions: [position({
-          id: "pos-calls", name: "dec-call-spread", entry: 2.5,
+          id: "pos-calls", name: "dec-call-spread", entry: 1.75,
           legs: [
             { side: "short", option_type: "CALL", strike: 7300 },
             { side: "long", option_type: "CALL", strike: 7350 },
@@ -848,6 +853,61 @@ export const SWEEP: readonly SweepInput[] = [
     name: "a holding inside its manage-by window is announced once with its pace",
     outcomes: ["manage-by-notice", "sample-recorded"],
     world: world({ tables: { positions: [november] }, provider: { quotes: NOVEMBER_QUOTES } }),
+  },
+  {
+    // #578: 6.40 taken in, half of it kept at 3.20, and 3.00 to close. Nothing watches the holding: the
+    // sweep prices what is held, and the one message is sent and stamped
+    name: "a holding at its target is announced once with what it has captured",
+    outcomes: ["target-notice", "sample-recorded"],
+    world: world({ tables: { positions: [position({ id: "pos-1" })] }, provider: { quotes: AT_TARGET } }),
+  },
+  {
+    name: "a holding already told it reached its target is not told again",
+    outcomes: ["target-notice-said-once"],
+    world: world({
+      tables: { positions: [position({ id: "pos-1", target_notified_at: "2026-11-06 15:00:00.000000" })] },
+      provider: { quotes: AT_TARGET },
+    }),
+  },
+  {
+    // never kept in the outbox's line: the next sweep works it out again with its own figures
+    name: "a target notice Telegram did not take is owed rather than stamped",
+    outcomes: ["target-notice-undelivered-is-owed"],
+    world: world({
+      telegram: "down", tables: { positions: [position({ id: "pos-1" })] }, provider: { quotes: AT_TARGET },
+    }),
+  },
+  {
+    // overnight the quotes are thin, and one odd price would use up the only message
+    name: "overnight a holding at its target is not announced though every leg is quoted",
+    outcomes: ["target-notice-waits-for-the-session"],
+    world: world({
+      clock: "2026-11-16T05:00:00.000Z", // 00:00 on Monday 16 November in New York, GTH
+      tables: { positions: [position({ id: "pos-1" })] }, provider: { quotes: AT_TARGET },
+    }),
+  },
+  {
+    // Friday's close was under the target, and that is no price to announce: the batch's own or nothing
+    name: "a target notice is never taken from a stored close while a leg is unpriced",
+    outcomes: ["target-notice-not-from-a-stored-close"],
+    world: world({
+      tables: {
+        positions: [position({ id: "pos-1" })],
+        position_samples: [sample({
+          position_id: "pos-1", observed_on: "2026-11-06", dte: 42, cost_to_close: 3,
+          observed_at: "2026-11-06 21:14:59.000000", contract_size: 100,
+        })],
+      },
+      provider: { quotes: except(AT_TARGET, P6350) },
+    }),
+  },
+  {
+    // two different facts, so two messages: the target's first, each with a stamp of its own
+    name: "a holding at its target inside its manage-by window gets both notices in one sweep",
+    outcomes: ["target-notice", "manage-by-notice", "sample-recorded"],
+    world: world({
+      tables: { positions: [{ ...november, target_notified_at: null }] }, provider: { quotes: NOVEMBER_QUOTES },
+    }),
   },
   {
     // undelivered, so not stamped: owed to the next sweep rather than lost for ever. Priced, so it

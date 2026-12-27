@@ -655,6 +655,7 @@ export function positionRoutes(deps: Deps) {
         closed_on: null,
         exit: null,
         qty_corrected_at: null,
+        target_notified_at: null,
       };
       // strict gate, as for monitors: nothing enters the table unverified
       const codes = [...new Set(positionLegCodes(toPosition(row)))].sort();

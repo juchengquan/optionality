@@ -67,7 +67,8 @@
           "manage_notified_at": null,
           "closed_on": null,
           "exit": null,
-          "qty_corrected_at": null
+          "qty_corrected_at": null,
+          "target_notified_at": null
         }
       ],
       "monitors": [],
@@ -101,7 +102,7 @@
             "reason": "not read yet since the service started"
           }
         },
-        "golden_cases": "876b6cd10338",
+        "golden_cases": "f27d276654ae",
         "monitor": {
           "last_sweep_at": "2026-11-09 22:59:50+08:00",
           "last_sweep_ok": true,

@@ -43,6 +43,7 @@ COLUMNS: dict[TableName, tuple[str, ...]] = {
         "id", "name", "strategy", "strike_date", "contracts", "entry", "legs", "created_at",
         # appended, because ALTER TABLE adds at the end and a migrated database lists them here
         "opened_at", "manage_notified_at", "closed_on", "exit", "qty_corrected_at",
+        "target_notified_at",
     ),
     "position_samples": (
         "position_id", "observed_on", "dte", "cost_to_close",
@@ -68,7 +69,16 @@ COLUMNS: dict[TableName, tuple[str, ...]] = {
 #: and only fails on the row that happens to have one.
 NULLABLE: dict[TableName, tuple[str, ...]] = {
     "monitors": ("legs", "scope", "disabled_reason", "last_value", "last_checked_at", "last_alarm_at"),
-    "positions": ("strategy", "entry", "opened_at", "manage_notified_at", "closed_on", "exit", "qty_corrected_at"),
+    "positions": (
+        "strategy",
+        "entry",
+        "opened_at",
+        "manage_notified_at",
+        "closed_on",
+        "exit",
+        "qty_corrected_at",
+        "target_notified_at",
+    ),
     "position_samples": (
         "cost_to_close",
         "legs_iv",
@@ -138,6 +148,8 @@ class PositionRow(TypedDict):
     #: when a held leg's quantity was last corrected, UTC, or None if never (#359): a sample observed before
     #: it was summed under earlier quantities, and is kept as it was
     qty_corrected_at: str | None
+    #: sent-once marker for the notice that it reached its Target (#578)
+    target_notified_at: str | None
 
 
 class ReferenceRow(TypedDict):
