@@ -1222,6 +1222,44 @@ describe("the target notice (#578)", () => {
     expect(sent).toHaveLength(1);
   });
 
+  it("says it at the target exactly, whatever float noise the mids' sum carries", async () => {
+    // 8.05 - 3.85 is 4.200000000000001, a hair over the target it is exactly at
+    const two = held();
+    await sweeper(quoting("mid_price", { [SHORT]: 8.05, [LONG]: 3.85 })).sweep();
+    await sweeper(quoting("mid_price", { [SHORT]: 8.05, [LONG]: 3.85 })).sweep();
+    expect(sent).toEqual([
+      "🎯 FEB_CONDOR has reached its target 4.20\nentry 8.40 · now 4.20 · 50% captured · 34 DTE",
+    ]);
+    expect(stamped(two)).toBe("2026-10-01 15:00:00.000000");
+  });
+
+  it("says it of a condor whose four mids come to the target exactly", async () => {
+    // 1.475 - 1.425 + 8 - 4.65 is 3.4000000000000004, against half of 6.80
+    const id = held("FEB_CONDOR", {
+      entry: 6.8,
+      legs: [
+        ...spread, { side: "short", option_type: "PUT", strike: 6400 }, { side: "long", option_type: "PUT", strike: 6350 },
+      ],
+    });
+    const mids = {
+      [SHORT]: 1.475, [LONG]: 1.425,
+      [buildSpxCode(EXPIRES, "PUT", 6400)]: 8, [buildSpxCode(EXPIRES, "PUT", 6350)]: 4.65,
+    };
+    await sweeper(quoting("mid_price", mids)).sweep();
+    await sweeper(quoting("mid_price", mids)).sweep();
+    expect(sent).toEqual([
+      "🎯 FEB_CONDOR has reached its target 3.40\nentry 6.80 · now 3.40 · 50% captured · 34 DTE",
+    ]);
+    expect(stamped(id)).toBe("2026-10-01 15:00:00.000000");
+  });
+
+  it("says nothing half a cent short of the target", async () => {
+    const id = held();
+    await sweeper(quoting("mid_price", { [SHORT]: 8.055, [LONG]: 3.85 })).sweep();
+    expect(sent).toEqual([]);
+    expect(stamped(id)).toBeNull();
+  });
+
   it("says the figures of the sweep that found it, below the target", async () => {
     held();
     await sweeper(costing(4.15)).sweep();

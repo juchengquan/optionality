@@ -1482,6 +1482,20 @@ export const INPUTS: Record<string, CaseInput[]> = {
       args: [3, 45, 30, policy] },
     { fn: "exitLevels", name: "a credit at its stop", args: [3, 45, 30, policy, 6] },
     { fn: "exitLevels", name: "a credit at its target", args: [3, 45, 30, policy, 1.5] },
+    // a cost is a sum of mids, and the sum's float noise is not a distance from the level (#578):
+    // 10.55 - 6.35 is 4.200000000000001, and 17.15 - 0.35 is 16.799999999999997
+    { fn: "exitLevels", name: "exactly at the target, the sum's float noise above it",
+      args: [8.4, 45, 30, policy, 10.55 - 6.35] },
+    { fn: "exitLevels", name: "the same cost from other mids", args: [8.4, 45, 30, policy, 8.05 - 3.85] },
+    { fn: "exitLevels", name: "exactly at the stop, the sum's float noise under it",
+      args: [8.4, 45, 30, policy, 17.15 - 0.35] },
+    { fn: "exitLevels", name: "half a cent short of the target", args: [8.4, 45, 30, policy, 4.205] },
+    { fn: "exitLevels", name: "half a cent short of the stop", args: [8.4, 45, 30, policy, 16.795] },
+    // an Entry worked out from a total is stored to four places, so its half has a fifth, and four
+    // places would call these reached
+    { fn: "exitLevels", name: "short of a target with a fifth decimal", args: [8.3999, 45, 30, policy, 4.2] },
+    { fn: "exitLevels", name: "short of a stop with a fifth decimal",
+      args: [8.4001, 45, 30, { ...policy, stopMultiple: 1.5 }, 12.6001] },
     { fn: "exitLevels", name: "a debit has no target or stop", args: [-5, 45, 30, policy, 8] },
     { fn: "exitLevels", name: "target DTE 12.5 rounds up, as Math.round does", args: [3, 50, 30, policy, null] },
     { fn: "exitLevels", name: "manage-by is inclusive", args: [3, 45, 21, policy, 2] },

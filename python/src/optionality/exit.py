@@ -13,7 +13,13 @@ from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 
 from optionality.contract import normalize_strike_date
-from optionality.js import math_round
+from optionality.js import math_round, to_fixed
+
+#: The decimals a Cost to close and a Level are compared at, and nothing else is: enough to drop a
+#: sum's float noise, and finer than any real distance between the two. `round4` is not: an Entry worked
+#: out from a total is stored to four places, so half of 8.3999 is 4.19995, and to four places a cost of
+#: 4.20 would read as having reached it.
+_LEVEL_PLACES = 8
 
 
 class ExitPolicy(BaseModel):
@@ -81,9 +87,12 @@ def exit_levels(
     stop = entry * policy.stop_multiple if credit else None
     reached: Literal["target", "stop"] | None = None
     if cost_to_close is not None and target is not None and stop is not None:
-        if cost_to_close >= stop:
+        # AT the level counts, both sides, without the float noise a sum of mids carries: 10.55 - 6.35 is
+        # held as 4.200000000000001, and a target of 4.20 is reached (#578). The stop is asked first.
+        cost = to_fixed(cost_to_close, _LEVEL_PLACES)
+        if cost >= to_fixed(stop, _LEVEL_PLACES):
             reached = "stop"
-        elif cost_to_close <= target:
+        elif cost <= to_fixed(target, _LEVEL_PLACES):
             reached = "target"
     return ExitLevels(
         on_pace=pace,

@@ -1403,6 +1403,38 @@ export const HTTP: readonly HttpInput[] = [
     request: request("GET", "/positions/values"),
   },
   {
+    // 10.55 - 6.35 is held as 4.200000000000001 and 17.15 - 0.35 as 16.799999999999997: each is exactly
+    // at its Level, half of 8.40 and twice it, and is served as there (#578)
+    name: "GET /positions/values reaches a target and a stop exactly, whatever float noise the mids' sum carries",
+    world: world({
+      tables: {
+        positions: [
+          position({
+            id: "pos-calls", name: "dec-call-spread", strategy: "call spread", entry: 8.4,
+            legs: [
+              { side: "short", option_type: "CALL", strike: 7300 },
+              { side: "long", option_type: "CALL", strike: 7350 },
+            ],
+          }),
+          position({
+            id: "pos-puts", name: "dec-put-spread", strategy: "put spread", entry: 8.4,
+            legs: [
+              { side: "short", option_type: "PUT", strike: 6400 },
+              { side: "long", option_type: "PUT", strike: 6350 },
+            ],
+          }),
+        ],
+      },
+      provider: {
+        quotes: {
+          [C7300]: quote("SPXW 261218 7300C", 10.55, 0.4), [C7350]: quote("SPXW 261218 7350C", 6.35, 0.3),
+          [P6400]: quote("SPXW 261218 6400P", 17.15, -0.4), [P6350]: quote("SPXW 261218 6350P", 0.35, -0.05),
+        },
+      },
+    }),
+    request: request("GET", "/positions/values"),
+  },
+  {
     // legs that are not even JSON: listed with the reason, so the page can offer it for deletion
     name: "GET /positions lists a holding that cannot be read, with why",
     world: world({

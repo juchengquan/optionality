@@ -1280,6 +1280,39 @@ class TestTheTargetNotice:
         await b.sweeper(self.costing(3)).sweep()
         assert len(b.sent) == 1
 
+    async def test_says_it_at_the_target_exactly_whatever_float_noise_the_mids_sum_carries(self, b: Book) -> None:
+        # 8.05 - 3.85 is 4.200000000000001, a hair over the target it is exactly at
+        id_ = self.held(b)
+        mids = {self.short(): 8.05, self.long(): 3.85}
+        await b.sweeper(quoting("mid_price", mids)).sweep()
+        await b.sweeper(quoting("mid_price", mids)).sweep()
+        assert b.sent == ["🎯 FEB_CONDOR has reached its target 4.20\nentry 8.40 · now 4.20 · 50% captured · 34 DTE"]
+        assert self.stamped(b, id_) == "2026-10-01 15:00:00.000000"
+
+    async def test_says_it_of_a_condor_whose_four_mids_come_to_the_target_exactly(self, b: Book) -> None:
+        # 1.475 - 1.425 + 8 - 4.65 is 3.4000000000000004, against half of 6.80
+        puts = [
+            {"side": "short", "option_type": "PUT", "strike": 6400},
+            {"side": "long", "option_type": "PUT", "strike": 6350},
+        ]
+        id_ = self.held(b, entry=6.8, legs=to_sqlite_json([*TWO_LEGS, *puts]))
+        mids = {
+            self.short(): 1.475,
+            self.long(): 1.425,
+            build_spx_code(self.day(34), "PUT", 6400): 8,
+            build_spx_code(self.day(34), "PUT", 6350): 4.65,
+        }
+        await b.sweeper(quoting("mid_price", mids)).sweep()
+        await b.sweeper(quoting("mid_price", mids)).sweep()
+        assert b.sent == ["🎯 FEB_CONDOR has reached its target 3.40\nentry 6.80 · now 3.40 · 50% captured · 34 DTE"]
+        assert self.stamped(b, id_) == "2026-10-01 15:00:00.000000"
+
+    async def test_says_nothing_half_a_cent_short_of_the_target(self, b: Book) -> None:
+        id_ = self.held(b)
+        await b.sweeper(quoting("mid_price", {self.short(): 8.055, self.long(): 3.85})).sweep()
+        assert b.sent == []
+        assert self.stamped(b, id_) is None
+
     async def test_says_the_figures_of_the_sweep_that_found_it_below_the_target(self, b: Book) -> None:
         self.held(b)
         await b.sweeper(self.costing(4.15)).sweep()

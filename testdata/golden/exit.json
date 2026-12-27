@@ -161,6 +161,181 @@
     },
     {
       "fn": "exitLevels",
+      "name": "exactly at the target, the sum's float noise above it",
+      "args": [
+        8.4,
+        45,
+        30,
+        {
+          "takeFraction": 0.5,
+          "stopMultiple": 2,
+          "manageByDte": 21
+        },
+        4.200000000000001
+      ],
+      "expect": {
+        "on_pace": 6.858571279792899,
+        "pace_gap": -2.6585712797928975,
+        "target": 4.2,
+        "stop": 16.8,
+        "target_dte": 11,
+        "manage_by_dte": 21,
+        "reached": "target",
+        "manage_by_due": false
+      }
+    },
+    {
+      "fn": "exitLevels",
+      "name": "the same cost from other mids",
+      "args": [
+        8.4,
+        45,
+        30,
+        {
+          "takeFraction": 0.5,
+          "stopMultiple": 2,
+          "manageByDte": 21
+        },
+        4.200000000000001
+      ],
+      "expect": {
+        "on_pace": 6.858571279792899,
+        "pace_gap": -2.6585712797928975,
+        "target": 4.2,
+        "stop": 16.8,
+        "target_dte": 11,
+        "manage_by_dte": 21,
+        "reached": "target",
+        "manage_by_due": false
+      }
+    },
+    {
+      "fn": "exitLevels",
+      "name": "exactly at the stop, the sum's float noise under it",
+      "args": [
+        8.4,
+        45,
+        30,
+        {
+          "takeFraction": 0.5,
+          "stopMultiple": 2,
+          "manageByDte": 21
+        },
+        16.799999999999997
+      ],
+      "expect": {
+        "on_pace": 6.858571279792899,
+        "pace_gap": 9.9414287202071,
+        "target": 4.2,
+        "stop": 16.8,
+        "target_dte": 11,
+        "manage_by_dte": 21,
+        "reached": "stop",
+        "manage_by_due": false
+      }
+    },
+    {
+      "fn": "exitLevels",
+      "name": "half a cent short of the target",
+      "args": [
+        8.4,
+        45,
+        30,
+        {
+          "takeFraction": 0.5,
+          "stopMultiple": 2,
+          "manageByDte": 21
+        },
+        4.205
+      ],
+      "expect": {
+        "on_pace": 6.858571279792899,
+        "pace_gap": -2.6535712797928985,
+        "target": 4.2,
+        "stop": 16.8,
+        "target_dte": 11,
+        "manage_by_dte": 21,
+        "reached": null,
+        "manage_by_due": false
+      }
+    },
+    {
+      "fn": "exitLevels",
+      "name": "half a cent short of the stop",
+      "args": [
+        8.4,
+        45,
+        30,
+        {
+          "takeFraction": 0.5,
+          "stopMultiple": 2,
+          "manageByDte": 21
+        },
+        16.795
+      ],
+      "expect": {
+        "on_pace": 6.858571279792899,
+        "pace_gap": 9.936428720207104,
+        "target": 4.2,
+        "stop": 16.8,
+        "target_dte": 11,
+        "manage_by_dte": 21,
+        "reached": null,
+        "manage_by_due": false
+      }
+    },
+    {
+      "fn": "exitLevels",
+      "name": "short of a target with a fifth decimal",
+      "args": [
+        8.3999,
+        45,
+        30,
+        {
+          "takeFraction": 0.5,
+          "stopMultiple": 2,
+          "manageByDte": 21
+        },
+        4.2
+      ],
+      "expect": {
+        "on_pace": 6.858489630134806,
+        "pace_gap": -2.658489630134806,
+        "target": 4.19995,
+        "stop": 16.7998,
+        "target_dte": 11,
+        "manage_by_dte": 21,
+        "reached": null,
+        "manage_by_due": false
+      }
+    },
+    {
+      "fn": "exitLevels",
+      "name": "short of a stop with a fifth decimal",
+      "args": [
+        8.4001,
+        45,
+        30,
+        {
+          "takeFraction": 0.5,
+          "stopMultiple": 1.5,
+          "manageByDte": 21
+        },
+        12.6001
+      ],
+      "expect": {
+        "on_pace": 6.858652929450992,
+        "pace_gap": 5.7414470705490075,
+        "target": 4.20005,
+        "stop": 12.60015,
+        "target_dte": 11,
+        "manage_by_dte": 21,
+        "reached": null,
+        "manage_by_due": false
+      }
+    },
+    {
+      "fn": "exitLevels",
       "name": "a debit has no target or stop",
       "args": [
         -5,
