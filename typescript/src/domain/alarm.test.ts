@@ -413,6 +413,10 @@ describe("a holding at its target (#578)", () => {
     expect(targetNotice(condor({ cost: -0.05 }))).toContain("now −0.05 · 101% captured");
   });
 
+  it("writes a cost a hair below zero as none, never as minus nothing", () => {
+    expect(targetNotice(condor({ cost: -0.003 }))).toContain("now 0.00 · 100% captured");
+  });
+
   it("draws a dash for a share no number can hold, never Infinity", () => {
     expect(targetNotice(condor({ target: 0, entry: 5e-324, cost: -1 }))).toContain(" · — captured · ");
   });

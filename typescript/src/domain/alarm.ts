@@ -373,7 +373,8 @@ export interface TargetReached {
  *  `exitLevels`' `reached`. Every price to two places, an Entry typed finer included, and the share a whole
  *  percent, as the page rounds it. */
 export function targetNotice(held: TargetReached): string {
-  const price = (value: number) => minus(value.toFixed(2));
+  // a cost a hair under zero is no cost: `now 0.00`, never `now −0.00`
+  const price = (value: number) => minus(value.toFixed(2).replace(/^-0\.00$/, "0.00"));
   const share = captured(held.entry, held.cost);
   const kept = share === null ? NO_FIGURE : `${minus(String(Math.round(share * 100)))}%`;
   return `🎯 ${held.name} has reached its target ${price(held.target)}`

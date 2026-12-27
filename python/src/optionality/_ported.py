@@ -5,4 +5,4 @@ package version says when it was cut; this says what it agrees with. `optionalit
 compares it with the running service's own.
 """
 
-GOLDEN_CASES = "6acfee4acd11"
+GOLDEN_CASES = "a46a129bfb4f"

@@ -421,7 +421,9 @@ def target_notice(held: TargetReached) -> str:
     percent, as the page rounds it."""
 
     def price(value: float) -> str:
-        return _minus(_fixed(value, 2))
+        # a cost a hair under zero is no cost: `now 0.00`, never `now −0.00`
+        text = _fixed(value, 2)
+        return "0.00" if text == "-0.00" else _minus(text)
 
     share = captured(held.entry, held.cost)
     kept = _NO_FIGURE if share is None else f"{_minus(js_string(math_round(share * 100)))}%"

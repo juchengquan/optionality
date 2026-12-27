@@ -15,7 +15,7 @@ contract size for (last two sections).
 **Amended 2026-11-15 (#402): what is WATCHED is sampled too**: the close of every
 set of contracts an enabled rule watches, under exactly these rules, kept by the contracts.
 
-**Amended 2026-11-16 (#416): no price read outside a regular session is a day's** (last section): a
+**Amended 2026-11-16 (#416): no price read outside a regular session is a day's** (its section below): a
 GTH, Curb or weekend reading keeps its vol with the price empty, the readers read a session's price
 only, and migration 0015 clears the overnight prices already stored.
 

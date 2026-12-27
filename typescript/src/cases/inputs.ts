@@ -1211,6 +1211,8 @@ export const INPUTS: Record<string, CaseInput[]> = {
       args: [{ name: "FEB_CONDOR", target: 4, entry: 8, cost: 3, dte: 34 }] },
     { fn: "targetNotice", name: "a cost below zero takes the real minus",
       args: [{ name: "FEB_CONDOR", target: 4.2, entry: 8.4, cost: -0.05, dte: 34 }] },
+    { fn: "targetNotice", name: "a cost a hair below zero is written as none, without a minus",
+      args: [{ name: "FEB_CONDOR", target: 4.2, entry: 8.4, cost: -0.003, dte: 34 }] },
     { fn: "targetNotice", name: "a share past what a double holds is a dash",
       args: [{ name: "FEB_CONDOR", target: 0, entry: 5e-324, cost: -1, dte: 34 }] },
     { fn: "alarmTransition", name: "a breach past a finely typed threshold says by how much",

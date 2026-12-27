@@ -2682,6 +2682,20 @@
     },
     {
       "fn": "targetNotice",
+      "name": "a cost a hair below zero is written as none, without a minus",
+      "args": [
+        {
+          "name": "FEB_CONDOR",
+          "target": 4.2,
+          "entry": 8.4,
+          "cost": -0.003,
+          "dte": 34
+        }
+      ],
+      "expect": "🎯 FEB_CONDOR has reached its target 4.20\nentry 8.40 · now 0.00 · 100% captured · 34 DTE"
+    },
+    {
+      "fn": "targetNotice",
       "name": "a share past what a double holds is a dash",
       "args": [
         {
