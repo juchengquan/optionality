@@ -8,8 +8,8 @@
 import { buildSpxCode } from "optionality/domain/contract";
 import type { Row, World } from "../format.ts";
 import {
-  BOOK, C7300, C7350, C7500, EXPIRED, EXPIRY, P6350, P6400, PREMIUM_BOOK, at, chosenInterval, combo, except, link,
-  monitor, position, quote,
+  BOOK, C7300, C7350, C7500, EXPIRED, EXPIRY, P6350, P6400, PREMIUM_BOOK, SPREAD_AT_4_20, at,
+  chosenInterval, combo, except, link, monitor, position, quote,
   sample, stored, watchDay, world,
 } from "./fixtures.ts";
 
@@ -176,6 +176,26 @@ export const SWEEP: readonly SweepInput[] = [
         ],
       })] },
       provider: { quotes: { ...BOOK, [C7500]: quote("SPXW 261218 7500C", 0.5, 0.06) } },
+    }),
+  },
+  {
+    // the sum is held as 4.199999999999999 (#580), which is AT 4.20 and not a hair under it
+    name: "a combo exactly at its threshold rings whatever its decimals",
+    outcomes: ["alarm-fires", "combo-is-a-signed-sum"],
+    world: world({
+      tables: { monitors: [combo({ id: "mon-2", threshold: 4.2 })] }, provider: { quotes: SPREAD_AT_4_20 },
+    }),
+  },
+  {
+    // the same figure for a rule already ringing: read as a hair under, it said "back below 4.20 — −4.20"
+    name: "a ringing combo exactly at its threshold sends no recovery",
+    outcomes: ["alarm-steady", "combo-is-a-signed-sum"],
+    world: world({
+      tables: { monitors: [combo({
+        id: "mon-2", threshold: 4.2, triggered: 1, last_value: -4.5,
+        last_checked_at: stored(at(-15)), last_alarm_at: stored(at(-600)),
+      })] },
+      provider: { quotes: SPREAD_AT_4_20 },
     }),
   },
   {

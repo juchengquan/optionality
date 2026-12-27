@@ -16,6 +16,7 @@ import {
   comboFieldError, comboFieldSum, isBreached, monitorContracts, monitorLegCodes, monitorValue, thresholdDistance,
   thresholdFault, thresholdFill, type ByCode, type Monitor,
 } from "./monitor.ts";
+import { midPrice } from "./quote.ts";
 
 const EXPIRY = "2026-10-16";
 const code = (type: "CALL" | "PUT", strike: number) => buildSpxCode(EXPIRY, type, strike);
@@ -240,6 +241,177 @@ describe("how far the figure has still to go", () => {
       }
     }
     expect(checked).toBe(4 * 2 * 2 * values.length);
+  });
+});
+
+/** A figure is a sum of mids, and each mid a sum of a bid and an ask, so a figure exactly at its
+ *  threshold is often held a hair to one side of it (#580): 4.60 − 0.40 is 4.199999999999999. */
+describe("a figure exactly at its threshold, whatever its decimals (#580)", () => {
+  /** direction, compare, a figure exactly at the threshold but held short of it, the threshold */
+  const SHORT_BY_NOISE: [string, string, number, number][] = [
+    ["above", "abs", 4.6 - 0.4, 4.2],
+    ["above", "abs", 0.4 - 4.6, 4.2],
+    ["below", "abs", 10.55 - 6.35, 4.2],
+    ["above", "signed", 4.6 - 0.4, 4.2],
+    ["below", "signed", 0.4 - 4.6, -4.2],
+    ["above", "signed", 6.35 - 10.55, -4.2],
+  ];
+
+  it("breaches, though the sum is held on the wrong side, and is 0 away", () => {
+    for (const [direction, compare, value, threshold] of SHORT_BY_NOISE) {
+      const metric = compare === "abs" ? Math.abs(value) : value;
+      const what = `${value} ${direction} ${threshold} ${compare}`;
+      expect(direction === "below" ? metric > threshold : metric < threshold, `${what}: held short`).toBe(true);
+      expect(isBreached(value, threshold, direction, compare), what).toBe(true);
+      expect(thresholdDistance(value, threshold, direction, compare), what).toBe(0);
+    }
+  });
+
+  it("is 0 away when it is held a hair past it too, never past by nothing", () => {
+    expect(thresholdDistance(10.55 - 6.35, 4.2, "above", "abs")).toBe(0);
+    expect(thresholdDistance(4.6 - 0.4, 4.2, "below", "abs")).toBe(0);
+  });
+
+  it("is 0 and never −0, a zero of either sign included", () => {
+    // `toBe` is Object.is, which tells the two apart
+    for (const direction of ["above", "below"]) {
+      for (const compare of ["abs", "signed"]) {
+        for (const [value, threshold] of [[4.2, 4.2], [4.6 - 0.4, 4.2], [0, 0], [-0, 0], [0, -0], [-0, -0]] as const) {
+          expect(thresholdDistance(value, threshold, direction, compare)).toBe(0);
+        }
+      }
+    }
+  });
+
+  it("holds for a single contract's mid, which is worked out as well", () => {
+    // 0.60 at 0.70 is 0.65, held as 0.6499999999999999; 0.20 at 0.40 is 0.30, held a hair over
+    expect(midPrice(0.6, 0.7)!).toBeLessThan(0.65);
+    expect(isBreached(midPrice(0.6, 0.7)!, 0.65, "above", "abs")).toBe(true);
+    expect(midPrice(0.2, 0.4)!).toBeGreaterThan(0.3);
+    expect(isBreached(midPrice(0.2, 0.4)!, 0.3, "below", "abs")).toBe(true);
+  });
+
+  it("does not breach half a cent short, nor by any step a figure takes", () => {
+    for (const [value, threshold, direction, compare] of [
+      [4.195, 4.2, "above", "abs"], [4.205, 4.2, "below", "abs"],
+      [4.195, 4.2, "above", "signed"], [-4.195, -4.2, "below", "signed"],
+      // a gamma against a five-place threshold, and a delta to eight places
+      [0.0001499, 0.00015, "above", "abs"], [0.0001501, 0.00015, "below", "abs"],
+      [0.59999999, 0.6, "above", "abs"], [0.60000001, 0.6, "below", "abs"],
+    ] as const) {
+      expect(isBreached(value, threshold, direction, compare), `${value} ${direction} ${threshold}`).toBe(false);
+      expect(thresholdDistance(value, threshold, direction, compare)!).toBeGreaterThan(0);
+    }
+  });
+
+  it("measures a threshold smaller than the noise it drops by itself, and rings on nothing short of it", () => {
+    for (const tiny of [1e-9, 1.4e-9, 3e-12, 1e-300, 5e-324]) {
+      expect(isBreached(0, tiny, "above", "abs"), `0 against ${tiny}`).toBe(false);
+      expect(isBreached(tiny / 2, tiny, "above", "abs"), `half of ${tiny}`).toBe(tiny / 2 === tiny);
+      expect(isBreached(tiny, tiny, "above", "abs")).toBe(true);
+      expect(isBreached(tiny * 2, tiny, "below", "abs"), `twice ${tiny}`).toBe(false);
+      expect(isBreached(0, -tiny, "below", "signed"), `0 against -${tiny}`).toBe(false);
+    }
+    expect(isBreached(0.9e-9, 1e-9, "above", "abs")).toBe(false);
+    expect(thresholdDistance(0, 1e-9, "above", "abs")).toBe(1e-9);
+  });
+
+  it("tells one contract from none against the largest threshold there is, and past it", () => {
+    for (const large of [1_000_000, 9_007_199_254_740_991, 1e21, 1e300]) {
+      const less = large === 1e21 || large === 1e300 ? large * (1 - 2 ** -52) : large - 1;
+      expect(isBreached(less, large, "above", "abs"), `${less} against ${large}`).toBe(false);
+      expect(isBreached(large, large, "above", "abs")).toBe(true);
+      expect(isBreached(large, less, "below", "abs")).toBe(false);
+    }
+    // cents of a large sum: 1000000.10 − 0.10 is a hair off a million, and half a cent is not
+    expect(isBreached(999_999.995, 1_000_000, "above", "abs")).toBe(false);
+    expect(isBreached(1_000_000.7 - 0.7, 1_000_000, "above", "abs")).toBe(true);
+  });
+
+  it("answers as it always did where a figure or a threshold is no finite number", () => {
+    for (const direction of ["above", "below"]) {
+      for (const compare of ["abs", "signed"]) {
+        for (const [value, threshold] of [[NaN, 4.2], [4.2, NaN], [NaN, NaN], [NaN, Infinity]] as const) {
+          expect(isBreached(value, threshold, direction, compare)).toBe(false);
+          expect(thresholdDistance(value, threshold, direction, compare)).toBeNull();
+        }
+      }
+    }
+    expect(isBreached(Infinity, 4.2, "above", "abs")).toBe(true);
+    expect(thresholdDistance(Infinity, 4.2, "above", "abs")).toBe(-Infinity);
+    expect(isBreached(-Infinity, 4.2, "above", "signed")).toBe(false);
+    expect(thresholdDistance(-Infinity, 4.2, "above", "signed")).toBe(Infinity);
+    // an infinite THRESHOLD, which no door takes: met by the same infinity, with no distance to give
+    expect(isBreached(Infinity, Infinity, "above", "abs")).toBe(true);
+    expect(thresholdDistance(Infinity, Infinity, "above", "abs")).toBeNull();
+  });
+
+  it("serves the distance unrounded away from the threshold", () => {
+    expect(thresholdDistance(4.6 - 0.5, 4.2, "above", "abs")).toBe(0.10000000000000053);
+    expect(thresholdDistance(0.1 + 0.2, 0.25, "above", "abs")).toBe(-0.050000000000000044);
+    expect(thresholdDistance(1 / 3, 0.25, "below", "abs")).toBe(0.08333333333333331);
+  });
+
+  it("agrees with whole numbers over every two-leg and many four-leg spreads", () => {
+    // the prices in fortieths of a point, a mid's own step, where at, past and short are not in doubt
+    const valued = (ticks: number[]) => ({
+      ticks: ticks.reduce((sum, t, i) => sum + (i % 2 ? -t : t), 0),
+      value: ticks.reduce((sum, t, i) => sum + (i % 2 ? -1 : 1) * (t / 40), 0),
+    });
+    const spreads: number[][] = [];
+    for (let a = 0; a <= 800; a += 2) for (let b = 0; b <= 800; b += 2) spreads.push([a, b]);
+    let seed = 580;
+    const draw = (n: number) => { seed = (seed * 48_271) % 2_147_483_647; return seed % n; };
+    for (let i = 0; i < 40_000; i++) spreads.push([draw(1600), draw(1600), draw(1600), draw(1600)]);
+    const wrong: string[] = [];
+    let exact = 0;
+    let noisy = 0;
+    for (const legs of spreads) {
+      const { ticks, value } = valued(legs);
+      for (const at of [168, 336, 672]) {
+        for (const [direction, compare, t] of [
+          ["above", "abs", at], ["below", "abs", at], ["above", "signed", at], ["below", "signed", -at],
+        ] as const) {
+          const threshold = t / 40;
+          const size = compare === "abs" ? Math.abs(ticks) : ticks;
+          const breached = direction === "below" ? size <= t : size >= t;
+          const d = thresholdDistance(value, threshold, direction, compare)!;
+          if (size === t) {
+            exact++;
+            if ((compare === "abs" ? Math.abs(value) : value) !== threshold) noisy++;
+          }
+          if (isBreached(value, threshold, direction, compare) !== breached || (d <= 0) !== breached
+            || (size === t) !== Object.is(d, 0)) wrong.push(`${legs} ${direction} ${threshold} ${compare}: ${d}`);
+        }
+      }
+    }
+    expect(wrong.slice(0, 5)).toEqual([]);
+    // it met what it is about: figures exactly at a threshold, many of them held off it
+    expect(exact).toBeGreaterThan(3000);
+    expect(noisy).toBeGreaterThan(1000);
+  });
+
+  it("is at or below zero exactly when isBreached says so, over all of those at once", () => {
+    const thresholds = [4.2, -4.2, 0.65, 0.00015, 1e-9, -1e-9, 5e-324, 1_000_000];
+    const off = [0, 1e-16, 1e-12, 4.9e-9, 5e-9, 5.1e-9, 1e-8, 1e-6, 0.005, 1];
+    let checked = 0;
+    for (const threshold of thresholds) {
+      const values = [NaN, Infinity, -Infinity, 0, -0, 4.6 - 0.4, 10.55 - 6.35, ...off.flatMap((by) =>
+        [threshold + by, threshold - by, -threshold + by, threshold * (1 + by), threshold * (1 - by)])];
+      for (const value of values) {
+        for (const direction of ["above", "below"]) {
+          for (const compare of ["abs", "signed"]) {
+            const d = thresholdDistance(value, threshold, direction, compare);
+            const what = `${value} ${direction} ${threshold} ${compare}: ${d} away`;
+            expect(d !== null && d <= 0, what).toBe(isBreached(value, threshold, direction, compare));
+            expect(d === null, what).toBe(Number.isNaN(value));
+            expect(Object.is(d, -0), what).toBe(false);
+            checked++;
+          }
+        }
+      }
+    }
+    expect(checked).toBe(thresholds.length * (7 + off.length * 5) * 4);
   });
 });
 

@@ -200,8 +200,9 @@ _Avoid_: watch, rule, alert, combo monitor, "a monitor on my condor" (say which 
 **Distance**:
 How far the figure a Monitor watches still has to move before its threshold is breached, in that
 figure's own units, measured exactly as the breach is decided. It SHRINKS toward firing: at or below
-zero exactly when the row's own bell rings — zero AT the threshold, which is a breach — and negative
-by how far past. Said in words where it is shown: "now 2.00, 4.01 away".
+zero exactly when the row's own bell rings — zero AT the threshold, which is a breach, a sum's float
+noise being no distance — and negative by how far past. Said in words where it is shown: "now 2.00,
+4.01 away".
 
 It agrees with the bell on its own row, which is drawn from the same live batch, and not with the
 Alarm: that is the Sweep's state and message, from a batch of its own, and the row may lead or lag

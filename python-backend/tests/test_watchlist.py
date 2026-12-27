@@ -397,8 +397,17 @@ class TestTheBellAndTheValueShareAnInstant:
         at = await run(quoting({CODE: {"option_delta": 0.6}}))
         assert at[0]["triggered"] is True
 
-        under = await run(quoting({CODE: {"option_delta": 0.5999999999}}))
+        # a step in the eighth decimal place, finer than any a delta is shown in; only the float noise of
+        # a sum, far smaller still, is no distance (#580)
+        under = await run(quoting({CODE: {"option_delta": 0.59999999}}))
         assert under[0]["triggered"] is False
+
+    async def test_rings_a_spread_exactly_at_its_threshold_though_its_sum_is_held_short_of_it(self, combo, run):
+        # #580: 4.60 - 0.40 is held as 4.199999999999999, at 4.20, so the bell is on and the distance is 0
+        combo(threshold=4.2)
+        [entry] = await run(quoting({LEG_A: {"mid_price": 4.6}, LEG_B: {"mid_price": 0.4}}), True)
+        assert (entry["triggered"], entry["distance"], entry["fill"]) == (True, 0, 100)
+        assert (entry["watched"], entry["combo_value"]) == (4.6 - 0.4, 4.6 - 0.4), "both as they are, unrounded"
 
     async def test_never_rings_on_a_row_it_could_not_price(self, db, monitor, run):
         # an unreadable value is not a calm one and not a breaching one. The row draws "—", and a bell

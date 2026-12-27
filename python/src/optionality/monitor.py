@@ -50,6 +50,16 @@ WATCHABLE_FIELDS = (
     "option_expiry_date_distance",
 )
 
+#: how far off a threshold a figure may be held and still be AT it (#580): half of the eighth decimal
+#: place, where `exit_levels` compares a cost with its Levels. The deepest spread there is, ten of each of
+#: eight legs, carries some seventy times less float noise, and a mid's own step is millions of times more.
+#: Only a spread's TURNOVER can carry more noise than this, its legs in tens of millions with cents, and
+#: such a rule can still miss an exact hit
+_NOISE = 5e-9
+#: and never more than this share of the threshold itself, so one as small as 0.000000001 is still told
+#: from nothing at all, which eight places alone would call equal to it
+_NOISE_SHARE = 1e-6
+
 type ThresholdFault = Literal["abs-not-positive", "signed-zero"]
 
 
@@ -186,9 +196,20 @@ def threshold_fault(compare: str, threshold: float) -> ThresholdFault | None:
     return None
 
 
-def is_breached(value: float, threshold: float, direction: str, compare: str) -> bool:
-    """Whether the value has breached, at the threshold exactly. Anything not "below" is above."""
+def _compared(value: float, threshold: float, compare: str) -> float:
+    """The figure as the rule compares it, and the threshold itself where the two differ by float noise
+    alone: 4.60 - 0.40 is held as 4.199999999999999, and it is AT 4.20 (#580). The one place that noise is
+    dropped, so `is_breached` and `threshold_distance` cannot answer apart. Not a value band: it is far
+    under any step a price takes, and far finer than any Greek is shown or typed to."""
     metric = value if compare == "signed" else abs(value)
+    noise = min(_NOISE, abs(threshold) * _NOISE_SHARE)
+    return threshold if abs(metric - threshold) <= noise else metric
+
+
+def is_breached(value: float, threshold: float, direction: str, compare: str) -> bool:
+    """Whether the value has breached, at the threshold exactly, whatever float noise it carries
+    (`_compared`). Anything not "below" is above."""
+    metric = _compared(value, threshold, compare)
     return metric <= threshold if direction == "below" else metric >= threshold
 
 
@@ -196,10 +217,12 @@ def threshold_distance(value: float | None, threshold: float, direction: str, co
     """How far the watched figure still has to move to breach, in the field's own units (ADR 0023).
 
     `is_breached` said as a number, reading the figure as it does, so the distance is at or below zero
-    EXACTLY when `is_breached` is true — 0 at the threshold itself — and negative by how far past it.
-    None where there is no figure to measure: no reading, a NaN one, or a NaN threshold."""
+    EXACTLY when `is_breached` is true — 0 at the threshold itself, never a sliver of float noise nor -0 —
+    and negative by how far past it. Anywhere else it is the plain difference, unrounded. None where there
+    is no figure to measure: no reading, a NaN one, or a NaN threshold; and for an infinite figure at the
+    same infinite threshold, which is breached, and which no door takes."""
     if value is None:
         return None
-    metric = value if compare == "signed" else abs(value)
+    metric = _compared(value, threshold, compare)
     distance = metric - threshold if direction == "below" else threshold - metric
     return None if math.isnan(distance) else distance

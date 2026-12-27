@@ -2810,6 +2810,74 @@
         "triggered": false,
         "notice": "✅ 1120_7100: |Δ| back below 0.30 — 0.300  ↑<0.001"
       }
+    },
+    {
+      "fn": "alarmTransition",
+      "name": "exactly at the threshold but for its sum's float noise is a breach",
+      "args": [
+        {
+          "code": "US.SPXW261120C7100000",
+          "strike_date": "2026-11-20",
+          "option_type": "CALL",
+          "strike": 7100,
+          "field": "mid_price",
+          "threshold": 4.2,
+          "direction": "above",
+          "compare": "abs"
+        },
+        -4.199999999999999,
+        "1120_7100",
+        {
+          "triggered": false,
+          "lastAlarmAt": null
+        },
+        {
+          "cooldownSeconds": 900,
+          "repeatSeconds": 3600
+        },
+        {
+          "$date": "2026-11-01T12:00:00.000Z"
+        }
+      ],
+      "expect": {
+        "triggered": true,
+        "notice": "⚠️ 1120_7100: |value| crossed ≥ 4.20 — −4.20  ▲ at"
+      }
+    },
+    {
+      "fn": "alarmTransition",
+      "name": "and no recovery for a rule already ringing",
+      "args": [
+        {
+          "code": "US.SPXW261120C7100000",
+          "strike_date": "2026-11-20",
+          "option_type": "CALL",
+          "strike": 7100,
+          "field": "mid_price",
+          "threshold": 4.2,
+          "direction": "above",
+          "compare": "abs"
+        },
+        -4.199999999999999,
+        "1120_7100",
+        {
+          "triggered": true,
+          "lastAlarmAt": {
+            "$date": "2026-11-01T11:50:00.000Z"
+          }
+        },
+        {
+          "cooldownSeconds": 900,
+          "repeatSeconds": 3600
+        },
+        {
+          "$date": "2026-11-01T12:00:00.000Z"
+        }
+      ],
+      "expect": {
+        "triggered": null,
+        "notice": null
+      }
     }
   ]
 }

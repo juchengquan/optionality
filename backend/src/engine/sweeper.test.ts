@@ -137,6 +137,44 @@ describe("a breach", () => {
     expect(row(id)!.last_value).toBe(0.6);
   });
 
+  it("rings once for a spread exactly at its threshold, its sum held a hair short of it (#580)", async () => {
+    // 4.60 − 0.40 is held as 4.199999999999999, which is AT 4.20
+    const id = combo({ threshold: 4.2, direction: "above" });
+    const s = sweeper(quoting("mid_price", {
+      [buildSpxCode(future(), "CALL", 8100)]: 4.6, [buildSpxCode(future(), "CALL", 8150)]: 0.4,
+    }));
+    await s.sweep();
+    await s.sweep();
+    expect(sent).toEqual(["⚠️ sep-condor: |value| crossed ≥ 4.20 — 4.20  ▲ at"]);
+    expect(row(id)).toMatchObject({ triggered: 1, last_value: 4.6 - 0.4 });
+  });
+
+  it("sends no recovery for a ringing spread that comes to exactly its threshold (#580)", async () => {
+    const id = combo({ threshold: 4.2, direction: "above" });
+    const values = { [buildSpxCode(future(), "CALL", 8100)]: 5, [buildSpxCode(future(), "CALL", 8150)]: 0.4 };
+    const s = sweeper(quoting("mid_price", values));
+    await s.sweep();
+    expect(sent).toHaveLength(1);
+
+    values[buildSpxCode(future(), "CALL", 8100)] = 4.6;
+    await s.sweep();
+    expect(sent, "it is still at its threshold").toHaveLength(1);
+    expect(row(id)!.triggered).toBe(1);
+
+    values[buildSpxCode(future(), "CALL", 8100)] = 4.575; // half a tick of one leg short, and it is over
+    await s.sweep();
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).toContain("back below 4.20");
+  });
+
+  it("rings for a single contract whose mid is exactly at its threshold (#580)", async () => {
+    // 0.60 at 0.70, whose half is held as 0.6499999999999999
+    monitor({ field: "mid_price", threshold: 0.65 });
+    await sweeper(quoting("mid_price", { [CODE]: (0.6 + 0.7) / 2 })).sweep();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toContain("|value| crossed ≥ 0.65 — 0.65  ▲ at");
+  });
+
   it("works downward too, for a profit target", async () => {
     monitor({ direction: "below", threshold: 30.0, field: "mid_price" });
     const values = { [CODE]: 26.4 };

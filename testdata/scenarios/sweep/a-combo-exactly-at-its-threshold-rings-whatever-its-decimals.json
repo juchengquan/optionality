@@ -1,0 +1,179 @@
+{
+  "name": "a combo exactly at its threshold rings whatever its decimals",
+  "outcomes": [
+    "alarm-fires",
+    "combo-is-a-signed-sum"
+  ],
+  "world": {
+    "clock": "2026-11-09T15:00:00.000Z",
+    "settings": {
+      "API_TOKEN": "tok",
+      "DISPLAY_TZ": "Asia/Singapore",
+      "MONITOR_INTERVAL_SECONDS": "15",
+      "TELEGRAM_BOT_TOKEN": "t",
+      "TELEGRAM_CHAT_ID": "42"
+    },
+    "provider": {
+      "name": "moomoo",
+      "reachable": true,
+      "quote_grade": {
+        "us_option": null,
+        "realtime": null,
+        "read_at": null,
+        "failure": null
+      },
+      "down": null,
+      "rejects": {},
+      "unknown": [],
+      "quotes": {
+        "US.SPXW261218C7300000": {
+          "name": "SPXW 261218 7300C",
+          "mid_price": 4.6,
+          "bid_price": 4.55,
+          "ask_price": 4.65,
+          "last_price": 4.6,
+          "option_delta": 0.31,
+          "option_gamma": 0.00012,
+          "option_theta": -0.85,
+          "option_vega": 4.25,
+          "option_implied_volatility": 14.5,
+          "option_contract_size": 100
+        },
+        "US.SPXW261218C7350000": {
+          "name": "SPXW 261218 7350C",
+          "mid_price": 0.4,
+          "bid_price": 0.35,
+          "ask_price": 0.45,
+          "last_price": 0.4,
+          "option_delta": 0.04,
+          "option_gamma": 0.00012,
+          "option_theta": -0.85,
+          "option_vega": 4.25,
+          "option_implied_volatility": 14.5,
+          "option_contract_size": 100
+        },
+        "US.SPXW261218C7500000": {
+          "name": "SPXW 261218 7500C",
+          "mid_price": 0.6499999999999999,
+          "bid_price": 0.6,
+          "ask_price": 0.7,
+          "last_price": 0.6499999999999999,
+          "option_delta": 0.06,
+          "option_gamma": 0.00012,
+          "option_theta": -0.85,
+          "option_vega": 4.25,
+          "option_implied_volatility": 14.5,
+          "option_contract_size": 100
+        }
+      }
+    },
+    "sources": {},
+    "telegram": "up",
+    "sweeps": [],
+    "tables": {
+      "positions": [],
+      "monitors": [
+        {
+          "id": "mon-2",
+          "code": "dec-calls",
+          "strike_date": "2026-12-18",
+          "option_type": "CMB",
+          "strike": 0,
+          "field": "mid_price",
+          "threshold": 4.2,
+          "direction": "above",
+          "compare": "abs",
+          "legs": [
+            {
+              "sign": -1,
+              "option_type": "CALL",
+              "strike": 7300
+            },
+            {
+              "sign": 1,
+              "option_type": "CALL",
+              "strike": 7350
+            }
+          ],
+          "scope": null,
+          "enabled": 1,
+          "disabled_reason": null,
+          "triggered": 0,
+          "last_value": null,
+          "last_checked_at": null,
+          "last_alarm_at": null,
+          "created_at": "2026-11-02 14:30:00.000000"
+        }
+      ],
+      "monitor_positions": [],
+      "position_samples": [],
+      "watch_samples": [],
+      "reference_securities": [],
+      "sweep_interval": []
+    }
+  },
+  "expect": {
+    "messages": [
+      "⚠️ dec-calls: |value| crossed ≥ 4.20 — −4.20  ▲ at"
+    ],
+    "rows": {
+      "monitors": {
+        "changed": [
+          {
+            "key": {
+              "id": "mon-2"
+            },
+            "from": {
+              "triggered": 0,
+              "last_value": null,
+              "last_checked_at": null,
+              "last_alarm_at": null
+            },
+            "to": {
+              "triggered": 1,
+              "last_value": -4.199999999999999,
+              "last_checked_at": "2026-11-09 15:00:00.000000",
+              "last_alarm_at": "2026-11-09 15:00:00.000000"
+            }
+          }
+        ]
+      },
+      "watch_samples": {
+        "added": [
+          {
+            "contracts": "US.SPXW261218C7300000,US.SPXW261218C7350000",
+            "observed_on": "2026-11-09",
+            "dte": 39,
+            "legs_mid": {
+              "US.SPXW261218C7300000": 4.6,
+              "US.SPXW261218C7350000": 0.4
+            },
+            "legs_iv": {
+              "US.SPXW261218C7300000": 14.5,
+              "US.SPXW261218C7350000": 14.5
+            },
+            "legs_vega": {
+              "US.SPXW261218C7300000": 4.25,
+              "US.SPXW261218C7350000": 4.25
+            },
+            "legs_delta": {
+              "US.SPXW261218C7300000": 0.31,
+              "US.SPXW261218C7350000": 0.04
+            },
+            "observed_at": "2026-11-09 15:00:00.000000",
+            "spx": null,
+            "contract_size": 100
+          }
+        ]
+      }
+    },
+    "calls": {
+      "moomoo": [
+        [
+          "US.SPXW261218C7300000",
+          "US.SPXW261218C7350000"
+        ]
+      ]
+    }
+  }
+}

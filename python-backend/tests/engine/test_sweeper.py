@@ -176,6 +176,44 @@ class TestABreach:
         assert t.row(id_)["triggered"] == 1
         assert t.row(id_)["last_value"] == 0.6
 
+    async def test_rings_once_for_a_spread_exactly_at_its_threshold_its_sum_held_a_hair_short_of_it(
+        self, t: Sweeps
+    ) -> None:
+        # #580: 4.60 - 0.40 is held as 4.199999999999999, which is AT 4.20
+        id_ = t.combo(threshold=4.2, direction="above")
+        a, b = build_spx_code(t.future(), "CALL", 8100), build_spx_code(t.future(), "CALL", 8150)
+        s = t.sweeper(quoting("mid_price", {a: 4.6, b: 0.4}))
+        await s.sweep()
+        await s.sweep()
+        assert t.sent == ["⚠️ sep-condor: |value| crossed ≥ 4.20 — 4.20  ▲ at"]
+        assert (t.row(id_)["triggered"], t.row(id_)["last_value"]) == (1, 4.6 - 0.4)
+
+    async def test_sends_no_recovery_for_a_ringing_spread_that_comes_to_exactly_its_threshold(self, t: Sweeps) -> None:
+        # #580
+        id_ = t.combo(threshold=4.2, direction="above")
+        a, b = build_spx_code(t.future(), "CALL", 8100), build_spx_code(t.future(), "CALL", 8150)
+        values = {a: 5.0, b: 0.4}
+        s = t.sweeper(quoting("mid_price", values))
+        await s.sweep()
+        assert len(t.sent) == 1
+
+        values[a] = 4.6
+        await s.sweep()
+        assert len(t.sent) == 1, "it is still at its threshold"
+        assert t.row(id_)["triggered"] == 1
+
+        values[a] = 4.575  # half a tick of one leg short, and it is over
+        await s.sweep()
+        assert len(t.sent) == 2
+        assert "back below 4.20" in t.sent[1]
+
+    async def test_rings_for_a_single_contract_whose_mid_is_exactly_at_its_threshold(self, t: Sweeps) -> None:
+        # #580: 0.60 at 0.70, whose half is held as 0.6499999999999999
+        t.monitor(field="mid_price", threshold=0.65)
+        await t.sweeper(quoting("mid_price", {CODE: (0.6 + 0.7) / 2})).sweep()
+        assert len(t.sent) == 1
+        assert "|value| crossed ≥ 0.65 — 0.65  ▲ at" in t.sent[0]
+
     async def test_works_downward_too_for_a_profit_target(self, t: Sweeps) -> None:
         t.monitor(direction="below", threshold=30.0, field="mid_price")
         values = {CODE: 26.4}
