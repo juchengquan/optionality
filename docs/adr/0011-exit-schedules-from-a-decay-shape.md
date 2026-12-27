@@ -15,9 +15,12 @@ contract size for (last two sections).
 **Amended 2026-11-15 (#402): what is WATCHED is sampled too**: the close of every
 set of contracts an enabled rule watches, under exactly these rules, kept by the contracts.
 
-**Amended 2026-11-16 (#416): no price read outside a regular session is a day's** (last section): a
+**Amended 2026-11-16 (#416): no price read outside a regular session is a day's** (its section below): a
 GTH, Curb or weekend reading keeps its vol with the price empty, the readers read a session's price
 only, and migration 0015 clears the overnight prices already stored.
+
+**Amended 2026-12-27 (#578): reaching the Target raises exactly one notice**, as manage-by does (last
+section).
 
 ## Context
 
@@ -414,3 +417,30 @@ The owner's decisions (2026-11-16), as built:
   file, the two holding rows of Sunday 15 and Monday 16 November, and the ten watched days of those
   two dates — keeping every row and its vol. Applied at boot after `make deploy`'s backup, never by
   hand; verified on an online backup in both backends.
+
+## Amended 2026-12-27: reaching the Target raises exactly one notice (#578)
+
+Until now a Level was only drawn: a holding could fall to its Target and the owner learned of it the next
+time they opened the page. The owner's decisions, as built:
+
+- **One message in a holding's life**, `🎯 <name> has reached its target 4.20` over its entry, its cost now,
+  the share captured and its DTE. The stamp is `positions.target_notified_at` (migration 0018), written
+  only when the message was delivered and never cleared, so slipping back and reaching it again, a
+  restart, a corrected Entry or a changed take fraction say nothing more.
+- **Reached is `exitLevels`' `reached`**, under the policy the page reads. There is no second definition,
+  so the message and the page cannot disagree; a debit, no Entry or no Opened date has no Target.
+- **A cost exactly at the Target or the Stop has reached it**, on the page and in the message. A cost is a
+  sum of mids and carries float noise (10.55 − 6.35 is held as 4.200000000000001), so `exitLevels`
+  compares the two at eight decimal places: the noise goes, and a cost really short of the level stays so.
+- **In the regular session only, from the sweep's own batch.** The Curb's and the overnight quotes are
+  thin, and one odd price would use up the only message; a stored close is not the price now. Where the
+  manage-by notice falls back to a close, this one is neither sent nor stamped, and the next sweep asks.
+- **One attempt a sweep.** It does not wait in the outbox (#576): if Telegram did not take it, the next
+  sweep works it out again with its own figures, or says nothing if the holding has left its Target.
+- **The holding is read again before each send.** The fetch and every earlier send take time, and the
+  scheduler abandons a slow sweep without cancelling it, so two can be out at once: a holding closed,
+  already told or corrected since the sweep read it is left to the next one. Two whose sends are out at
+  the same moment can still both deliver: a second copy, never a lost message.
+- **A holding already at its Target** when it is recorded, or when this was deployed, is told at the first
+  regular sweep. The manage-by notice may arrive in the same sweep: they are different facts.
+- **The Stop still sends nothing**, and neither does pace. A stop is a rule the owner adds.

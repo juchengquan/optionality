@@ -17,6 +17,7 @@
  *  flag never got written, so the next sweep sees the breach as fresh again.
  */
 import { compactStrikeDate, contractName } from "./contract.ts";
+import { captured } from "./exit.ts";
 import { isBreached, thresholdDistance, type Monitor } from "./monitor.ts";
 import type { Leg } from "./position.ts";
 import { displayTime } from "./timefmt.ts";
@@ -354,4 +355,28 @@ export function agentHoldingNotice(before: AgentHolding | null, after: AgentHold
  *  of its own — `⏱ from 22:14`, in the zone given — then the message as it was. */
 export function lateNotice(text: string, meantFor: Date, tzName = ""): string {
   return `⏱ from ${displayTime(meantFor, tzName)!.slice(11, 16)}\n${text}`;
+}
+
+/** A holding at its Target, as the notice of it reads one (#578): the Levels' own `target`, and the
+ *  figures of the one reading that reached it. */
+export interface TargetReached {
+  name: string;
+  target: number;
+  entry: number;
+  /** the Cost to close now */
+  cost: number;
+  dte: number;
+}
+
+/** The one message a holding gets for reaching its Target (#578, ADR 0011): its name and the Target, then
+ *  the Entry, the cost now, the share captured and the DTE. The words only: whether it IS there is
+ *  `exitLevels`' `reached`. Every price to two places, an Entry typed finer included, and the share a whole
+ *  percent, as the page rounds it. */
+export function targetNotice(held: TargetReached): string {
+  // a cost a hair under zero is no cost: `now 0.00`, never `now −0.00`
+  const price = (value: number) => minus(value.toFixed(2).replace(/^-0\.00$/, "0.00"));
+  const share = captured(held.entry, held.cost);
+  const kept = share === null ? NO_FIGURE : `${minus(String(Math.round(share * 100)))}%`;
+  return `🎯 ${held.name} has reached its target ${price(held.target)}`
+    + `\nentry ${price(held.entry)} · now ${price(held.cost)} · ${kept} captured · ${held.dte} DTE`;
 }

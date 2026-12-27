@@ -49,6 +49,7 @@ function holding(over: Partial<PositionRow> = {}): PositionRow {
     closed_on: null,
     exit: null,
     qty_corrected_at: null,
+    target_notified_at: null,
     ...over,
   };
 }

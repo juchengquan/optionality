@@ -409,7 +409,7 @@ class Test0017RulesOnOneCodeFieldMayBeSeveralAnExactCopyNever:
     def test_keeps_every_rule_column_for_column_and_every_link(self, tmp_path):
         db = self.before(tmp_path)
         was = self.everything(db)
-        assert migrate(db) == [self.NAME]
+        assert migrate(db)[0] == self.NAME
         assert self.everything(db) == was
         assert db.execute("pragma foreign_key_check").fetchall() == []
         db.close()
@@ -443,6 +443,34 @@ class Test0017RulesOnOneCodeFieldMayBeSeveralAnExactCopyNever:
         assert db.execute(
             "select name from sqlite_master where type='index' and tbl_name='monitors' and sql is not null"
         ).fetchall() == [("ix_monitors_code",)]
+        db.close()
+
+
+class Test0018AHoldingCanSayItHasHadItsTargetNotice:
+    """#578."""
+
+    def test_keeps_every_holding_column_for_column_and_marks_none_of_them_as_told(self, tmp_path):
+        earlier = tmp_path / "earlier"
+        earlier.mkdir()
+        for path in sorted(DIRECTORY.glob("*.sql")):
+            if path.name < "0018":
+                shutil.copy(path, earlier / path.name)
+        db = open_database(tmp_path / "before.db")
+        db.executescript(BASE.read_text(encoding="utf-8"))
+        migrate(db, earlier)
+        db.executescript("""
+            insert into positions values
+              ('pos-1', 'condor', null, '2026-12-18', 1, 6.4, '[]', '2026-11-02 14:30:00.000000', '2026-11-02',
+               '2026-11-27 14:30:00.000000', null, null, '2026-11-03 14:30:00.000000'),
+              ('pos-2', 'closed', 'butterfly', '2026-11-20', 2, -5, '[]', '2026-10-02 14:30:00.000000', null,
+               null, '2026-11-10', 7.5, null);
+        """)
+        was = db.execute("select * from positions order by id").fetchall()
+        assert len(was) == 2
+
+        migrate(db)
+        assert columns(db, "positions")[-1] == "target_notified_at"
+        assert db.execute("select * from positions order by id").fetchall() == [(*row, None) for row in was]
         db.close()
 
 

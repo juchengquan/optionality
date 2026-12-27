@@ -63,3 +63,9 @@ export function setPositionEntry(db: DatabaseSync, id: string, entry: number): v
 export function stampManageNotified(db: DatabaseSync, id: string, at: string): void {
   db.prepare("update positions set manage_notified_at = ? where id = ?").run(at, id);
 }
+
+/** Stamp a Position as having had its target notice (#578): once in its life, whatever its cost does
+ *  after. */
+export function stampTargetNotified(db: DatabaseSync, id: string, at: string): void {
+  db.prepare("update positions set target_notified_at = ? where id = ?").run(at, id);
+}

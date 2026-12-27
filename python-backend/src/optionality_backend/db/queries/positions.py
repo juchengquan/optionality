@@ -63,3 +63,9 @@ def set_position_entry(db: sqlite3.Connection, id_: str, entry: float) -> None:
 def stamp_manage_notified(db: sqlite3.Connection, id_: str, at: str) -> None:
     """Stamp a Position as having had its manage-by notice, so it is said once and not once a sweep."""
     db.execute("update positions set manage_notified_at = ? where id = ?", (at, id_))
+
+
+def stamp_target_notified(db: sqlite3.Connection, id_: str, at: str) -> None:
+    """Stamp a Position as having had its target notice (#578): once in its life, whatever its cost does
+    after."""
+    db.execute("update positions set target_notified_at = ? where id = ?", (at, id_))

@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   agentHoldingNotice, agentNotice, alarmPolicy, alarmTransition, distanceShort, figureShort, lateNotice, ruleShape,
-  ruleShort, type AgentHolding, type AgentRule, type AlarmPolicy, type AlarmState, type RuleShape,
+  ruleShort, targetNotice, type AgentHolding, type AgentRule, type AlarmPolicy, type AlarmState, type RuleShape,
+  type TargetReached,
 } from "./alarm.ts";
 import type { Monitor } from "./monitor.ts";
 
@@ -391,5 +392,32 @@ describe("a message Telegram took only when it was tried again (#576)", () => {
 
   it("keeps a message of several lines whole, and a midnight as 00", () => {
     expect(lateNotice("one\ntwo %s", new Date("2026-12-26T16:00:00Z"), "Asia/Singapore")).toBe("⏱ from 00:00\none\ntwo %s");
+  });
+});
+
+describe("a holding at its target (#578)", () => {
+  const condor = (over: Partial<TargetReached> = {}): TargetReached =>
+    ({ name: "FEB_CONDOR", target: 4.2, entry: 8.4, cost: 4.15, dte: 34, ...over });
+
+  it("says the name and the target, then the entry, the cost now, the share captured and the DTE", () => {
+    expect(targetNotice(condor()))
+      .toBe("🎯 FEB_CONDOR has reached its target 4.20\nentry 8.40 · now 4.15 · 51% captured · 34 DTE");
+  });
+
+  it("writes a price to two places and the share as a whole percent, whatever they are", () => {
+    expect(targetNotice(condor({ target: 3.4375, entry: 6.875, cost: 3.4375, dte: 0 })))
+      .toBe("🎯 FEB_CONDOR has reached its target 3.44\nentry 6.88 · now 3.44 · 50% captured · 0 DTE");
+  });
+
+  it("writes a cost below zero with the real minus, as every figure on the phone is", () => {
+    expect(targetNotice(condor({ cost: -0.05 }))).toContain("now −0.05 · 101% captured");
+  });
+
+  it("writes a cost a hair below zero as none, never as minus nothing", () => {
+    expect(targetNotice(condor({ cost: -0.003 }))).toContain("now 0.00 · 100% captured");
+  });
+
+  it("draws a dash for a share no number can hold, never Infinity", () => {
+    expect(targetNotice(condor({ target: 0, entry: 5e-324, cost: -1 }))).toContain(" · — captured · ");
   });
 });

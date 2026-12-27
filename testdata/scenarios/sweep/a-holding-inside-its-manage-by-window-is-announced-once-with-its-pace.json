@@ -119,7 +119,8 @@
           "manage_notified_at": null,
           "closed_on": null,
           "exit": null,
-          "qty_corrected_at": null
+          "qty_corrected_at": null,
+          "target_notified_at": "2026-11-06 15:00:00.000000"
         }
       ],
       "monitors": [],

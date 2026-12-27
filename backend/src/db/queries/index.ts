@@ -24,7 +24,7 @@ export {
 } from "./monitors.ts";
 export {
   deletePositionRow, findPosition, findPositionByName, insertPosition, listPositions,
-  openPositions, setPositionEntry, stampManageNotified, updatePositionFields,
+  openPositions, setPositionEntry, stampManageNotified, stampTargetNotified, updatePositionFields,
 } from "./positions.ts";
 export {
   clearMonitorLinks, clearPositionLinks, heldRuleFields, linkMonitorToPositions, monitorsWatching,

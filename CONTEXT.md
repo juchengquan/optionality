@@ -147,12 +147,15 @@ _Avoid_: residual, unexplained, error, noise
 **Level**:
 A Cost to close you have already decided to act at. There are two: a Target you take the profit at,
 and a Stop where the trade is over. Both are flat in DTE. A Level is reached or it is not, and
-reaching one sends nothing — which is what separates it from an Alarm.
+it is not an Alarm: it never rings, repeats or clears. Reaching the Target sends one message in the
+holding's life; reaching the Stop sends nothing.
 _Avoid_: trigger, signal, threshold (that word belongs to a Monitor)
 
 **Target**:
 The Cost to close at which you take the profit, as a fraction of Entry. Flat in DTE — time does
-not change what you are willing to accept, only whether you have got it yet.
+not change what you are willing to accept, only whether you have got it yet. The first time a sweep
+of New York's regular session finds the Cost to close there, the service says so once, by Telegram,
+and never again for that Position.
 _Avoid_: take profit, TP, goal
 
 **Captured**:

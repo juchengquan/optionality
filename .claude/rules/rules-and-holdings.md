@@ -131,8 +131,22 @@ The full text of these invariants — user-ratified in design sessions; do not "
   dropped because a rule cleared, was muted or was deleted since, and a duplicate is accepted. The retries
   run on a timer of their own and hold up no sweep, and WHEN a rule rings or reminds is unchanged, counted
   from the crossing and not from the delivery. In memory only: a stop logs what still waits as not
-  delivered. Two things are outside it: the manage-by notice, which every sweep works out again until one
-  is delivered, and the bot's replies.
+  delivered. Three things are outside it: a holding's target notice and its manage-by notice, which every
+  sweep works out again until one is delivered, and the bot's replies.
+- A holding that reaches its TARGET gets ONE message in its life (#578, ADR 0011): `🎯 … has reached its
+  target 4.20`, then entry, cost now, share captured and DTE (the domain's `targetNotice`), prices to two
+  places. Whether it is there is `exitLevels`' `reached`, the page's own answer under the page's policy, and
+  never a second test: so nothing for a debit, no Entry, no Opened date or a closed holding. A cost exactly AT
+  the Target or the Stop has reached it, a sum's float noise aside (compared at eight places). In the REGULAR
+  session only (`marketPhase`), and only from a cost the sweep's own batch gives, never a stored close: in
+  the Curb, overnight or at a weekend, or with a leg unpriced, nothing is sent or stamped and the next sweep
+  asks again. `positions.target_notified_at` is the stamp, written only when the one attempt (`once`) got
+  through and never cleared. The holding is READ AGAIN before each send: one closed, already told, or with
+  its Entry, legs, expiry or Opened date corrected since the sweep read it is left to the next sweep.
+  Once told, slipping back, a restart, a corrected Entry or a changed `EXIT_TAKE_FRACTION` say nothing more.
+  The stamp is internal: no answer serves it. A holding already at its target when it is recorded is told at
+  the first regular sweep. It may arrive in the same sweep as the manage-by notice, before it. Reaching the
+  STOP sends nothing: a stop message is a rule the owner adds.
 - Timestamps: storage is UTC; display converts via `DISPLAY_TZ`. moomoo `update_time` arrives naive US-Eastern
   and means LAST TRADE, not freshness — `fetched_at` is freshness.
 - Config: behavior knobs live in `.env` (which mirrors `.env.example`'s structure — active lines are overrides,

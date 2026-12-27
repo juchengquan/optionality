@@ -1,6 +1,6 @@
-/** What a sweep does to HOLDINGS: the daily sample, and the manage-by notice.
+/** What a sweep does to HOLDINGS: the daily sample, and the target and manage-by notices.
  *
- *  Both are `positions.ts`'s and neither is an alarm. They are driven through `MonitorSweeper`
+ *  All are `positions.ts`'s and none is an alarm. They are driven through `MonitorSweeper`
  *  anyway, and deliberately: the batch they read is the sweep's batch, the instant they stamp is
  *  the sweep's instant, and a unit test that handed `recordSamples` a record it built itself would
  *  stop proving the thing that actually broke twice — that a Position's legs are IN the batch.
@@ -16,7 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { buildSpxCode } from "optionality/domain/contract";
 import { volAttribution, type VolSample } from "optionality/domain/vol";
-import { createDatabase } from "../db/open.ts";
+import { createDatabase, openDatabase } from "../db/open.ts";
 import { findPosition, listPositionSamples } from "../db/queries/index.ts";
 import { toPosition } from "../hydrate.ts";
 import { toSqliteJson } from "../db/values.ts";
@@ -1169,5 +1169,345 @@ describe("the manage-by notice", () => {
     }))), { telegramBotToken: "", telegramChatId: "" }); // unconfigured: the send is a no-op
     await s.sweep();
     expect(s.health.lastSweepOk()).toBe(true);
+  });
+});
+
+describe("the target notice (#578)", () => {
+  /** One message in a holding's life, when a sweep of the regular session finds its Cost to close at the
+   *  Target `exitLevels` gives. 8.40 taken in and half of it kept is a Target of 4.20. */
+  const SESSION = new Date("2026-10-01T15:00:00Z"); // 11:00 New York, Thursday
+  beforeEach(() => { now = SESSION; });
+
+  // reckoned from SESSION and not from the clock, which these tests move
+  const DAY = 86_400_000;
+  const day = (n: number) => new Date(SESSION.getTime() + n * DAY).toISOString().slice(0, 10);
+  const EXPIRES = day(34);
+  const SHORT = buildSpxCode(EXPIRES, "CALL", 8050);
+  const LONG = buildSpxCode(EXPIRES, "CALL", 8075);
+  const spread = [
+    { side: "short", option_type: "CALL", strike: 8050 },
+    { side: "long", option_type: "CALL", strike: 8075 },
+  ];
+  const held = (name = "FEB_CONDOR", over: Record<string, unknown> = {}) => {
+    const row: Record<string, unknown> = {
+      id: name.padEnd(32, "0"), name, strategy: null, strike_date: EXPIRES, contracts: 1, entry: 8.4,
+      legs: spread, created_at: "2026-09-20 00:00:00.000000", opened_at: day(-11), closed_on: null, ...over,
+    };
+    db.prepare(
+      `insert into positions (${Object.keys(row).join(", ")}) values (${Object.keys(row).map(() => "?").join(", ")})`,
+    ).run(...Object.values({ ...row, legs: toSqliteJson(row.legs) }) as (string | number | null)[]);
+    return row.id as string;
+  };
+  /** The spread costing `cost` to close: the short leg at that much over the long one's 1.00. */
+  const costing = (cost: number) => quoting("mid_price", { [SHORT]: cost + 1, [LONG]: 1 });
+  const notices = () => sent.filter((t) => t.startsWith("🎯"));
+  const stamped = (id: string) =>
+    (db.prepare("select target_notified_at from positions where id = ?").get(id) as
+      { target_notified_at: string | null }).target_notified_at;
+
+  it("says it once, in the words, when the cost falls to the target exactly", async () => {
+    const id = held("FEB_CONDOR", { entry: 8.5 }); // a target of 4.25, which a double holds exactly
+    await sweeper(costing(4.375)).sweep();
+    expect(sent, "just above it").toEqual([]);
+    expect(stamped(id)).toBeNull();
+
+    await sweeper(costing(4.25)).sweep();
+    expect(sent).toEqual([
+      "🎯 FEB_CONDOR has reached its target 4.25\nentry 8.50 · now 4.25 · 50% captured · 34 DTE",
+    ]);
+    expect(stamped(id)).toBe("2026-10-01 15:00:00.000000");
+
+    await sweeper(costing(4.25)).sweep();
+    await sweeper(costing(3)).sweep();
+    expect(sent).toHaveLength(1);
+  });
+
+  it("says it at the target exactly, whatever float noise the mids' sum carries", async () => {
+    // 8.05 - 3.85 is 4.200000000000001, a hair over the target it is exactly at
+    const two = held();
+    await sweeper(quoting("mid_price", { [SHORT]: 8.05, [LONG]: 3.85 })).sweep();
+    await sweeper(quoting("mid_price", { [SHORT]: 8.05, [LONG]: 3.85 })).sweep();
+    expect(sent).toEqual([
+      "🎯 FEB_CONDOR has reached its target 4.20\nentry 8.40 · now 4.20 · 50% captured · 34 DTE",
+    ]);
+    expect(stamped(two)).toBe("2026-10-01 15:00:00.000000");
+  });
+
+  it("says it of a condor whose four mids come to the target exactly", async () => {
+    // 1.475 - 1.425 + 8 - 4.65 is 3.4000000000000004, against half of 6.80
+    const id = held("FEB_CONDOR", {
+      entry: 6.8,
+      legs: [
+        ...spread, { side: "short", option_type: "PUT", strike: 6400 }, { side: "long", option_type: "PUT", strike: 6350 },
+      ],
+    });
+    const mids = {
+      [SHORT]: 1.475, [LONG]: 1.425,
+      [buildSpxCode(EXPIRES, "PUT", 6400)]: 8, [buildSpxCode(EXPIRES, "PUT", 6350)]: 4.65,
+    };
+    await sweeper(quoting("mid_price", mids)).sweep();
+    await sweeper(quoting("mid_price", mids)).sweep();
+    expect(sent).toEqual([
+      "🎯 FEB_CONDOR has reached its target 3.40\nentry 6.80 · now 3.40 · 50% captured · 34 DTE",
+    ]);
+    expect(stamped(id)).toBe("2026-10-01 15:00:00.000000");
+  });
+
+  it("says nothing half a cent short of the target", async () => {
+    const id = held();
+    await sweeper(quoting("mid_price", { [SHORT]: 8.055, [LONG]: 3.85 })).sweep();
+    expect(sent).toEqual([]);
+    expect(stamped(id)).toBeNull();
+  });
+
+  it("says the figures of the sweep that found it, below the target", async () => {
+    held();
+    await sweeper(costing(4.15)).sweep();
+    expect(sent).toEqual([
+      "🎯 FEB_CONDOR has reached its target 4.20\nentry 8.40 · now 4.15 · 51% captured · 34 DTE",
+    ]);
+  });
+
+  it("is said once in all: slipping back, reaching it again, a restart and a corrected entry add nothing", async () => {
+    const id = held();
+    await sweeper(costing(4)).sweep();
+    await sweeper(costing(5)).sweep();
+    await sweeper(costing(4)).sweep();
+    expect(notices()).toHaveLength(1);
+
+    // the restart: the process gone, the file opened again
+    db.close();
+    db = openDatabase(join(dir, "test.db"));
+    now = new Date(SESSION.getTime() + DAY);
+    await sweeper(costing(3.5)).sweep();
+    db.prepare("update positions set entry = 10 where id = ?").run(id);
+    await sweeper(costing(3.5), { exitTakeFraction: 0.6 }).sweep();
+    expect(notices()).toHaveLength(1);
+  });
+
+  it.each([
+    ["overnight (GTH)", "2026-10-01T05:00:00Z"],
+    ["between GTH and the open", "2026-10-01T13:27:00Z"],
+    ["in the Curb", "2026-10-01T20:40:00Z"],
+    ["between the Curb and GTH", "2026-10-01T22:30:00Z"],
+    ["at the weekend", "2026-10-03T15:00:00Z"],
+  ])("says and stamps nothing %s, though the batch prices it; the next session's first sweep says it", async (_, clock) => {
+    now = new Date(clock);
+    const id = held();
+    await sweeper(costing(4)).sweep();
+    expect(sent).toEqual([]);
+    expect(stamped(id)).toBeNull();
+
+    now = new Date("2026-10-05T13:30:00Z"); // 09:30:00 New York, Monday
+    await sweeper(costing(4)).sweep();
+    expect(notices()).toHaveLength(1);
+    expect(stamped(id)).toBeTruthy();
+  });
+
+  it("asks for a cost from this sweep's own batch: a leg with no price says nothing, whatever close is stored", async () => {
+    const id = held();
+    db.prepare(
+      `insert into position_samples (position_id, observed_on, dte, cost_to_close, observed_at, contract_size)
+       values (?, '2026-09-30', 35, 3, '2026-09-30 20:14:59.000000', 100)`,
+    ).run(id);
+    await sweeper(quoting("mid_price", { [SHORT]: 4 })).sweep();
+    expect(sent).toEqual([]);
+    expect(stamped(id)).toBeNull();
+
+    await sweeper(costing(4)).sweep();
+    expect(notices()).toHaveLength(1);
+  });
+
+  it.each([
+    ["a debit", { entry: -5 }, -9],
+    ["a holding with no entry", { entry: null }, 0.1],
+    ["a holding with no Opened date", { opened_at: null }, 0.1],
+    ["a closed holding", { closed_on: "2026-09-30" }, 0.1],
+    ["a holding at its stop", {}, 20],
+  ])("says nothing of %s, and logs nothing", async (_, over, cost) => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const id = held("FEB_CONDOR", over);
+      held("beside", { strike_date: day(40), opened_at: null }); // so the batch is never empty
+      await sweeper(costing(cost)).sweep();
+      expect(sent).toEqual([]);
+      expect(stamped(id)).toBeNull();
+      expect(errors).not.toHaveBeenCalled();
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
+  it("says nothing of a holding closed while the batch was in flight", async () => {
+    const id = held();
+    await sweeper((codes) => {
+      db.prepare("update positions set closed_on = '2026-10-01' where id = ?").run(id);
+      return costing(4)(codes);
+    }).sweep();
+    expect(sent).toEqual([]);
+    expect(stamped(id)).toBeNull();
+  });
+
+  it("is said once where a sweep that was given up on answers after another has said it", async () => {
+    // the scheduler abandons a slow sweep without cancelling it, so two can be out at once
+    const id = held();
+    let release = () => {};
+    const slow = new Promise<void>((resolve) => { release = resolve; });
+    const first = sweeper(async (codes) => { await slow; return costing(4)(codes); }).sweep();
+    await sweeper(costing(3.5)).sweep();
+    expect(notices()).toHaveLength(1);
+    const at = stamped(id);
+    now = new Date(SESSION.getTime() + 60_000);
+    release();
+    await first;
+    expect(notices(), "the second sweep's, and no other").toHaveLength(1);
+    expect(notices()[0]).toContain("now 3.50");
+    expect(stamped(id)).toBe(at);
+  });
+
+  const CORRECTIONS: [string, string, string | number][] = [
+    ["its entry", "entry", 4.8],
+    ["its legs", "legs", toSqliteJson([{ ...spread[0], qty: 2 }, spread[1]])],
+    ["its Opened date", "opened_at", day(-10)],
+    ["its expiry", "strike_date", day(35)],
+  ];
+  const correct = (id: string, column: string, value: string | number) =>
+    db.prepare(`update positions set ${column} = ? where id = ?`).run(value, id);
+
+  it.each(CORRECTIONS)("says nothing of a holding with %s corrected while the batch was in flight", async (_, column, value) => {
+    const id = held();
+    await sweeper((codes) => { correct(id, column, value); return costing(4)(codes); }).sweep();
+    expect(sent).toEqual([]);
+    expect(stamped(id)).toBeNull();
+  });
+
+  it("asks anew at the next sweep where the entry was corrected, with the target it now has", async () => {
+    const id = held();
+    await sweeper((codes) => { correct(id, "entry", 4.8); return costing(4)(codes); }).sweep();
+    await sweeper(costing(4)).sweep();
+    expect(sent, "4.00 is above the corrected target of 2.40").toEqual([]);
+    await sweeper(costing(2.25)).sweep();
+    expect(sent).toEqual([
+      "🎯 FEB_CONDOR has reached its target 2.40\nentry 4.80 · now 2.25 · 53% captured · 34 DTE",
+    ]);
+  });
+
+  it.each([
+    ["closed", "update positions set closed_on = '2026-10-01' where name = 'b-second'"],
+    ["deleted", "delete from position_samples; delete from positions where name = 'b-second'"],
+    ["corrected", "update positions set entry = 4.8 where name = 'b-second'"],
+  ])("says nothing of a holding %s while an earlier one's message was being sent", async (_, change) => {
+    const first = held("a-first");
+    held("b-second");
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await sweeper(costing(4), {}, async (text) => {
+        await Promise.resolve();
+        sent.push(text);
+        db.exec(change);
+      }).sweep();
+      expect(notices().map((t) => t.split(" ")[1])).toEqual(["a-first"]);
+      expect(stamped(first)).toBeTruthy();
+      expect(db.prepare("select count(*) as n from positions where target_notified_at is not null").get())
+        .toEqual({ n: 1 });
+      expect(errors).not.toHaveBeenCalled();
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
+  it("says it under the name the holding has now, where only that changed", async () => {
+    const id = held();
+    await sweeper((codes) => { correct(id, "name", "FEB_IC"); return costing(4)(codes); }).sweep();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toContain("🎯 FEB_IC has reached its target 4.20\n");
+    expect(stamped(id)).toBeTruthy();
+  });
+
+  it("says nothing of a holding that has expired and is still open, whatever a quote for it says", async () => {
+    const gone = day(-1);
+    const id = held("FEB_CONDOR", { strike_date: gone });
+    const quotes = { [buildSpxCode(gone, "CALL", 8050)]: 1.1, [buildSpxCode(gone, "CALL", 8075)]: 1 };
+    await sweeper(quoting("mid_price", quotes)).sweep();
+    expect(sent).toEqual([]);
+    expect(stamped(id)).toBeNull();
+  });
+
+  it("takes the fraction the page takes, EXIT_TAKE_FRACTION", async () => {
+    held();
+    await sweeper(costing(4), { exitTakeFraction: 0.75 }).sweep();
+    expect(sent).toEqual([]);
+    await sweeper(costing(2), { exitTakeFraction: 0.75 }).sweep();
+    expect(notices()[0]).toContain("has reached its target 2.10\n");
+  });
+
+  it("a send that fails is not stamped: the next sweep says it with its own figures, and no retry does", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const id = held();
+      let down = true;
+      const s = sweeper(costing(4), {}, (text) => {
+        if (down) throw new TypeError("fetch failed");
+        sent.push(text);
+      });
+      await s.sweep();
+      expect(stamped(id), "still owed").toBeNull();
+      down = false;
+      await vi.advanceTimersByTimeAsync(700_000);
+      expect(sent, "the outbox kept nothing").toEqual([]);
+
+      await sweeper(costing(5)).sweep();
+      expect(sent, "no longer at its target").toEqual([]);
+      expect(stamped(id)).toBeNull();
+
+      await sweeper(costing(3.5)).sweep();
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toContain("now 3.50 · 58% captured");
+      expect(stamped(id)).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("stamps it when telegram is not configured, as the manage-by notice is", async () => {
+    const id = held();
+    await sweeper(costing(4), { telegramBotToken: "", telegramChatId: "" }).sweep();
+    expect(sent).toEqual([]);
+    expect(stamped(id)).toBeTruthy();
+  });
+
+  it("may arrive in one sweep with the manage-by notice, each with a stamp of its own", async () => {
+    const id = held("FEB_CONDOR", { opened_at: day(-20) });
+    await sweeper(costing(4), { exitManageByDte: 40 }).sweep();
+    expect(sent.map((t) => t.split("\n")[0])).toEqual([
+      "🎯 FEB_CONDOR has reached its target 4.20", "⏰ FEB_CONDOR is at 34 DTE — manage by 40",
+    ]);
+    const row = findPosition(db, id)!;
+    expect([row.target_notified_at, row.manage_notified_at])
+      .toEqual(["2026-10-01 15:00:00.000000", "2026-10-01 15:00:00.000000"]);
+  });
+
+  it("one that throws costs only its own holding: not another's notice, the samples or an alarm", async () => {
+    // SQLite refuses the first one's stamp, which is the one step of a notice that can throw here
+    held("a-refused");
+    const id = held("b-fine");
+    monitor({ code: SHORT, strike_date: EXPIRES, strike: 8050, field: "mid_price", threshold: 4 });
+    db.exec(`create trigger refuse before update of target_notified_at on positions
+      when new.name = 'a-refused' begin select raise(abort, 'refused'); end`);
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const s = sweeper(costing(4));
+      await s.sweep();
+      expect(errors.mock.calls.map((c) => c[0])).toEqual(["target notice for a-refused failed:"]);
+      expect(notices().map((t) => t.split(" ")[1])).toEqual(["a-refused", "b-fine"]);
+      expect(stamped(id)).toBeTruthy();
+      expect(sent.some((t) => t.startsWith("⚠️")), "the alarm").toBe(true);
+      expect(db.prepare("select count(*) as n from position_samples").get()).toEqual({ n: 2 });
+      expect(s.health.lastSweepOk()).toBe(true);
+    } finally {
+      errors.mockRestore();
+    }
   });
 });

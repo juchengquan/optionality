@@ -1929,6 +1929,7 @@ def insert_holding(h, name, strike_date, legs, **over):
         "closed_on": None,
         "exit": None,
         "qty_corrected_at": None,
+        "target_notified_at": None,
         **over,
     }
     insert_position(h.db, row)

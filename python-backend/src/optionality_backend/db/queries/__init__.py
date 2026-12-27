@@ -48,6 +48,7 @@ from .positions import (
     open_positions,
     set_position_entry,
     stamp_manage_notified,
+    stamp_target_notified,
     update_position_fields,
 )
 from .references import (
@@ -120,6 +121,7 @@ __all__ = [
     "set_position_entry",
     "solely_watched_positions",
     "stamp_manage_notified",
+    "stamp_target_notified",
     "update_monitor_fields",
     "update_position_fields",
     "write_sweep_interval",

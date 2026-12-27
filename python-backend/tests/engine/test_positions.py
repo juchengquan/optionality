@@ -1,7 +1,7 @@
-"""What a sweep does to HOLDINGS: the daily sample, and the manage-by notice. Port of
+"""What a sweep does to HOLDINGS: the daily sample, and the target and manage-by notices. Port of
 backend/src/engine/positions.test.ts.
 
-Both are `positions.py`'s and neither is an alarm. They are driven through `MonitorSweeper` anyway,
+All are `positions.py`'s and none is an alarm. They are driven through `MonitorSweeper` anyway,
 and deliberately: the batch they read is the sweep's batch, the instant they stamp is the sweep's
 instant, and a unit test that handed `record_samples` a record it built itself would stop proving the
 thing that actually broke twice — that a Position's legs are IN the batch. The sweeper is imported
@@ -25,7 +25,7 @@ from optionality.vol import VolSample, vol_attribution
 from sweep import SINGLE_CODE as CODE
 from sweep import SWEEP_SETTINGS, insert_monitor, quoting
 
-from optionality_backend.db.open import create_database
+from optionality_backend.db.open import create_database, open_database
 from optionality_backend.db.queries import find_position, list_position_samples
 from optionality_backend.db.values import to_sqlite_json
 from optionality_backend.engine import MonitorSweeper, SweeperDeps
@@ -1209,6 +1209,377 @@ class TestTheManageByNotice:
         # unconfigured: the send is a no-op
         s = b.sweeper(fetch, telegram_bot_token="", telegram_chat_id="")
         await s.sweep()
+        assert s.health.last_sweep_ok() is True
+
+
+class TestTheTargetNotice:
+    """#578. One message in a holding's life, when a sweep of the regular session finds its Cost to close
+    at the Target `exit_levels` gives. 8.40 taken in and half of it kept is a Target of 4.20."""
+
+    SESSION = datetime(2026, 10, 1, 15, 0, tzinfo=UTC)  # 11:00 New York, Thursday
+
+    @pytest.fixture(autouse=True)
+    def _in_the_session(self, b: Book) -> None:
+        b.now = self.SESSION
+
+    # reckoned from SESSION and not from the clock, which these tests move
+    @classmethod
+    def day(cls, n: int) -> str:
+        return (cls.SESSION + timedelta(days=n)).date().isoformat()
+
+    @classmethod
+    def short(cls) -> str:
+        return build_spx_code(cls.day(34), "CALL", 8050)
+
+    @classmethod
+    def long(cls) -> str:
+        return build_spx_code(cls.day(34), "CALL", 8075)
+
+    def held(self, b: Book, name: str = "FEB_CONDOR", **over: Any) -> str:
+        row: dict[str, Any] = {
+            "id": name.ljust(32, "0"),
+            "name": name,
+            "strategy": None,
+            "strike_date": self.day(34),
+            "contracts": 1,
+            "entry": 8.4,
+            "legs": to_sqlite_json(TWO_LEGS),
+            "created_at": "2026-09-20 00:00:00.000000",
+            "opened_at": self.day(-11),
+            "closed_on": None,
+            **over,
+        }
+        b.db.execute(
+            f"insert into positions ({', '.join(row)}) values ({', '.join('?' * len(row))})", tuple(row.values())
+        )
+        return row["id"]
+
+    def costing(self, cost: float) -> FakeProvider:
+        """The spread costing `cost` to close: the short leg at that much over the long one's 1.00."""
+        return quoting("mid_price", {self.short(): cost + 1, self.long(): 1})
+
+    @staticmethod
+    def notices(b: Book) -> list[str]:
+        return [t for t in b.sent if t.startswith("🎯")]
+
+    @staticmethod
+    def stamped(b: Book, id_: str) -> str | None:
+        return b.column("select target_notified_at from positions where id = ?", id_)
+
+    async def test_says_it_once_in_the_words_when_the_cost_falls_to_the_target_exactly(self, b: Book) -> None:
+        id_ = self.held(b, entry=8.5)  # a target of 4.25, which a double holds exactly
+        await b.sweeper(self.costing(4.375)).sweep()
+        assert b.sent == [], "just above it"
+        assert self.stamped(b, id_) is None
+
+        await b.sweeper(self.costing(4.25)).sweep()
+        assert b.sent == ["🎯 FEB_CONDOR has reached its target 4.25\nentry 8.50 · now 4.25 · 50% captured · 34 DTE"]
+        assert self.stamped(b, id_) == "2026-10-01 15:00:00.000000"
+
+        await b.sweeper(self.costing(4.25)).sweep()
+        await b.sweeper(self.costing(3)).sweep()
+        assert len(b.sent) == 1
+
+    async def test_says_it_at_the_target_exactly_whatever_float_noise_the_mids_sum_carries(self, b: Book) -> None:
+        # 8.05 - 3.85 is 4.200000000000001, a hair over the target it is exactly at
+        id_ = self.held(b)
+        mids = {self.short(): 8.05, self.long(): 3.85}
+        await b.sweeper(quoting("mid_price", mids)).sweep()
+        await b.sweeper(quoting("mid_price", mids)).sweep()
+        assert b.sent == ["🎯 FEB_CONDOR has reached its target 4.20\nentry 8.40 · now 4.20 · 50% captured · 34 DTE"]
+        assert self.stamped(b, id_) == "2026-10-01 15:00:00.000000"
+
+    async def test_says_it_of_a_condor_whose_four_mids_come_to_the_target_exactly(self, b: Book) -> None:
+        # 1.475 - 1.425 + 8 - 4.65 is 3.4000000000000004, against half of 6.80
+        puts = [
+            {"side": "short", "option_type": "PUT", "strike": 6400},
+            {"side": "long", "option_type": "PUT", "strike": 6350},
+        ]
+        id_ = self.held(b, entry=6.8, legs=to_sqlite_json([*TWO_LEGS, *puts]))
+        mids = {
+            self.short(): 1.475,
+            self.long(): 1.425,
+            build_spx_code(self.day(34), "PUT", 6400): 8,
+            build_spx_code(self.day(34), "PUT", 6350): 4.65,
+        }
+        await b.sweeper(quoting("mid_price", mids)).sweep()
+        await b.sweeper(quoting("mid_price", mids)).sweep()
+        assert b.sent == ["🎯 FEB_CONDOR has reached its target 3.40\nentry 6.80 · now 3.40 · 50% captured · 34 DTE"]
+        assert self.stamped(b, id_) == "2026-10-01 15:00:00.000000"
+
+    async def test_says_nothing_half_a_cent_short_of_the_target(self, b: Book) -> None:
+        id_ = self.held(b)
+        await b.sweeper(quoting("mid_price", {self.short(): 8.055, self.long(): 3.85})).sweep()
+        assert b.sent == []
+        assert self.stamped(b, id_) is None
+
+    async def test_says_the_figures_of_the_sweep_that_found_it_below_the_target(self, b: Book) -> None:
+        self.held(b)
+        await b.sweeper(self.costing(4.15)).sweep()
+        assert b.sent == ["🎯 FEB_CONDOR has reached its target 4.20\nentry 8.40 · now 4.15 · 51% captured · 34 DTE"]
+
+    async def test_is_said_once_in_all_whatever_slips_back_restarts_or_is_corrected(
+        self, b: Book, tmp_path: Path
+    ) -> None:
+        id_ = self.held(b)
+        await b.sweeper(self.costing(4)).sweep()
+        await b.sweeper(self.costing(5)).sweep()
+        await b.sweeper(self.costing(4)).sweep()
+        assert len(self.notices(b)) == 1
+
+        # the restart: the process gone, the file opened again
+        b.db.close()
+        b.db = open_database(tmp_path / "test.db")
+        b.now = self.SESSION + timedelta(days=1)
+        await b.sweeper(self.costing(3.5)).sweep()
+        b.db.execute("update positions set entry = 10 where id = ?", (id_,))
+        await b.sweeper(self.costing(3.5), exit_take_fraction=0.6).sweep()
+        assert len(self.notices(b)) == 1
+
+    @pytest.mark.parametrize(
+        "clock",
+        [
+            pytest.param(datetime(2026, 10, 1, 5, 0, tzinfo=UTC), id="overnight"),
+            pytest.param(datetime(2026, 10, 1, 13, 27, tzinfo=UTC), id="between GTH and the open"),
+            pytest.param(datetime(2026, 10, 1, 20, 40, tzinfo=UTC), id="in the Curb"),
+            pytest.param(datetime(2026, 10, 1, 22, 30, tzinfo=UTC), id="between the Curb and GTH"),
+            pytest.param(datetime(2026, 10, 3, 15, 0, tzinfo=UTC), id="at the weekend"),
+        ],
+    )
+    async def test_says_and_stamps_nothing_out_of_the_session_and_the_next_ones_first_sweep_says_it(
+        self, b: Book, clock: datetime
+    ) -> None:
+        b.now = clock
+        id_ = self.held(b)
+        await b.sweeper(self.costing(4)).sweep()
+        assert b.sent == []
+        assert self.stamped(b, id_) is None
+
+        b.now = datetime(2026, 10, 5, 13, 30, tzinfo=UTC)  # 09:30:00 New York, Monday
+        await b.sweeper(self.costing(4)).sweep()
+        assert len(self.notices(b)) == 1
+        assert self.stamped(b, id_)
+
+    async def test_asks_for_a_cost_from_this_sweeps_own_batch_whatever_close_is_stored(self, b: Book) -> None:
+        id_ = self.held(b)
+        b.db.execute(
+            """insert into position_samples (position_id, observed_on, dte, cost_to_close, observed_at, contract_size)
+       values (?, '2026-09-30', 35, 3, '2026-09-30 20:14:59.000000', 100)""",
+            (id_,),
+        )
+        await b.sweeper(quoting("mid_price", {self.short(): 4})).sweep()  # a leg with no price
+        assert b.sent == []
+        assert self.stamped(b, id_) is None
+
+        await b.sweeper(self.costing(4)).sweep()
+        assert len(self.notices(b)) == 1
+
+    @pytest.mark.parametrize(
+        ("over", "cost"),
+        [
+            pytest.param({"entry": -5}, -9, id="a debit"),
+            pytest.param({"entry": None}, 0.1, id="no entry"),
+            pytest.param({"opened_at": None}, 0.1, id="no Opened date"),
+            pytest.param({"closed_on": "2026-09-30"}, 0.1, id="closed"),
+            pytest.param({}, 20, id="at its stop"),
+        ],
+    )
+    async def test_says_nothing_of_a_holding_that_has_no_target_to_reach_and_logs_nothing(
+        self, b: Book, caplog: pytest.LogCaptureFixture, over: dict[str, Any], cost: float
+    ) -> None:
+        id_ = self.held(b, **over)
+        self.held(b, "beside", strike_date=self.day(40), opened_at=None)  # so the batch is never empty
+        with caplog.at_level(logging.ERROR):
+            await b.sweeper(self.costing(cost)).sweep()
+        assert b.sent == []
+        assert self.stamped(b, id_) is None
+        assert [r for r in caplog.records if r.levelno >= logging.ERROR] == []
+
+    async def test_says_nothing_of_a_holding_closed_while_the_batch_was_in_flight(self, b: Book) -> None:
+        id_ = self.held(b)
+
+        def closing(codes: list[str]) -> list[dict[str, Any]]:
+            b.db.execute("update positions set closed_on = '2026-10-01' where id = ?", (id_,))
+            return self.costing(4)(codes)
+
+        await b.sweeper(closing).sweep()
+        assert b.sent == []
+        assert self.stamped(b, id_) is None
+
+    async def test_is_said_once_where_a_sweep_that_was_given_up_on_answers_after_another_has_said_it(
+        self, b: Book
+    ) -> None:
+        # the scheduler abandons a slow sweep without cancelling it, so two can be out at once
+        id_ = self.held(b)
+        out, release = asyncio.Event(), asyncio.Event()
+
+        async def slow(codes: list[str]) -> list[dict[str, Any]]:
+            out.set()
+            await release.wait()
+            return self.costing(4)(codes)
+
+        first = asyncio.create_task(b.sweeper(slow).sweep())
+        await out.wait()
+        await b.sweeper(self.costing(3.5)).sweep()
+        assert len(self.notices(b)) == 1
+        at = self.stamped(b, id_)
+        b.now = self.SESSION + timedelta(minutes=1)
+        release.set()
+        await first
+        assert len(self.notices(b)) == 1, "the second sweep's, and no other"
+        assert "now 3.50" in self.notices(b)[0]
+        assert self.stamped(b, id_) == at
+
+    def correcting(self, b: Book, id_: str, column: str, value: Any) -> FakeProvider:
+        """The spread at 4.00, one column of the holding corrected while the batch is out."""
+
+        def fetch(codes: list[str]) -> list[dict[str, Any]]:
+            b.db.execute(f"update positions set {column} = ? where id = ?", (value, id_))
+            return self.costing(4)(codes)
+
+        return fetch
+
+    @pytest.mark.parametrize(
+        ("column", "value"),
+        [
+            pytest.param("entry", 4.8, id="its entry"),
+            pytest.param("legs", to_sqlite_json([{**TWO_LEGS[0], "qty": 2}, TWO_LEGS[1]]), id="its legs"),
+            pytest.param("opened_at", "2026-09-21", id="its Opened date"),
+            pytest.param("strike_date", "2026-11-05", id="its expiry"),
+        ],
+    )
+    async def test_says_nothing_of_a_holding_corrected_while_the_batch_was_in_flight(
+        self, b: Book, column: str, value: Any
+    ) -> None:
+        id_ = self.held(b)
+        await b.sweeper(self.correcting(b, id_, column, value)).sweep()
+        assert b.sent == []
+        assert self.stamped(b, id_) is None
+
+    async def test_asks_anew_at_the_next_sweep_where_the_entry_was_corrected_with_the_target_it_now_has(
+        self, b: Book
+    ) -> None:
+        id_ = self.held(b)
+        await b.sweeper(self.correcting(b, id_, "entry", 4.8)).sweep()
+        await b.sweeper(self.costing(4)).sweep()
+        assert b.sent == [], "4.00 is above the corrected target of 2.40"
+        await b.sweeper(self.costing(2.25)).sweep()
+        assert b.sent == ["🎯 FEB_CONDOR has reached its target 2.40\nentry 4.80 · now 2.25 · 53% captured · 34 DTE"]
+
+    @pytest.mark.parametrize(
+        "change",
+        [
+            pytest.param("update positions set closed_on = '2026-10-01' where name = 'b-second'", id="closed"),
+            pytest.param("delete from position_samples; delete from positions where name = 'b-second'", id="deleted"),
+            pytest.param("update positions set entry = 4.8 where name = 'b-second'", id="corrected"),
+        ],
+    )
+    async def test_says_nothing_of_a_holding_changed_while_an_earlier_ones_message_was_being_sent(
+        self, b: Book, caplog: pytest.LogCaptureFixture, change: str
+    ) -> None:
+        first = self.held(b, "a-first")
+        self.held(b, "b-second")
+
+        async def send(text: str) -> None:
+            await asyncio.sleep(1)
+            b.sent.append(text)
+            b.db.executescript(change)
+
+        with caplog.at_level(logging.ERROR):
+            await b.sweeper(self.costing(4), send=send).sweep()
+        assert [t.split(" ")[1] for t in self.notices(b)] == ["a-first"]
+        assert self.stamped(b, first)
+        assert b.column("select count(*) from positions where target_notified_at is not null") == 1
+        assert [r for r in caplog.records if r.levelno >= logging.ERROR] == []
+
+    async def test_says_it_under_the_name_the_holding_has_now_where_only_that_changed(self, b: Book) -> None:
+        id_ = self.held(b)
+        await b.sweeper(self.correcting(b, id_, "name", "FEB_IC")).sweep()
+        assert len(b.sent) == 1
+        assert "🎯 FEB_IC has reached its target 4.20\n" in b.sent[0]
+        assert self.stamped(b, id_)
+
+    async def test_says_nothing_of_a_holding_that_has_expired_and_is_still_open_whatever_a_quote_says(
+        self, b: Book
+    ) -> None:
+        gone = self.day(-1)
+        id_ = self.held(b, strike_date=gone)
+        quotes = {build_spx_code(gone, "CALL", 8050): 1.1, build_spx_code(gone, "CALL", 8075): 1}
+        await b.sweeper(quoting("mid_price", quotes)).sweep()
+        assert b.sent == []
+        assert self.stamped(b, id_) is None
+
+    async def test_takes_the_fraction_the_page_takes_exit_take_fraction(self, b: Book) -> None:
+        self.held(b)
+        await b.sweeper(self.costing(4), exit_take_fraction=0.75).sweep()
+        assert b.sent == []
+        await b.sweeper(self.costing(2), exit_take_fraction=0.75).sweep()
+        assert "has reached its target 2.10\n" in self.notices(b)[0]
+
+    async def test_a_send_that_fails_is_not_stamped_the_next_sweep_says_it_with_its_own_figures_and_no_retry_does(
+        self, b: Book
+    ) -> None:
+        id_ = self.held(b)
+        down = True
+
+        def flaky(text: str) -> None:
+            if down:
+                raise ConnectionError("fetch failed")
+            b.sent.append(text)
+
+        await b.sweeper(self.costing(4), send=flaky).sweep()
+        assert self.stamped(b, id_) is None, "still owed"
+        down = False
+        await asyncio.sleep(700)
+        assert b.sent == [], "the outbox kept nothing"
+
+        await b.sweeper(self.costing(5)).sweep()
+        assert b.sent == [], "no longer at its target"
+        assert self.stamped(b, id_) is None
+
+        await b.sweeper(self.costing(3.5)).sweep()
+        assert len(b.sent) == 1
+        assert "now 3.50 · 58% captured" in b.sent[0]
+        assert self.stamped(b, id_)
+
+    async def test_stamps_it_when_telegram_is_not_configured_as_the_manage_by_notice_is(self, b: Book) -> None:
+        id_ = self.held(b)
+        await b.sweeper(self.costing(4), telegram_bot_token="", telegram_chat_id="").sweep()
+        assert b.sent == []
+        assert self.stamped(b, id_)
+
+    async def test_may_arrive_in_one_sweep_with_the_manage_by_notice_each_with_a_stamp_of_its_own(
+        self, b: Book
+    ) -> None:
+        id_ = self.held(b, opened_at=self.day(-20))
+        await b.sweeper(self.costing(4), exit_manage_by_dte=40).sweep()
+        assert [t.split("\n")[0] for t in b.sent] == [
+            "🎯 FEB_CONDOR has reached its target 4.20",
+            "⏰ FEB_CONDOR is at 34 DTE — manage by 40",
+        ]
+        row = find_position(b.db, id_)
+        assert row is not None
+        assert row["target_notified_at"] == "2026-10-01 15:00:00.000000"
+        assert row["manage_notified_at"] == "2026-10-01 15:00:00.000000"
+
+    async def test_one_that_raises_costs_only_its_own_holding(self, b: Book, caplog: pytest.LogCaptureFixture) -> None:
+        # not another's notice, the samples or an alarm. SQLite refuses the first one's stamp, which is
+        # the one step of a notice that can raise here
+        self.held(b, "a-refused")
+        id_ = self.held(b, "b-fine")
+        b.monitor(code=self.short(), strike_date=self.day(34), strike=8050, field="mid_price", threshold=4)
+        b.db.execute("""create trigger refuse before update of target_notified_at on positions
+      when new.name = 'a-refused' begin select raise(abort, 'refused'); end""")
+        s = b.sweeper(self.costing(4))
+        with caplog.at_level(logging.ERROR):
+            await s.sweep()
+        assert [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR] == [
+            "target notice for a-refused failed:"
+        ]
+        assert [t.split(" ")[1] for t in self.notices(b)] == ["a-refused", "b-fine"]
+        assert self.stamped(b, id_)
+        assert any(t.startswith("⚠️") for t in b.sent), "the alarm"
+        assert b.column("select count(*) from position_samples") == 2
         assert s.health.last_sweep_ok() is True
 
 

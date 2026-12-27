@@ -102,6 +102,7 @@ POSITION = {
     "closed_on": None,
     "exit": None,
     "qty_corrected_at": None,
+    "target_notified_at": None,
 }
 
 

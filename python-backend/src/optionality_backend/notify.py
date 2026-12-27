@@ -20,10 +20,10 @@ before "back below" — and two queues would each keep only their own.
 A failed send must never stop a sweep — the sweep's job is the alarm — so nothing here raises one, on the
 caller's path or on the timer's, where an error nobody caught would end the process.
 
-The manage-by notice does not wait here: it is worked out again at every sweep, with fresh figures, until it
-is delivered (`engine/positions.py`), so queued as well it would be said twice. It asks `once`, which answers
-whether the one attempt got through: the notice is raised ONCE, so a stamp written after an undelivered one
-loses it for ever.
+A holding's own notices, its target's and its manage-by's, do not wait here: each is worked out again at every
+sweep, with fresh figures, until it is delivered (`engine/positions.py`), so queued as well it would be said
+twice. They ask `once`, which answers whether the one attempt got through: each is raised ONCE, so a stamp
+written after an undelivered one loses it for ever.
 
 Telegram not being configured counts as DELIVERED. There is nothing to retry, and retrying every sweep would
 log the same line for ever — which is also what makes `make serve` quiet, since it blanks the token on

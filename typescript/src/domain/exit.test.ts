@@ -80,6 +80,27 @@ describe("whether a Level has been reached", () => {
     expect(exitLevels(6.86, 45, 39, POLICY, stop - 0.01)!.reached, "a tick short").toBeNull();
   });
 
+  it("reaches AT the level whatever float noise the sum of mids carries", () => {
+    // half of 8.40 is 4.20 and twice it 16.80; the subtractions land just the wrong side of each (#578)
+    expect(10.55 - 6.35).toBeGreaterThan(4.2);
+    expect(exitLevels(8.4, 45, 39, POLICY, 10.55 - 6.35)!.reached).toBe("target");
+    expect(exitLevels(8.4, 45, 39, POLICY, 8.05 - 3.85)!.reached).toBe("target");
+    expect(17.15 - 0.35).toBeLessThan(16.8);
+    expect(exitLevels(8.4, 45, 39, POLICY, 17.15 - 0.35)!.reached).toBe("stop");
+  });
+
+  it("does not reach a level it is really short of, by however little a price can be", () => {
+    expect(exitLevels(8.4, 45, 39, POLICY, 4.205)!.reached, "half a cent above the target").toBeNull();
+    expect(exitLevels(8.4, 45, 39, POLICY, 16.795)!.reached, "half a cent under the stop").toBeNull();
+    // an Entry worked out from a total has four places, so its half has a fifth, 4.19995
+    expect(exitLevels(8.3999, 45, 39, POLICY, 4.2)!.reached).toBeNull();
+  });
+
+  it("serves every figure as it was, the noise included", () => {
+    const l = exitLevels(8.4, 45, 45, POLICY, 10.55 - 6.35)!;
+    expect(l).toMatchObject({ target: 4.2, stop: 16.8, pace_gap: 10.55 - 6.35 - 8.4 });
+  });
+
   it("reaches nothing while the cost sits between them", () => {
     expect(exitLevels(6.86, 45, 39, POLICY, 6.5)!.reached).toBeNull();
   });

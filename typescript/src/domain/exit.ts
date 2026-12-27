@@ -12,6 +12,7 @@
  *  short strike about to be breached. The Monitors watch that.
  */
 import { normalizeStrikeDate } from "./contract.ts";
+import { toFixed } from "./js.ts";
 
 /** The policy as the settings hold it. One place reads the three knobs, so a route and the sweep
  *  cannot disagree about what the Target is. Settings is structurally typed here rather than
@@ -110,6 +111,12 @@ export function captured(entry: number | null, cost: number | null): number | nu
   return Number.isFinite(share) ? share : null;
 }
 
+/** The decimals a Cost to close and a Level are compared at, and nothing else is: enough to drop a
+ *  sum's float noise, and finer than any real distance between the two. `round4` is not: an Entry
+ *  worked out from a total is stored to four places, so half of 8.3999 is 4.19995, and to four places
+ *  a cost of 4.20 would read as having reached it. */
+const LEVEL_PLACES = 8;
+
 /** The whole schedule for one Position, or null if it was never declared Opened.
  *
  *  `opened_at` is the opt-in: without it there is no DTE at entry, and nothing is inferred from
@@ -130,12 +137,15 @@ export function exitLevels(
   const target = credit ? entry * (1 - policy.takeFraction) : null;
   const stop = credit ? entry * policy.stopMultiple : null;
   // AT the level counts, both sides, matching the alarm invariant: "the bell flips truthfully at
-  // the EXACT threshold — no value hysteresis". Stop is asked first; they cannot both hold, and
-  // the worse news winning is the right way round for a check that cannot.
+  // the EXACT threshold — no value hysteresis". A cost is a sum of mids, so AT is asked without the
+  // sum's float noise: 10.55 - 6.35 is held as 4.200000000000001, and a target of 4.20 is reached
+  // (the owner, 2026-12-27, #578). Stop is asked first; they cannot both hold, and the worse news
+  // winning is the right way round for a check that cannot.
   let reached: "target" | "stop" | null = null;
   if (costToClose !== null && target !== null && stop !== null) {
-    if (costToClose >= stop) reached = "stop";
-    else if (costToClose <= target) reached = "target";
+    const cost = toFixed(costToClose, LEVEL_PLACES);
+    if (cost >= toFixed(stop, LEVEL_PLACES)) reached = "stop";
+    else if (cost <= toFixed(target, LEVEL_PLACES)) reached = "target";
   }
   return {
     on_pace: pace,

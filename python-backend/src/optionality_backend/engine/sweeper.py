@@ -93,7 +93,7 @@ from ..ports import QuoteFetcher
 from ..schemas.monitor import DisabledReason
 from ..sweep_interval import at_interval, refusal_words, sweep_interval
 from .health import SweepHealth, SweepHealthDeps
-from .positions import PositionSweepDeps, notice_manage_by, record_samples
+from .positions import PositionSweepDeps, notice_manage_by, notice_target, record_samples
 from .watching import record_watch_samples
 
 log = logging.getLogger(__name__)
@@ -234,7 +234,7 @@ class MonitorSweeper:
 
         The account is the whole point of the wrapper. `_run_sweep` below records success on its LAST
         line, because everything between the batch and that line — quarantine, the alarm loop, the
-        samples, the manage-by notices — is work the sweep exists to do, and a sweep that did not do it
+        samples, the holdings' notices — is work the sweep exists to do, and a sweep that did not do it
         has not succeeded however cleanly the quotes arrived. Success used to be recorded the moment
         the batch came back, which put all of that outside any failure path: a raise reached
         `scheduler`, which logs and returns, and `/health` went on saying `last_sweep_ok: true` and
@@ -322,12 +322,12 @@ class MonitorSweeper:
 
         by_code: ByCode = {_js_text(r.get("code", _ABSENT)): r for r in records}
         refused = await self._evaluate(surviving, by_code)
-        # Both are about POSITIONS, not about alarms. They live here only because this is where the
+        # These are about POSITIONS, not about alarms. They live here only because this is where the
         # batch is, so they take it as an argument instead (positions.py).
         #
         # The holdings were read BEFORE the call, and a close can land while it is in flight. The rules are
         # checked again by now (a rule muted mid-fetch is not alarmed on); the holdings are too, so a holding
-        # closed during the fetch gets no sample dated after it ended and no manage-by notice about a trade
+        # closed during the fetch gets no sample dated after it ended and no notice about a trade
         # that is over (ADR 0022).
         still_open = {p["id"] for p in open_positions(db)}
         held_rows = [p for p in position_rows if p["id"] in still_open]
@@ -336,12 +336,9 @@ class MonitorSweeper:
         # so one switched off mid-fetch records nothing
         record_watch_samples(db, enabled_monitors(db, True), held_rows, by_code, at)
         # `once`, not the outbox's line: an unsent one is owed, and the next sweep works it out afresh
-        await notice_manage_by(
-            PositionSweepDeps(db=db, settings=self._deps.settings, notify=self._deps.outbox.once),
-            held_rows,
-            by_code,
-            at,
-        )
+        deps = PositionSweepDeps(db=db, settings=self._deps.settings, notify=self._deps.outbox.once)
+        await notice_target(deps, held_rows, by_code, at)
+        await notice_manage_by(deps, held_rows, by_code, at)
         # A watchlist evaluated in part is not a swept watchlist. The rules that COULD be evaluated have
         # been, which is what the containment in `_evaluate` buys; saying so here is what stops the
         # rest from going quiet without a word.

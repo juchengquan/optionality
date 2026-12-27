@@ -1,5 +1,5 @@
-"""What a sweep does to HOLDINGS: the daily sample, and the manage-by notice (ADR 0020). Port of
-backend/src/engine/positions.ts.
+"""What a sweep does to HOLDINGS: the daily sample, and the target and manage-by notices (ADR 0020).
+Port of backend/src/engine/positions.ts.
 
 Inside the engine's door because `engine/sweeper.py` is the only caller — measured, and the reason it
 matters is the sample. `record_samples` writes one observation per Position per market DAY, stamped
@@ -7,13 +7,13 @@ with the sweep's single instant, which is what makes the √T decay shape checka
 rather than defended on arithmetic (ADR 0011). Outside the engine any route could write a second
 observation for the same day, mid-request, outside that guarantee; the seam lint refuses the import.
 
-Neither of these is an alarm. They live here because the batch they read is the sweep's batch and the
+None of these is an alarm. They live here because the batch they read is the sweep's batch and the
 instant they stamp is the sweep's instant — the figures come from one fetch, so a Position cannot be
 in the batch and missing from the record.
 
 **Where the Python differs, and why.**
 
-- **The notice's numbers are JavaScript's.** `entry ${row.entry}` is `js_string`, because a REAL
+- **The manage-by notice's numbers are JavaScript's.** `entry ${row.entry}` is `js_string`, because a REAL
   column answers `2.0` here where `String(2)` is "2"; every `toFixed(2)` is `_fixed`, which rounds as
   JavaScript does (`optionality.js.to_fixed`) and writes it as JavaScript does, -0 and NaN included.
 - **The stored maps are `db/values.to_sqlite_json`**, byte for byte `JSON.stringify`: the sampler
@@ -29,8 +29,9 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
+from optionality.alarm import TargetReached, target_notice
 from optionality.contract import normalize_strike_date
-from optionality.exit import dte_at_open, on_pace
+from optionality.exit import dte_at_open, exit_levels, on_pace
 from optionality.expiry import (
     days_to_expiry,
     market_date,
@@ -46,12 +47,18 @@ from optionality.position import contract_size, cost_to_close, leg_readings
 from optionality.quote import ByCode, derived_spx
 from optionality.timefmt import display_date
 
-from ..db.queries import find_position_sample, record_position_sample, stamp_manage_notified
+from ..db.queries import (
+    find_position,
+    find_position_sample,
+    record_position_sample,
+    stamp_manage_notified,
+    stamp_target_notified,
+)
 from ..db.rows import PositionRow, PositionSampleRow
 from ..db.time import from_sql_datetime, to_sql_datetime
 from ..db.values import to_sqlite_json
 from ..env import Settings
-from ..holdings import close_candidates
+from ..holdings import _exit_policy, close_candidates
 from ..hydrate import to_position
 
 log = logging.getLogger(__name__)
@@ -76,6 +83,66 @@ def _fixed(value: float, digits: int = 2) -> str:
     if not math.isfinite(value):
         return js_string(value)
     return f"{to_fixed(value + 0.0, digits):.{digits}f}"
+
+
+#: What a target notice is worked out from, beside the batch: the target, the cost and the DTE.
+_TARGET_FROM = ("entry", "legs", "strike_date", "opened_at")
+
+
+def _still_owed_target(db: sqlite3.Connection, before: PositionRow) -> PositionRow | None:
+    """The holding as it is NOW, where the target notice worked out from `before` is still its to have; None
+    where it is gone, closed or already told, or no longer says what the notice was worked out from.
+
+    Read before EACH send: the fetch and every earlier send were awaited, so a request may have corrected or
+    closed the holding since, and another sweep may have told it — the scheduler abandons a slow sweep
+    without cancelling it, so two can be out at once."""
+    now = find_position(db, before["id"])
+    if now is None or now["closed_on"] is not None or now["target_notified_at"] is not None:
+        return None
+    return now if all(before[k] == now[k] for k in _TARGET_FROM) else None  # type: ignore[literal-required]
+
+
+async def notice_target(deps: PositionSweepDeps, rows: list[PositionRow], by_code: ByCode, at: datetime) -> None:
+    """One notice per Position when its Cost to close reaches its Target (#578, ADR 0011).
+
+    A notice about a POSITION, as the manage-by's below is, and not an Alarm. `target_notified_at` makes it
+    once in the holding's life: slipping back above the Target and reaching it again says nothing more, nor
+    does an Entry or a take fraction changed since.
+
+    Whether it is there is `exit_levels`' `reached`, under the policy the page reads: a debit, a holding with
+    no Entry and one never declared Opened have no Target and never get one. In the REGULAR session only, and
+    only from a Cost to close this sweep's own batch gives, never a stored close: the quotes of the Curb and
+    overnight are thin, and one odd price would use up the only message. Anything else is neither sent nor
+    stamped, and the next sweep asks again."""
+    if market_phase(at) != "regular":
+        return
+    policy = _exit_policy(deps.settings)
+    for row in rows:
+        try:
+            if row["opened_at"] is None or row["entry"] is None or row["target_notified_at"] is not None:
+                continue
+            dte = days_to_expiry(row["strike_date"], at)
+            if dte < 0:
+                continue
+            cost = cost_to_close(to_position(row), by_code)
+            if cost is None:
+                continue
+            levels = exit_levels(row["entry"], dte_at_open(row["strike_date"], row["opened_at"]), dte, policy, cost)
+            if levels is None or levels.target is None or levels.reached != "target":
+                continue
+            current = _still_owed_target(deps.db, row)
+            if current is None:
+                continue
+
+            # stamped only once delivered, as the manage-by notice is: an unsent one is worked out again by
+            # the next sweep, with that sweep's figures, or not at all if the holding has left its Target
+            told = target_notice(
+                TargetReached(name=current["name"], target=levels.target, entry=row["entry"], cost=cost, dte=dte)
+            )
+            if await deps.notify(told):
+                stamp_target_notified(deps.db, row["id"], to_sql_datetime(at))
+        except Exception:
+            log.exception("target notice for %s failed:", row["name"])
 
 
 async def notice_manage_by(deps: PositionSweepDeps, rows: list[PositionRow], by_code: ByCode, at: datetime) -> None:

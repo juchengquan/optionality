@@ -23,7 +23,7 @@ export const COLUMNS = {
   positions: [
     "id", "name", "strategy", "strike_date", "contracts", "entry", "legs", "created_at",
     // appended, because ALTER TABLE adds at the end and a migrated database lists them here
-    "opened_at", "manage_notified_at", "closed_on", "exit", "qty_corrected_at",
+    "opened_at", "manage_notified_at", "closed_on", "exit", "qty_corrected_at", "target_notified_at",
   ],
   position_samples: [
     "position_id", "observed_on", "dte", "cost_to_close",
@@ -57,6 +57,7 @@ export const NULLABLE = {
   ],
   positions: [
     "strategy", "entry", "opened_at", "manage_notified_at", "closed_on", "exit", "qty_corrected_at",
+    "target_notified_at",
   ],
   position_samples: [
     "cost_to_close", "legs_iv", "legs_vega", "legs_delta", "observed_at", "spx", "contract_size",
@@ -120,6 +121,8 @@ export interface PositionRow {
   /** when a held leg's quantity was last corrected, UTC, or null if never (#359): a sample observed
    *  before it was summed under earlier quantities, and is kept as it was */
   qty_corrected_at: string | null;
+  /** sent-once marker for the notice that it reached its Target (#578) */
+  target_notified_at: string | null;
 }
 
 /** A Reference: a Security kept on the page to read the market by (ADR 0018).

@@ -140,5 +140,5 @@ paths:
   from the routes, and names any the client does not call.
 - `backend/testing/` — the test harness, deliberately outside `src/` (see `AGENTS.md`, Testing conventions). `sweep.ts`
   holds the rows a sweep test needs, shared by `sweeper.test.ts` and `positions.test.ts`: the sampler and
-  the manage-by notice are `positions.ts`'s and spent 494 lines inside the alarm engine's suite, because
+  the holding's notices are `positions.ts`'s, and the first two spent 494 lines inside the alarm engine's suite, because
   that is where the batch they read happened to be.

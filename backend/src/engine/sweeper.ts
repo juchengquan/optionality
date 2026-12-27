@@ -39,7 +39,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import { SweepHealth } from "./health.ts";
 import type { Outbox } from "../notify.ts";
-import { noticeManageBy, recordSamples } from "./positions.ts";
+import { noticeManageBy, noticeTarget, recordSamples } from "./positions.ts";
 import { recordWatchSamples } from "./watching.ts";
 import { alarmPolicy, alarmTransition } from "optionality/domain/alarm";
 import { contractName } from "optionality/domain/contract";
@@ -55,7 +55,7 @@ import {
 } from "../db/queries/index.ts";
 import type { MonitorRow, PositionRow } from "../db/rows.ts";
 import { fromSqlDatetime, toSqlDatetime } from "../db/time.ts";
-import { toSqliteBool, } from "../db/values.ts";
+import { sameStored, toSqliteBool } from "../db/values.ts";
 import type { Settings } from "../env.ts";
 import type { DisabledReason } from "../schemas/monitor.ts";
 import { atInterval, refusalWords, sweepInterval } from "../sweep-interval.ts";
@@ -75,13 +75,6 @@ export interface SweeperDeps {
 const DEFINITION = [
   "code", "strike_date", "option_type", "strike", "legs", "field", "threshold", "direction", "compare",
 ] as const;
-
-/** Whether a stored value is the one it was. A column holding bytes is a new array at every read, so
- *  two reads of one row are never `===`: a rule damaged that way read as redefined at every sweep, and
- *  was never switched off (#574). */
-function sameStored(a: unknown, b: unknown): boolean {
-  return a === b || (a instanceof Uint8Array && b instanceof Uint8Array && Buffer.compare(a, b) === 0);
-}
 
 /** Whether a rule changed what it watches between the read a batch was valued for and now. */
 function redefined(before: MonitorRow, now: MonitorRow): boolean {
@@ -175,7 +168,7 @@ export class MonitorSweeper {
    *
    *  The account is the whole point of the wrapper. `runSweep` below records success on its LAST
    *  line, because everything between the batch and that line — quarantine, the alarm loop, the
-   *  samples, the manage-by notices — is work the sweep exists to do, and a sweep that did not do
+   *  samples, the holdings' notices — is work the sweep exists to do, and a sweep that did not do
    *  it has not succeeded however cleanly the quotes arrived. Success used to be recorded the
    *  moment the batch came back, which put all of that outside any failure path: a throw reached
    *  `scheduler`, which logs and returns, and `/health` went on saying `last_sweep_ok: true` and
@@ -276,13 +269,13 @@ export class MonitorSweeper {
       records.map((r) => [String(r.code), r]),
     );
     const refused = await this.evaluate(surviving, byCode);
-    // Both are about POSITIONS, not about alarms. They live here only because this is where the
+    // These are about POSITIONS, not about alarms. They live here only because this is where the
     // batch is, so they take it as an argument instead (positions.ts).
     //
     // The holdings were read BEFORE the call, and a close can land while it is in flight. The
     // rules are checked again by now (a rule muted mid-fetch is not alarmed on); the holdings are
     // too, so a holding closed during the fetch gets no sample dated after it ended and no
-    // manage-by notice about a trade that is over (ADR 0022).
+    // notice about a trade that is over (ADR 0022).
     const stillOpen = new Set(openPositions(db).map((p) => p.id));
     const heldRows = positionRows.filter((p) => stillOpen.has(p.id));
     recordSamples(db, heldRows, byCode, at);
@@ -290,10 +283,9 @@ export class MonitorSweeper {
     // so one switched off mid-fetch records nothing
     recordWatchSamples(db, enabledMonitors(db, true), heldRows, byCode, at);
     // `once`, not the outbox's line: an unsent one is owed, and the next sweep works it out afresh
-    await noticeManageBy(
-      { db, settings: this.deps.settings, notify: (text) => this.deps.outbox.once(text) },
-      heldRows, byCode, at,
-    );
+    const deps = { db, settings: this.deps.settings, notify: (text: string) => this.deps.outbox.once(text) };
+    await noticeTarget(deps, heldRows, byCode, at);
+    await noticeManageBy(deps, heldRows, byCode, at);
     // A watchlist evaluated in part is not a swept watchlist. The rules that COULD be evaluated
     // have been, which is what the containment in `evaluate` buys; saying so here is what stops
     // the rest from going quiet without a word.
