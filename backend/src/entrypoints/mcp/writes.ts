@@ -25,8 +25,9 @@
  *
  *  **The notice** is the domain's `agentNotice`, from the rule before (the `GET /monitors` row the
  *  lookup read) and after (the route's answer), sent through the `Notify` `main.ts` hands the door —
- *  the service's `delivery`, which logs a Telegram that is not configured or refuses; the write stands
- *  either way. The log line is this module's, one per write attempted.
+ *  the service's outbox, which logs a Telegram that is not configured or refuses and tries again one it
+ *  could not reach (#576); the write stands, and is answered the same, either way. The log line is this
+ *  module's, one per write attempted.
  */
 import { type AgentHolding, type AgentRule, agentHoldingNotice, agentNotice } from "optionality/domain/alarm";
 import { normalizeStrikeDate } from "optionality/domain/contract";
@@ -294,7 +295,10 @@ const agentRule = (row: Record<string, unknown>): AgentRule => ({
 });
 
 /** What the log says of a notice, by how it went. */
-const NOTICE = { sent: "notice sent", unconfigured: "no notice: Telegram is not configured", failed: "its notice not sent" };
+const NOTICE = {
+  sent: "notice sent", unconfigured: "no notice: Telegram is not configured",
+  waiting: "its notice failed and is being retried", failed: "its notice not sent",
+};
 
 export interface WriterOptions {
   read: Read;

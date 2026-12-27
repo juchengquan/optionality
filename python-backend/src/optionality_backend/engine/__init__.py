@@ -22,8 +22,8 @@ because the only way to name the class is to reach past this door, and the seam 
 engine constructs exactly one, inside `MonitorSweeper`, and hands it out as `sweeper.health`. That is
 the difference between a mistake nobody has made yet and a mistake nobody can write.
 
-`notify.py` is not in here either, and for a duller reason: `engine/positions.py` uses it for the
-manage-by notice, so it is not the engine's. Giving it a pass through this door would be the first
+`notify.py` is not in here either, and for a duller reason: the process has one outbox, which the MCP
+door speaks through too, so it is not the engine's. Giving it a pass through this door would be the first
 exception, and exceptions are how these guards rot.
 
 **Where the Python differs, and why.** Leaving a name out of a door holds nothing by itself in Python:

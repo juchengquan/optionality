@@ -20,6 +20,7 @@ from optionality.contract import compact_strike_date, contract_name
 from optionality.js import js_string, to_fixed
 from optionality.monitor import Monitor, is_breached, threshold_distance
 from optionality.position import Leg
+from optionality.timefmt import display_time
 
 
 class AlarmState(BaseModel):
@@ -391,3 +392,9 @@ def agent_holding_notice(before: AgentHolding | None, after: AgentHolding, taken
     if quantities:
         return f"🤖 agent corrected {after.name}: {', '.join(changed + quantities)}"
     return f"🤖 agent corrected the close of {after.name}: {', '.join(changed) if changed else 'unchanged'}"
+
+
+def late_notice(text: str, meant_for: datetime, tz_name: str = "") -> str:
+    """A message Telegram took only when it was tried again (#576): when it was meant for, on a first line
+    of its own — `⏱ from 22:14`, in the zone given — then the message as it was."""
+    return f"⏱ from {display_time(meant_for, tz_name)[11:16]}\n{text}"

@@ -28,19 +28,19 @@ import type { PositionRow } from "../db/rows.ts";
 import { fromSqlDatetime, toSqlDatetime } from "../db/time.ts";
 import { toSqliteJson } from "../db/values.ts";
 import type { Settings } from "../env.ts";
-import type { Notifier } from "../notify.ts";
 import type { QuoteRecord } from "optionality/quotes";
 import { toPosition } from "../hydrate.ts";
 import { closeCandidates } from "../holdings.ts";
 
 /** What the sweep hands these: the database, the policy, and a way to send that reports whether it
- *  got through. `notify.ts`'s notifier swallows a failed send — it must, since the sweep's job is
- *  the alarm — so a caller that needs to know asks for the answer rather than for a throw.
+ *  got through: the outbox's `once` (notify.ts), which is one attempt and no retry, because an unsent
+ *  notice stays owed and the next sweep says it again. A failed send is the answer false, never a
+ *  throw, since the sweep's job is the alarm.
  */
 export interface PositionSweepDeps {
   db: DatabaseSync;
   settings: Settings;
-  notify: Notifier;
+  notify: (text: string) => Promise<boolean>;
 }
 
 /** One notice per Position when it reaches the manage-by DTE (ADR 0011).
@@ -108,8 +108,8 @@ export async function noticeManageBy(
         }
       }
       // stamped only once the notice has actually been delivered, so an undelivered one is
-      // retried next sweep while a delivered one is never repeated. `notify` swallows a failed
-      // send and therefore cannot be relied on to throw — it reports instead.
+      // retried next sweep while a delivered one is never repeated. `notify` never throws on a
+      // failed send — it reports instead.
       if (await deps.notify(line)) {
         stampManageNotified(deps.db, row.id, toSqlDatetime(at));
       }

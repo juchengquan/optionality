@@ -15,8 +15,8 @@ takes a reading and two knobs rather than a database. What is left here is the e
 quotes, deciding which rules are evaluable at all, writing the rows and sending the words. Two more
 things left with it: how healthy the engine says it is, which is `health.py` and the whole of the
 `SweeperPort` the HTTP layer reads, and the Telegram send itself, which is `notify.py` because the
-sweep, the health account and `positions.py` all need the same answer about a message that did not
-get through.
+sweep, the health account, `positions.py` and the MCP door all speak through one outbox, which keeps a
+message that did not get through and tries it again.
 
 Nothing here is auto-deleted except an expired monitor past its retention window. A rule the engine
 cannot evaluate is quarantined — disabled with a notice, kept for inspection — and never removed.
@@ -88,7 +88,7 @@ from ..db.time import from_sql_datetime, to_sql_datetime
 from ..db.values import as_string, to_sqlite_bool
 from ..env import Settings
 from ..hydrate import reads_as_a_date, stored_shape, to_monitor, to_position
-from ..notify import Notifier, NotifySender, notifier
+from ..notify import Outbox
 from ..ports import QuoteFetcher
 from ..schemas.monitor import DisabledReason
 from ..sweep_interval import at_interval, refusal_words, sweep_interval
@@ -104,7 +104,8 @@ class SweeperDeps:
     db: sqlite3.Connection
     settings: Settings
     fetch_quotes: QuoteFetcher
-    send: NotifySender
+    #: the process's one outbox, the MCP door's too, so that the messages of both keep their order
+    outbox: Outbox
     now: Callable[[], datetime] | None = None
 
 
@@ -190,9 +191,6 @@ class MonitorSweeper:
         self.silent_sweeps: dict[str, int] = {}
         #: The refusal last said in the log, so it is said once (`every_seconds`).
         self._refusal_said: str | None = None
-        #: Telling the owner, shared with `health.py` and `positions.py` so one answer about a failed
-        #: send serves all three (notify.py).
-        self._notify: Notifier = notifier(deps.settings, deps.send)
         #: The engine's account of itself, and the `SweeperPort` the HTTP layer reads (health.py). It
         #: is the sweep's own, rather than a dependency, because nothing else may write to it: a sweep
         #: is the only thing that knows whether a sweep succeeded.
@@ -224,6 +222,11 @@ class MonitorSweeper:
 
     def _now(self) -> datetime:
         return self._deps.now() if self._deps.now is not None else datetime.now(UTC)
+
+    async def _notify(self, text: str) -> None:
+        """Tell the owner. What became of it is the outbox's business: it keeps what did not get through and
+        tries it again, so nothing in a sweep waits for more than the first attempt (notify.py)."""
+        await self._deps.outbox.deliver(text)
 
     # --- the sweep -------------------------------------------------------------------------------
     async def sweep(self) -> None:
@@ -332,8 +335,12 @@ class MonitorSweeper:
         # ...and the close of what is WATCHED, from the same batch (#402): the rules as they stand now,
         # so one switched off mid-fetch records nothing
         record_watch_samples(db, enabled_monitors(db, True), held_rows, by_code, at)
+        # `once`, not the outbox's line: an unsent one is owed, and the next sweep works it out afresh
         await notice_manage_by(
-            PositionSweepDeps(db=db, settings=self._deps.settings, notify=self._notify), held_rows, by_code, at
+            PositionSweepDeps(db=db, settings=self._deps.settings, notify=self._deps.outbox.once),
+            held_rows,
+            by_code,
+            at,
         )
         # A watchlist evaluated in part is not a swept watchlist. The rules that COULD be evaluated have
         # been, which is what the containment in `_evaluate` buys; saying so here is what stops the

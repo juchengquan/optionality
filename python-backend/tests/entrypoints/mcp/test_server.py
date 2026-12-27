@@ -25,6 +25,7 @@ from optionality.monitor import WATCHABLE_FIELDS
 from optionality.quote import Batch
 from starlette.applications import Starlette
 from starlette.routing import Route
+from virtual_time import on_virtual_time
 
 from optionality_backend.entrypoints.mcp.server import McpOptions, mcp_server
 from optionality_backend.entrypoints.mcp.tools import (
@@ -37,6 +38,7 @@ from optionality_backend.entrypoints.mcp.tools import (
     rounded,
 )
 from optionality_backend.entrypoints.mcp.writes import OPENED_WITHIN_DAYS, WRITES, allowed_write
+from optionality_backend.telegram import TelegramRefusal
 
 EXPIRY = "2026-12-18"
 CONDOR = {
@@ -1415,16 +1417,46 @@ class TestTheNoticeAndTheLog:
     async def test_lets_a_write_stand_when_telegram_refuses_the_notice_and_logs_that_it_was_not_sent(
         self, writing, caplog
     ):
-        def down(text):
-            raise RuntimeError("telegram is down")
+        def refuses(text):
+            raise TelegramRefusal({"error_code": 400})
 
-        w = writing(send=down)
+        w = writing(send=refuses)
         with caplog.at_level(logging.INFO):
             assert (await w.call("add_monitor", PUT_SPREAD))["isError"] is False
         assert len(await w.rules()) == 1
         said = [r.getMessage() for r in caplog.records]
         assert "telegram send failed" in said
         assert next(m for m in said if m.startswith("mcp add_monitor")).endswith(", its notice not sent")
+
+    @on_virtual_time
+    async def test_answers_a_write_whose_notice_failed_as_any_other_logs_that_it_is_being_retried_and_the_notice_arrives_late(
+        self, writing, caplog
+    ):  # #576
+        async def add(w):
+            answer = await w.call("add_monitor", PUT_SPREAD)
+            # the id is minted afresh at each write, and is the one thing that may differ
+            return json.dumps(answer).replace(json.loads(answer["text"])["data"]["id"], "minted")
+
+        as_ever = await add(writing())
+        took: list[str] = []
+        down = True
+
+        def flaky(text):
+            if down:
+                raise ConnectionError("fetch failed")
+            took.append(text)
+
+        w = writing(send=flaky)
+        caplog.clear()
+        with caplog.at_level(logging.INFO):
+            assert await add(w) == as_ever
+        said = [r.getMessage() for r in caplog.records]
+        assert next(m for m in said if m.startswith("mcp add_monitor")).endswith(
+            ", its notice failed and is being retried"
+        )
+        down = False
+        await asyncio.sleep(6)
+        assert took == ["⏱ from 13:26\n🤖 agent added 1218-7100 |value| ≥ 3.00"]
 
 
 # --- the second tier: writes to the book (#458, ADR 0029) ----------------------------------------------

@@ -18,7 +18,6 @@
 import { type Deps, createApp } from "../../src/entrypoints/http/index.ts";
 import { TelegramBot } from "../../src/entrypoints/bot/bot.ts";
 import { mcpServer } from "../../src/entrypoints/mcp/index.ts";
-import { delivery } from "../../src/notify.ts";
 import { MonitorSweeper } from "../../src/engine/index.ts";
 import type {
   BotExpect, BotScenario, Calls, EarlierRequest, HttpExpect, HttpRequest, HttpScenario, SweepExpect,
@@ -58,7 +57,7 @@ async function open(
   const w = openWorld(world);
   try {
     const sweeper = new MonitorSweeper({
-      db: w.db, settings: w.settings, fetchQuotes: w.provider.fetchQuotes, send: w.send,
+      db: w.db, settings: w.settings, fetchQuotes: w.provider.fetchQuotes, outbox: w.outbox,
       now: () => w.clock.now,
     });
     for (const earlier of world.sweeps) {
@@ -116,7 +115,7 @@ export async function runHttp(
       // the MCP door mounted as `main.ts` mounts it (ADR 0026), so `/mcp` is a request like any other
       return createApp(deps, {
         mcp: (read, write) => mcpServer({
-          read, write, notify: delivery(w.settings, w.send), now: deps.now, displayTz: w.settings.displayTz,
+          read, write, notify: (text) => w.outbox.deliver(text), now: deps.now, displayTz: w.settings.displayTz,
           writes: w.settings.mcpWrites, writesPositions: w.settings.mcpWritesPositions,
           writesPer10Min: w.settings.mcpWritesPer10Min,
         }),

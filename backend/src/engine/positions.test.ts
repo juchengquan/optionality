@@ -12,7 +12,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { buildSpxCode } from "optionality/domain/contract";
 import { volAttribution, type VolSample } from "optionality/domain/vol";
@@ -21,6 +21,7 @@ import { findPosition, listPositionSamples } from "../db/queries/index.ts";
 import { toPosition } from "../hydrate.ts";
 import { toSqliteJson } from "../db/values.ts";
 import { settingsFor, type Settings } from "../env.ts";
+import { type NotifySender, Outbox } from "../notify.ts";
 import type { QuoteRecord } from "optionality/quotes";
 import { type FakeProvider, fakeFetcher } from "../../testing/harness.ts";
 import {
@@ -32,6 +33,8 @@ let dir: string;
 let db: ReturnType<typeof createDatabase>;
 let now: Date;
 let sent: string[];
+/** the last sweeper's, stopped after each test: what a test leaves waiting must not arrive in the next */
+let outbox: Outbox | undefined;
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "optionality-positions-"));
@@ -40,6 +43,8 @@ beforeEach(() => {
   sent = [];
 });
 afterEach(() => {
+  outbox?.stop();
+  outbox = undefined;
   db.close();
   rmSync(dir, { recursive: true, force: true });
 });
@@ -55,15 +60,12 @@ const monitor = (over: Record<string, unknown> = {}) =>
 const sweeper = (
   fetchQuotes: FakeProvider, over: Partial<Settings> = {},
   /** overridden only where the test is about a send that FAILS, which a collecting fake cannot do */
-  send: (text: string) => void | Promise<void> = (text) => { sent.push(text); },
-) =>
-  new MonitorSweeper({
-    db,
-    settings: settingsFor({ ...SWEEP_SETTINGS, ...over }),
-    fetchQuotes: fakeFetcher(fetchQuotes),
-    send,
-    now: () => now,
-  });
+  send: NotifySender = (text) => { sent.push(text); },
+) => {
+  const settings = settingsFor({ ...SWEEP_SETTINGS, ...over });
+  outbox = new Outbox({ settings, send, now: () => now });
+  return new MonitorSweeper({ db, settings, fetchQuotes: fakeFetcher(fetchQuotes), outbox, now: () => now });
+};
 
 describe("positions in the batch", () => {
   it("fetches a held position's legs even when nothing alarms on them", async () => {
@@ -985,6 +987,32 @@ describe("the manage-by notice", () => {
     await sweeper(fetch, {}, flaky).sweep();
     expect(notices(), "the next sweep delivers it").toHaveLength(1);
     expect(notifiedAt(id)).toBeTruthy();
+  });
+
+  it("is said once in all where its send failed: by the next sweep, and never by the outbox's retry (#576)", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      held("condor", daysFromNow(-24), 21);
+      let down = true;
+      const s = sweeper(quoting("mid_price", { [buildSpxCode(daysFromNow(21), "CALL", 8050)]: 4.4 }), {}, (text) => {
+        if (down) throw new TypeError("fetch failed");
+        sent.push(text);
+      });
+      await s.sweep();
+      down = false;
+      await vi.advanceTimersByTimeAsync(700_000);
+      expect(notices(), "the outbox kept nothing").toEqual([]);
+      await s.sweep();
+      await s.sweep();
+      await vi.advanceTimersByTimeAsync(700_000);
+      expect(sent).toEqual(notices());
+      expect(notices()).toHaveLength(1);
+      expect(notices()[0]).not.toContain("⏱");
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
   });
 
   it("stamps the deadline when telegram is not configured, rather than owing it for ever", async () => {

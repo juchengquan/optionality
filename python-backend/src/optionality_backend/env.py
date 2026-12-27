@@ -27,8 +27,10 @@ import math
 import os
 from collections.abc import Mapping, MutableMapping
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 from optionality.js import js_string, number
+from optionality.timefmt import display_time
 
 
 @dataclass(frozen=True)
@@ -290,6 +292,16 @@ def settings_from_env(env: Mapping[str, str] | None = None) -> Settings:
             out[key] = raw
     # the same guard `settings_for` applies, on the door the SERVICE comes through
     return _check_settings(dataclasses.replace(DEFAULTS, **out))
+
+
+def known_zone(tz_name: str) -> str:
+    """`DISPLAY_TZ`, or the host's own zone where it names none this machine knows. For what must be written
+    whatever the setting says: the log's times, and a message that arrives late (#576)."""
+    try:
+        display_time(datetime(1970, 1, 1, tzinfo=UTC), tz_name)
+        return tz_name
+    except Exception:  # noqa: BLE001 — a name is refused in more than one way: not found, or not a name
+        return ""
 
 
 def settings_for(**over: object) -> Settings:

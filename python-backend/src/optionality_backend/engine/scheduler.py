@@ -15,7 +15,7 @@ half went with the run pipeline in phase 10 (ADR 0014). This half must NOT go �
   is started with `eager_start=True`, which restores JavaScript's order.
 - **A sweep's age is read off the loop's clock** (`loop.time()`, monotonic), where the TypeScript
   reads `Date.now()`. The ticks are the loop's timers, so the deadline then reads the same clock as
-  the ticks it is measured in, and a test can move both at once (`tests/engine/conftest.py`).
+  the ticks it is measured in, and a test can move both at once (`tests/virtual_time.py`).
 - **Every sweep is held until it settles.** The loop holds a task only weakly, so a sweep waiting on
   something only it references would be collected mid-flight — its coroutine closed under it, and
   "Task was destroyed but it is pending!" — where a JavaScript promise is simply kept or forgotten.

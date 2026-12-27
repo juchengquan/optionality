@@ -23,9 +23,9 @@
  *  `sweeper.health`. That is the difference between a mistake nobody has made yet and a mistake
  *  nobody can write.
  *
- *  `notify.ts` is not in here either, and for a duller reason: `positions.ts` uses it for the
- *  manage-by notice, so it is not the engine's. Giving it a pass through this door would be the
- *  first exception, and exceptions are how these guards rot.
+ *  `notify.ts` is not in here either, and for a duller reason: the process has one outbox, which
+ *  the MCP door speaks through too, so it is not the engine's. Giving it a pass through this door
+ *  would be the first exception, and exceptions are how these guards rot.
  */
 export { MonitorSweeper, type SweeperDeps } from "./sweeper.ts";
 export { Scheduler } from "./scheduler.ts";

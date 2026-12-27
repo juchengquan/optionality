@@ -4,13 +4,14 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { WATCHABLE_FIELDS } from "optionality/domain/monitor";
 import { opendFields } from "optionality/vendors/fields";
 
 import { type FakeProvider, type Harness, body, harness, json, pricedFetcher } from "../../../testing/harness.ts";
 import type { Settings } from "../../env.ts";
+import { TelegramRefusal } from "../../telegram.ts";
 import { DESCRIBED, LIVE_FOR_MS, type Rounding, byKey, canonical, roundTo, rounded, toolbox } from "./tools.ts";
 import { mcpServer } from "./server.ts";
 import { OPENED_WITHIN_DAYS, WRITES, allowedWrite } from "./writes.ts";
@@ -1241,18 +1242,52 @@ describe("an agent's writes: add_monitor and edit_monitor, behind MCP_WRITES (#4
       expect(said.find((line) => line.startsWith("mcp add_monitor"))).toMatch(/, no notice: Telegram is not configured$/);
     });
 
-    it("lets a write stand when Telegram refuses the notice, and logs that it was not sent", async () => {
+    /** A harness whose Telegram fails with `fault` until it is null, and what it took. */
+    const flaky = (fault: { is: Error | null }) => {
       asked = [];
+      const took: string[] = [];
       h = harness({
         settings: { mcpWrites: true, ...TELEGRAM },
-        send: () => { throw new Error("telegram is down"); },
+        send: (text) => {
+          if (fault.is !== null) throw fault.is;
+          took.push(text);
+        },
       });
+      return took;
+    };
+
+    it("lets a write stand when Telegram refuses the notice, and logs that it was not sent", async () => {
+      flaky({ is: new TelegramRefusal({ error_code: 400 }) });
       const said = await logged(async () => {
         expect((await call("add_monitor", PUT_SPREAD)).isError).toBe(false);
       });
       expect(await rules()).toHaveLength(1);
       expect(said.some((line) => line.startsWith("telegram send failed:"))).toBe(true);
       expect(said.find((line) => line.startsWith("mcp add_monitor"))).toMatch(/, its notice not sent$/);
+    });
+
+    it("answers a write whose notice failed as any other, logs that it is being retried, and the notice arrives late (#576)", async () => {
+      const add = async () => {
+        const answer = await call("add_monitor", PUT_SPREAD);
+        // the id is minted afresh at each write, and is the one thing that may differ
+        return JSON.stringify(answer).replaceAll(JSON.parse(answer.text).data.id, "minted");
+      };
+      flaky({ is: null });
+      const asEver = await add();
+      h.close();
+
+      const fault: { is: Error | null } = { is: new TypeError("fetch failed") };
+      const took = flaky(fault);
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        const said = await logged(async () => { expect(await add()).toEqual(asEver); });
+        expect(said.find((line) => line.startsWith("mcp add_monitor"))).toMatch(/, its notice failed and is being retried$/);
+        fault.is = null;
+        await logged(() => vi.advanceTimersByTimeAsync(5000));
+        expect(took).toEqual(["⏱ from 13:26\n🤖 agent added 1218-7100 |value| ≥ 3.00"]);
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
   // --- the second tier: writes to the book (#458, ADR 0029) ------------------------------------

@@ -28,7 +28,6 @@ import { flappingPolicy, flappingVerdict } from "optionality/domain/flapping";
 import { sweepsFor } from "optionality/domain/cadence";
 import type { Settings } from "../env.ts";
 import { atInterval } from "../sweep-interval.ts";
-import type { Notifier } from "../notify.ts";
 import type { SweeperPort } from "../ports.ts";
 
 /** How many sweep intervals may pass with nothing starting before the engine calls itself stalled.
@@ -59,7 +58,8 @@ export function staleAfterSeconds(settings: Settings, everySeconds: number): num
 
 export interface SweepHealthDeps {
   settings: Settings;
-  notify: Notifier;
+  /** tell the owner; what became of the message is not asked, since the outbox keeps an unsent one */
+  notify: (text: string) => Promise<void>;
   now: () => Date;
   /** the sweep's interval in force, asked at every reading: the page may change it (#442), and
    *  every count below is a TIME at that interval (`atInterval`, `staleAfterSeconds`) */
